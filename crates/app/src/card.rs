@@ -1,4 +1,4 @@
-//! What the screens ask of the card: a position of the opening tree, a puzzle.
+//! The card's files that stay open: the opening tree, the puzzles, the opening book trained.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -7,6 +7,8 @@ use femtochess_otree::{Tree, TreeMove};
 use femtochess_platform::{Files, ReadSeek};
 use femtochess_puzzles::{Puzzle, Puzzles, Request};
 use log::{info, warn};
+
+use crate::repertoires::Training;
 
 type CardFile = Box<dyn ReadSeek>;
 
@@ -51,27 +53,49 @@ pub(crate) fn puzzles(files: &impl Files) -> Option<Puzzles<CardFile>> {
     }
 }
 
-/// The moves the tree has in a position: none when it cannot be read, as when it does not know
-/// the position.
-pub(crate) fn moves_in_tree(tree: Option<&SharedTree>, position: &Chess) -> Vec<TreeMove> {
-    let Some(tree) = tree else {
-        return Vec::new();
-    };
-    // A reader that panicked leaves the tree as it was: each lookup starts from the header.
-    let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
-    tree.moves(position).unwrap_or_else(|e| {
-        warn!("{e}");
-        Vec::new()
-    })
+/// The card's files that stay open, read a part at a time for the screens.
+pub(crate) struct OpenFiles {
+    tree: Option<SharedTree>,
+    puzzles: Option<Puzzles<CardFile>>,
+    /// The opening book trained, once one is.
+    pub(crate) training: Option<Training>,
 }
 
-/// The puzzle asked for: none when none is as asked, or the file cannot be read.
-pub(crate) fn pick_puzzle(
-    puzzles: Option<&mut Puzzles<CardFile>>,
-    request: Request,
-) -> Option<Puzzle> {
-    puzzles?.answer(request).unwrap_or_else(|e| {
-        warn!("{e}");
-        None
-    })
+impl OpenFiles {
+    pub(crate) fn new(
+        tree: Option<Tree<CardFile>>,
+        puzzles: Option<Puzzles<CardFile>>,
+    ) -> OpenFiles {
+        OpenFiles {
+            tree: tree.map(|tree| Arc::new(Mutex::new(tree))),
+            puzzles,
+            training: None,
+        }
+    }
+
+    pub(crate) fn tree(&self) -> Option<SharedTree> {
+        self.tree.clone()
+    }
+
+    /// The moves the tree has in a position: none when it cannot be read, as when it does not know
+    /// the position.
+    pub(crate) fn moves_in_tree(&self, position: &Chess) -> Vec<TreeMove> {
+        let Some(tree) = &self.tree else {
+            return Vec::new();
+        };
+        // A reader that panicked leaves the tree as it was: each lookup starts from the header.
+        let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
+        tree.moves(position).unwrap_or_else(|e| {
+            warn!("{e}");
+            Vec::new()
+        })
+    }
+
+    /// The puzzle asked for: none when none is as asked, or the file cannot be read.
+    pub(crate) fn pick_puzzle(&mut self, request: Request) -> Option<Puzzle> {
+        self.puzzles.as_mut()?.answer(request).unwrap_or_else(|e| {
+            warn!("{e}");
+            None
+        })
+    }
 }

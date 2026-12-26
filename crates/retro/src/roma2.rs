@@ -17,14 +17,18 @@
 use std::sync::Arc;
 
 use m68k::{IackResponse, Processor, Size};
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::devices::board::START;
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
+use crate::mephisto::Key;
+use crate::mephisto::panel::{Panel, Question};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run68k::{Leds, Timebase, ranks_of};
+use crate::run68k::{Timebase, ranks_of};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -105,7 +109,7 @@ struct Io {
     /// Keys held down, by row.
     keys: [u8; 4],
     /// Board LEDs seen at the looks.
-    lit: Leds,
+    lit: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -182,12 +186,7 @@ impl Io68k for Io {
 
     /// The board LEDs lit now: a selected rank and a set bit of the LED byte for the file.
     fn sample(&mut self) {
-        let lit = if self.leds == 0 {
-            0
-        } else {
-            (u64::from(self.leds) * 0x0101_0101_0101_0101) & ranks_of(self.mux)
-        };
-        self.lit.sample(lit);
+        self.lit.sample(u32::from(!self.mux), u32::from(self.leds));
     }
 }
 
@@ -219,12 +218,9 @@ impl Machine {
             mux: 0xff,
             leds: 0,
             lcd: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             keys: [0; 4],
-            lit: Leds::default(),
+            lit: LedSampler::default(),
         };
         let mut cpu = Processor::new(m68k::Model::M68000);
         cpu.reset(&mut mem.bus(&mut pins, &mut io));
@@ -235,7 +231,7 @@ impl Machine {
             pins,
             io,
             // 0x14000 cycles between two interrupts.
-            time: Timebase::new(model.clock(), model.clock() / 0x1_4000, 5),
+            time: Timebase::new(model.clock(), (model.clock() / 0x1_4000) as u32, 5),
         }
     }
 
@@ -271,7 +267,7 @@ impl Machine {
 
     /// The board LEDs seen lit since the last call.
     pub fn take_lit(&mut self) -> Bitboard {
-        self.io.lit.take()
+        self.io.lit.take(BOARD_SHARE).squares()
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns.
@@ -288,17 +284,17 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key when typing a level.
 const TYPING: f64 = 0.5;
@@ -391,11 +387,17 @@ impl Machine {
     }
 }
 
-impl SensorBoard for Machine {
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     fn set_square(
         &mut self,
         square: Square,
@@ -406,45 +408,27 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interfaces).
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some((&[Key::Info, Key::A1], Key::White, Key::Cl))
-    }
-
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-
     /// The move on the display (`C2C4`), as Ronco's interfaces read it.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
-        let text: Vec<char> = self.display_text().to_ascii_lowercase().chars().collect();
-        let square = |f: char, r: char| {
-            Some(Square::from_coords(
-                File::from_char(f)?,
-                Rank::from_char(r)?,
-            ))
+        self.move_on_display(position)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface).
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Cl,
         };
-        let [f1, r1, f2, r2] = text[..] else {
-            return None;
-        };
-        let (from, to) = (square(f1, r1)?, square(f2, r2)?);
-        if !position.us().contains(from) {
-            return None;
-        }
-        move_from_to(position, from, to, None)
+        self.ask_promotion(&question, stop)
     }
 }
 

@@ -3,7 +3,7 @@
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use femtochess_app::{App, Config, Makers, Network, NewsFrom, OpenSpeaker, Parts, TICK};
 use femtochess_core::board::{Orientation, codes_from_board};
@@ -11,7 +11,7 @@ use femtochess_core::preferences::Opponent;
 use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{Board, Position};
+use femtochess_core::shakmaty::{Board, Color, Position, Role, Square};
 use femtochess_platform::{Capabilities, MemorySecrets, Secrets, Threads, Update, Uptime};
 use femtochess_ui_model::{Command, UpdateState, WifiState};
 use femtochess_web::api::{self, Anchor, Answer, Question, Reply, Settings, State, WebError};
@@ -221,6 +221,18 @@ impl Device {
         );
     }
 
+    /// Ticks until `done`, which comes from a thread that the cast does not know (a small engine's):
+    /// the device's time stands still meanwhile.
+    #[track_caller]
+    pub(crate) fn until_told(&mut self, done: impl Fn(&Device) -> bool) {
+        let begun = Instant::now();
+        while !done(self) {
+            assert!(begun.elapsed() < HANG, "nothing came: {:?}", self.view());
+            self.pass(Duration::ZERO);
+            std::thread::yield_now();
+        }
+    }
+
     /// A touch on the screen, what the engines are asked for it done.
     pub(crate) fn touch(&mut self, command: Command) {
         self.app.command(command);
@@ -263,6 +275,16 @@ impl Device {
     /// The engine's move, made on the e-board.
     pub(crate) fn play_engines_move(&self) {
         self.show(&self.session().expected_board());
+    }
+
+    /// The kings alone in the centre: White wins.
+    #[track_caller]
+    pub(crate) fn end_the_game(&mut self) {
+        let mut kings = Board::empty();
+        kings.set_piece_at(Square::E4, Role::King.of(Color::White));
+        kings.set_piece_at(Square::D5, Role::King.of(Color::Black));
+        self.show(&kings);
+        self.until(|device| matches!(device.session().phase(), Phase::Over(_)));
     }
 
     pub(crate) fn players_turn(&self) -> bool {

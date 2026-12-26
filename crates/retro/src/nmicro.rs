@@ -20,10 +20,11 @@ use std::sync::Arc;
 use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::{Lamps, Leds, Press};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -39,7 +40,7 @@ pub const CLOCK: u64 = 2_250_000;
 impl Model {
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -93,9 +94,9 @@ struct Io {
     /// Port B: the LEDs' data (bits 0 to 5) and selection (bits 6 and 7).
     leds: u8,
     keys: u8,
-    pressed: Press,
+    pressed: Buttons,
     timer: Timer,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -103,7 +104,7 @@ impl Io {
     fn update_leds(&mut self) {
         let rows = (self.control << 2 & 0x3c) | (self.leds >> 6 & 3);
         self.lamps
-            .drive(self.now, u16::from(rows), self.leds & 0x3f);
+            .drive(self.now, u32::from(rows), u32::from(self.leds & 0x3f));
     }
 
     /// The board's files selected and the keys (MAME's `input_r`).
@@ -119,14 +120,9 @@ impl Io {
             | bit(0) << 2
             | bit(3) << 1
             | bit(2);
-        let mut data = 0;
-        for file in 0..8u32 {
-            if files & (1 << file) != 0 {
-                // bitswap<8>(file, 4,5,6,7,3,2,1,0): the fifth to eighth ranks reversed.
-                let f = self.pressed.file(file);
-                data |= (f & 0x0f) | (f & 0xf0).reverse_bits() << 4;
-            }
-        }
+        // bitswap<8>(file, 4,5,6,7,3,2,1,0): the fifth to eighth ranks reversed.
+        let ranks = self.pressed.on_files(files);
+        let mut data = (ranks & 0x0f) | (ranks & 0xf0).reverse_bits() << 4;
         if self.control & 0x10 != 0 {
             data |= self.keys;
         }
@@ -193,13 +189,13 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
 /// The board's LEDs over a look.
 #[derive(Clone, Copy, Debug)]
-pub struct BoardLeds(Leds);
+pub struct BoardLeds(Duty<128>);
 
 impl BoardLeds {
     /// The duty of the LED below `file`.
@@ -224,20 +220,10 @@ impl BoardLeds {
 
     /// The square shown: one file's LED and one rank's lit (at least a third of the brightest).
     pub fn square(&self) -> Option<Square> {
-        let files: Vec<f32> = File::ALL.iter().map(|&f| self.file(f)).collect();
-        let ranks: Vec<f32> = Rank::ALL.iter().map(|&r| self.rank(r)).collect();
-        let brightest = files.iter().chain(&ranks).fold(0f32, |a, &b| a.max(b));
-        if brightest <= 0.0 {
-            return None;
-        }
-        let lit = |v: &[f32]| {
-            let on: Vec<usize> = (0..8).filter(|&i| v[i] * 3.0 >= brightest).collect();
-            (on.len() == 1).then(|| on[0] as u32)
-        };
-        Some(Square::from_coords(
-            File::new(lit(&files)?),
-            Rank::new(lit(&ranks)?),
-        ))
+        leds::brightest_crossing(
+            File::ALL.map(|f| self.file(f)),
+            Rank::ALL.map(|r| self.rank(r)),
+        )
     }
 }
 
@@ -245,7 +231,6 @@ impl BoardLeds {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -261,14 +246,13 @@ impl Machine {
             control: 0,
             leds: 0,
             keys: 0,
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             timer: Timer::new(Chip::F38T56 { vector: 0 }),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             core: Core::new(io, CLOCK),
-            looked: 0,
         }
     }
 
@@ -287,19 +271,15 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board.pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 
     /// The board's LEDs since the last look.
     pub fn leds(&mut self) -> BoardLeds {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        BoardLeds(self.core.board.lamps.take(since, now))
+        BoardLeds(self.core.board.lamps.look(now))
     }
 }
 
@@ -308,7 +288,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, PressureBoard};
+use crate::player::pressure::{self, PressureBoard};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 0.5;

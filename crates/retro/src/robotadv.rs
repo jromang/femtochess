@@ -29,10 +29,12 @@ use shakmaty::{Board, Chess, Color, Move, Piece, Position, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::{LedSampler, Lit};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
+use crate::run80::{Line, Memories, Signal, Timebase};
 
 models! {
     /// The machines of this driver, by their MAME set.
@@ -51,7 +53,7 @@ impl Model {
     /// orange one of `$A000`, the four 2 KB ones of `$8000`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0xc000]> {
         let part = |from: usize, to: usize| set.get(from..to.min(set.len())).unwrap_or(&[]);
-        crate::r65c02::image(&[
+        crate::image::placed(&[
             (0, part(0, 0x6000)),
             (0xa000, part(0x6000, 0x8000)),
             (0x8000, part(0x8000, 0xa000)),
@@ -279,7 +281,7 @@ struct Io {
     /// The board's files as the sensors see them (bit n for rank 8 − n).
     files: [u8; 8],
     keys: [u8; 3],
-    leds: Sampler,
+    leds: LedSampler<32, 512>,
     now: u64,
     /// When the arm is next looked at by itself (MAME's 60 Hz refresh).
     next_refresh: u64,
@@ -398,7 +400,7 @@ impl Io80 for Io {
 
     fn sample(&mut self) {
         self.leds
-            .sample(u16::from(self.control[1] >> 5), u32::from(self.latch));
+            .sample(u32::from(self.control[1] >> 5), u32::from(self.latch));
     }
 
     fn next_event(&self) -> u64 {
@@ -436,7 +438,7 @@ impl Machine {
             pieces,
             files: [0; 8],
             keys: [0; 3],
-            leds: Sampler::default(),
+            leds: LedSampler::default(),
             now: 0,
             next_refresh: u64::from(CLOCK / 60),
         };
@@ -488,7 +490,7 @@ impl Machine {
 
     /// The LEDs over the look since the last call: three rows of eight.
     pub fn leds(&mut self) -> [u8; 3] {
-        let lit: Lit = self.io.leds.take(50, 4);
+        let lit: Lit = self.io.leds.take_bright(50, 4);
         std::array::from_fn(|row| lit.row(row) as u8)
     }
 
@@ -638,9 +640,7 @@ impl Hands for Machine {
             })
             .collect();
         let start = self.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             let board = self.board();
@@ -649,15 +649,7 @@ impl Hands for Machine {
             } else {
                 None
             };
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                let m = shown?;
+            if let Some((m, since)) = steady.look(shown, self.seconds()) {
                 if !m.is_promotion() {
                     return Some(Shown { m, at: since });
                 }

@@ -12,6 +12,17 @@ simulator is one more board: its own parts are the PC's (folders for the SD card
 secrets, the sound card, BlueZ, serial ports and the emulated e-board, the windows), its command
 line and its scripted runs.
 
+`App` wires components together, each with its state and its rules: the engines in memory and which
+may be there together (`EngineRoster`), what the game waits for from them (`Answers`), the tutor's
+jobs (`tutor::Runner`), a browser's trial (`Explorer`), the e-board's link and its lights
+(`BoardIo`), the phone's (`Phone`), the loudspeaker and its voice (`Sound`), the player's files and
+the store (`Records`), the two clocks (`Clocks`), the network's services (`Services`), the updates
+(`UpdateFlow`), FemtoChess Web (`Companion`). What the device is doing is one value (`Activity`),
+which says what may start; `start.rs` builds them all, a stage at a time. A request to an engine
+says whose it is (`RequestId`), so that its answer goes to the session, the tutor or the browser's
+trial. No tick waits for a big engine to be built: its requests wait for it on its thread. What the
+application still waits for is an engine that goes, whose memory the next one needs.
+
 The application's tests (`crates/app/tests/it`) are one more host: a device in memory whose card is
 a folder, whose clock the test moves on, and whose Maia, Gaia, radio, releases and Lichess are
 stand-ins. They go through the application's public interface alone (the pieces on the e-board, the

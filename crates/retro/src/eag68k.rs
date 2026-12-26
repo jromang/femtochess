@@ -36,7 +36,11 @@ use std::sync::Arc;
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::devices::board::{Buttons, START};
+use crate::devices::leds;
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
@@ -676,8 +680,8 @@ struct Io {
     /// The magnets: occupied squares.
     occupied: Bitboard,
     /// The pressure sensors: the square pressed now.
-    pressed: Option<Square>,
-    matrix: Matrix,
+    pressed: Buttons,
+    matrix: SteadyLeds,
     /// The periodic interrupt's pulse.
     irq: bool,
     /// The cycle the slice started at, and the cycles run in it.
@@ -723,13 +727,7 @@ impl Io {
     /// Avant Garde (file a in bit 0), a file of the Excel (rank 1 in bit 7).
     fn sensors(&self, line: u8) -> u8 {
         if self.kind == Kind::Excel {
-            self.pressed.map_or(0, |square| {
-                if u32::from(square.file()) == u32::from(line) {
-                    0x80 >> u32::from(square.rank())
-                } else {
-                    0
-                }
-            })
+            self.pressed.file(line).reverse_bits()
         } else {
             (self.occupied.0 >> (8 * u32::from(line))) as u8
         }
@@ -863,10 +861,7 @@ pub struct Machine {
     link: Link,
     link_slice: u32,
     cycles: u64,
-    ticks: u64,
-    next_tick: u64,
-    irq_until: u64,
-    pressed_until: u64,
+    irq: Pulse,
 }
 
 debug_by_time!(Machine);
@@ -897,12 +892,9 @@ impl Machine {
             seg: 0,
             leds: 0,
             keys: [0; 2],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
-            matrix: Matrix::new(model.clock() * GAP_MS / 1000),
+            occupied: START,
+            pressed: Buttons::default(),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             irq: false,
             base: 0,
             elapsed: 0,
@@ -923,10 +915,10 @@ impl Machine {
             link: Link::default(),
             link_slice: LINK_SLICE,
             cycles: 0,
-            ticks: 0,
-            next_tick: model.clock() / 600,
-            irq_until: 0,
-            pressed_until: 0,
+            irq: Pulse::fleeting(
+                Periodic::new(model.clock(), 600),
+                model.clock() * model.pulse_ns() / 1_000_000_000,
+            ),
         }
     }
 
@@ -942,7 +934,6 @@ impl Machine {
     ) -> Result<(), Halt> {
         let clock = self.model.clock();
         let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
         let shared = self.hash.clone();
         let mut hash = shared.lock();
         // A V5 slice lasts just 64 clocks. Keep both memory maps borrowed
@@ -959,25 +950,11 @@ impl Machine {
         let mut io = bus.device::<Io>();
         while self.cycles < end {
             let now = self.cycles;
-            if now >= self.next_tick {
-                io.irq = true;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / 600;
+            if let Some(level) = self.irq.update(now) {
+                io.irq = level;
             }
-            if io.irq && now >= self.irq_until {
-                io.irq = false;
-            }
-            if io.pressed.is_some() && now >= self.pressed_until {
-                io.pressed = None;
-            }
-            let mut deadline = end.min(self.next_tick);
-            if io.irq {
-                deadline = deadline.min(self.irq_until);
-            }
-            if io.pressed.is_some() {
-                deadline = deadline.min(self.pressed_until);
-            }
+            io.pressed.advance(now);
+            let deadline = end.min(self.irq.at()).min(io.pressed.next_event());
             // Timer and keyboard deadlines stay fixed across latch changes.
             // Recompute only IPL and the remaining clocks at each handoff.
             loop {
@@ -1090,8 +1067,8 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.io.kind == Kind::Excel {
-            self.io.pressed = Some(square);
-            self.pressed_until = self.cycles + self.model.clock() * PRESSED_MS / 1000;
+            let delay = self.model.clock() * PRESSED_MS / 1000;
+            self.io.pressed.press(square, self.cycles, delay);
             return self.run(seconds, stop);
         }
         // A magnet's sensor forced the other way for a moment.
@@ -1257,7 +1234,7 @@ impl Io68k for Port {
 #[derive(Clone, Debug)]
 pub struct Leds {
     kind: Kind,
-    look: bus68k::Look,
+    look: Glow,
     /// The segments each line showed last.
     digits: [u8; 16],
 }
@@ -1265,12 +1242,12 @@ pub struct Leds {
 impl Leds {
     /// The share of the look the LED of `line` and `bit` (of the LED byte) was on.
     pub fn duty(&self, line: usize, bit: usize) -> f32 {
-        self.look.duty[(line * 8 + bit) & 127]
+        self.look.duty(line, bit)
     }
 
     /// The LED of `line` and `bit` was on all through the look.
     pub fn steady(&self, line: usize, bit: usize) -> bool {
-        self.look.steady[(line * 8 + bit) & 127]
+        self.look.steady(line, bit)
     }
 
     /// The square of `line` and `bit`: the Excel's lines are its files, rank 1 the LED byte's
@@ -1286,15 +1263,13 @@ impl Leds {
 
     /// The squares lit all through the look.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for line in 0..8 {
-            for bit in 0..8 {
-                if self.steady(line, bit) {
-                    lit.add(self.square(line, bit));
-                }
+        leds::squares(|file, rank| {
+            if self.kind == Kind::Excel {
+                self.steady(file, rank)
+            } else {
+                self.steady(rank, 7 - file)
             }
-        }
-        lit
+        })
     }
 
     /// The piece the Elite Avant Garde's row of LEDs beside the board shows (the piece moved,
@@ -1350,12 +1325,11 @@ impl Leds {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key as MephistoKey;
-use crate::pressure::{self, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key or a square while a level is set.
 const TYPING: f64 = 0.5;
@@ -1393,17 +1367,6 @@ impl Machine {
         self.press(Key::Clear, finger, stop)
     }
 
-    /// The piece a key tells, as the shared moves name it (the Mephistos' keys).
-    fn piece_key(key: MephistoKey) -> Option<Key> {
-        match key {
-            MephistoKey::F6 => Some(Key::Queen),
-            MephistoKey::E5 => Some(Key::Rook),
-            MephistoKey::D4 => Some(Key::Bishop),
-            MephistoKey::C3 => Some(Key::Knight),
-            _ => None,
-        }
-    }
-
     /// Clears an announcement the digits show (Ronco's interfaces).
     fn clear_announcement(&mut self, leds: &Leds, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if leds.announcement() {
@@ -1414,23 +1377,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    /// CL, and the piece keys of a promotion; ENT is not needed.
-    fn press(
-        &mut self,
-        key: MephistoKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let key = match key {
-            MephistoKey::Cl => Some(Key::Clear),
-            other => Machine::piece_key(other),
-        };
-        match key {
-            Some(key) => Machine::press(self, key, seconds, stop),
-            None => Machine::run(self, seconds, stop),
-        }
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -1439,27 +1385,6 @@ impl SensorBoard for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         Machine::set_square(self, square, occupied, seconds, stop)
-    }
-
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, role: Role) -> MephistoKey {
-        match role {
-            Role::Rook => MephistoKey::E5,
-            Role::Bishop => MephistoKey::D4,
-            Role::Knight => MephistoKey::C3,
-            _ => MephistoKey::F6,
-        }
-    }
-
-    fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
-        None
     }
 
     /// Two squares lit: a piece of the side to move and where it goes; the piece LEDs beside
@@ -1471,8 +1396,7 @@ impl SensorBoard for Machine {
             return None;
         }
         let lit = leds.squares();
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         let promotion = leds.piece().filter(|&role| role != Role::Pawn);
         move_from_to(position, from, to, promotion)
     }
@@ -1492,6 +1416,18 @@ impl SensorBoard for Machine {
             }
         }
         Ok(None)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::Bishop,
+            Role::Knight => Key::Knight,
+            _ => Key::Queen,
+        };
+        Machine::press(self, key, sensors::FINGER, stop)?;
+        // A moment for the machine to take it.
+        Machine::run(self, sensors::FINGER, stop)
     }
 }
 

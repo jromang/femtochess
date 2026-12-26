@@ -108,7 +108,7 @@ impl Io80 for Trainer {
     fn sample(&mut self) {
         self.panel
             .display
-            .sample(u16::from(self.mux), u32::from(self.segments));
+            .sample(u32::from(self.mux), u32::from(self.segments));
     }
 }
 

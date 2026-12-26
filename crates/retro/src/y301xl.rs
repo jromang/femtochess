@@ -20,8 +20,10 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 
@@ -38,7 +40,7 @@ pub const CRYSTAL: u64 = 8_000_000;
 impl Model {
     /// The 4 KB of mask ROM at `$F000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -90,8 +92,8 @@ struct Io {
     /// Port 4: the rows of keys (P40, P41) and of LEDs (P44, P45, P42), low when selected.
     control: u8,
     keys: [u8; 2],
-    squares: Squares,
-    lamps: Lamps,
+    pressed: Buttons,
+    lamps: LedMatrix<256>,
     now: u64,
 }
 
@@ -100,7 +102,7 @@ impl Io {
         let rows = !self.control;
         let select = (rows >> 4 & 3) | (rows & 4);
         self.lamps
-            .drive(self.now, u16::from(select), u16::from(self.mux));
+            .drive(self.now, u32::from(select), u32::from(self.mux));
     }
 }
 
@@ -115,11 +117,7 @@ impl Io63 for Io {
                 data |= keys;
             }
         }
-        for file in 0..8u32 {
-            if self.mux & (1 << file) != 0 {
-                data |= self.squares.pressed_on_file(file);
-            }
-        }
+        data |= self.pressed.on_files(self.mux);
         !data
     }
 
@@ -139,11 +137,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -155,7 +153,6 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -168,8 +165,8 @@ impl Machine {
             mux: 0,
             control: 0xff,
             keys: [0; 2],
-            squares: Squares::default(),
-            lamps: Lamps::default(),
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(16),
             now: 0,
         };
         // The mask ROM at $F000.
@@ -181,7 +178,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301X0, io, CRYSTAL, memories),
-            looked: 0,
         }
     }
 
@@ -205,19 +201,16 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look: row 0 the files' (column 0 the a-file), row 1 the ranks'
     /// (column 0 the first), row 2 the green LED's.
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 }
 
@@ -226,7 +219,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PAUSE, PressureBoard};
+use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -237,7 +230,7 @@ const LEVELS: u8 = 16;
 
 impl Machine {
     /// The square the LEDs show: one file's LED and one rank's.
-    fn lit_square(leds: &Lights) -> Option<Square> {
+    fn lit_square(leds: &Duty<256>) -> Option<Square> {
         let file = (0..8usize).filter(|&f| leds.duty(0, f) > LIT);
         let rank = (0..8usize).filter(|&r| leds.duty(1, r) > LIT);
         let (mut file, mut rank) = (file.peekable(), rank.peekable());

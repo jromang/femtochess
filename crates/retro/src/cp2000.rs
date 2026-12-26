@@ -20,10 +20,12 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::board::Buttons;
+use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::{Lamps, Press};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -39,7 +41,7 @@ pub const CLOCK: u64 = 2_750_000;
 impl Model {
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -122,9 +124,9 @@ struct Io {
     /// Port 0: the input lines and the segments.
     mux: u8,
     keys: [u8; 4],
-    pressed: Press,
+    pressed: Buttons,
     timer: Timer,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -141,14 +143,14 @@ impl Io {
             | bit(6) << 1
             | bit(7);
         self.lamps
-            .drive(self.now, u16::from(self.select & 0x0f), segments);
+            .drive(self.now, u32::from(self.select & 0x0f), u32::from(segments));
     }
 
     fn input(&self) -> u8 {
         let mut data = self.mux;
         if self.select & 0x10 != 0 {
             // Half a rank of the board: files a to d when bit 0 is set, else e to h.
-            let rank = u32::from(self.mux >> 1 & 7) ^ 3;
+            let rank = (self.mux >> 1 & 7) ^ 3;
             let mut squares = self.pressed.rank(rank);
             if self.mux & 1 != 0 {
                 squares <<= 4;
@@ -229,7 +231,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -237,7 +239,6 @@ impl Board for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -251,14 +252,13 @@ impl Machine {
             select: 0,
             mux: 0,
             keys: [0; 4],
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             timer: Timer::new(Chip::F3853),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             core: Core::new(io, CLOCK),
-            looked: 0,
         }
     }
 
@@ -278,11 +278,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board.pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 
@@ -290,10 +287,8 @@ impl Machine {
     /// bit 6 g).
     pub fn display(&mut self) -> [u8; 4] {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        let leds = self.core.board.lamps.take(since, now);
-        let lit = fairchild::lit(&leds, 4);
-        [lit[0], lit[1], lit[2], lit[3]]
+        let leds = self.core.board.lamps.look(now);
+        leds.brightest()
     }
 }
 
@@ -302,7 +297,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a square or a key (Ronco's interface), seconds of the machine's
 /// time.
@@ -347,8 +342,8 @@ impl Keypad for Machine {
     /// (Ronco's interface).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let from = keypad::square_shown(d[0], d[1])?;
-        let to = keypad::square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use femtochess_core::books;
 use femtochess_core::repertoire::{DIR, Source, Tree};
+use femtochess_core::shakmaty::Move;
 use femtochess_engines::polyglot::Book;
 use femtochess_platform::{Files, ReadSeek};
 use femtochess_storage::Storage as _;
-use femtochess_ui_model::{BookNews, BookRequest, Opened, RepertoireNews, RepertoireRequest};
+use femtochess_ui_model::{BookRequest, Opened, RepertoireNews, RepertoireRequest};
 use log::{info, warn};
 
 use crate::engines;
@@ -21,14 +22,13 @@ pub(crate) struct Training {
 }
 
 /// What `book` has in the position asked for.
-pub(crate) fn look_up(training: Option<&mut Training>, request: BookRequest) -> BookNews {
+pub(crate) fn look_up(training: Option<&mut Training>, request: &BookRequest) -> Vec<(Move, u16)> {
     let book = training.filter(|training| training.name == request.book);
     let moves = book.map(|training| training.book.moves(&request.position));
-    let moves = moves.unwrap_or_else(|| Ok(Vec::new())).unwrap_or_else(|e| {
+    moves.unwrap_or_else(|| Ok(Vec::new())).unwrap_or_else(|e| {
         warn!("opening book: {e}");
         Vec::new()
-    });
-    BookNews { request, moves }
+    })
 }
 
 /// Reads what the openings' screens ask for; a book opened goes to `training`.
@@ -155,7 +155,7 @@ mod tests {
         assert!(matches!(open(book("one.bin")), Opened::Book));
         let mut moves = |book: &str| {
             let (book, position) = (book.into(), start.clone());
-            look_up(training.as_mut(), BookRequest { book, position }).moves
+            look_up(training.as_mut(), &BookRequest { book, position })
         };
         assert_eq!(moves("one.bin"), [(e4, 3)]);
         assert_eq!(moves("another.bin"), []);

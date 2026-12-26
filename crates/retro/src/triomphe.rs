@@ -21,8 +21,10 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 
@@ -39,7 +41,7 @@ pub const CRYSTAL: u64 = 4_000_000;
 impl Model {
     /// The 4 KB mask ROM at `$F000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -87,10 +89,10 @@ struct Io {
     /// The board's files selected (bits 0 to 7, high) and the rows of keys (bits 8 and 9).
     mux: u16,
     keys: [u8; 2],
-    squares: Squares,
+    pressed: Buttons,
     led_rows: u8,
     led_columns: u8,
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     now: u64,
 }
 
@@ -98,8 +100,8 @@ impl Io {
     fn update_lamps(&mut self) {
         self.lamps.drive(
             self.now,
-            u16::from(self.led_rows),
-            u16::from(self.led_columns),
+            u32::from(self.led_rows),
+            u32::from(self.led_columns),
         );
     }
 
@@ -112,12 +114,7 @@ impl Io {
                 data |= self.keys[row];
             }
         }
-        let mut files = self.mux as u8;
-        while files != 0 {
-            let file = files.trailing_zeros();
-            files &= files - 1;
-            data |= self.squares.pressed_on_file(file);
-        }
+        data |= self.pressed.on_files(self.mux as u8);
         !data
     }
 }
@@ -150,11 +147,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -162,7 +159,6 @@ impl Io63 for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -173,10 +169,10 @@ impl Machine {
         let io = Io {
             mux: 0,
             keys: [0; 2],
-            squares: Squares::default(),
+            pressed: Buttons::default(),
             led_rows: 0,
             led_columns: 0,
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             now: 0,
         };
         // The mask ROM at $F000.
@@ -187,7 +183,6 @@ impl Machine {
         };
         Machine {
             core: Core::new(Variant::Hd6301V1, io, CRYSTAL, memories),
-            looked: 0,
         }
     }
 
@@ -207,22 +202,19 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look: row 0 the files', row 1 the ranks' (column n the n-th).
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 
     /// The files and the ranks lit in `leds`.
-    fn lit(leds: &Lights) -> (Vec<File>, Vec<Rank>) {
+    fn lit(leds: &Duty<256>) -> (Vec<File>, Vec<Rank>) {
         let files = (0..8u32)
             .filter(|&n| leds.duty(0, n as usize) > LIT)
             .map(File::new)
@@ -257,7 +249,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, PressureBoard};
+use crate::player::pressure::{self, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;

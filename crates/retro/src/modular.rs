@@ -3,9 +3,8 @@
 //! Vancouver 1991, Genius 1993, and Richard Lang's London upgrade of 1996), the tournament
 //! machines on a 68030 (TM Lyon, TM Vancouver, TM London…), and the Berlin and Berlin
 //! Professional. The hardware follows MAME's drivers (`src/mame/hegenerglaser/modular.cpp`,
-//! `modular_tm.cpp`, `berlin.cpp`, `mboard.cpp`, `mdisplay2.cpp`, and the HD44780 of
-//! `src/devices/video/hd44780.cpp`; BSD-3-Clause, copyright Dirk Verwiebe, Cowering, Sandro
-//! Ronco, hap):
+//! `modular_tm.cpp`, `berlin.cpp`, `mboard.cpp`, `mdisplay2.cpp`; BSD-3-Clause, copyright Dirk
+//! Verwiebe, Cowering, Sandro Ronco, hap):
 //!
 //! - a 68000 at 12.288 MHz (16 bit modules, Berlin), a 68020 at 12.288 MHz (32 bit modules), a
 //!   68EC020 at 24.576 MHz (Berlin Professional), a 68EC030 at 33.333 or 66.666 MHz (Genius, 20 wait
@@ -37,13 +36,17 @@
 use std::sync::{Arc, Mutex};
 
 use m68k::{IackResponse, Processor, Size};
-use shakmaty::{Bitboard, Rank};
+use shakmaty::Bitboard;
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::devices::board::START;
+use crate::devices::hd44780::Hd44780;
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
-use crate::run68k::{Leds, Timebase, ranks_of};
+use crate::run68k::{Timebase, ranks_of};
 
 models! {
     /// The machines of this family, by their ROM set.
@@ -182,7 +185,7 @@ impl Model {
     }
 
     /// The periodic interrupt: its frequency and its level.
-    fn interrupt(self) -> (u64, u8) {
+    fn interrupt(self) -> (u32, u8) {
         // The modified 68020 modules and 1992 Berlin ROMs double their
         // timer divisors. With the original interrupt rate their chess
         // clocks run at half speed. Berlin London keeps its original ROM.
@@ -276,115 +279,6 @@ fn port_bit(board: Board, button: Button) -> (usize, u8) {
     }
 }
 
-// ---- The display ----
-
-/// The HD44780 LCD controller, as far as the programs use it: its display RAM written in 8 bit
-/// mode, the address counter moving after each write. What the program writes into the
-/// character generator (the pieces' shapes) is not kept: the characters are read by number.
-#[derive(Clone, Debug)]
-struct Hd44780 {
-    ddram: [u8; 0x80],
-    /// The address counter.
-    ac: u8,
-    /// Writes go to the character generator's RAM.
-    cgram_active: bool,
-    /// The address counter goes down after a write.
-    decrement: bool,
-    two_lines: bool,
-}
-
-impl Hd44780 {
-    fn new() -> Hd44780 {
-        Hd44780 {
-            ddram: [b' '; 0x80],
-            ac: 0,
-            cgram_active: false,
-            decrement: false,
-            two_lines: false,
-        }
-    }
-
-    /// The address counter kept in the display RAM: two lines of 40 characters at `$00` and
-    /// `$40`, or one of 80.
-    fn correct_ac(&mut self, ac: i32) {
-        self.ac = if self.cgram_active {
-            (ac & 0x3f) as u8
-        } else {
-            let max = if self.two_lines { 0x67 } else { 0x4f };
-            let ac = if ac > max {
-                ac - (max + 1)
-            } else if ac < 0 {
-                max
-            } else if self.two_lines && ac > 0x27 && ac < 0x40 {
-                0x40 + (ac - 0x28)
-            } else {
-                ac
-            };
-            (ac & 0x7f) as u8
-        };
-    }
-
-    fn step_ac(&mut self) {
-        let ac = i32::from(self.ac);
-        if !self.cgram_active && self.two_lines && self.decrement && ac == 0x40 {
-            self.ac = 0x27;
-        } else {
-            self.correct_ac(if self.decrement { ac - 1 } else { ac + 1 });
-        }
-    }
-
-    fn control(&mut self, data: u8) {
-        if data & 0x80 != 0 {
-            self.cgram_active = false;
-            self.correct_ac(i32::from(data & 0x7f));
-        } else if data & 0x40 != 0 {
-            self.cgram_active = true;
-            self.ac = data & 0x3f;
-        } else if data & 0x20 != 0 {
-            self.two_lines = data & 0x08 != 0;
-            self.correct_ac(i32::from(self.ac));
-        } else if data & 0x10 != 0 {
-            // A cursor shift moves the address; a display shift only what is seen.
-            if data & 0x08 == 0 {
-                let ac = i32::from(self.ac);
-                if !self.cgram_active && self.two_lines && data & 0x04 == 0 && ac == 0x40 {
-                    self.ac = 0x27;
-                } else {
-                    self.correct_ac(if data & 0x04 != 0 { ac + 1 } else { ac - 1 });
-                }
-            }
-        } else if data & 0x08 != 0 {
-            // Display on or off, cursor, blinking: nothing to keep.
-        } else if data & 0x04 != 0 {
-            self.decrement = data & 0x02 == 0;
-        } else if data & 0x02 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.decrement = false;
-        } else if data & 0x01 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.decrement = false;
-            self.ddram = [b' '; 0x80];
-        }
-    }
-
-    fn data(&mut self, data: u8) {
-        if !self.cgram_active {
-            self.ddram[usize::from(self.ac & 0x7f)] = data;
-        }
-        self.step_ac();
-    }
-
-    /// A line's 16 characters as the display RAM holds them.
-    fn line(&self, line: usize) -> [u8; 16] {
-        let mut chars = [b' '; 16];
-        let start = if line == 0 { 0 } else { 0x40 };
-        chars.copy_from_slice(&self.ddram[start..start + 16]);
-        chars
-    }
-}
-
 // ---- The memory and the I/O ----
 
 /// A region of memory: its first address and its bytes.
@@ -463,7 +357,7 @@ struct Io {
     /// Keys held down, by port (bits as the program reads them).
     keys: [u8; 3],
     /// Board LEDs seen at the looks.
-    lit: Leds,
+    lit: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -503,11 +397,7 @@ impl Io {
 
     fn display_control(&mut self, data: u8) {
         if data & 0x02 != 0 && self.control & 0x02 == 0 {
-            if data & 0x01 != 0 {
-                self.lcd.data(self.latch);
-            } else {
-                self.lcd.control(self.latch);
-            }
+            self.lcd.write(data & 0x01 != 0, self.latch);
         }
         self.control = data;
     }
@@ -660,12 +550,7 @@ impl Io68k for Io {
 
     /// The board LEDs lit now: a selected rank and a set bit of the LED byte for the file.
     fn sample(&mut self) {
-        let lit = if self.leds == 0 {
-            0
-        } else {
-            (u64::from(self.leds) * 0x0101_0101_0101_0101) & ranks_of(self.mux)
-        };
-        self.lit.sample(lit);
+        self.lit.sample(u32::from(!self.mux), u32::from(self.leds));
     }
 }
 
@@ -712,10 +597,7 @@ impl Machine {
         } else {
             0
         };
-        let start = Bitboard::from_rank(Rank::First)
-            | Bitboard::from_rank(Rank::Second)
-            | Bitboard::from_rank(Rank::Seventh)
-            | Bitboard::from_rank(Rank::Eighth);
+        let start = START;
         let table = matches!(board, Board::TmV | Board::TmT)
             .then(|| Arc::new(Mutex::new(std::mem::take(&mut ram2.bytes))));
         let mut mem = Memory {
@@ -736,7 +618,7 @@ impl Machine {
         let mut io = Io {
             board,
             nvram: Box::new([0; 0x2000]),
-            lcd: Hd44780::new(),
+            lcd: Hd44780::default(),
             latch: 0,
             control: 0,
             mux: 0xff,
@@ -747,7 +629,7 @@ impl Machine {
                 start
             },
             keys: [0; 3],
-            lit: Leds::default(),
+            lit: LedSampler::default(),
         };
         let mut cpu = Processor::new(match board {
             Board::M16 | Board::Berlin => m68k::Model::M68000,
@@ -814,7 +696,7 @@ impl Machine {
 
     /// The board LEDs seen lit since the last call.
     pub fn take_lit(&mut self) -> Bitboard {
-        self.io.lit.take()
+        self.io.lit.take(BOARD_SHARE).squares()
     }
 
     /// The display's two lines, as the display RAM holds them: ASCII, and the program's own
@@ -846,9 +728,8 @@ impl Machine {
 use shakmaty::{Chess, Move, Position, Role, Square};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key;
-use crate::pressure::{self, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key (as Ronco's interface for the Berlins: a key pressed
 /// for less is missed after another; held much longer, it repeats).
@@ -1051,9 +932,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         let start = self.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.led_move(position);
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -1061,15 +940,8 @@ impl Machine {
                 return None;
             }
             let shown = self.led_move(position);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                return shown.map(|m| Shown { m, at: since });
+            if let Some((m, at)) = steady.look(shown, self.seconds()) {
+                return Some(Shown { m, at });
             }
         }
         None
@@ -1077,15 +949,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    /// The display module has ENT and CL of the modular keys, no others.
-    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        match key {
-            Key::Ent => Machine::press(self, Button::Ent, seconds, stop),
-            Key::Cl => Machine::press(self, Button::Cl, seconds, stop),
-            _ => Machine::run(self, seconds, stop),
-        }
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -1096,27 +959,12 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        self.text()
-    }
-
-    /// No 7-segment digits.
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    /// The promotion is told by [`Machine::tell_promotion`], not by one key.
-    fn promotion_key(&self, _role: Role) -> Key {
-        Key::Ent
-    }
-
-    /// The machine's promotion is read on the display with its move.
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        None
-    }
-
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         self.led_move(position)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
     }
 }
 

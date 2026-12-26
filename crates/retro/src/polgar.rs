@@ -21,13 +21,17 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::{Buttons, START};
+use crate::devices::periodic::Periodic;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::hd44780::Hd44780;
+use crate::devices::led_sampler::LedSampler;
+use crate::devices::leds;
 pub use crate::follow::Halt;
-use crate::hd44780::Hd44780;
 
 /// Cycles between two NMIs, on every model.
 const TICK: u64 = 0x2000;
@@ -186,15 +190,13 @@ struct Io {
     /// The occupied squares (magnet boards).
     occupied: Bitboard,
     /// The square pressed now (Milano).
-    pressed: Option<Square>,
+    pressed: Buttons,
     keys: u8,
     /// LEDs seen lit since the last look: squares (magnet boards); Milano: files in the low
     /// byte, ranks in the high one.
     lit: u64,
-    /// Milano's LEDs at each tick since the last look: how many ticks each was on (files, then
-    /// ranks), and the ticks.
-    samples: [u16; 16],
-    sampled: u16,
+    /// Milano's LEDs at each tick: a row for the files, then one for the ranks.
+    samples: LedSampler<8, 16>,
 }
 
 pub(crate) mod risc;
@@ -209,15 +211,11 @@ impl Io {
             latch: 0,
             mux: if model.buttons() { 0 } else { 0xff },
             leds: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
+            occupied: START,
+            pressed: Buttons::default(),
             keys: 0,
             lit: 0,
-            samples: [0; 16],
-            sampled: 0,
+            samples: LedSampler::default(),
         }
     }
 
@@ -237,12 +235,7 @@ impl Io {
     /// Milano's board: a high bit per pressed square of the selected ranks.
     #[inline]
     fn pressed_squares(&self) -> u8 {
-        match self.pressed {
-            Some(square) if self.mux & (1 << u32::from(square.rank())) != 0 => {
-                1 << u32::from(square.file())
-            }
-            _ => 0,
-        }
+        self.pressed.on_ranks(self.mux)
     }
 
     #[inline]
@@ -275,16 +268,8 @@ impl Io {
 
     /// Counts the LEDs on now (Milano), once a tick.
     fn sample(&mut self) {
-        self.sampled = self.sampled.saturating_add(1);
-        for row in 0..2 {
-            if self.leds & (1 << row) != 0 {
-                for i in 0..8 {
-                    if self.mux & (1 << i) != 0 {
-                        self.samples[row * 8 + i] = self.samples[row * 8 + i].saturating_add(1);
-                    }
-                }
-            }
-        }
+        self.samples
+            .sample(u32::from(self.leds & 3), u32::from(self.mux));
     }
 
     /// The display module's control byte: data or an instruction to the LCD on the strobe's
@@ -398,8 +383,7 @@ fn pressed_cycles(model: Model) -> u64 {
 pub struct Machine {
     model: Model,
     cpu: Core<Io>,
-    next_tick: u64,
-    pressed_until: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -426,8 +410,7 @@ impl Machine {
         Machine {
             model,
             cpu: Core::new(model.chip(), mem, io),
-            next_tick: TICK,
-            pressed_until: 0,
+            tick: Periodic::every(TICK),
         }
     }
 
@@ -462,8 +445,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.cpu.bus().pressed = Some(square);
-        self.pressed_until = self.cpu.cycles() + pressed_cycles(self.model);
+        let (now, delay) = (self.cpu.cycles(), pressed_cycles(self.model));
+        self.cpu.bus().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -474,20 +457,9 @@ impl Machine {
 
     /// Milano's LEDs since the last call, as the files below the board and the ranks beside it
     /// lit at a tick in eight or more (the two rows take turns).
-    pub fn take_lines(&mut self) -> (Vec<File>, Vec<Rank>) {
-        let bus = self.cpu.bus();
-        let samples = std::mem::take(&mut bus.samples);
-        let ticks = std::mem::take(&mut bus.sampled);
-        let lit = |i: usize| ticks > 0 && samples[i] > ticks / 8;
-        let files = (0..8u32)
-            .filter(|&i| lit(i as usize))
-            .map(File::new)
-            .collect();
-        let ranks = (0..8u32)
-            .filter(|&i| lit(8 + i as usize))
-            .map(Rank::new)
-            .collect();
-        (files, ranks)
+    pub fn take_lines(&mut self) -> (u8, u8) {
+        let lit = self.cpu.bus().samples.take(8);
+        (lit.row(0) as u8, lit.row(1) as u8)
     }
 
     /// A line of the LCD (0 or 1), its characters as the LCD's codes.
@@ -508,12 +480,11 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key as ModularKey;
-use crate::pressure::{self, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key while a level is set (Ronco's interface).
 const TYPING: f64 = 0.25;
@@ -658,28 +629,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    /// The modular machines' keys, as this keyboard has them: CL, ENT, the function keys and
-    /// the pieces.
-    fn press(
-        &mut self,
-        key: ModularKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let key = match key {
-            ModularKey::Cl => Key::Cl,
-            ModularKey::Ent => Key::Ent,
-            ModularKey::Lev | ModularKey::E5 => Key::Queen,
-            ModularKey::Pos | ModularKey::D4 => Key::Rook,
-            ModularKey::Mem | ModularKey::C3 => Key::Bishop,
-            ModularKey::Info | ModularKey::B2 => Key::Knight,
-            ModularKey::A1 => Key::Pawn,
-            ModularKey::F6 => Key::King,
-            _ => return Machine::run(self, seconds, stop),
-        };
-        Machine::press(self, key, seconds, stop)
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -690,46 +639,29 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        self.lcd_text(0)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    /// The machine shows its promotion's piece on its display, unasked.
-    fn promotion_pages(&self) -> Option<(&'static [ModularKey], ModularKey, ModularKey)> {
-        None
-    }
-
-    fn promotion_key(&self, role: Role) -> ModularKey {
-        match role {
-            Role::Rook => ModularKey::D4,
-            Role::Bishop => ModularKey::C3,
-            Role::Knight => ModularKey::B2,
-            _ => ModularKey::E5,
-        }
-    }
-
     /// Two LEDs lit: a piece of the side to move, and where it goes; a promotion's piece on the
     /// display.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let lit = self.take_lit();
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         move_from_to(position, from, to, shown_promotion(&self.lcd_line(1)))
-    }
-
-    /// The piece's key alone (Ronco's interface).
-    fn promotion_entered(&self) -> bool {
-        false
     }
 
     /// A second, as Ronco's plugin waits once a move shows: right after it shows its move,
     /// the machine misses a capture made at once.
     fn settle(&self) -> f64 {
         1.0
+    }
+
+    /// The piece's key alone (Ronco's interface).
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::Bishop,
+            Role::Knight => Key::Knight,
+            _ => Key::Queen,
+        };
+        Machine::press(self, key, sensors::FINGER, stop)
     }
 }
 
@@ -756,10 +688,7 @@ impl PressureBoard for Machine {
     /// One file and one rank lit: the square shown; a promotion's piece on the display.
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let (files, ranks) = self.take_lines();
-        let square = match (files.as_slice(), ranks.as_slice()) {
-            ([file], [rank]) => Some(Square::from_coords(*file, *rank)),
-            _ => None,
-        };
+        let square = leds::crossing(files, ranks);
         (square, shown_promotion(&self.lcd_line(1)))
     }
 }
@@ -770,8 +699,7 @@ impl Clocked for Machine {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
         loop {
             let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += TICK;
+            if self.tick.due(now) {
                 let bus = self.cpu.bus();
                 if bus.board == Board::Milano {
                     bus.sample();
@@ -781,14 +709,9 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            let mut deadline = end.min(self.next_tick);
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
+            let pressed = &mut self.cpu.bus().pressed;
+            pressed.advance(now);
+            let deadline = end.min(self.tick.at()).min(pressed.next_event());
             if now >= end {
                 return Ok(());
             }

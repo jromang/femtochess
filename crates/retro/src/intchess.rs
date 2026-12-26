@@ -20,14 +20,16 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
-use crate::m6502::{self, Chip, Core, Every, Hardware};
-use crate::via::{Output, Via};
+use crate::m6502::{self, Chip, Core, Hardware};
 
 /// The CPU clock: the PAL crystal (4.433619 MHz) divided by 4.
 pub const CLOCK: u64 = 1_108_405;
@@ -125,14 +127,14 @@ impl Encoder {
 #[derive(Clone)]
 struct Io {
     vram: [u8; 0x100],
-    via: Via,
+    via: Via6522,
     encoder: Encoder,
     keys: [u8; 4],
-    scan: Every,
-    frame: Every,
+    scan: Periodic,
+    frame: Periodic,
     now: u64,
     /// The digits: four rows (PB0–PB3) of segments (port A).
-    digits: Matrix<32>,
+    digits: LedMatrix<32>,
 }
 
 impl Io {
@@ -140,7 +142,7 @@ impl Io {
         let segments = (!self.via.port_a()).reverse_bits();
         let rows = self.via.port_b() & 0x0f;
         self.digits
-            .set(self.now, u32::from(rows), u32::from(segments & 0x7f));
+            .drive(self.now, u32::from(rows), u32::from(segments & 0x7f));
     }
 
     fn via_read(&mut self, address: u16) -> u8 {
@@ -227,11 +229,7 @@ pub struct Display {
 impl Display {
     /// The four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6: g).
     pub fn digits(&self) -> [u8; 4] {
-        [0u32, 1, 2, 3].map(|row| {
-            (0..7u32)
-                .filter(|&col| self.duty.lit(row, col, LIT))
-                .fold(0, |d, col| d | 1 << col)
-        })
+        [0, 1, 2, 3].map(|row| self.duty.row(row, LIT) & 0x7f)
     }
 }
 
@@ -259,13 +257,13 @@ impl Machine {
         }
         let io = Io {
             vram: [0; 0x100],
-            via: Via::default(),
+            via: Via6522::default(),
             encoder: Encoder::default(),
             keys: [0; 4],
-            scan: Every::new(CLOCK, 500.0),
-            frame: Every::new(CLOCK, 50.0),
+            scan: Periodic::new(CLOCK, 500),
+            frame: Periodic::new(CLOCK, 50),
             now: 0,
-            digits: Matrix::new(8),
+            digits: LedMatrix::new(8),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),
@@ -283,7 +281,7 @@ impl Machine {
 
     /// Reset: the CPU and the VIA.
     pub fn reset(&mut self) {
-        self.core.io_mut().via = Via::default();
+        self.core.io_mut().via = Via6522::default();
         self.core.reset();
     }
 
@@ -304,14 +302,12 @@ impl Machine {
 
     /// Level until the display shows `level` (`L`, then its number), then Enter.
     pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<bool, Halt> {
-        const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67];
         let tens = if level > 9 { 0x06 } else { 0 };
-        let units = DIGITS[usize::from(level % 10)];
         let mut taken = false;
         for _ in 0..16 {
             self.press(Key::Level, FINGER, stop)?;
             let d = self.look_display(stop)?.digits();
-            if d[0] == 0x38 && d[2] == tens && d[3] == units {
+            if d[0] == 0x38 && d[2] == tens && seg7::digit(d[3]) == Some(level % 10) {
                 taken = true;
                 break;
             }
@@ -326,7 +322,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad, LOOK, square_shown};
+use crate::player::keypad::{self, Keypad, LOOK};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;
@@ -335,8 +331,8 @@ impl Keypad for Machine {
     /// The move the display shows (its two squares); blank while it thinks.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display().digits();
-        let from = square_shown(d[0], d[1])?;
-        let to = square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

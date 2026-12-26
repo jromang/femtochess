@@ -1,13 +1,12 @@
-//! The player's files on the card: read at the start, a damaged one kept aside and told, and
-//! written whole as they change.
+//! The player's files on the card, read at the start: a damaged one is kept aside and told.
 
-use femtochess_core::interrupted::{self, Interrupted};
+use femtochess_core::interrupted::Interrupted;
 use femtochess_core::personal::{self, Problem};
-use femtochess_platform::{Files, Store};
+use femtochess_platform::Files;
 use femtochess_storage::{FolderFiles, Storage, aside};
 use log::{info, warn};
 
-use super::App;
+use crate::records::Records;
 
 /// Where a game in progress that cannot be read back goes, [`aside`].
 const GAME: &str = "config/game.toml";
@@ -69,19 +68,17 @@ impl Reading {
 
     /// The game in progress that the store kept. One that cannot be read back goes to the card,
     /// when there is one.
-    pub(crate) fn interrupted(&mut self, store: &mut dyn Store, card: bool) -> Option<Interrupted> {
-        let bytes = store.get(interrupted::KEY)?;
+    pub(crate) fn interrupted(&mut self, records: &mut Records) -> Option<Interrupted> {
+        let bytes = records.interrupted()?;
         let (text, _) = personal::text(&bytes);
         match Interrupted::parse(&text) {
             Ok(game) => return Some(game),
             Err(e) => warn!("the game in progress is not read: {e}"),
         }
-        if card {
+        if records.has_card() {
             let copied = self.files.copy_aside(GAME, &bytes);
-            if copied.is_ok()
-                && let Err(e) = store.remove(interrupted::KEY)
-            {
-                warn!("the game in progress is not removed: {e}");
+            if copied.is_ok() {
+                records.persist(None);
             }
             self.was_kept(GAME, copied);
         }
@@ -100,27 +97,6 @@ impl Reading {
                 }
             }
             Err(e) => warn!("{path} not kept as {aside}: {e}"),
-        }
-    }
-}
-
-impl App {
-    /// Writes a file of the player's: whether it is on the card. A power cut leaves the old one or
-    /// the new one.
-    pub(crate) fn keep(&mut self, path: &str, text: &str) -> bool {
-        // The scripted demos leave the card as they found it.
-        if self.scripted || !self.card {
-            return false;
-        }
-        match self.files.write_atomic(path, text.as_bytes()) {
-            Ok(()) => {
-                info!("saved {path}");
-                true
-            }
-            Err(e) => {
-                warn!("could not save {path}: {e}");
-                false
-            }
         }
     }
 }

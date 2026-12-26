@@ -25,13 +25,14 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
-use crate::via::{Output, Via};
 
 /// The CPU clock: 2 MHz (a 4 MHz crystal halved).
 pub const CLOCK: u64 = 2_000_000;
@@ -141,7 +142,7 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     model: Model,
-    via: Via,
+    via: Via6522,
     /// The keys' columns driven (port A inverted).
     mux: u8,
     keys: [u8; 4],
@@ -283,7 +284,7 @@ impl Machine {
         }
         let io = Io {
             model,
-            via: Via::default(),
+            via: Via6522::default(),
             mux: 0,
             keys: [0; 4],
             diodes: if model == Model::SuperSystem3 {
@@ -401,7 +402,7 @@ const SS4_DIGITS: [[(usize, u8); 7]; 4] = [
 use shakmaty::{Chess, Color, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad, square_shown};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;
@@ -413,8 +414,8 @@ impl Keypad for Machine {
             return None;
         }
         let d = self.digits();
-        let from = square_shown(d[0], d[1])?;
-        let to = square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

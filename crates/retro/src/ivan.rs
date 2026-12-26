@@ -3,13 +3,13 @@
 //! decoding and keys follow Sandro Ronco's mame-chessengine interfaces.
 //! The first Ivan executes code from its speech ROM too. Speech is not played.
 use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::board::START;
+use crate::devices::seg7;
 use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
-use crate::keypad::square_shown;
-use crate::mephisto::{Key, segment_char};
 use crate::opponent::{Program, number_in};
+use crate::player::sensors::{self, SensorBoard};
 use crate::rom::VerifiedSet;
-use crate::sensors::{self, SensorBoard};
-use shakmaty::{Chess, Move, Position, Role, Square};
+use shakmaty::{Chess, Move, Role, Square};
 
 models! {
     pub enum Model {
@@ -183,8 +183,7 @@ impl std::fmt::Debug for Machine {
             .field("model", &self.core.board.model)
             .field("seconds", &self.core.seconds())
             .field("pc", &self.core.cpu.pc)
-            .field("display", &self.display_text())
-            .field("digits", &self.display())
+            .field("digits", &self.core.board.digits())
             .field("lcd", &self.core.board.lcd)
             .field("latch", &self.core.board.latch)
             .field("port", &self.core.board.port)
@@ -213,7 +212,7 @@ impl Machine {
             pins: (0, 0, 0),
         };
         if model == Model::Egrandmas {
-            board.lines[..8].copy_from_slice(&Chess::default().board().occupied().0.to_le_bytes());
+            board.lines[..8].copy_from_slice(&START.0.to_le_bytes());
         }
         Self {
             core: Core::new(
@@ -271,14 +270,13 @@ impl Machine {
             // The arrows wrap at 100. Look at the LCD after every press. A
             // multiplexed digit may be in transition for one refresh.
             for _ in 0..60 {
-                let [label, _, tens, units] = self.display();
-                let digit = |pattern: u8| {
-                    [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
-                        .iter()
-                        .position(|&s| s == pattern)
-                        .map(|n| n as u8)
+                let [label, _, tens, units] = self.core.board.digits();
+                let tens = if tens == 0 {
+                    Some(0)
+                } else {
+                    seg7::digit(tens)
                 };
-                let current = digit(units).zip(if tens == 0 { Some(0) } else { digit(tens) });
+                let current = seg7::digit(units).zip(tens);
                 let Some((u, t)) = current.filter(|_| label == 0x38) else {
                     self.run(0.05, stop)?;
                     continue;
@@ -324,43 +322,6 @@ impl SensorBoard for Machine {
             self.touch(s.file() as usize, 128 >> (s.rank() as u8), 1.5, stop)
         }
     }
-    fn display(&self) -> [u8; 4] {
-        self.core.board.digits()
-    }
-    fn display_text(&self) -> String {
-        self.display().into_iter().map(segment_char).collect()
-    }
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-    fn promotion_entered(&self) -> bool {
-        false
-    }
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        None
-    }
-    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let (row, bit) = match (self.model(), key) {
-            (Model::Egrandmas, Key::Cl) => (8, 32),
-            (_, Key::Cl) => (9, 16),
-            (Model::Ivanto, Key::F6) => (9, 2),
-            (Model::Egrandmas, Key::F6) => (9, 8),
-            (_, Key::F6) => (8, 4),
-            (Model::Egrandmas, Key::D4) => (9, 16),
-            (_, Key::D4) => (9, 4),
-            (Model::Ivant | Model::Igor, Key::C3) => (9, 128),
-            (_, Key::C3) => (9, 64),
-            (Model::Ivant | Model::Igor, Key::E5) => (9, 64),
-            (_, Key::E5) => (9, 128),
-            _ => return Err(Halt::Crashed),
-        };
-        self.touch(row, bit, seconds, stop)
-    }
     fn promotion_after(
         &mut self,
         to: Square,
@@ -381,9 +342,9 @@ impl SensorBoard for Machine {
         }
     }
     fn shown_move(&mut self, pos: &Chess) -> Option<Move> {
-        let [a, b, c, d] = self.display();
-        let from = square_shown(a, b)?;
-        let to = square_shown(c, d)?;
+        let [a, b, c, d] = self.core.board.digits();
+        let from = seg7::square(a, b)?;
+        let to = seg7::square(c, d)?;
         let (row, bits) = match self.model() {
             Model::Ivanto => (1, [9, 7, 6, 4]),
             _ => (0, [14, 16, 17, 19]),
@@ -396,6 +357,22 @@ impl SensorBoard for Machine {
                 .find_map(|(i, r)| (self.core.board.lcd[row] & (1 << i) != 0).then_some(r))
         };
         move_from_to(pos, from, to, role)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (row, bit) = match (self.model(), role) {
+            (Model::Ivanto, Role::Queen) => (9, 2),
+            (Model::Egrandmas, Role::Queen) => (9, 8),
+            (_, Role::Queen) => (8, 4),
+            (Model::Egrandmas, Role::Bishop) => (9, 16),
+            (_, Role::Bishop) => (9, 4),
+            (Model::Ivant | Model::Igor, Role::Knight) => (9, 128),
+            (_, Role::Knight) => (9, 64),
+            (Model::Ivant | Model::Igor, Role::Rook) => (9, 64),
+            (_, Role::Rook) => (9, 128),
+            _ => return Err(Halt::Crashed),
+        };
+        self.touch(row, bit, sensors::FINGER, stop)
     }
 }
 impl Clocked for Machine {

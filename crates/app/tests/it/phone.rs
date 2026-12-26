@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
+use femtochess_core::shakmaty::{Board, Position};
 use femtochess_platform::{BleEvent, BleUart};
 use femtochess_ui_model::View;
 
@@ -48,7 +49,7 @@ fn a_phone_app_takes_the_board_over_for_a_while() {
     let mut setup = Setup::on(&card);
     setup.capabilities.ble = true;
     let mut device = setup.start_with(|parts| parts.phone = Some(Box::new(app.clone())));
-    let start = femtochess_core::shakmaty::Board::new();
+    let start = Board::new();
     device.show(&start);
     device.until(Device::players_turn);
 
@@ -82,4 +83,36 @@ fn a_phone_app_takes_the_board_over_for_a_while() {
     device.until(Device::players_turn);
     device.play("d2d4");
     device.until(|device| device.plies() == 1);
+}
+
+/// An app that connects while the engine thinks: the search stops, a browser may start nothing,
+/// and the game goes on once the app is gone.
+#[test]
+fn a_phone_app_waits_for_no_engine() {
+    let card = Card::new("phone-thinking");
+    card.add_engines();
+    let app = PhoneApp::default();
+    let mut setup = Setup::on(&card);
+    setup.capabilities.ble = true;
+    let mut device = setup.start_with(|parts| parts.phone = Some(Box::new(app.clone())));
+    device.show(&Board::new());
+    device.until(Device::players_turn);
+    device.cast.hold("Maia");
+    device.play("e2e4");
+    device.until(|device| device.cast.holds_one());
+    app.does(BleEvent::Connected);
+    device.tick();
+    assert!(!device.cast.holds_one(), "stopped");
+    assert!(device.session().suspended());
+    let state = device.state();
+    assert_eq!(state.review_ready, Some(false));
+    assert_eq!(state.practice_ready, Some(false));
+    device.cast.release("Maia");
+    device.ticks(20);
+    assert!(!device.engine_moved());
+    app.does(BleEvent::Disconnected);
+    device.tick();
+    device.show(device.session().game().current().board());
+    device.until(Device::engine_moved);
+    assert_eq!(device.plies(), 1);
 }

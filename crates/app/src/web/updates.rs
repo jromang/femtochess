@@ -1,19 +1,15 @@
 //! The updates from a browser: the touchscreen's own plan. Only the device confirms a restart.
 
+use femtochess_ui_model::{Command, Language, UpdateState, UpdatesView};
 use femtochess_web::Outcome;
 use femtochess_web::api::{self, Offer, Reply, WebError};
 
-use crate::ui_model::{Language, UpdatesView};
-use crate::{App, Command, UpdateState};
+use crate::App;
 
 /// The lines of a page: the answer stays small even for a release with many optional items.
 const PAGE: usize = 12;
 
 impl App {
-    fn updates_enabled(&self) -> bool {
-        self.capabilities.wifi && self.updates.is_some()
-    }
-
     fn may_choose_offers(&self) -> bool {
         self.updates_enabled() && self.ui.update_idle() && !self.ui.game_in_progress(&self.session)
     }

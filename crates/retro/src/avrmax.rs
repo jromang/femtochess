@@ -24,10 +24,11 @@
 use std::sync::Arc;
 
 use crate::cpu::avr8::{self, Bus, Port};
+use crate::devices::hd44780::Hd44780;
+use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hd44780::Hd44780;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Lamps;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -122,7 +123,7 @@ struct Io {
     mux: u8,
     /// The LED digits' segments: port D, active low.
     segments: u8,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     /// The CD4094 shift register and its clock, the LCD's enable.
     shift: u8,
     shift_clock: bool,
@@ -170,7 +171,7 @@ impl Bus for Io {
                 self.mux = !value & 0x0f;
                 if !self.lcd {
                     self.lamps
-                        .drive(self.now, u16::from(self.mux), self.segments);
+                        .drive(self.now, u32::from(self.mux), u32::from(self.segments));
                 }
             }
             Port::D => {
@@ -179,7 +180,7 @@ impl Bus for Io {
                 } else {
                     self.segments = !value;
                     self.lamps
-                        .drive(self.now, u16::from(self.mux), self.segments);
+                        .drive(self.now, u32::from(self.mux), u32::from(self.segments));
                 }
             }
             Port::B => {}
@@ -199,7 +200,6 @@ pub struct Machine {
     cpu: avr8::Cpu,
     io: Io,
     cycles: u64,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -215,7 +215,7 @@ impl Machine {
                 keys: [0; 4],
                 mux: 0,
                 segments: 0,
-                lamps: Lamps::default(),
+                lamps: LedMatrix::new(8),
                 shift: 0,
                 shift_clock: false,
                 enable: false,
@@ -223,7 +223,6 @@ impl Machine {
                 now: 0,
             },
             cycles: 0,
-            looked: 0,
         }
     }
 
@@ -253,10 +252,8 @@ impl Machine {
             return [0x10, 0x11, 0x12, 0x13].map(|a| self.io.display.ddram(a));
         }
         let now = self.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        let leds = self.io.lamps.take(since, now);
-        let lit = crate::fairchild::lit(&leds, 4);
-        [lit[0], lit[1], lit[2], lit[3]]
+        let leds = self.io.lamps.look(now);
+        leds.brightest()
     }
 
     /// The ATM18's LCD, its four lines of 20 characters (printable ones, `?` for the others).
@@ -281,7 +278,7 @@ impl Machine {
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key, and the pause after it (Ronco's interface).
 const HOLD: f64 = 0.05;
@@ -333,10 +330,7 @@ impl Keypad for Machine {
         let (from, to) = if self.model.lcd() {
             (square_of_chars(d[0], d[1])?, square_of_chars(d[2], d[3])?)
         } else {
-            (
-                keypad::square_shown(d[0], d[1])?,
-                keypad::square_shown(d[2], d[3])?,
-            )
+            (seg7::square(d[0], d[1])?, seg7::square(d[2], d[3])?)
         };
         move_from_to(position, from, to, None)
     }

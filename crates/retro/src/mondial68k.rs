@@ -19,11 +19,14 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Square};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
+use crate::devices::pcf2112::Pcf2112;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
+use crate::mephisto::Key;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run68k::{Leds, Timebase};
+use crate::run68k::Timebase;
 
 /// The CPU clock: 12 MHz.
 pub const CLOCK: u64 = 12_000_000;
@@ -66,42 +69,6 @@ fn row_bit(key: Key) -> (usize, u8) {
     }
 }
 
-/// The PCF2112 LCD driver: 32 segments shifted in serially while DLEN is high (after a
-/// leading 0), loaded into the output latch by a clock pulse once DLEN is low.
-#[derive(Clone, Debug, Default)]
-struct Pcf2112 {
-    shift: u64,
-    count: u32,
-    clb: bool,
-    data: bool,
-    dlen: bool,
-    segments: u32,
-}
-
-impl Pcf2112 {
-    fn clb(&mut self, state: bool) {
-        let rise = state && !self.clb;
-        self.clb = state;
-        if !rise {
-            return;
-        }
-        if self.dlen {
-            if (self.data && self.count == 0) || self.count > 34 {
-                return;
-            }
-            self.shift |= u64::from(self.data) << self.count;
-            self.count += 1;
-        } else {
-            // The load bit selects the one backplane's latch.
-            if self.count == 34 && self.shift & (1 << 33) != 0 {
-                self.segments = (self.shift >> 1) as u32;
-            }
-            self.shift = 0;
-            self.count = 0;
-        }
-    }
-}
-
 /// The memories: the program's two ROMs, interleaved, and the RAM.
 #[derive(Clone)]
 struct Memory {
@@ -133,7 +100,7 @@ struct Io {
     /// Keys held down, by row.
     keys: [u8; 4],
     /// LEDs seen at the looks: the files' in the first byte, the ranks' in the second.
-    lit: Leds,
+    lit: LedSampler<8, 16>,
 }
 
 impl Io {
@@ -162,9 +129,9 @@ impl Io {
             self.latch &= !bit;
         }
         match output {
-            0 => self.lcd.clb(state),
-            1 => self.lcd.data = state,
-            2 => self.lcd.dlen = state,
+            0 => self.lcd.set_clb(state),
+            1 => self.lcd.set_data(state),
+            2 => self.lcd.set_dlen(state),
             _ => {}
         }
     }
@@ -212,10 +179,10 @@ impl Io68k for Io {
 
     /// The LEDs lit now: the row bits of the input selection, a low bit of the board's.
     fn sample(&mut self) {
-        let on = u64::from(!self.board_mux);
-        let files = if self.input_mux & 0x40 != 0 { on } else { 0 };
-        let ranks = if self.input_mux & 0x80 != 0 { on } else { 0 };
-        self.lit.sample(files | ranks << 8);
+        self.lit.sample(
+            u32::from(self.input_mux >> 6 & 3),
+            u32::from(!self.board_mux),
+        );
     }
 }
 
@@ -251,7 +218,7 @@ impl Machine {
             board_mux: 0xff,
             pressed: Bitboard::EMPTY,
             keys: [0; 4],
-            lit: Leds::default(),
+            lit: LedSampler::default(),
         };
         let mut cpu = Processor::new(m68k::Model::M68000);
         cpu.reset(&mut mem.bus(&mut pins, &mut io));
@@ -298,32 +265,23 @@ impl Machine {
 
     /// The LEDs seen lit since the last call: files a to h, ranks 1 to 8.
     pub fn take_lit(&mut self) -> (u8, u8) {
-        let lit = self.io.lit.take().0;
-        (lit as u8, (lit >> 8) as u8)
+        let lit = self.io.lit.take(BOARD_SHARE);
+        (lit.row(0) as u8, lit.row(1) as u8)
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns.
     pub fn display(&self) -> [u8; 4] {
-        let data = self.io.lcd.segments & 0x7fff_ffff;
-        [0, 1, 2, 3].map(|i| {
-            let v = (data >> (8 * i)) as u8;
-            // MAME's bitswap<8>(v, 7,4,5,0,1,2,3,6).
-            (v & 0x80)
-                | (v >> 4 & 1) << 6
-                | (v & 0x20)
-                | (v & 1) << 4
-                | (v >> 1 & 1) << 3
-                | (v & 0x04)
-                | (v >> 3 & 1) << 1
-                | (v >> 6 & 1)
-        })
+        let mut digits = self.io.lcd.digits();
+        // The last one has no dot.
+        digits[3] &= 0x7f;
+        digits
     }
 
     /// The display as text: 7-segment patterns read as letters and digits, `?` otherwise.
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }
@@ -333,7 +291,7 @@ impl Machine {
 use shakmaty::{Chess, File, Move, Rank, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::pressure::{self, FINGER, PressureBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key when typing a level or asking the machine.
 const TYPING: f64 = 0.5;

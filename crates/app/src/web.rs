@@ -6,21 +6,45 @@ mod state;
 mod updates;
 pub(super) mod words;
 
+use std::collections::BTreeSet;
+
 use femtochess_core::game::Game;
-use femtochess_core::shakmaty::{Chess, EnPassantMode, fen::Fen};
+use femtochess_core::preferences::{self, Opponent};
+use femtochess_core::reader::BoardRequest;
+use femtochess_core::session::Phase;
+use femtochess_core::shakmaty::fen::Fen;
+use femtochess_core::shakmaty::uci::UciMove;
+use femtochess_core::shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
 use femtochess_core::{board::Orientation, commands::Mode, repertoire};
 use femtochess_retro::{cartridge, rom};
+use femtochess_ui_model::{Command, Found, HostEvent, Restored, WebNews, text};
 use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError};
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
-use ui_model::{Found, HostEvent, Restored, WebNews, text};
 
-use super::{
-    App, BoardRequest, CastlingMode, Color, Command, Duration, Opponent, Phase, Position, UciMove,
-    engines, preferences, rom_cache, ui_model,
-};
+use crate::activity::Activity;
+use crate::{App, engines, rom_cache};
 
 /// The longest game that a browser may hand over, in half-moves.
 const LONGEST_LINE: usize = 512;
+
+/// FemtoChess Web on the device: off at each start.
+pub(super) struct Companion {
+    server: Option<Server>,
+    /// Where it listens: 0, any free port.
+    port: u16,
+    /// The cartridges of the card whose archive verified.
+    cartridges: BTreeSet<&'static str>,
+}
+
+impl Companion {
+    pub(super) fn new(port: Option<u16>, cartridges: BTreeSet<&'static str>) -> Companion {
+        Companion {
+            server: None,
+            port: port.unwrap_or(femtochess_web::PORT),
+            cartridges,
+        }
+    }
+}
 
 /// Use the same legality checks for preview, play and analysis.
 pub(super) fn diagram(fen: &str) -> Result<Chess, WebError> {
@@ -63,15 +87,15 @@ fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
 
 impl App {
     pub(super) fn toggle_web(&mut self) {
-        self.web_lights = Duration::ZERO;
-        if self.web.take().is_some() {
+        self.board.end_test();
+        if self.web.server.take().is_some() {
             self.stop_variation();
             self.tell(HostEvent::Web(WebNews::Closed));
             return;
         }
         let ip = self
-            .local_network
-            .as_ref()
+            .services
+            .local()
             .and_then(|n| n.local_ip())
             .or_else(|| {
                 if cfg!(target_os = "espidf") {
@@ -86,8 +110,9 @@ impl App {
             self.tell(HostEvent::Web(WebNews::NoAddress));
             return;
         };
-        let card = self.card.then(|| self.files.root().to_path_buf());
-        match Server::start_with(ip, self.web_port, card, |run| {
+        let files = self.records.files();
+        let card = self.records.has_card().then(|| files.root().to_path_buf());
+        match Server::start_with(ip, self.web.port, card, |run| {
             self.threads
                 .spawn(femtochess_platform::WEB_THREAD, run)
                 .map(drop)
@@ -98,7 +123,7 @@ impl App {
                     code: server.pairing_code().map(String::from),
                 };
                 self.tell(HostEvent::Web(news));
-                self.web = Some(server);
+                self.web.server = Some(server);
             }
             Err(error) => {
                 log::warn!("web: start on {ip}: {error}");
@@ -109,11 +134,11 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
-        let Some(server) = self.web.as_ref() else {
+        let Some(server) = self.web.server.as_ref() else {
             return;
         };
         if cfg!(target_os = "espidf")
-            && self.local_network.as_ref().and_then(|n| n.local_ip()) != Some(server.ip)
+            && self.services.local().and_then(|n| n.local_ip()) != Some(server.ip)
         {
             self.toggle_web();
             return;
@@ -133,7 +158,7 @@ impl App {
 
     /// FemtoChess Web's server, while it is on.
     pub fn web_server(&self) -> Option<&Server> {
-        self.web.as_ref()
+        self.web.server.as_ref()
     }
 
     /// Does what a browser asks, as far as it may, and answers it.
@@ -183,11 +208,11 @@ impl App {
 
     /// The board is this application's: neither an online game nor a phone's app uses it.
     pub(super) fn has_board(&self) -> Result<(), WebError> {
-        self.not_online()?;
-        if self.ui.phone_mode() {
-            return Err(WebError::PhoneInUse);
+        match self.activity() {
+            Activity::Online => Err(WebError::OnlineGame),
+            Activity::Phone => Err(WebError::PhoneInUse),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn no_game_in_progress(&self) -> Result<(), WebError> {
@@ -199,7 +224,7 @@ impl App {
     }
 
     fn has_card(&self) -> Result<(), WebError> {
-        if self.card {
+        if self.records.has_card() {
             Ok(())
         } else {
             Err(WebError::NoCard)
@@ -329,9 +354,14 @@ impl App {
             Asked::ToggleFavourite { program } => settings::favourite(&program),
 
             Asked::FlashLights => return self.flash_lights(),
-            Asked::OpenWifi => available(self.wifi.is_some(), Command::OpenWifi),
-            Asked::OpenLichess => available(self.lichess.is_some(), Command::OpenLichessAccount),
-            Asked::OpenComputers => available(self.computers.is_some(), Command::OpenComputers),
+            Asked::OpenWifi => available(self.services.wifi().is_some(), Command::OpenWifi),
+            Asked::OpenLichess => available(
+                self.services.lichess().is_some(),
+                Command::OpenLichessAccount,
+            ),
+            Asked::OpenComputers => {
+                available(self.services.computers().is_some(), Command::OpenComputers)
+            }
 
             Asked::OpenUpdates { revision } => self.open_updates(revision),
             Asked::CheckUpdates { revision } => self.update(revision, Command::CheckUpdates),
@@ -380,7 +410,7 @@ impl App {
 
     fn pause(&self) -> Result<Command, WebError> {
         self.is_running()?;
-        if self.session.board_lost() && self.occupancy.is_none() {
+        if self.session.board_lost() && self.board.occupancy().is_none() {
             return Err(WebError::BoardDisconnected);
         }
         Ok(Command::OpenSetup)
@@ -417,7 +447,7 @@ impl App {
     fn play_from(&mut self, game: &Game, confirmed: Confirmation) -> Outcome {
         self.is_confirmed(confirmed)?;
         self.follow_on_board(game)?;
-        let orientation = if self.occupancy.is_some() {
+        let orientation = if self.board.occupancy().is_some() {
             Orientation::WhiteBottom
         } else {
             self.session.orientation()
@@ -447,23 +477,24 @@ impl App {
     }
 
     /// Tells a board that only knows which squares are taken what stands on them.
-    fn follow_on_board(&self, game: &Game) -> Result<(), WebError> {
-        if self.occupancy.is_none() {
+    fn follow_on_board(&mut self, game: &Game) -> Result<(), WebError> {
+        if self.board.occupancy().is_none() {
             return Ok(());
         }
         let follow = BoardRequest::Follow(Box::new(game.current().clone()));
-        self.board_requests
-            .as_ref()
-            .and_then(|requests| requests.send(follow).ok())
-            .ok_or(WebError::BoardDisconnected)
+        if self.board.ask(follow) {
+            Ok(())
+        } else {
+            Err(WebError::BoardDisconnected)
+        }
     }
 
     fn flash_lights(&mut self) -> Outcome {
-        if self.board_requests.is_none() || self.session.board_lost() {
+        if !self.board.listens() || self.session.board_lost() {
             return Err(WebError::BoardDisconnected);
         }
         self.no_game_in_progress()?;
-        self.web_lights = self.now() + Duration::from_secs(3);
+        self.board.test_lights(self.now());
         Ok(Reply::Done)
     }
 
@@ -471,10 +502,10 @@ impl App {
 
     fn restore_record(&mut self, staged: StagedRecord) -> Outcome {
         self.may_change_progress()?;
-        if self.scripted {
+        if !self.records.writes() {
             return Err(WebError::NotAvailable);
         }
-        match staged.commit(&mut self.files)? {
+        match staged.commit(self.records.files_mut())? {
             RecordData::Settings(prefs) => {
                 self.tell(HostEvent::Restored(Restored::Preferences(prefs)));
                 self.apply_preferences();
@@ -524,13 +555,13 @@ impl App {
             }
             for &module in cartridge::options(program) {
                 if rom::archive_set(module) == set {
-                    self.cartridges.insert(module);
+                    self.web.cartridges.insert(module);
                 }
             }
         }
         let offered = rom_cache::Offered {
             programs: installed,
-            modules: self.cartridges.clone(),
+            modules: self.web.cartridges.clone(),
         };
         let modules = engines::vintage_modules(&offered);
         self.tell(HostEvent::Found(Found::VintageModules(modules)));

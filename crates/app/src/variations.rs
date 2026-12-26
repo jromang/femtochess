@@ -486,6 +486,10 @@ impl App {
         if explorer.is_reading() || explorer.is_searching() || explorer.policy.is_some() {
             return;
         }
+        // An engine beside the opponent takes its memory after it.
+        if self.roster.is_building() {
+            return;
+        }
         let stage = explorer.active.as_ref().map(|t| t.stage);
         if stage == Some(Stage::Read) && self.gather() {
             return;

@@ -9,7 +9,9 @@ use std::thread::JoinHandle;
 use femtochess_app::Makers;
 use femtochess_core::preferences::{Opponent, Preferences, TutorLevel};
 use femtochess_core::session::Phase;
+use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Position};
+use femtochess_engines::polyglot::Entry;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::{Engine, Limits, SearchResult};
 use femtochess_platform::{Secrets, Threads};
@@ -397,4 +399,154 @@ fn an_opponent_without_a_thread_is_tried_again() {
         device.cast.events(),
         ["Maia built", "Maia dropped", "Gaia built"]
     );
+}
+
+/// The application goes on while the new opponent is built: its screens, its clock, the player's
+/// first move, which the new one answers once it is there.
+#[test]
+fn the_application_goes_on_while_a_new_opponent_is_built() {
+    for (old, new, name, events) in [
+        (
+            Opponent::Strong,
+            Opponent::HumanLike,
+            "Maia 1500",
+            ["Gaia built", "Gaia dropped", "Maia built"],
+        ),
+        (
+            Opponent::HumanLike,
+            Opponent::Strong,
+            "Gaia",
+            ["Maia built", "Maia dropped", "Gaia built"],
+        ),
+    ] {
+        let card = Card::new(&format!("goes-on-{new:?}"));
+        let mut device = against(&card, old).play();
+        let big = if new == Opponent::Strong {
+            "Gaia"
+        } else {
+            "Maia"
+        };
+        device.cast.hold_building(big);
+        device.new_game_against(new);
+        assert_eq!(device.opponent(), name);
+        assert_eq!(device.cast.events(), events[..2], "the old one is gone");
+        device.until(Device::players_turn);
+        device.play("e2e4");
+        device.ticks(40);
+        assert_eq!(device.session().phase(), Phase::EngineThinking);
+        assert_eq!(device.cast.events(), events[..2]);
+        device.cast.release_building(big);
+        device.until(Device::engine_moved);
+        assert_eq!(device.cast.events(), events);
+        assert_eq!(device.cast.asked(big), 1);
+        assert_eq!(device.cast.most(), 1);
+    }
+}
+
+/// The player changes their mind while the new opponent is built, and again: each goes, given up
+/// or built, before the next is built. Never two big ones at once, and no move of one that went.
+#[test]
+fn opponents_changed_as_they_are_built_are_never_there_together() {
+    let card = Card::new("changes-of-mind");
+    let mut device = against(&card, Opponent::Vintage).play();
+    for _ in 0..2 {
+        device.cast.hold_building("Maia");
+        device.new_game_against(Opponent::HumanLike);
+        device.until(Device::players_turn);
+        device.play("e2e4");
+        device.ticks(2);
+        device.cast.hold_building("Gaia");
+        device.new_game_against(Opponent::Strong);
+        device.show(&Board::new());
+        device.until(Device::players_turn);
+        device.play("d2d4");
+        device.ticks(2);
+        assert_eq!(device.session().phase(), Phase::EngineThinking);
+        device.new_game_against(Opponent::Vintage);
+        device.show(&Board::new());
+    }
+    let round = ["Maia given up", "Gaia built", "Gaia dropped"];
+    assert_eq!(device.cast.events(), [round, round].concat());
+    device.new_game_against(Opponent::HumanLike);
+    answered(&mut device);
+    assert_eq!(device.cast.events()[6..], ["Maia built"]);
+    assert_eq!(device.cast.most(), 1);
+    assert_eq!(device.cast.asked("Maia"), 1);
+}
+
+/// The provisional engine in the place of one that cannot be built plays from the preferences'
+/// opening book.
+#[test]
+fn the_provisional_engine_in_maias_place_has_the_preferences_book() {
+    let card = Card::new("provisional-book");
+    let mut position = Chess::default();
+    let play = |position: &mut Chess, uci: &str| {
+        let uci: UciMove = uci.parse().expect("UCI");
+        let m = uci.to_move(position).expect("legal");
+        position.play_unchecked(m);
+        m
+    };
+    play(&mut position, "e2e4");
+    let key = femtochess_polyglot::key(&position);
+    let odd = play(&mut position, "h7h5");
+    let entry = Entry {
+        key,
+        raw_move: femtochess_polyglot::encode(odd),
+        weight: 1,
+        learn: 0,
+    };
+    card.write("books/engine/odd.bin", entry.to_bytes());
+    card.add_engines();
+    card.prefer(&Preferences {
+        opponent: Opponent::HumanLike,
+        book: Some("odd.bin".into()),
+        ..Preferences::default()
+    });
+    let mut device = Setup::on(&card).engines(unreadable_maia).play();
+    device.until_told(|device| device.opponent() == Provisional::NAME);
+    answered(&mut device);
+    assert_eq!(device.session().phase(), Phase::EngineMoveToPlay(odd));
+}
+
+/// The tutor's own Maia, beside Gaia where both fit, is read once Gaia is built: Gaia's memory
+/// first, at the start and after a change of opponent.
+#[test]
+fn the_tutors_maia_waits_for_gaia_the_opponent_to_be_built() {
+    let card = Card::new("tutor-in-turn");
+    card.add_engines();
+    card.prefer(&Preferences {
+        opponent: Opponent::Strong,
+        tutor: TutorLevel::Mistakes,
+        ..Preferences::default()
+    });
+    let setup = Setup::on(&card)
+        .engines(|cast| cast.makers(Policied::maia, Seer::gaia))
+        .together(true);
+    setup.cast.hold_building("Gaia");
+    let mut device = setup.play();
+    device.ticks(20);
+    assert!(device.cast.events().is_empty());
+    device.cast.release_building("Gaia");
+    device.until(|device| device.cast.events().len() == 2);
+    assert_eq!(device.cast.events(), ["Gaia built", "Maia built"]);
+
+    device.new_game_against(Opponent::HumanLike);
+    device.ticks(2);
+    let before = device.cast.events().len();
+    device.cast.hold_building("Gaia");
+    device.new_game_against(Opponent::Strong);
+    device.show(&Board::new());
+    device.until(Device::players_turn);
+    device.play("d2d4");
+    device.ticks(20);
+    let events = device.cast.events()[before..].to_vec();
+    assert!(!events.contains(&"Maia built".to_string()), "{events:?}");
+    device.cast.release_building("Gaia");
+    device.until(Device::engine_moved);
+    device.play_engines_move();
+    device.until(Device::players_turn);
+    device.ticks(20);
+    let events = device.cast.events();
+    assert_eq!(events[events.len() - 2..], ["Gaia built", "Maia built"]);
+    assert_one_of_each(&device);
 }

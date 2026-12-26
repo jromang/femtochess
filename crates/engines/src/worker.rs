@@ -180,6 +180,12 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         }))
     }
 
+    /// Whether the engine is still being built on the thread, as far as was read
+    /// ([`EngineWorker::try_built`]).
+    pub fn is_building(&self) -> bool {
+        self.built.is_some()
+    }
+
     /// The engine's name; empty while it is being built ([`EngineWorker::wait_built`]).
     pub fn name(&self) -> &str {
         &self.name

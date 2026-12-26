@@ -27,6 +27,8 @@ const AFTER_STOP: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(30);
 /// And when there is no engine here to play meanwhile.
 const RETRY_ALONE: Duration = Duration::from_secs(4);
+/// A computer's engine that has not said its name yet.
+pub const UNNAMED: &str = "Engine";
 /// A pairing given up on the board.
 pub const CANCELLED: &str = "cancelled";
 
@@ -244,7 +246,7 @@ impl RemoteEngine {
         }
         let computer = computer.to_string();
         send(conn.as_mut(), "uci")?;
-        let mut name = String::from("Engine");
+        let mut name = String::from(UNNAMED);
         loop {
             let line = reader.wait_line(conn.as_mut(), ANSWER * 2)?;
             if let Some(given) = line.strip_prefix("id name ") {
@@ -461,7 +463,7 @@ impl std::fmt::Debug for RemoteOrLocal {
 
 impl RemoteOrLocal {
     pub fn new(connect: Connect, local: Option<Box<dyn Engine>>) -> RemoteOrLocal {
-        let name = local.as_ref().map_or("Engine", |e| e.name()).to_string();
+        let name = local.as_ref().map_or(UNNAMED, |e| e.name()).to_string();
         RemoteOrLocal {
             connect,
             remote: None,
@@ -516,7 +518,7 @@ impl RemoteOrLocal {
             None => self
                 .local
                 .as_ref()
-                .map_or("Engine", |e| e.name())
+                .map_or(UNNAMED, |e| e.name())
                 .to_string(),
         };
         self.remote.as_mut()

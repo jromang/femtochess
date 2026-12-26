@@ -196,7 +196,7 @@ impl App {
                     depth: (!infinite).then_some(depth),
                     ..Limits::default()
                 };
-                let Some(worker) = self.roster.worker(on, elo) else {
+                let Some(worker) = self.roster.worker_in_turn(on, elo) else {
                     return;
                 };
                 worker.analyze(id, position.clone(), history, limits, lines, infos);
@@ -218,7 +218,7 @@ impl App {
                     depth: Some(depth),
                     ..Limits::default()
                 };
-                let Some(worker) = self.roster.worker(on, elo) else {
+                let Some(worker) = self.roster.worker_in_turn(on, elo) else {
                     return;
                 };
                 // A search, which answers once over: done, even without a score (a computer
@@ -255,7 +255,7 @@ impl App {
         let id = self.tutor.id();
         let elo = self.ui.preferences().elo;
         let replies = self.roster.policies();
-        let Some(worker) = self.roster.worker(on, elo) else {
+        let Some(worker) = self.roster.worker_in_turn(on, elo) else {
             return;
         };
         worker.policy(

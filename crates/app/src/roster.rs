@@ -5,7 +5,6 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
 
 use femtochess_core::preferences::{Opponent, Preferences, VintageSpeed};
-use femtochess_engines::Engine;
 use femtochess_engines::provisional::Provisional;
 use femtochess_platform::{ENGINE_THREAD, Threads};
 use femtochess_storage::FolderFiles;
@@ -69,8 +68,7 @@ impl<T> Default for Inbox<T> {
     }
 }
 
-/// The opponent's name, once its engine is built when it is known only then; its Elo if it is
-/// Maia.
+/// The opponent's name, and its Elo if it is Maia.
 #[derive(Debug)]
 struct Identity {
     name: String,
@@ -121,9 +119,9 @@ pub(crate) struct EngineRoster {
 }
 
 impl EngineRoster {
-    /// Starts the first opponent. Maia and the card's Gaia are read on their thread while the
-    /// start goes on: their names are known, and a first search waits for them. The provisional
-    /// engine takes the place of one that cannot be built.
+    /// Starts the first opponent. Maia and Gaia are read on their thread while the start goes on,
+    /// and a first search waits for them there. The provisional engine takes the place of one that
+    /// cannot be built.
     pub(crate) fn start(
         engines: Engines,
         threads: Arc<dyn Threads>,
@@ -133,40 +131,23 @@ impl EngineRoster {
     ) -> Result<EngineRoster, Error> {
         let spec = OpponentSpec::of(prefs, engines.plays(prefs.opponent));
         let replies = Inbox::default();
-        let Plan {
-            ready,
-            elo: maia_elo,
-            book,
-        } = engines.build(&spec, prefs.elo);
-        let known = match (&ready, maia_elo) {
-            (Ready::Built(_), _) => None,
-            (Ready::Make { .. }, Some(elo)) => Some(format!("Maia {elo}")),
-            (Ready::Make { .. }, None) if engines.computer.is_none() => {
-                Some(femtochess_ui_model::text::GAIA.to_string())
-            }
-            (Ready::Make { .. }, None) => None,
-        };
-        let ready = match known {
-            Some(_) => or_provisional(ready, engines.seed),
-            None => ready,
-        };
-        let mut opponent = launch(threads.as_ref(), ready, replies.sender.clone())?;
-        let name = match known {
-            Some(name) => name,
-            None => opponent.wait_built()?.to_string(),
-        };
+        let plan = engines.build(&spec, prefs.elo);
+        let opponent = launch(threads.as_ref(), plan.ready, replies.sender.clone())?;
         Ok(EngineRoster {
             engines,
             threads,
             pace,
             together,
             spec,
-            identity: Identity { name, maia_elo },
+            identity: Identity {
+                name: plan.name,
+                maia_elo: plan.elo,
+            },
             opponent: Some(opponent),
             analyst: None,
             judge: None,
             tutors_maia: None,
-            book,
+            book: plan.book,
             replies,
             infos: Inbox::default(),
             policies: Inbox::default(),
@@ -263,6 +244,27 @@ impl EngineRoster {
         self.current_mut(place)
     }
 
+    /// The opponent is still being built on its thread.
+    pub(crate) fn is_building(&self) -> bool {
+        self.opponent
+            .as_ref()
+            .is_some_and(EngineWorker::is_building)
+    }
+
+    /// As [`EngineRoster::worker`], for the tutor, which asks again at each tick: no engine is
+    /// started beside an opponent that is still being built. The opponent takes its memory first,
+    /// Gaia its table above all, a block that nothing may have cut into.
+    pub(crate) fn worker_in_turn(
+        &mut self,
+        role: Role,
+        maia_elo: u32,
+    ) -> Option<&mut EngineWorker> {
+        if self.is_building() && self.current(role).is_none() {
+            return None;
+        }
+        self.worker(role, maia_elo)
+    }
+
     /// A Maia to compare the moves of players: a paused game can lend its own, and the tutor's is
     /// read only where both fit.
     pub(crate) fn comparison_maia(&mut self, elo: u32) -> Option<&mut EngineWorker> {
@@ -324,11 +326,9 @@ impl EngineRoster {
         }
         close(&mut self.analyst);
         let plan = self.engines.build(&self.spec, maia.elo);
-        let ready = or_provisional(plan.ready, self.engines.seed);
-        match launch(self.threads.as_ref(), ready, self.replies.sender.clone()) {
-            Ok(worker) => {
+        match self.start_opponent(plan) {
+            Ok(()) => {
                 info!("engine: {} comes back", self.name());
-                self.opponent = Some(worker);
                 self.set_maia(maia);
             }
             Err(e) => warn!("engine: {e}"),
@@ -357,7 +357,9 @@ impl EngineRoster {
     /// The opponent before goes first, its memory given back, and the analysing Gaia
     /// too before Gaia (Gaia's network and stop flag are the process's: one Gaia at a time), or
     /// before Maia where they do not fit together (one big engine at a time); the tutor's own
-    /// Maia before Maia. The provisional engine plays if the new one cannot be built.
+    /// Maia before Maia. A big one is then built on its thread while the application goes on: a
+    /// search waits for it there. What stops here is the time for the old one to stop, or to be
+    /// built if it still was and does not give up.
     fn replace_opponent(&mut self, wanted: OpponentSpec, elo: u32) {
         let begun = Instant::now();
         close(&mut self.opponent);
@@ -375,27 +377,22 @@ impl EngineRoster {
         }
         let plan = self.engines.build(&wanted, elo);
         if let Err(e) = self.start_opponent(plan) {
-            warn!("engine: {e}; the provisional engine plays");
-            let provisional = self.engines.provisional();
-            if let Err(e) = self.start_opponent(provisional) {
-                warn!("engine: {e}");
-            }
+            warn!("engine: {e}");
         }
         self.spec = wanted;
         info!("engine: {}, in {:.1?}", self.name(), begun.elapsed());
     }
 
-    /// Starts the opponent of `plan`, waiting for it to be built.
-    fn start_opponent(&mut self, plan: Plan) -> Result<(), String> {
-        let Plan { ready, elo, book } = plan;
-        let mut worker = launch(self.threads.as_ref(), ready, self.replies.sender.clone())
-            .map_err(|e| e.to_string())?;
+    /// Starts the opponent of `plan`, without waiting for one that is built on its thread.
+    fn start_opponent(&mut self, plan: Plan) -> std::io::Result<()> {
+        // Who plays is known even without a thread for it now: it is brought back later.
         self.identity = Identity {
-            name: worker.wait_built()?.to_string(),
-            maia_elo: elo,
+            name: plan.name,
+            maia_elo: plan.elo,
         };
-        self.book = book;
-        self.opponent = Some(worker);
+        self.book = plan.book;
+        let replies = self.replies.sender.clone();
+        self.opponent = Some(launch(self.threads.as_ref(), plan.ready, replies)?);
         Ok(())
     }
 
@@ -485,8 +482,10 @@ impl EngineRoster {
         self.policies.sender.clone()
     }
 
-    /// The engines built on their threads since the last time.
-    pub(crate) fn follow_built(&mut self) {
+    /// The engines built on their threads since the last time: whether the provisional engine
+    /// plays in the place of one that could not be, from the preferences' book.
+    pub(crate) fn follow_built(&mut self) -> bool {
+        let mut replaced = false;
         if let Some(built) = self.opponent.as_mut().and_then(EngineWorker::try_built) {
             match built {
                 Ok(took) => {
@@ -498,6 +497,10 @@ impl EngineRoster {
                             name: Provisional::NAME.to_string(),
                             maia_elo: None,
                         };
+                        if let Some(book) = self.book.as_mut() {
+                            book.serve();
+                        }
+                        replaced = true;
                     }
                     info!("engine: {} built in {took:.1?}", self.name());
                 }
@@ -519,6 +522,7 @@ impl EngineRoster {
                 None => {}
             }
         }
+        replaced
     }
 
     /// In Gaia's place, a computer's engine and the device's own take turns as the computer
@@ -553,24 +557,5 @@ fn launch(
         Ready::Make { thread, make } => {
             EngineWorker::build_on(make, replies, |run| threads.spawn(thread, run))
         }
-    }
-}
-
-/// `ready`, with the provisional engine in its place if it cannot be built (Maia's weights gone
-/// from the card): the opponent brought back without waiting always plays.
-fn or_provisional(ready: Ready, seed: u64) -> Ready {
-    match ready {
-        Ready::Make { thread, make } => Ready::Make {
-            thread,
-            make: Box::new(move |stop| {
-                make(stop).or_else(|e| {
-                    if !stop.is_stopped() {
-                        warn!("engine: {e}; the provisional engine plays");
-                    }
-                    Ok(Box::new(Provisional::new(seed)) as Box<dyn Engine>)
-                })
-            }),
-        },
-        built @ Ready::Built(_) => built,
     }
 }

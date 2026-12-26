@@ -69,7 +69,7 @@ again before increasing either table or adding large allocations.
 
 **Maia in int8 and Gaia together** (#155, #90; decided on 2026-12-17). Maia runs in int8 on the
 PIE ([Maia's int8 kernels](kernels.md#maias-int8-kernels-155)), which leaves room for Gaia beside it: `capabilities()` says
-`maia_and_gaia: true`, and the application keeps both in memory (`crates/app`, `App`). The
+`maia_and_gaia: true`, and the application keeps both in memory (`crates/app`, `EngineRoster`). The
 analysing Gaia (the tutor's judge, a hint, the analysis modes, Home's Analyse) is built beside Maia
 the opponent and stays; a Maia of the tutor's own is built beside a Gaia opponent or a vintage
 machine, for the players' share. Nothing is put away or read again any more. One Gaia at a time
@@ -154,7 +154,8 @@ from the card, as at 20 MHz (it is now read at 40 MHz when it can, [The SD card]
 | The tutor's Maia, beside Gaia (on the second core, beside Gaia's analysis) | 3 to 5 s | 10.7 to 12.4 s |
 
 The log has the real ones: `the application started in …, its engine built in …` (the first
-engine), `engine: …, in …` (a new opponent, the old one's end included), `analysis: Gaia built in
+engine), `engine: …, in …` (a new opponent chosen: how long the interface waited for the old one's end),
+`engine: … built in …` (the new one, on its thread), `analysis: Gaia built in
 …, beside …`, `tutor: its Maia built in …, beside …`.
 
 **On a board where Maia and Gaia would not fit** (`maia_and_gaia` false: the CoreP4X while its

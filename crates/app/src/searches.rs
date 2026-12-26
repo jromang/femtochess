@@ -198,7 +198,10 @@ impl App {
 
     /// What the engines found and answered since the last tick.
     pub(super) fn follow_engines(&mut self) {
-        self.roster.follow_built();
+        if self.roster.follow_built() {
+            let prefs = self.ui.preferences();
+            self.roster.follow_book(prefs, self.records.files());
+        }
         while let Some(info) = self.roster.next_info() {
             // The tutor's (an opponent's search it hears too), or the session's analysis.
             if let Some(Info { id, analysis }) = self.tutor_info(info)

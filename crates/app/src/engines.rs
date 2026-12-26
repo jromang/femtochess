@@ -22,7 +22,7 @@ use femtochess_platform::{ENGINE_THREAD, Files as _, GAIA_THREAD, LocalNetwork, 
 use femtochess_retro::rom::VerifiedSet;
 use femtochess_retro::{cartridge, machines, rom};
 use femtochess_storage::FolderFiles;
-use femtochess_ui_model::VintageModule;
+use femtochess_ui_model::{VintageModule, text};
 use log::{info, warn};
 
 use crate::makers::{MaiaWeights, Makers};
@@ -103,10 +103,14 @@ pub(crate) enum Ready {
     Make { thread: &'static str, make: Make },
 }
 
-/// An engine ready to start: its Elo if it is Maia, its book if it takes one.
+/// An opponent ready to start: who it is, before it is built; its book if it takes one.
 pub(crate) struct Plan {
     pub ready: Ready,
+    pub name: String,
+    /// Its Elo if it is Maia.
     pub elo: Option<u32>,
+    /// Its opening book, or the one of the provisional engine that takes its place if it cannot be
+    /// built.
     pub book: Option<EngineBook>,
 }
 
@@ -278,6 +282,7 @@ impl Engines {
                 engine.set_option("Level", levels[n].option);
             }
             return Plan {
+                name: engine.name().to_string(),
                 ready: Ready::Built(engine),
                 elo: None,
                 book: None,
@@ -286,21 +291,31 @@ impl Engines {
         // Gaia at full strength, its openings from the Polyglot book as the other engines'.
         if spec.kind == Opponent::Strong {
             let book = book_slot(self.book.as_deref());
+            let name = match (&self.computer, self.has_gaia()) {
+                (Some(_), false) => femtochess_remote::client::UNNAMED,
+                _ => text::GAIA,
+            };
             return Plan {
-                ready: self.gaia(Some(book.slot.clone())),
+                ready: self.or_provisional(self.gaia(Some(book.slot.clone())), &book),
+                name: name.to_string(),
                 elo: None,
                 book: Some(book),
             };
         }
         // Maia at its level, read on its thread; else the provisional engine with a book.
         if let Some(weights) = self.maia_file() {
+            let mut book = book_slot(self.book.as_deref());
+            let maia = Ready::Make {
+                thread: ENGINE_THREAD,
+                make: (self.makers.maia)(weights, elo, self.seed),
+            };
+            let ready = self.or_provisional(maia, &book);
+            book.spare = true;
             return Plan {
-                ready: Ready::Make {
-                    thread: ENGINE_THREAD,
-                    make: (self.makers.maia)(weights, elo, self.seed),
-                },
+                ready,
+                name: format!("Maia {elo}"),
                 elo: Some(elo),
-                book: None,
+                book: Some(book),
             };
         }
         if self.choice.is_none() {
@@ -323,11 +338,33 @@ impl Engines {
     /// The provisional engine, with a book.
     pub(crate) fn provisional(&self) -> Plan {
         let book = book_slot(self.book.as_deref());
-        let engine = WithBook::shared(Provisional::new(self.seed), book.slot.clone(), self.seed);
         Plan {
-            ready: Ready::Built(Box::new(engine)),
+            ready: Ready::Built(provisional(self.seed, book.slot.clone())),
+            name: Provisional::NAME.to_string(),
             elo: None,
             book: Some(book),
+        }
+    }
+
+    /// `ready`, with the provisional engine in its place if it cannot be built (Maia's weights
+    /// gone from the card), playing from `book`: nobody waits for an opponent to be built, and one
+    /// always plays.
+    fn or_provisional(&self, ready: Ready, book: &EngineBook) -> Ready {
+        let (seed, slot) = (self.seed, book.slot.clone());
+        match ready {
+            Ready::Make { thread, make } => Ready::Make {
+                thread,
+                make: Box::new(move |stop| {
+                    make(stop).or_else(|e| {
+                        if stop.is_stopped() {
+                            return Err(e);
+                        }
+                        warn!("engine: {e}; the provisional engine plays");
+                        Ok(provisional(seed, slot))
+                    })
+                }),
+            },
+            built @ Ready::Built(_) => built,
         }
     }
 
@@ -373,6 +410,11 @@ impl Engines {
             _ => MaiaWeights::file(path),
         }
     }
+}
+
+/// The provisional engine, playing from the book in `slot`.
+fn provisional(seed: u64, slot: SharedBook<Box<dyn ReadSeek>>) -> Box<dyn Engine> {
+    Box::new(WithBook::shared(Provisional::new(seed), slot, seed))
 }
 
 /// Maia-3 5M: the human-like opponent's network by default.
@@ -476,9 +518,16 @@ pub(crate) struct EngineBook {
     /// A book file given over the preferences holds the slot until a book is chosen on the
     /// screen or on the board.
     fixed: bool,
+    /// Nobody plays from it: Maia has its own openings. The provisional engine does in its place.
+    spare: bool,
 }
 
 impl EngineBook {
+    /// The provisional engine plays from it, in the place of the engine that could not be built.
+    pub(crate) fn serve(&mut self) {
+        self.spare = false;
+    }
+
     /// The book of the preferences plays from now on, whatever file was given over them.
     pub(crate) fn unfix(&mut self) {
         self.fixed = false;
@@ -486,7 +535,7 @@ impl EngineBook {
 
     /// Puts the preferences' book in the slot, unless a file given over them holds it.
     pub(crate) fn follow(&mut self, preferred: Option<&str>, files: &FolderFiles) {
-        if self.fixed || self.loaded.as_deref() == preferred {
+        if self.fixed || self.spare || self.loaded.as_deref() == preferred {
             return;
         }
         let opened = preferred
@@ -528,6 +577,7 @@ fn book_slot(file: Option<&Path>) -> EngineBook {
         fixed: fixed.is_some(),
         slot: Arc::new(Mutex::new(fixed)),
         loaded: None,
+        spare: false,
     }
 }
 

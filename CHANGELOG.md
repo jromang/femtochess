@@ -35,8 +35,10 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - The CoreP4X no longer restarts when Gaia follows a very long line, as it may while you think with
   the tutor on (#304).
 - A game no longer freezes when you move before the hint you asked for has come (#284).
-- A block of the CoreP4X's card that is not read at the first try is read again; an engine or a book
-  could be missing until the next start (#304).
+- FemtoChess Web opens again on the CoreP4X. In 0.2.9 the board closed every connection (#311).
+- The CoreP4X's card is read without errors while the board checks a file's fingerprint: an engine or a
+  book could be missing until the next start. A block that is not read at the first try is read again
+  (#304, #338).
 - A garbled report from a Certabo or Tabutronic board that does not recognise the pieces no longer
   counts as pieces lifted or put down (#308).
 - A CoreP4X whose screen no longer answers restarts by itself after 45 seconds (#278).

@@ -147,6 +147,7 @@ fn field(text: &str) -> Result<Field, Error> {
 
 /// The emulated board: the firmware's commands answered from one thread, the standard input's
 /// moves played from this one.
+#[expect(clippy::disallowed_methods, reason = "runs on a computer only")]
 fn emulate(stream: TcpStream) -> Result<(), Error> {
     let board = Arc::new(Mutex::new(BoardEmulator::new()));
     // The board before each `move`, for `back`.
@@ -340,6 +341,7 @@ fn moved(uci: &str, board: &BoardEmulator) -> Result<Vec<(Field, PieceCode)>, Er
 }
 
 /// A real e-board on `device`, its bytes passed to and from the emulator.
+#[expect(clippy::disallowed_methods, reason = "runs on a computer only")]
 fn bridge(stream: TcpStream, device: &str) -> Result<(), Error> {
     let port = serialport::new(device, 9600)
         .data_bits(serialport::DataBits::Eight)

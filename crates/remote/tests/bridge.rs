@@ -318,6 +318,7 @@ fn the_boards_engine_failing_is_a_failure() {
 
 /// The connection cut during a search: the engine says why it has no move.
 #[test]
+#[expect(clippy::disallowed_methods, reason = "runs on a computer only")]
 fn a_connection_cut_during_a_search_is_a_failure() {
     let bridge = bridge(|| Answer::Accepted);
     let paired = pair(

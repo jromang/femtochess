@@ -55,6 +55,7 @@ impl Visitors {
     /// Takes a place for `stream`; `None` if there is none left for it.
     pub(crate) fn enter(self: &Arc<Self>, stream: &TcpStream) -> io::Result<Option<Place>> {
         let address = stream.peer_addr()?.ip();
+        #[expect(clippy::disallowed_methods, reason = "runs on a computer only")]
         let stream = stream.try_clone()?;
         let mut inside = self.inside();
         let strangers = inside

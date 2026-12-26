@@ -221,6 +221,7 @@ pub fn prepare(
 
 /// Passes the board's lines on to the engine, filtered, and the engine's back to the board, as
 /// they come, until either side leaves.
+#[expect(clippy::disallowed_methods, reason = "runs on a computer only")]
 pub fn relay(
     stream: TcpStream,
     mut reader: LineReader,

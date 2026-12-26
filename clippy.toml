@@ -2,3 +2,11 @@
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-unwrap-in-tests = true
+
+# The board's network (lwIP) cannot duplicate a socket: the call fails there, and there only.
+# `&TcpStream` reads and writes too.
+disallowed-methods = [
+    { path = "std::net::TcpStream::try_clone", reason = "the board cannot duplicate a socket: share `&TcpStream`" },
+    { path = "std::net::TcpListener::try_clone", reason = "the board cannot duplicate a socket" },
+    { path = "std::net::UdpSocket::try_clone", reason = "the board cannot duplicate a socket: share `&UdpSocket`" },
+]

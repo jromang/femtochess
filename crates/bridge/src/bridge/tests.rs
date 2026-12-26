@@ -260,14 +260,14 @@ fn a_bridge_that_does_not_know_the_token_is_refused_by_the_board() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let address = listener.local_addr().expect("an address");
     let impostor = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("a board");
-        writeln!(stream, "femtochess-bridge {VERSION} b1 {}", "0".repeat(32)).expect("sent");
+        let (stream, _) = listener.accept().expect("a board");
+        writeln!(&stream, "femtochess-bridge {VERSION} b1 {}", "0".repeat(32)).expect("sent");
         let mut line = String::new();
-        let mut reader = BufReader::new(stream.try_clone().expect("the same"));
+        let mut reader = BufReader::new(&stream);
         reader.read_line(&mut line).expect("a proof");
         // The board's own proof, sent back to it.
         let proof = line.trim().rsplit(' ').next().expect("a proof").to_string();
-        writeln!(stream, "ok {proof} Study PC").expect("sent");
+        writeln!(&stream, "ok {proof} Study PC").expect("sent");
         line.clear();
         reader.read_line(&mut line).expect("closed");
         line

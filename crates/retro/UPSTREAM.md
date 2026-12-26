@@ -87,17 +87,18 @@ reads it 12 bytes ahead in register-specified shifts, which MAME's source leaves
 
 | Rust file | MAME files and revisions | Copyright holders |
 |---|---|---|
-| `board.rs` | `devices/machine/sensorboard.cpp` 04d2fb8cd4 | hap |
-| `hd44780.rs` | `devices/video/hd44780.cpp` f1d3b05aac | Sandro Ronco |
-| `i8255.rs` | `devices/machine/i8255.cpp` eeb9e57858 | Curt Coder |
-| `leds.rs` | `devices/video/pwm.cpp` 04d2fb8cd4 | hap |
-| `pcf2112.rs` | `devices/video/pcf2100.cpp` 202c33d5e4 | hap |
-| `pia.rs` | `devices/machine/6821pia.cpp` e9c1f4a42a | Aaron Giles, Nathan Woods |
-| `via.rs` | `devices/machine/6522via.cpp` b4d7ff30e2 | Peter Trauner, Mathis Rosenhauer |
-| `z80pio.rs` | `devices/machine/z80pio.cpp` c92ee7270b | Curt Coder |
+| `devices/board.rs` | `devices/machine/sensorboard.cpp` 04d2fb8cd4 | hap |
+| `devices/hd44780.rs` | `devices/video/hd44780.cpp` f1d3b05aac | Sandro Ronco |
+| `devices/i8255.rs` | `devices/machine/i8255.cpp` eeb9e57858 | Curt Coder |
+| `devices/leds.rs`, `devices/steady_leds.rs` | `devices/video/pwm.cpp` 04d2fb8cd4 | hap |
+| `devices/pcf2112.rs` | `devices/video/pcf2100.cpp` 202c33d5e4 | hap |
+| `devices/pia6821.rs` | `devices/machine/6821pia.cpp` e9c1f4a42a | Aaron Giles, Nathan Woods |
+| `devices/riot6530.rs` | `mame/commodore/chessmate.cpp` 5f4e3730d9 | Peter Trauner, hap |
+| `devices/via6522.rs` | `devices/machine/6522via.cpp` b4d7ff30e2 | Peter Trauner, Mathis Rosenhauer |
+| `devices/z80pio.rs` | `devices/machine/z80pio.cpp` c92ee7270b | Curt Coder |
 
-`csc.rs` and `sexpert.rs` hold reduced models of their own of the 6821 and the HD44780. The field
-names of `via.rs` and `pia.rs` are MAME's members (`ddr_a`, `out_b`, `t1_active`…).
+The machines wire these chips and hold no model of their own of them. The field names of
+`via6522.rs` and `pia6821.rs` are MAME's members (`ddr_a`, `out_b`, `t2_active`…).
 
 ## Machines
 
@@ -131,7 +132,7 @@ is built differently. The arm of `robotadv.rs` is adapted from the simulation in
 | `conchess.rs` | `mame/chess/conchess.cpp` 59bf5f40e7 | hap |
 | `conic.rs` | `mame/chess/conic_cchess2.cpp` 5f4e3730d9 | hap |
 | `cp2000.rs` | `mame/saitek/cp2000.cpp` e04ef105c5 | hap |
-| `csc.rs` | `mame/fidelity/csc.cpp` a864c848c9, `devices/machine/6821pia.cpp` e9c1f4a42a | Kevin Horton, Jonathan Gevaryahu, Sandro Ronco, hap, Aaron Giles, Nathan Woods |
+| `csc.rs` | `mame/fidelity/csc.cpp` a864c848c9 | Kevin Horton, Jonathan Gevaryahu, Sandro Ronco, hap |
 | `cyrus.rs` | `mame/chess/regence.cpp` 5f4e3730d9, `mame/newcrest/chess2001.cpp` 6c7b612426 | hap |
 | `debut.rs` | `mame/ussr/debut.cpp` 8cbf055b65 | hap |
 | `delta1.rs` | `mame/saitek/delta1.cpp` e04ef105c5 | hap |
@@ -164,9 +165,9 @@ is built differently. The arm of `robotadv.rs` is adapted from the simulation in
 | `minichess.rs` | `mame/saitek/minichess.cpp` 774a180df2 | hap |
 | `mm1.rs` | `mame/hegenerglaser/mm1.cpp` a8a155d33a, `mboard.cpp` f4f6f34f2a, `mdisplay1.cpp` f4f6f34f2a | hap, Sandro Ronco |
 | `mm6.rs` | `mame/hegenerglaser/mm6.cpp` a48dbd277a, `mboard.cpp` f4f6f34f2a, `mdisplay3.cpp` 774a180df2 | hap, Sandro Ronco |
-| `modular.rs` | `mame/hegenerglaser/modular.cpp` a8a155d33a, `modular_tm.cpp` a8a155d33a, `berlin.cpp` a8a155d33a, `mboard.cpp` f4f6f34f2a, `mdisplay2.cpp` 774a180df2, `devices/video/hd44780.cpp` f1d3b05aac | Dirk Verwiebe, Cowering, Sandro Ronco, hap |
+| `modular.rs` | `mame/hegenerglaser/modular.cpp` a8a155d33a, `modular_tm.cpp` a8a155d33a, `berlin.cpp` a8a155d33a, `mboard.cpp` f4f6f34f2a, `mdisplay2.cpp` 774a180df2 | Dirk Verwiebe, Cowering, Sandro Ronco, hap |
 | `mondial.rs` | `mame/hegenerglaser/mondial.cpp` ef8fcfeb11, `mondial2.cpp` ef8fcfeb11, `smondial.cpp` f4f6f34f2a, `modena.cpp` a8a155d33a, `mdisplay1.cpp` f4f6f34f2a | Sandro Ronco, hap |
-| `mondial68k.rs` | `mame/hegenerglaser/mondial68k.cpp` f4f6f34f2a, `devices/video/pcf2100.cpp` 202c33d5e4 | Sandro Ronco, hap |
+| `mondial68k.rs` | `mame/hegenerglaser/mondial68k.cpp` f4f6f34f2a | Sandro Ronco, hap |
 | `montec.rs` | `mame/hegenerglaser/montec.cpp` f4f6f34f2a, `mboard.cpp` f4f6f34f2a | Sandro Ronco, hap |
 | `nmicro.rs` | `mame/novag/micro.cpp` bdc96c8ea5 | hap |
 | `novag.rs` | `mame/novag/const.cpp` 6e5d00aba2 | hap |
@@ -189,7 +190,7 @@ is built differently. The arm of `robotadv.rs` is adapted from the simulation in
 | `sdiamond.rs` | `mame/novag/sdiamond.cpp` 774a180df2 | hap |
 | `sensory48.rs` | `mame/fidelity/sc6.cpp` dd1f5e032a, `eldorado.cpp` bdc96c8ea5, `mame/novag/micro2.cpp` 07a5efec72, `mame/fidelity/msc.cpp` bdc96c8ea5 | hap |
 | `senterprise.rs` | `mame/newcrest/senterprise.cpp` 5a9161c8cd | hap |
-| `sexpert.rs` | `mame/novag/sexpert.cpp` dc3e63cc20, `devices/video/hd44780.cpp` f1d3b05aac | hap, Sandro Ronco |
+| `sexpert.rs` | `mame/novag/sexpert.cpp` dc3e63cc20 | hap |
 | `sphinx40.rs` | `mame/newcrest/sphinx40.cpp` d066f16134 | hap |
 | `sphinx400.rs` | `mame/newcrest/junior.cpp` 774a180df2, `royal.cpp` f4f6f34f2a | hap |
 | `ssystem3.rs` | `mame/saitek/ssystem3.cpp` 774a180df2 | hap |

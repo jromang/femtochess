@@ -1,6 +1,74 @@
-//! Preferred 68040 block order from V11 1.Na3. Relative guest offsets only.
-//! See tools/vintage/rv32/corep4x/v11-icache.md.
-pub(super) const ORDER: &[u16] = &[
+//! What the translator is told of the boards with a 68020, a 68030 or a 68040.
+use crate::jit68k::{HashBank, JitProfile, Recorded};
+
+/// The Elite Avant Garde V5's processors, which wait for one another at their latches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum V5 {
+    Primary,
+    Secondary,
+}
+
+impl V5 {
+    /// The processor that has its RAM of `ram` bytes at `base`, and a ROM of `rom` bytes.
+    pub(crate) fn of(base: u32, ram: u32, rom: u32) -> Option<Self> {
+        match (base, ram, rom) {
+            (0x10_4000, 0x4000, 0x2_0000) => Some(Self::Primary),
+            (0x4_4000, 0x4000, 0x1_0000) => Some(Self::Secondary),
+            _ => None,
+        }
+    }
+}
+
+/// Where each reads the status of its latch.
+pub(crate) const STATUS_PORTS: [u32; 2] = [0x14_0000, 0x50_0002];
+
+/// The 68040's. The program keeps A5 on its data segment.
+pub(crate) static EAG_040: JitProfile = JitProfile {
+    hash_bank: Some(HashBank {
+        base: 0x28_0000,
+        sizes: &[0x10_0000],
+        // The search looks at its table through A0.
+        holds: |ea, size, _| matches!(ea, 16 | 40) && size <= 1,
+    }),
+    data_page: Some(0x5000),
+    recorded: Some(&VERSION_11),
+    ..JitProfile::FAST_RAM
+};
+
+/// The search of the version 11 after 1.Na3. How it was recorded is in
+/// tools/vintage/rv32/corep4x/v11-icache.md and v11-returns.md.
+static VERSION_11: Recorded = Recorded {
+    anchor: 0x4ce0,
+    block_order: ORDER,
+    shares: SHARES,
+    return_hints: &[
+        (0x0692, &[0x02c6]),
+        (0x08b4, &[0x0368]),
+        (0x08cc, &[0x07b4, 0x07d4]),
+        (0x08e8, &[0x039c]),
+        (0x0bec, &[0x04ac]),
+        (0x0c70, &[0x029a]),
+        (0x0c80, &[0x029a]),
+        (0x0cce, &[0x02ca]),
+        (0x0d6a, &[0x02ca]),
+        (0x0ef0, &[0x03f4]),
+        (0x108c, &[0x0e90, 0x0ea0, 0x100e]),
+        (0x1246, &[0x04a2]),
+        (0x12ae, &[0x0e8a, 0x0ede, 0x0eac]),
+        (0x12da, &[0x0ede, 0x0e8a, 0x0eac]),
+        (0x12ec, &[0x0ede, 0x0e8a, 0x0eac]),
+        (0x13be, &[0x0eac, 0x0e8a, 0x0ede]),
+        (0x15a0, &[0x0ede, 0x0e8a, 0x0eac]),
+        (0x1642, &[0x0ede, 0x0e8a, 0x0eac]),
+        (0x174c, &[0x0292]),
+        (0x1ec6, &[0x1a14]),
+        (0x2de4, &[0x0454]),
+        (0x30ee, &[0x2ce4]),
+        (0x3b8a, &[0x2d00]),
+    ],
+};
+
+const ORDER: &[u16] = &[
     0x350e, 0x3518, 0x34f8, 0x34fc, 0x3504, 0x350c, 0x339a, 0x339c, 0x33a6, 0x3386, 0x338a, 0x3392,
     0x1d66, 0x1cc4, 0x1cae, 0x1cb4, 0x1cbc, 0x1d60, 0x0eac, 0x0eb4, 0x0ed2, 0x0f14, 0x029a, 0x029e,
     0x0608, 0x0654, 0x0692, 0x02c6, 0x0c82, 0x0cb0, 0x0cb6, 0x0d1c, 0x0d32, 0x0d6a, 0x1b40, 0x1a9e,
@@ -66,8 +134,7 @@ pub(super) const ORDER: &[u16] = &[
     0x22b2,
 ];
 
-// Minimum share of observed outgoing and incoming transfers to the next label.
-pub(super) const SHARE: &[u8] = &[
+const SHARES: &[u8] = &[
     99, 52, 88, 64, 56, 0, 69, 99, 51, 88, 62, 0, 4, 93, 93, 96, 5, 0, 50, 99, 39, 0, 99, 99, 99,
     54, 0, 99, 99, 99, 87, 99, 82, 0, 5, 93, 93, 98, 5, 18, 71, 98, 93, 75, 0, 97, 96, 50, 47, 40,
     92, 69, 95, 49, 39, 0, 55, 55, 99, 99, 89, 99, 99, 87, 91, 99, 99, 99, 99, 50, 59, 81, 99, 99,
@@ -99,3 +166,20 @@ pub(super) const SHARE: &[u8] = &[
     87, 0, 0, 67, 100, 0, 0, 100, 0, 0, 100, 100, 100, 100, 88, 58, 100, 0, 0, 99, 0, 100, 0, 100,
     0, 0, 95, 99, 92, 99, 94, 0, 66, 0, 100, 98, 0, 96, 99, 96, 94, 91, 0, 0, 0, 0, 0, 0,
 ];
+
+#[test]
+fn hints_are_unique_even_labels_in_the_ram_window() {
+    assert_eq!(SHARES.len(), ORDER.len());
+    assert_eq!(SHARES.last(), Some(&0));
+    assert!(SHARES.iter().all(|&share| share <= 100));
+    let mut seen = [false; 8192];
+    for &offset in ORDER {
+        assert_eq!(offset % 2, 0);
+        let slot = &mut seen[usize::from(offset) / 2];
+        assert!(!*slot);
+        *slot = true;
+    }
+    for (block, targets) in VERSION_11.return_hints {
+        assert!(ORDER.contains(block) && !targets.is_empty());
+    }
+}

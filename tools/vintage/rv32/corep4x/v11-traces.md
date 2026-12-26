@@ -1,5 +1,11 @@
 # Fidelity V11 feasibility study on 0a95983
 
+The variants that are compared here and in the measurements that follow (`V11_TRACES`,
+`FEMTOCHESS_BENCH_TRACES`) are not in the translator: it has the ones that were kept, `latency` for
+the ESP32-P4 and `longcounted` for other chips. To build another, check out
+[6696557](https://github.com/jromang/femtochess/tree/6696557). The decoders
+`trace_trials.py` and `cache_trials.py` still read the captures.
+
 ## What would close the gap?
 
 On the [last three CoreP4X boots](../../../../docs/measurements/vintage-rv32/corep4x/p4-229-exits.csv) the median 1.Na3
@@ -144,7 +150,7 @@ guard exits at every boundary, and verify cancellation and takeback.
 
 ## Prototype with 136 entry points
 
-The [profile](../../../../crates/retro/src/jit68k/region/emit/profile.rs)
+The [profile](https://github.com/jromang/femtochess/blob/6696557/crates/retro/src/jit68k/region/emit/profile.rs)
 contains relative guest PCs for the 32,752-byte selection in address
 order. It contains neither guest instructions nor replies. Only a
 16 KiB block at 0x1018000 with the expected A5 anchor and direct ROM

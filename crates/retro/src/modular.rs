@@ -33,6 +33,13 @@
 //!
 //! The ROMs come from MAME's sets (`engines/retro/van32.zip`…), never from this repository.
 
+#[cfg(feature = "m68k-jit")]
+mod profile;
+#[cfg(all(test, feature = "m68k-jit"))]
+pub(crate) use profile::BERLIN_PRO;
+#[cfg(any(feature = "m68k-jit-check", all(test, feature = "m68k-jit")))]
+pub(crate) use profile::{GENIUS, MODULE, TOURNAMENT};
+
 use std::sync::{Arc, Mutex};
 
 use m68k::{IackResponse, Processor, Size};
@@ -521,6 +528,17 @@ impl Io {
 }
 
 impl Io68k for Io {
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        Some(match self.board {
+            Board::M32 => &profile::MODULE,
+            Board::BerlinPro => &profile::BERLIN_PRO,
+            Board::TmV | Board::TmT => &profile::TOURNAMENT,
+            Board::Genius => &profile::GENIUS,
+            Board::M16 | Board::Berlin => return None,
+        })
+    }
+
     fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
         match size {
             Size::Byte => u32::from(self.read_io(a)),

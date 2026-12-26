@@ -1784,9 +1784,17 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
  "femtochess-m68k",
+ "femtochess-rv32",
  "flate2",
  "sha2",
  "shakmaty",
+]
+
+[[package]]
+name = "femtochess-rv32"
+version = "0.2.9"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -2192,6 +2192,7 @@ dependencies = [
  "femtochess-engines",
  "femtochess-m68k",
  "femtochess-random",
+ "femtochess-rv32",
  "femtochess-rv32-sim",
  "femtochess-test-support",
  "flate2",
@@ -2199,6 +2200,14 @@ dependencies = [
  "serde_json",
  "sha2",
  "shakmaty",
+]
+
+[[package]]
+name = "femtochess-rv32"
+version = "0.2.9"
+dependencies = [
+ "femtochess-rv32-sim",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

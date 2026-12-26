@@ -2,22 +2,24 @@
 //! Each path must overwrite every register it uses, read invariant halfwords
 //! and return to the increment. Keep a complete iteration for the actual
 //! loads, flags, delay slots and the full-width result of the last ADD.
-use super::*;
+#[cfg(feature = "sparc-jit-check")]
+use super::COUNT;
+use super::{Builder, Emitter, GLOBAL, LEFT, T, Test, X, Y, ZERO, branch_distance, small};
 
 #[derive(Clone, Copy)]
-struct Test {
-    offset: u32,
-    mask: u32,
+struct Check {
+    offset: i32,
+    mask: i32,
     zero: bool,
 }
 
 struct Path {
-    tests: Vec<Test>,
+    tests: Vec<Check>,
     clocks: u32,
     steps: u32,
 }
 
-fn paths(code: &[u32]) -> Option<(u32, Vec<Path>)> {
+fn paths(code: &[u32]) -> Option<(i32, Vec<Path>)> {
     let &[load, add, store, ..] = code else {
         return None;
     };
@@ -59,7 +61,7 @@ fn paths(code: &[u32]) -> Option<(u32, Vec<Path>)> {
             } else if w & 0xc1ff_e000 == 0x8010_2000 && w >> 25 & 31 == reg {
                 // MOV imm, counter register. It cannot change a subsequent test.
                 if value.is_some_and(|(rd, _)| rd == reg) {
-                    value = None
+                    value = None;
                 }
                 path.clocks += 1;
             } else {
@@ -79,12 +81,16 @@ fn paths(code: &[u32]) -> Option<(u32, Vec<Path>)> {
         }
         let Some(mask) = small(cmp) else { continue };
         let zero = branch >> 22 == 0x8a;
-        let target = (i + 1).wrapping_add_signed(((branch as i32) << 10 >> 10) as isize);
+        // Back to the load, or forward to another test.
+        let next = |&target: &usize| target == 0 || target > i + 2 && target < code.len();
+        let taken = target(i + 1, branch).filter(next);
         path.clocks += 3;
         path.steps += 2;
-        if slot == 0x01000000 && (target == 0 || target > i + 2 && target < code.len()) {
+        if slot == 0x01000000
+            && let Some(target) = taken
+        {
             let mut tests = path.tests.clone();
-            tests.push(Test { offset, mask, zero });
+            tests.push(Check { offset, mask, zero });
             let taken = Path {
                 tests,
                 clocks: path.clocks,
@@ -96,7 +102,7 @@ fn paths(code: &[u32]) -> Option<(u32, Vec<Path>)> {
                 pending.push((target, value, taken));
             }
         }
-        path.tests.push(Test {
+        path.tests.push(Check {
             offset,
             mask,
             zero: !zero,
@@ -106,41 +112,45 @@ fn paths(code: &[u32]) -> Option<(u32, Vec<Path>)> {
     (!paths.is_empty()).then_some((byte, paths))
 }
 
+/// Where a branch at instruction `at` goes, in the code that is looked at.
+fn target(at: usize, branch: u32) -> Option<usize> {
+    let words = branch_distance(branch).cast_signed() / 4;
+    at.checked_add_signed(words.try_into().ok()?)
+}
+
 impl Builder {
     pub(super) fn counter(&mut self, code: &[u32]) {
         let Some((byte, paths)) = paths(code) else {
             return;
         };
-        self.guard(1, GLOBAL, 0);
+        self.guard(Test::Ne, GLOBAL, ZERO);
         for path in paths {
             self.li(T, path.clocks * 2);
-            let short = self.code.len();
-            self.emit(0);
+            let short = self.code.hole();
             let mut misses = Vec::new();
             for test in path.tests {
-                self.i(0x5003, X, GLOBAL, test.offset ^ 2);
-                self.i(0x7013, X, X, test.mask);
-                misses.push((self.code.len(), u32::from(test.zero)));
-                self.emit(0);
+                self.lhu(X, GLOBAL, test.offset ^ 2);
+                self.andi(X, X, test.mask);
+                misses.push((self.code.hole(), Test::Ne.when(test.zero)));
             }
             self.li(T, path.clocks);
-            self.i(0x02005033, X, LEFT, T); // DIVU
-            self.imm(X, X, u32::MAX);
-            self.i(0x02000033, Y, X, T);
+            self.divu(X, LEFT, T);
+            self.addi(X, X, -1);
+            self.mul(Y, X, T);
             self.sub(LEFT, LEFT, Y);
             #[cfg(feature = "sparc-jit-check")]
             {
                 self.li(T, path.steps);
-                self.i(0x02000033, Y, X, T);
+                self.mul(Y, X, T);
                 self.add(COUNT, COUNT, Y);
             }
-            self.i(0x4003, Y, GLOBAL, byte ^ 3);
+            self.lbu(Y, GLOBAL, byte ^ 3);
             self.add(Y, Y, X);
-            self.store(Y, GLOBAL, byte ^ 3, 0);
-            for (at, cc) in misses {
-                self.patch(at, cc, X, 0)
+            self.sb(Y, GLOBAL, byte ^ 3);
+            for (miss, test) in misses {
+                self.code.branch_here(miss, test, X, ZERO);
             }
-            self.patch(short, 4, LEFT, T);
+            self.code.branch_here(short, Test::Lt, LEFT, T);
         }
     }
 }

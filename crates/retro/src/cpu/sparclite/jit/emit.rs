@@ -419,9 +419,7 @@ impl Builder {
         self.dispatch = self.code.len();
         self.li(X, TEXT);
         self.andi(Y, PC, 3);
-        // To itself: the field of the distance does not hold 32 bytes.
-        let here = self.code.len();
-        self.branch_to(Test::Ne, Y, ZERO, here);
+        self.skip(Test::Ne, Y, ZERO, 7);
         self.skip(Test::Geu, PC, X, 6);
         self.lw(X, FRAME, 12);
         self.add(Y, X, PC);
@@ -589,5 +587,26 @@ mod tests {
         text[WORDS - 2] = 0x10800001; // ba +4
         text[WORDS - 1] = 0x10800001; // cannot translate without its own slot
         assert!(compile(&text).is_some(), "a branch at the boundary");
+    }
+
+    /// No instruction of the guest starts there: the interpreter says what happens.
+    #[cfg(feature = "jit-check")]
+    #[test]
+    fn an_address_between_two_instructions_leaves_the_code_at_once() {
+        crate::rv32::tests::host::install();
+        let image = compile(&[0x0100_0000; WORDS]).expect("a translation of nops");
+        let code = image.publish().expect("a mapping");
+        let mut frame = [0; 23];
+        frame[16] = 2;
+        frame[17] = 100;
+        let (mut ram, rom) = (vec![0u32; SIZE / 4], vec![0u32; ROM / 4]);
+        let mut registers = [0u32; 160];
+        code.enter(
+            &mut frame,
+            bytemuck::cast_slice_mut(&mut ram),
+            bytemuck::cast_slice(&rom),
+            Some(bytemuck::cast_slice_mut(&mut registers)),
+        );
+        assert_eq!(frame[16..18], [2, 100]);
     }
 }

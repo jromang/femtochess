@@ -12,6 +12,7 @@ drop it.
 | `0002-detect-and-break-cache-stalls` | The same, once the application runs | `femtochess_cache` | The same |
 | `0003-protect-the-jit-arenas` | The vintage machines' translated code | `femtochess_jit` | A hook for the application's memory regions could be proposed |
 | `0004-enable-exfat` | SDXC cards as they are sold | `femtochess_fatfs` | Left to each project on purpose |
+| `0005-keep-thread-data-until-the-destructors-ran` | Each thread that ended left 184 bytes or more of internal RAM behind | `femtochess_pthread` | Could be proposed |
 
 The `index` lines of a patch hold the git hash of the files it was made for. With any other file the
 build stops: a patch is never applied to something it was not reviewed against.
@@ -30,7 +31,8 @@ Two other places depend on ESP-IDF's internals without changing its sources:
    Read each file as a whole, not only the lines that moved: the patch may apply and be wrong.
    - 0002: every loop that waits for the other core, every path into and out of light sleep;
    - 0003: the numbers of the PMP entries, those the bootloader locks, the P4's errata;
-   - 0004: `ffconf.h` may have a new option that the exFAT code reads.
+   - 0004: `ffconf.h` may have a new option that the exFAT code reads;
+   - 0005: whether Rust's std still keeps a thread's handle in a key without a destructor.
 4. Write the patch again with its header, then `git diff --full-index -- <its files>`.
 5. Change `ESP_IDF_VERSION`, delete `target/`, and build. `pack.py` and the components' own checks
    stop the build where they no longer recognise ESP-IDF.

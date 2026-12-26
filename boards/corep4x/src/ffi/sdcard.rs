@@ -44,12 +44,8 @@ const AT_ONCE: usize = 16;
 const SECTOR: usize = 512;
 /// What a buffer's address is a multiple of for the DMA and the L1 cache: a cache line.
 const CACHE_LINE: usize = 64;
-/// The waits before a read that failed is tried again.
-const AGAIN_AFTER: [Duration; 3] = [
-    Duration::from_millis(2),
-    Duration::from_millis(10),
-    Duration::from_millis(50),
-];
+/// The waits before a read that failed is tried again: a second in all.
+const AGAIN_AFTER_MS: [u64; 8] = [1, 2, 10, 20, 50, 100, 300, 500];
 /// No pin (`GPIO_NUM_NC`).
 const NO_PIN: gpio_num_t = -1;
 
@@ -79,6 +75,19 @@ fn bounce() -> *mut c_void {
     ptr::with_exposed_provenance_mut(address)
 }
 
+/// Sends the card a command without data; whether it took it.
+fn told(slot: c_int, opcode: u32, response: u32) -> bool {
+    let mut command = sdmmc_command_t {
+        opcode,
+        flags: (sys::SCF_CMD_AC | response) as c_int,
+        timeout_ms: 100,
+        ..Default::default()
+    };
+    // SAFETY: a whole command without data, alive during the call, to a slot that the driver uses.
+    let sent = unsafe { sdspi_host_do_transaction(slot, &raw mut command) };
+    sent == sys::ESP_OK && command.response[0] == 0
+}
+
 /// The driver's transaction, a read that failed tried again: a bit lost on the line (each block has
 /// its CRC), a card that answered late, no memory for the DMA at that moment. A write is not: what
 /// the card did of it is not known.
@@ -90,7 +99,8 @@ unsafe extern "C" fn transaction(slot: c_int, command: *mut sdmmc_command_t) -> 
     if ![sys::MMC_READ_BLOCK_SINGLE, sys::MMC_READ_BLOCK_MULTIPLE].contains(&opcode) {
         return result;
     }
-    for wait in AGAIN_AFTER {
+    let first = result;
+    for (tries, wait) in (1..).zip(AGAIN_AFTER_MS) {
         if !matches!(
             result,
             sys::ESP_ERR_NO_MEM
@@ -98,19 +108,18 @@ unsafe extern "C" fn transaction(slot: c_int, command: *mut sdmmc_command_t) -> 
                 | sys::ESP_ERR_INVALID_CRC
                 | sys::ESP_ERR_INVALID_RESPONSE
         ) {
-            break;
+            if tries > 1 {
+                log::warn!("SD card: sector {arg} read after {tries} tries (error {first:#x})");
+            }
+            return result;
         }
-        log::warn!("SD card: sector {arg} not read (error {result:#x}): once more");
-        // The card may still be sending the blocks: it is told to stop. It refuses when it is not.
-        let mut stop = sdmmc_command_t {
-            opcode: sys::MMC_STOP_TRANSMISSION,
-            flags: (sys::SCF_CMD_AC | sys::SCF_RSP_R1B) as c_int,
-            timeout_ms: 100,
-            ..Default::default()
-        };
-        // SAFETY: a whole command without data, alive during the call.
-        let _ = unsafe { sdspi_host_do_transaction(slot, &raw mut stop) };
-        std::thread::sleep(wait);
+        std::thread::sleep(Duration::from_millis(wait));
+        // The card may be waiting for a command, or be sending the blocks still: what it answers is
+        // then its data, until it is told to stop.
+        if !told(slot, sys::MMC_SEND_STATUS, sys::SCF_RSP_R2) {
+            told(slot, sys::MMC_STOP_TRANSMISSION, sys::SCF_RSP_R1B);
+            told(slot, sys::MMC_SEND_STATUS, sys::SCF_RSP_R2);
+        }
         // SAFETY: the same command: the driver only wrote its response and its error.
         result = unsafe { sdspi_host_do_transaction(slot, command) };
     }

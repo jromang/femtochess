@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from harness.checks import Check, Log, seen
-from harness.firmware_checks import bring_up, crash, heap_marks
+from harness.firmware_checks import bring_up, crash, heap_marks, threads
 from harness.measures import frame_after, frame_count, heard, pitch, read_games
 from harness.user import Player
 from harness.vintage import AFTER_E4, GENIUS, MACHINES
@@ -55,6 +55,7 @@ def start_checks(log: Log, played: Played) -> list[Check]:
     )
     return [
         crash(log),
+        threads(log),
         log.says("resources restored and CRC verified", rf"{codec} assets: [^\n]*"),
         log.says("application started", r"the application started in [^\n]*"),
         log.says("PIE kernels installed", r"Maia's int8 kernels on the PIE installed[^\n]*"),

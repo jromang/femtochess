@@ -41,6 +41,16 @@ def crash(log: Log) -> Check:
     return log.never("no crash", rf"[^\n]*(?:{CRASH})[^\n]*")
 
 
+def threads(log: Log) -> Check:
+    """Threads that end give their memory back: each kept 184 bytes of the internal RAM, some 7 KB
+    for the 40 of the check. The others at work take and give back a little meanwhile."""
+    name = "ended threads give their memory back"
+    found = re.search(r"threads: \d+ ended \((\w+)\), (\d+) bytes[^\n]*", log.text)
+    if not found:
+        return seen(name, None)
+    return Check(name, found.group(1) == "true" and int(found.group(2)) < 2000, found.group(0))
+
+
 def heap_marks(log: Log) -> list[Check]:
     """The heap's reports: for the internal RAM and the PSRAM, the lowest free since the boot,
     the smallest largest block, and the last report."""

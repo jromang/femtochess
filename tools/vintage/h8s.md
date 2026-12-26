@@ -35,7 +35,7 @@ also check the machine's own choice of a queen via the LCD.
 ## Star Sapphire touchscreen
 
 The auxiliary MCU under the epoxy remains unidentified and its firmware
-is undumped. [The panel model](../../crates/retro/src/ssapphire.rs) implements
+is undumped. [The panel model](../../crates/retro/src/machines/novag/ssapphire.rs) implements
 the exchanges observed from the H8S side in V1.01. The H8S program handles
 move entry, legality, time control, the opening book and search. FemtoChess
 reads move commands sent to the LCD. It does not render the original LCD.
@@ -61,11 +61,11 @@ with the tested table. Separate tests check arithmetic flags, register
 aliases, memory, stack frames, timers and serial transfers.
 
 ```sh
-cargo test --release -p femtochess-retro --lib -- h8s sdiamond ssapphire
+cargo test --release -p femtochess-retro-cpu -p femtochess-retro --lib -- h8s sdiamond ssapphire
 cargo test --release -p femtochess-retro --test machines -- star_diamond star_sapphire
 cargo test --release -p femtochess-app h8s_menu_levels
 H8_LST="$MAME/src/devices/cpu/h8/h8.lst" cargo test --release \
-    -p femtochess-retro --lib mame_h8s_encodings_decode -- --ignored --nocapture
+    -p femtochess-retro-cpu --lib mame_h8s_encodings_decode -- --ignored --nocapture
 python3 tools/vintage/h8s.py "$FEMTOCHESS_ROMS"
 ```
 

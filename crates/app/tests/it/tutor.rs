@@ -118,6 +118,23 @@ fn a_hint_while_the_tutors_judge_works() {
     assert_eq!(device.cast.events(), ["Maia built", "Gaia built"]);
 }
 
+/// The player asks for a hint, and moves without it: what Gaia says of it then, late, does not
+/// take the place of the opponent's answer, which is kept a moment before it is given.
+#[test]
+fn a_move_before_the_hint_comes() {
+    let card = Card::new("tutor-late-hint");
+    let setup = tutored(&card, Opponent::HumanLike, true);
+    setup.cast.hold("Gaia");
+    let mut device = setup.play();
+    device.until(|device| device.cast.holds_one());
+    device.touch(Command::Hint);
+    device.play("e2e4");
+    device.until(|device| device.session().phase() == Phase::EngineThinking);
+    device.ticks(3);
+    device.cast.release("Gaia");
+    device.until(Device::engine_moved);
+}
+
 /// Where Maia and Gaia do not fit together (other boards; the CoreP4X while Maia was in f32),
 /// against Maia without a computer of the network: Maia's policy only, no Gaia ever built for the
 /// tutor, and the game's news says once that there is no verdict.

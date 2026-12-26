@@ -70,7 +70,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(esp_idf_cache_l2_cache_256kb)");
     println!("cargo:rerun-if-changed=pack.py");
     idf.output();
-    // The interface's thread restarts the board when it hangs (src/watchdog.rs).
+    // The interface's thread restarts the board when it hangs (src/ffi/watchdog.rs).
     assert!(
         idf.get("esp_idf_esp_task_wdt_panic").is_some(),
         "refresh sdkconfig: the task watchdog only warns"

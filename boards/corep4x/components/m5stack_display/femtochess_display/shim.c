@@ -1,6 +1,6 @@
 /*
  * FemtoChess's thin C interface to the CoreP4X's screen, for the firmware's Rust
- * (boards/corep4x/src/lcd.rs and touch.rs): the LCD and the touch panel set up as M5Stack's
+ * (boards/corep4x/src/ffi/lcd.rs and touch.rs): the LCD and the touch panel set up as M5Stack's
  * factory firmware sets them up (github.com/m5stack/M5CoreP4X-UserDemo,
  * components/m5_corep4_component: `lcd_init()` and `touch_init()` of m5_corep4_component.cpp, the
  * values of m5_corep4_component.h and m5_corep4_pinmap.h), with M5Stack's drivers beside this

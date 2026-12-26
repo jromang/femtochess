@@ -19,7 +19,7 @@ use femtochess_eboard_proto::{BoardEmulator, chesslink};
 use femtochess_maia3::{Int8, Model};
 use femtochess_otree::Builder as TreeBuilder;
 use femtochess_puzzles::Builder as PuzzleBuilder;
-use femtochess_retro::rom;
+use femtochess_romset as rom;
 use femtochess_sdpack::CardRecord;
 use femtochess_test_support::maia_weights;
 use femtochess_update::image;

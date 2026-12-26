@@ -5,7 +5,7 @@ use crate::support::play::{Find, engine_at, takeback};
 use crate::support::roms;
 use femtochess_engines::Engine;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::y301xl::{self, Machine, Model};
+use femtochess_retro::machines::yeno::y301xl::{self, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position, Square};
 

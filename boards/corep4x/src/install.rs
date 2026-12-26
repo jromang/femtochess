@@ -14,9 +14,9 @@
 //!    this size and SHA-256, the image that the player asked for, newer than what runs; the previous
 //!    image against what the NVS keeps of it (`femtochess_board_logic::install`: the card may hold
 //!    anything);
-//! 4. checks that it is an application image for the ESP32-P4: its header, its segments, the
-//!    SHA-256 the build appends, its application description; and that this chip's bootloader
-//!    would start it (the chip revisions and eFuse block revisions it accepts, ESP-IDF's own
+//! 4. checks that it is an application image for the ESP32-P4: its header, its segments, their
+//!    checksum, the SHA-256 the build appends, its application description; and that this chip's
+//!    bootloader would start it (the chip revisions and eFuse block revisions it accepts, ESP-IDF's own
 //!    checks: an image saved without our bootloader says it runs on revisions up to v1.99 only);
 //! 5. shows a screen that says which version installs and not to switch the board off, in the
 //!    language of the preferences, with a progress bar;
@@ -33,11 +33,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::sys::{
-    esp_partition_find_first, esp_partition_read,
-    esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_APP_FACTORY,
-    esp_partition_type_t_ESP_PARTITION_TYPE_APP,
-};
+use esp_idf_svc::sys::{EspError, esp_err_t};
 use femtochess_board_logic::install::{self, Image};
 use femtochess_board_logic::start::{self, LastReset, Previous, Start};
 use femtochess_platform::{Content, Store};
@@ -45,45 +41,21 @@ use femtochess_sdpack::hash::Sha256;
 use femtochess_sdpack::{Manifest, Version, hex};
 use femtochess_update::image;
 use log::{error, info, warn};
+use serde::Deserialize;
 
 use crate::board::Board;
+use crate::ffi::assets::Unpacked;
+use crate::ffi::flash::{self, Access, Factory, StackInPsram};
+use crate::ffi::watchdog::Watchdog;
 use crate::nvs::NvsStore;
 use crate::update::{self, VERSION};
-use crate::watchdog::Watchdog;
-use crate::{SD, display, tasks};
+use crate::{SD, display, sdcard, tasks};
 
 /// The previous image on the card, and its record.
 const PREVIOUS_IMAGE: &str = "update/previous.bin";
 const PREVIOUS_RECORD: &str = "update/previous.json";
 /// What the card's files are read and written in.
 const CHUNK: usize = 64 * 1024;
-
-/// The flasher's job (`components/femtochess_flasher/flasher.h`, `fc_flasher_job_t`).
-#[repr(C)]
-struct Job {
-    image: *const u8,
-    size: u32,
-    sha256: [u8; 32],
-    offset: u32,
-    partition_size: u32,
-    frame: *mut u16,
-    full: *const u16,
-    width: u32,
-    height: u32,
-    bar_x0: u32,
-    bar_x1: u32,
-    bar_y0: u32,
-    bar_y1: u32,
-    bar_reversed: bool,
-}
-
-unsafe extern "C" {
-    /// Returns only when it refused the job, before writing anything.
-    fn fc_flasher_install(job: *const Job) -> esp_idf_svc::sys::esp_err_t;
-    /// Whether the bootloader would start the image on this chip (its chip id, the chip and
-    /// eFuse block revisions it accepts): ESP-IDF's own checks.
-    fn fc_flasher_check_image(image: *const u8, size: u32) -> esp_idf_svc::sys::esp_err_t;
-}
 
 /// What installs at this start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,7 +143,13 @@ fn forget(store: &mut NvsStore, why: &str) {
 /// The install mode, once the card is mounted: returns only when nothing installs at this start
 /// (none asked, or no previous image for the rescue). Otherwise the flasher restarts the chip with
 /// the new firmware; or, when something is wrong before it writes, the board restarts as it was.
-pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore, watchdog: &Watchdog) {
+pub(crate) fn run(
+    early: &Early,
+    board: &mut Board,
+    store: &mut NvsStore,
+    watchdog: &Watchdog,
+    fonts: Unpacked,
+) {
     let source = match &early.asked {
         Some(image) => Source::Update(image.clone()),
         None => match rescue(early.failed_starts, store) {
@@ -181,7 +159,7 @@ pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore, watchd
     };
     let started = Instant::now();
     tasks::report("install");
-    let why = match install(&source, early.failed_starts, board, store, watchdog) {
+    let why = match install(&source, early.failed_starts, board, store, watchdog, fonts) {
         Ok(never) => match never {},
         Err(why) => why,
     };
@@ -198,13 +176,78 @@ pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore, watchd
             warn!("install: the previous firmware not forgotten: {e}");
         }
     }
-    forget(store, &why);
+    forget(store, &why.to_string());
     info!(
         "install: given up after {:?}; restarting as before",
         started.elapsed()
     );
     std::thread::sleep(Duration::from_millis(200));
     esp_idf_svc::hal::reset::restart();
+}
+
+/// Why nothing was installed: the board restarts as it was, and the application says it.
+#[derive(Debug, thiserror::Error)]
+enum InstallError {
+    #[error("no card")]
+    NoCard,
+    #[error("no factory partition")]
+    NoPartition,
+    #[error("{path}: {error}")]
+    File {
+        path: &'static str,
+        error: io::Error,
+    },
+    #[error("the running image: {0}")]
+    Running(#[from] RunningError),
+    #[error("the running image not noted: {0}")]
+    NotNoted(io::Error),
+    #[error("{PREVIOUS_IMAGE} is not the image kept of firmware {0}")]
+    NotKept(Version),
+    #[error("{file}: {0}", file = femtochess_update::MANIFEST)]
+    Manifest(femtochess_sdpack::Error),
+    #[error("{}: no firmware", femtochess_update::MANIFEST)]
+    NoFirmware,
+    /// This build's own version.
+    #[error(transparent)]
+    Version(femtochess_sdpack::Error),
+    #[error(transparent)]
+    Refused(#[from] install::Refused),
+    #[error("the image is {held} bytes, its manifest says {said}")]
+    Size { held: usize, said: u64 },
+    #[error("the image's SHA-256 is not its manifest's")]
+    Digest,
+    #[error(transparent)]
+    Image(#[from] image::Error),
+    #[error(
+        "the bootloader would not start this image on this chip (its chip revisions, error {}): \
+         refused",
+        .0.code()
+    )]
+    Chip(EspError),
+    #[error("the install asked for not forgotten: {0}")]
+    NotForgotten(io::Error),
+    #[error(transparent)]
+    Flash(#[from] StackInPsram),
+    #[error("the flasher refused the image (error {0})")]
+    Flasher(esp_err_t),
+}
+
+/// Why the image that runs is not read.
+#[derive(Debug, thiserror::Error)]
+enum RunningError {
+    #[error(transparent)]
+    Image(#[from] image::Error),
+    #[error(transparent)]
+    Read(#[from] io::Error),
+}
+
+/// Why the application's partition is not read.
+#[derive(Debug, thiserror::Error)]
+enum ReadError {
+    #[error(transparent)]
+    Access(#[from] StackInPsram),
+    #[error("the partition not read at {at} (error {})", error.code())]
+    Flash { at: usize, error: EspError },
 }
 
 /// Never: the flasher restarts the chip.
@@ -217,11 +260,12 @@ fn install(
     board: &mut Board,
     store: &mut NvsStore,
     watchdog: &Watchdog,
-) -> Result<Never, String> {
+    fonts: Unpacked,
+) -> Result<Never, InstallError> {
     if !board.card() {
-        return Err("no card".into());
+        return Err(InstallError::NoCard);
     }
-    let factory = factory()?;
+    let factory = Factory::find().ok_or(InstallError::NoPartition)?;
     let started = Instant::now();
     // 1. The image that runs, kept on the card (but for the rescue, which puts it back).
     if matches!(source, Source::Update(_)) {
@@ -234,8 +278,8 @@ fn install(
         Source::Update(_) => femtochess_update::FIRMWARE,
         Source::Previous(_) => PREVIOUS_IMAGE,
     };
-    let (image, sha256, hashing) =
-        read_image(&card(path), factory.size, watchdog).map_err(|e| format!("{path}: {e}"))?;
+    let (image, sha256, hashing) = read_image(&card(path), factory.size(), watchdog)
+        .map_err(|error| InstallError::File { path, error })?;
     info!(
         "install: {path} read into PSRAM, {} bytes, in {:?} (its SHA-256 in {hashing:?}); SHA-256 \
          {}",
@@ -249,10 +293,7 @@ fn install(
         Source::Update(asked) => check_manifest(&image, &sha256, asked)?,
         Source::Previous(kept) => {
             if kept.sha256 != hex(&sha256) {
-                return Err(format!(
-                    "{PREVIOUS_IMAGE} is not the image kept of firmware {}",
-                    kept.version
-                ));
+                return Err(InstallError::NotKept(kept.version.clone()));
             }
             info!(
                 "install: {PREVIOUS_IMAGE} is the image kept of firmware {} (SHA-256 equal)",
@@ -262,27 +303,20 @@ fn install(
         }
     };
     // 4. An application image for this chip.
-    let len = image::check(&image).map_err(|e| e.to_string())?;
-    // SAFETY: the image, whole, alive across the call, which only reads it.
-    let code = unsafe { fc_flasher_check_image(image.as_ptr(), image.len() as u32) };
-    if code != 0 {
-        return Err(format!(
-            "the bootloader would not start this image on this chip (its chip revisions, error \
-             {code}): refused"
-        ));
-    }
+    let len = image::check(&image)?;
+    flash::check_image(&image).map_err(InstallError::Chip)?;
     info!(
         "install: {version}: an ESP32-P4 application image, {len} bytes, which this chip's \
          bootloader takes"
     );
     // 5. The screen.
-    let language = language();
-    let screen = display::install_screen(board.take_lcd(), board, &language, &version);
+    let language = sdcard::language().code();
+    let screen = display::install_screen(board.take_lcd(), board, language, &version, fonts);
     // The install is forgotten from here: the flasher either writes it, or restarts as before
     // with it refused. Its starts are counted from naught.
     store
         .remove(update::INSTALL_KEY)
-        .map_err(|e| format!("the install asked for not forgotten: {e}"))?;
+        .map_err(InstallError::NotForgotten)?;
     if let Err(e) = update::set_failed_starts(store, 0) {
         warn!("install: the failed starts not forgotten: {e}");
     }
@@ -299,36 +333,11 @@ fn install(
     );
     tasks::report("install: point of no return");
     // 6. The flasher.
-    let job = Job {
-        image: image.as_ptr(),
-        size: image.len() as u32,
-        sha256,
-        offset: factory.address,
-        partition_size: factory.size,
-        frame: screen
-            .as_ref()
-            .map_or(std::ptr::null_mut(), |s| s.frame.cast()),
-        full: screen
-            .as_ref()
-            .map_or(std::ptr::null(), |s| s.full.as_ptr().cast()),
-        width: screen.as_ref().map_or(0, |s| s.width),
-        height: screen.as_ref().map_or(0, |s| s.height),
-        bar_x0: screen.as_ref().map_or(0, |s| s.bar.columns.start),
-        bar_x1: screen.as_ref().map_or(0, |s| s.bar.columns.end),
-        bar_y0: screen.as_ref().map_or(0, |s| s.bar.rows.start),
-        bar_y1: screen.as_ref().map_or(0, |s| s.bar.rows.end),
-        bar_reversed: display::UPSIDE_DOWN,
-    };
     // The console's last lines out before the interrupts go.
     std::thread::sleep(Duration::from_millis(100));
-    // SAFETY: the job's image and frames are alive until the chip restarts (this function does
-    // not return when the flasher writes: `image` and `screen` are never dropped then); the
-    // flasher reads them, and writes only the frame shown and the factory partition, which it
-    // checks against the partition table. It runs on this thread, whose stack is in internal RAM
-    // (`tasks::spawn`).
-    let code = unsafe { fc_flasher_install(&raw const job) };
-    drop(screen);
-    Err(format!("the flasher refused the image (error {code})"))
+    let access = Access::here()?;
+    let code = flash::install(&access, factory, &image, sha256, screen.as_ref());
+    Err(InstallError::Flasher(code))
 }
 
 /// The card's path of `path`.
@@ -336,74 +345,42 @@ fn card(path: &str) -> PathBuf {
     Path::new(SD).join(path)
 }
 
-/// The application's partition.
-struct Factory {
-    partition: *const esp_idf_svc::sys::esp_partition_t,
-    address: u32,
-    size: u32,
-}
-
-fn factory() -> Result<Factory, String> {
-    // SAFETY: a look-up in the partition table, which ESP-IDF keeps for the firmware's life.
-    let partition = unsafe {
-        esp_partition_find_first(
-            esp_partition_type_t_ESP_PARTITION_TYPE_APP,
-            esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_APP_FACTORY,
-            std::ptr::null(),
-        )
-    };
-    if partition.is_null() {
-        return Err("no factory partition".into());
-    }
-    // SAFETY: a partition of the table, alive for the firmware's life.
-    let (address, size) = unsafe { ((*partition).address, (*partition).size) };
-    Ok(Factory {
-        partition,
-        address,
-        size,
-    })
-}
-
-impl Factory {
-    /// Reads `buf.len()` bytes at `at` in the partition.
-    fn read(&self, at: usize, buf: &mut [u8]) -> Result<(), String> {
-        // SAFETY: a read of the partition into `buf`, valid for its length, by ESP-IDF's flash
-        // driver (which checks the range against the partition).
-        let code =
-            unsafe { esp_partition_read(self.partition, at, buf.as_mut_ptr().cast(), buf.len()) };
-        if code == 0 {
-            Ok(())
-        } else {
-            Err(format!("the partition not read at {at} (error {code})"))
-        }
-    }
+/// Reads `buf.len()` bytes at `at` in the application's partition.
+fn read(factory: &Factory, at: usize, buf: &mut [u8]) -> Result<(), ReadError> {
+    let access = Access::here()?;
+    factory
+        .read(&access, at, buf)
+        .map_err(|error| ReadError::Flash { at, error })
 }
 
 /// The previous image's record: what ran before the last install.
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 struct Record {
     version: String,
     size: u64,
     sha256: String,
 }
 
-fn previous_record() -> Result<Record, String> {
-    let text = fs::read(card(PREVIOUS_RECORD)).map_err(|e| e.to_string())?;
-    let json: serde_json::Value = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
-    let field = |name: &str| json.get(name).cloned().ok_or(format!("no {name}"));
-    let record = Record {
-        version: field("version")?.as_str().ok_or("version")?.to_string(),
-        size: field("size")?.as_u64().ok_or("size")?,
-        sha256: field("sha256")?.as_str().ok_or("sha256")?.to_string(),
-    };
-    let size = fs::metadata(card(PREVIOUS_IMAGE))
-        .map_err(|e| format!("{PREVIOUS_IMAGE}: {e}"))?
-        .len();
-    if size != record.size {
-        return Err(format!(
-            "{PREVIOUS_IMAGE} is {size} bytes, not {}",
-            record.size
-        ));
+/// Why the card's record of the previous image is no good.
+#[derive(Debug, thiserror::Error)]
+enum RecordError {
+    #[error(transparent)]
+    Unread(#[from] io::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error("{PREVIOUS_IMAGE} is {held} bytes, not {said}")]
+    Size { held: u64, said: u64 },
+    #[error(transparent)]
+    Version(#[from] femtochess_sdpack::Error),
+}
+
+fn previous_record() -> Result<Record, RecordError> {
+    let text = fs::read(card(PREVIOUS_RECORD))?;
+    let record: Record = serde_json::from_slice(&text)?;
+    let held = fs::metadata(card(PREVIOUS_IMAGE))?.len();
+    if held != record.size {
+        let said = record.size;
+        return Err(RecordError::Size { held, said });
     }
     Ok(record)
 }
@@ -414,24 +391,17 @@ fn running() -> Result<Version, femtochess_sdpack::Error> {
 }
 
 /// Why there is no firmware to go back to.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum NoPrevious {
     /// The NVS keeps that there is none.
+    #[error("none kept")]
     None,
     /// The one it keeps has left the card.
+    #[error("no {PREVIOUS_IMAGE}")]
     Gone,
     /// The card's record, all there is, is not good.
-    Record(String),
-}
-
-impl std::fmt::Display for NoPrevious {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            NoPrevious::None => write!(f, "none kept"),
-            NoPrevious::Gone => write!(f, "no {PREVIOUS_IMAGE}"),
-            NoPrevious::Record(why) => write!(f, "{PREVIOUS_RECORD}: {why}"),
-        }
-    }
+    #[error("{PREVIOUS_RECORD}: {0}")]
+    Record(#[from] RecordError),
 }
 
 /// The image that the rescue puts back at this start, if it is time and there is one.
@@ -459,10 +429,9 @@ fn previous_image(store: &NvsStore) -> Result<Image, NoPrevious> {
         install::Previous::Image(_) => Err(NoPrevious::Gone),
         install::Previous::Nothing => Err(NoPrevious::None),
         install::Previous::Unknown => {
-            let record = previous_record().map_err(NoPrevious::Record)?;
+            let record = previous_record()?;
             Ok(Image {
-                version: Version::parse(&record.version)
-                    .map_err(|e| NoPrevious::Record(e.to_string()))?,
+                version: Version::parse(&record.version).map_err(RecordError::from)?,
                 sha256: record.sha256,
             })
         }
@@ -478,6 +447,10 @@ pub(crate) fn adopt_previous(store: &mut NvsStore) -> io::Result<()> {
     }
     let kept = match previous_image(store) {
         Ok(image) => image.to_string(),
+        // What the card holds is not known: the next start asks it again.
+        Err(NoPrevious::Record(RecordError::Unread(e))) if e.kind() != io::ErrorKind::NotFound => {
+            return Err(e);
+        }
         Err(e) => {
             info!("install: no previous firmware on the card: {e}");
             install::NO_PREVIOUS.into()
@@ -492,26 +465,27 @@ fn keep_running_image(
     factory: &Factory,
     store: &mut NvsStore,
     watchdog: &Watchdog,
-) -> Result<(), String> {
-    let version = running().map_err(|e| e.to_string())?;
-    let len = image::length(|at, buf| Ok(factory.read(at, buf)?))
-        .map_err(|e| format!("the running image: {e}"))?;
-    let sha256 = read_running_image(factory, len, watchdog, |_| Ok(()))
-        .map_err(|e| format!("the running image: {e}"))?;
+) -> Result<(), InstallError> {
+    let version = running().map_err(InstallError::Version)?;
+    let len = image::length(|at, buf| Ok(read(factory, at, buf)?)).map_err(RunningError::from)?;
+    let sha256 =
+        read_running_image(factory, len, watchdog, |_| Ok(())).map_err(RunningError::from)?;
     if let Ok(record) = previous_record()
         && record.sha256 == sha256
         && record.size == len as u64
     {
         info!("install: {PREVIOUS_IMAGE} is already the running image ({VERSION}, {len} bytes)");
     } else {
-        copy_running_image(factory, len, &sha256, watchdog)
-            .map_err(|e| format!("{PREVIOUS_IMAGE}: {e}"))?;
+        copy_running_image(factory, len, &sha256, watchdog).map_err(|error| {
+            let path = PREVIOUS_IMAGE;
+            InstallError::File { path, error }
+        })?;
         info!("install: the running image ({VERSION}, {len} bytes) copied to {PREVIOUS_IMAGE}");
     }
     let image = Image { version, sha256 };
     store
         .set(update::PREVIOUS_KEY, image.to_string().as_bytes())
-        .map_err(|e| format!("the running image not noted: {e}"))
+        .map_err(InstallError::NotNoted)
 }
 
 /// Reads the `len` bytes of the image that runs, giving each part to `take`: its SHA-256.
@@ -526,7 +500,7 @@ fn read_running_image(
     let mut at = 0;
     while at < len {
         let part = &mut buf[..CHUNK.min(len - at)];
-        factory.read(at, part).map_err(io::Error::other)?;
+        read(factory, at, part).map_err(io::Error::other)?;
         hash.update(part);
         take(part)?;
         watchdog.feed();
@@ -567,7 +541,7 @@ fn copy_running_image(
     fs::write(card(PREVIOUS_RECORD), record)
 }
 
-/// Reads a whole file into the PSRAM (the allocator's first choice, `heap.rs`), rounded up to a
+/// Reads a whole file into the PSRAM (the allocator's first choice, `ffi/heap.rs`), rounded up to a
 /// word for the flasher's copies: it, its SHA-256, and the time spent hashing. One that does not
 /// fit the partition, of `most` bytes, is not read.
 fn read_image(
@@ -613,30 +587,25 @@ fn read_image(
 
 /// Checks the downloaded image against its manifest beside it, whose signature it checks again:
 /// for this board, of its size and SHA-256, the one `asked` for and newer than what runs. Its version.
-fn check_manifest(image: &[u8], sha256: &[u8; 32], asked: &Image) -> Result<String, String> {
-    let json = fs::read(card(femtochess_update::MANIFEST))
-        .map_err(|e| format!("{}: {e}", femtochess_update::MANIFEST))?;
-    let signature = fs::read(card(femtochess_update::SIGNATURE))
-        .map_err(|e| format!("{}: {e}", femtochess_update::SIGNATURE))?;
+fn check_manifest(image: &[u8], sha256: &[u8; 32], asked: &Image) -> Result<String, InstallError> {
+    let read = |path| fs::read(card(path)).map_err(|error| InstallError::File { path, error });
+    let json = read(femtochess_update::MANIFEST)?;
+    let signature = read(femtochess_update::SIGNATURE)?;
     let checked = Instant::now();
-    let (manifest, signer) = Manifest::verified(&json, &signature, update::TRUSTED)
-        .map_err(|e| format!("{}: {e}", femtochess_update::MANIFEST))?;
+    let (manifest, signer) =
+        Manifest::verified(&json, &signature, update::TRUSTED).map_err(InstallError::Manifest)?;
     let checked = checked.elapsed();
-    let firmware = manifest
-        .firmware
-        .ok_or_else(|| format!("{}: no firmware", femtochess_update::MANIFEST))?;
-    let running = running().map_err(|e| e.to_string())?;
-    install::check(&firmware, asked, femtochess_update::BOARD, &running)
-        .map_err(|e| e.to_string())?;
+    let firmware = manifest.firmware.ok_or(InstallError::NoFirmware)?;
+    let running = running().map_err(InstallError::Version)?;
+    install::check(&firmware, asked, femtochess_update::BOARD, &running)?;
     if firmware.size != image.len() as u64 {
-        return Err(format!(
-            "the image is {} bytes, its manifest says {}",
-            image.len(),
-            firmware.size
-        ));
+        return Err(InstallError::Size {
+            held: image.len(),
+            said: firmware.size,
+        });
     }
     if firmware.sha256 != hex(sha256) {
-        return Err("the image's SHA-256 is not its manifest's".into());
+        return Err(InstallError::Digest);
     }
     info!(
         "install: the manifest signed by the {signer:?} key (checked in {checked:?}): firmware {} \
@@ -644,16 +613,4 @@ fn check_manifest(image: &[u8], sha256: &[u8; 32], asked: &Image) -> Result<Stri
         firmware.version, firmware.board, firmware.size
     );
     Ok(firmware.version.to_string())
-}
-
-/// The screens' language, from the card's preferences (English without them).
-fn language() -> String {
-    fs::read_to_string(card(femtochess_core::preferences::PATH)).map_or_else(
-        |_| "en".into(),
-        |text| {
-            femtochess_core::preferences::Preferences::from_toml(&text)
-                .0
-                .language
-        },
-    )
 }

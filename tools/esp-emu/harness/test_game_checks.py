@@ -22,10 +22,11 @@ def failed(checks: list[Check]) -> list[str]:
 
 
 START = """\
+I (90) femtochess::emu: threads: 40 ended (true), 0 bytes of internal RAM not given back
 I (1188) femtochess::assets: DEFLATE assets: 1 -> 5 bytes in 417 ms
 I (1198) femtochess: Maia's int8 kernels on the PIE installed (#155)
 I (1198) femtochess: Gaia's P4-B kernels on the PIE installed (#83)
-I (8000) femtochess: the application started in 8.0s, its engine built in 4.9s
+I (8000) femtochess::start: the application started in 8.0s, its engine built in 4.9s
 I (8100) femtochess_app: board: connected, "FemtoChess emulated board"
 I (9000) femtochess::touch: touch: its interrupt works (GPIO 1)
 """

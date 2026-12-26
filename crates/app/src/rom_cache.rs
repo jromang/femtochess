@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use femtochess_platform::Files as _;
 use femtochess_retro::cartridge;
-use femtochess_retro::rom::{archive_set, set_files};
+use femtochess_romset::{archive_set, set_files};
 use femtochess_sdpack::hash::Sha256;
 use femtochess_storage::FolderFiles;
 use log::{info, warn};

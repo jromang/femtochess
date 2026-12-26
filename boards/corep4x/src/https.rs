@@ -38,7 +38,6 @@ use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::Method as EspMethod;
 use esp_idf_svc::http::client::{Configuration, EspHttpConnection, FollowRedirectsPolicy};
 use esp_idf_svc::sys::{self, EspError};
@@ -47,6 +46,8 @@ use femtochess_platform::{
     HTTP_SILENCE, Http, HttpRequest, HttpResponse, Method, response_headers,
 };
 use log::info;
+
+use crate::ffi::http::Response;
 
 /// Connecting, the response's headers, each write (the PC's connect timeout).
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -74,34 +75,35 @@ impl Http for Https {
         let mut route = Route::new(request.url);
         let mut headers: Vec<(&str, &str)> = request.headers.to_vec();
         loop {
-            let (connection, status) = open(route.url(), request.method, &headers, request.body)?;
+            let response = open(route.url(), request.method, &headers, request.body)?;
+            let status = response.status();
             let location = is_redirect(request.method, status)
-                .then(|| connection.header("Location").map(str::to_owned))
+                .then(|| response.header("Location").map(str::to_owned))
                 .flatten();
             let Some(location) = location else {
-                if let Some((started, (internal, psram))) = before {
-                    let (now_internal, now_psram) = crate::tasks::heap();
+                if let Some((started, before)) = before {
+                    let now = crate::tasks::heap();
                     info!(
                         "https: the first request ({}): {status} in {:?}; while its connection \
                          is open, internal RAM {} KB less, PSRAM {} KB less",
                         route.host(),
                         started.elapsed(),
-                        internal.saturating_sub(now_internal) / 1024,
-                        psram.saturating_sub(now_psram) / 1024
+                        before.internal.saturating_sub(now.internal) / 1024,
+                        before.psram.saturating_sub(now.psram) / 1024
                     );
                 }
                 return Ok(HttpResponse {
                     status,
-                    headers: response_headers(|name| connection.header(name).map(str::to_owned)),
+                    headers: response_headers(|name| response.header(name).map(str::to_owned)),
                     body: Box::new(Body {
-                        connection,
+                        response,
                         silence: request.silence.unwrap_or(HTTP_SILENCE),
                         done: false,
                     }),
                 });
             };
             // This hop's connection closed before the next one opens.
-            drop(connection);
+            drop(response);
             let from = route.host().to_string();
             route.follow(status, &location).map_err(io::Error::other)?;
             headers.retain(|(name, _)| follows_redirect(name));
@@ -110,14 +112,9 @@ impl Http for Https {
     }
 }
 
-/// One request to `url` on a connection of its own, its headers fetched: the connection, the
-/// response's status. Redirects are the caller's.
-fn open(
-    url: &str,
-    method: Method,
-    headers: &[(&str, &str)],
-    body: &[u8],
-) -> io::Result<(EspHttpConnection, u16)> {
+/// One request to `url` on a connection of its own, its headers fetched. Redirects are
+/// the caller's.
+fn open(url: &str, method: Method, headers: &[(&str, &str)], body: &[u8]) -> io::Result<Response> {
     let host = host(url).to_string();
     let error = |e: EspError| io::Error::other(format!("{host}: {e}"));
     let mut connection = EspHttpConnection::new(&Configuration {
@@ -155,46 +152,15 @@ fn open(
         .initiate_request(esp_method, url, &headers)
         .map_err(error)?;
     connection.write_all(body).map_err(error)?;
-    connection.initiate_response().map_err(error)?;
-    let status = connection.status();
-    Ok((connection, status))
+    Response::fetch(connection).map_err(error)
 }
 
 /// A response's body, read as it arrives.
 struct Body {
-    connection: EspHttpConnection,
+    response: Response,
     /// How long a read waits for the first byte.
     silence: Duration,
     done: bool,
-}
-
-// SAFETY: ESP-IDF's HTTP client has no thread affinity, and the connection is used only through
-// this body, by one thread at a time (`&mut self`). The connection's event handler, which holds
-// a pointer into it, is set only while its headers are fetched (`initiate_response`, before the
-// body exists) and removed after.
-unsafe impl Send for Body {}
-
-impl Body {
-    /// One `esp_http_client_read` into `buf`, with the client's timeout set to `timeout_ms`:
-    /// the bytes read, 0 at the body's end, `None` when nothing came in time.
-    fn read_with(&mut self, buf: &mut [u8], timeout_ms: i32) -> io::Result<Option<usize>> {
-        let client = self.connection.handle();
-        // SAFETY: the client is alive as long as `self.connection`; setting its timeout only
-        // writes a field of it.
-        EspError::convert(unsafe { sys::esp_http_client_set_timeout_ms(client, timeout_ms) })
-            .map_err(io::Error::other)?;
-        let len = i32::try_from(buf.len()).unwrap_or(i32::MAX);
-        // SAFETY: `buf` is valid for `len` bytes, which the client writes at most; the response's
-        // headers are fetched (`initiate_response`).
-        let n = unsafe { sys::esp_http_client_read(client, buf.as_mut_ptr().cast(), len) };
-        match n {
-            n if n >= 0 => Ok(Some(n as usize)),
-            n if n == -sys::ESP_ERR_HTTP_EAGAIN => Ok(None),
-            n => Err(io::Error::other(
-                EspError::from(n).map_or_else(|| format!("error {n}"), |e| e.to_string()),
-            )),
-        }
-    }
 }
 
 impl io::Read for Body {
@@ -214,7 +180,7 @@ impl io::Read for Body {
             }
             // At least a millisecond: 0 would not wait at all.
             let wait = left.min(TIMEOUT).as_millis().max(1) as i32;
-            if let Some(n) = self.read_with(&mut buf[..1], wait)? {
+            if let Some(n) = self.response.read_within(&mut buf[..1], wait)? {
                 break n;
             }
         };
@@ -223,7 +189,12 @@ impl io::Read for Body {
             return Ok(0);
         }
         // Then what has already come, without waiting (an error shows at the next read).
-        let more = self.read_with(&mut buf[1..], 0).ok().flatten().unwrap_or(0);
+        let more = self
+            .response
+            .read_within(&mut buf[1..], 0)
+            .ok()
+            .flatten()
+            .unwrap_or(0);
         Ok(1 + more)
     }
 }

@@ -18,7 +18,7 @@ femtochess-nn.workspace = true
 femtochess-otree = { workspace = true, features = ["builder"] }
 femtochess-puzzles = { workspace = true, features = ["builder"] }
 femtochess-random.workspace = true
-femtochess-retro.workspace = true
+femtochess-romset.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines).
 flate2.workspace = true
 # Niklas Fiekas's PGN reader (GPL-3.0-or-later).

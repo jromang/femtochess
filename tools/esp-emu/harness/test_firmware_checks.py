@@ -3,7 +3,14 @@
 import pytest
 
 from harness.checks import Check, Log
-from harness.firmware_checks import bring_up, crash, heap_marks, sha_checks, update_stack
+from harness.firmware_checks import (
+    bring_up,
+    crash,
+    heap_marks,
+    sha_checks,
+    threads,
+    update_stack,
+)
 
 
 def steps(**changed: str) -> Log:
@@ -50,6 +57,14 @@ def test_a_restarted_board_counts_as_it_went_last() -> None:
 def test_a_crash_is_told_from_a_quiet_log(line: str) -> None:
     assert crash(Log("I (1) boot: fine")).passed
     assert crash(Log(f"I (1) boot: fine\n{line}\n")) == Check("no crash", False, line)
+
+
+def test_threads_that_keep_their_memory() -> None:
+    line = "threads: 40 ended ({}), {} bytes of internal RAM not given back"
+    assert threads(Log(line.format("true", 0))).passed
+    assert not threads(Log(line.format("true", 7360))).passed
+    assert not threads(Log(line.format("false", 0))).passed
+    assert not threads(Log("")).passed
 
 
 def test_the_heaps_lowest_marks() -> None:

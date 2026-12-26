@@ -14,7 +14,11 @@ use femtochess_core::shakmaty::{Board, Chess, Color, Position};
 use femtochess_engines::worker::EngineWorker;
 use femtochess_engines::{Engine, Limits, SearchResult};
 use femtochess_platform::{ThreadClass, Threads as _};
-use femtochess_retro::{follow, machines, opponent, rom, stratos};
+use femtochess_retro::follow;
+use femtochess_retro::machines;
+use femtochess_retro::machines::saitek::stratos;
+use femtochess_retro::opponent;
+use femtochess_retro::rom;
 use femtochess_test_support::StdThreads;
 use femtochess_ui_model::{Command, View, VintageItem, VintageTab};
 

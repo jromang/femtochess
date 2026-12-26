@@ -5,11 +5,11 @@
 `crates/nn`'s `int8` takes a board's kernels at start-up (`int8::install`, a `Kernels` of three
 function pointers); every product then runs them, and without them its pure-Rust references run,
 as on the PC. The firmware installs ours at the start of the application's thread, at every boot,
-before the application builds its engine (`src/main.rs`; the log says `Maia's int8 kernels on the
+before the application builds its engine (`src/start.rs`; the log says `Maia's int8 kernels on the
 PIE installed`), without a check (decided on 2026-12-17): the `pie-check` feature is the board's
 diagnostic (the bring-up checklist, at its end). Ours are in assembly, built by ESP-IDF's GCC 15.2
 with the PIE and the hardware loops (`-march=…_xesploop_xespv`, as for every component on this
-chip), in `components/femtochess_pie`, and reached from `src/pie.rs` (the only `unsafe`, its
+chip), in `components/femtochess_pie`, and reached from `src/ffi/pie.rs` (the only `unsafe`, its
 invariants checked there: lengths, alignments by the types):
 
 - **The panel product** (`int8_panel.S`, `PanelKernel`): the 16 sums of a panel of 16 outputs
@@ -42,11 +42,11 @@ own under `embedded` (its #502, merged as `555306b2`): **a hook** (`nnue_p4::hoo
 `femtochess_gaia::kernels`), where the host installs function pointers for the kernels it has
 (`hook::install`, a `Kernels` of five `Option`s); every kernel left out, and all before the
 install, is gaiachess's reference. The firmware installs ours at the start of the application's
-thread, at every boot, right after Maia's (`src/main.rs`; the log says `Gaia's P4-B kernels on the
+thread, at every boot, right after Maia's (`src/start.rs`; the log says `Gaia's P4-B kernels on the
 PIE installed (#83)`): every Gaia the application builds evaluates with them. Under `embedded`
 gaiachess lays out the arrays the kernels take 16-byte aligned (`repr(C, align(16))`: the weights
 in the order of their file, the accumulators of every ply, the Finny table's), as the PIE's 128-bit
-loads and stores need; `src/pie.rs` checks each pointer and runs the reference for one that is not
+loads and stores need; `src/ffi/pie.rs` checks each pointer and runs the reference for one that is not
 (none is: `pie-check` counts them).
 
 **Which kernels**: those the profile of P4-B on RV32 showed (#195's harness under qemu, the
@@ -61,7 +61,7 @@ alone 43 % of the node) 27,905 (70.9 %), the accumulators' moves (`add_sub`, `ad
 in one call (`hook::Output`: no activations to hand over between the two).
 
 The kernels, in assembly in `components/femtochess_pie` (each file's header holds its contract and
-why it equals the reference), reached from `src/pie.rs`:
+why it equals the reference), reached from `src/ffi/pie.rs`:
 
 - **The rows** (`gaia_rows.S`: `add_sub`, `add_sub2`, `add_row`, `sub_row`), 16 lanes a step of a
   hardware loop of 16 (`esp.lp.setup`): `esp.vldext.s8.ip` loads 16 int8 of a row sign-extended to

@@ -39,16 +39,19 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 0 | `http-server` | What the device's small web servers share: a request's head and its limits, answers, connections |
 | 0 | `polyglot` | Polyglot's numbers for a position and for a move, which the books, the opening tree and the puzzles store |
 | 0 | `random` | Numbers drawn from a seed, the same each time; identifiers and tokens nobody can guess |
+| 0 | `retro-devices` | The chips and parts that the vintage machines are built from |
 | 1 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
 | 1 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
 | 1 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
 | 1 | `i18n` | The texts in six languages (Fluent; English is the reference) |
 | 1 | `m68k` | The Motorola 68k cores, from rc-m68k |
 | 1 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
-| 1 | `rv32` | An assembler of the board's instructions, for `retro`'s JITs: typed operands, checked constants |
+| 1 | `romset` | The vintage machines' ROMs, known by their hashes: the catalogue, archives, verified sets |
+| 1 | `rv32` | An assembler of the board's instructions, for the JITs of `retro-cpu`: typed operands, checked constants |
 | 1 | `sdpack` | The signed manifest of a release |
 | 2 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
-| 2 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
+| 2 | `gaia`, `maia3` | The opponents: strong, and human-like |
+| 2 | `retro-cpu` | The vintage machines' processors, with their buses, run loops and JITs |
 | 2 | `remote` | An engine on another computer |
 | 2 | `otree`, `tablebase` | Files read from the card |
 | 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
@@ -57,6 +60,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 3 | `eboard-reader` | Reads the chessboard, whichever it is: which one answers, its positions, its lights |
 | 3 | `lichess` | Lichess: signing in, the Board API, a game played there |
 | 3 | `puzzles` | The card's puzzles, and the player's training in them |
+| 3 | `retro` | The vintage machines as opponents: each machine, its hands, the registry |
 | 3 | `tutor` | The player's moves judged; what players of their rating play |
 | 4 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 4 | `release-tool` | Makes, signs and checks a release |
@@ -72,24 +76,38 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 `tools/` prepares data (weights, books, voices, the web installer) and tests the firmware in
 Espressif's emulator.
 
-### Inside `retro`
+### Inside the vintage machines
 
-`cpu/` holds the processor cores, a folder for each: the processor and its lines in `mod.rs`, the
+| Crate | What it holds |
+|---|---|
+| `romset` | The catalogue of known ROMs, archives, and the sets whose every file was checked. No ROM is in the repository. `web` and the tools need no more than this |
+| `retro-devices` | The chips and parts, each modelled once, with no processor |
+| `retro-cpu` | What runs a program, and is built once for all the machines |
+| `retro` | The machines, how they are played, and the registry that the application sees |
+
+In `retro-cpu`, a processor core has its folder: the processor and its lines in `mod.rs`, the
 instructions in `exec.rs`, the timers and ports of the chips that have them in `peripherals.rs`.
-`jit68k/` and the `*/jit*` modules compile guest code to RISC-V on the board; a core asks for it at
-one place (`cpu/accelerator.rs`). One file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
-makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
-`rom` is the catalogue of known ROMs. No ROM is in the repository.
+`bus65`, `bus8` and `bus68k` are the buses: the memory map is data and the I/O behind a call, so that
+the cores of the 6502, the Z80 and the 68000 are compiled there and not for each machine. `run/`
+holds the loops that step them. `jit68k/` and the `*/jit*` modules compile guest code to RISC-V on
+the board; a core asks for it at one place (`accelerator.rs`).
+
+In `retro`, `machines/<maker>/` has one file per machine (or family), which wires a core to its
+chips, keys and lamps; `machines.rs` is the registry. `follow` makes a machine play a game: it enters
+the moves on the machine's own board and reads its answer.
 
 The JITs write their code with `rv32`. No other crate can make an instruction out of a number, and one
 that cannot be encoded is an error, for which the interpreter goes on alone. An `Image` is what the
-board publishes and runs: its documentation (`src/rv32.rs`) says what the board's `unsafe` relies on.
+board publishes and runs: its documentation (`retro-cpu/src/rv32.rs`) says what the board's `unsafe`
+relies on. That is why the JITs are not a crate of their own: only the crate that holds them all can
+make an `Image`.
 
 The simulator is built without the JITs, whose code only the board can run. The tests run it on the
 PC: `rv32-sim` interprets it, confined to the memories that the machine lends, and the `jit-check`
 feature replays each entry through the processor's own interpreter and compares the two states
-(`src/rv32/tests/`, `src/jit68k/region/check.rs`). `src/rv32/tests/words.tsv` records the emitted
-words themselves: a change that leaves them as they are needs no measure on the board.
+(`retro-cpu/src/rv32/tests/`, `retro-cpu/src/jit68k/region/check.rs`, and the machines' own programs
+in `retro/src/tests/jit/`). `retro-cpu/src/rv32/tests/words.tsv` records the emitted words themselves: a change
+that leaves them as they are needs no measure on the board.
 
 ### Inside `ui`
 
@@ -107,6 +125,15 @@ together. `script` plays a list of steps without a window, for the desktop packa
 pictures of a game; what the application does is tested in `crates/app` and how a screen looks in
 `crates/ui`, not here.
 
+### Inside `boards/corep4x`
+
+`start.rs` goes from the first driver to the interface's loop, a stage after the other;
+`interface.rs` is that loop, which the application runs on, or the voice recorder in its place.
+`ffi/` has every call to ESP-IDF, to our C components and to the assembly, behind functions that any
+code may call. The drivers over it say what to call, when, and what to tell of a failure. A thread is
+started by its class (`tasks.rs`): core, priority and stack are a table of `board-logic`, with what
+else the board decides without its hardware.
+
 ## Invariants
 
 What is absent matters most, because nothing in the code points at it.
@@ -114,6 +141,9 @@ What is absent matters most, because nothing in the code points at it.
 | Invariant | Held by |
 |---|---|
 | The main workspace has no `unsafe`, but for the code Slint generates | `unsafe_code = "deny"`, `cargo xtask policy` |
+| The board's `unsafe` is in `src/ffi`, and in the JITs' entry | `unsafe_code = "deny"` in `boards/corep4x/Cargo.toml` |
+| A thread whose stack is in PSRAM never uses the flash's driver | `ffi::flash::Access`, which such a thread does not get |
+| The host and the board use the same versions of what they share | `cargo xtask policy` |
 | `core` has no clock and does no I/O: time comes in as `now` | `cargo xtask policy` |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
 | Hardware is reached only through `platform`'s traits; what goes around them is listed, with why | `cargo xtask policy` (`crates/xtask/src/hardware.rs`) |

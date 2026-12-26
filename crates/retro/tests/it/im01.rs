@@ -4,7 +4,7 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::im01::{Key, Machine, Model};
+use femtochess_retro::machines::soviet::im01::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0).
 fn levels(model: Model) -> &'static [&'static str] {

@@ -1,6 +1,8 @@
 use crate::support::keyed::NEVER;
 use crate::support::roms;
-use femtochess_retro::{excalibur, follow::Hands, master};
+use femtochess_retro::follow::Hands;
+use femtochess_retro::machines::mephisto::excalibur;
+use femtochess_retro::machines::other::master;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 // Only the player's moves are scripted. Each reply comes from the ROM, including

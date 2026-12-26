@@ -69,6 +69,14 @@ jobs:
         run: |
           rustup toolchain install --no-self-update
           rustup target add "$TARGET"
+      # GitHub refuses the runners' downloads now and then. Each file is checked by its SHA-256
+      # after the cache as after a download, and a release takes nothing from the cache.
+      - if: github.event_name != 'release'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning] v6.1.0
+        with:
+          path: sim/target/desktop
+          key: desktop-assets-${{ hashFiles('tools/installer/sd-pack.json', 'tools/desktop/assets.py') }}
+          enableCrossOsArchive: true
       - name: Download and verify desktop assets
         run: ${{ matrix.python }} tools/desktop/assets.py
       - name: Test and build the simulator

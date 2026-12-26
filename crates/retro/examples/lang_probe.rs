@@ -4,8 +4,8 @@
 //!     cargo run --release -p femtochess-retro --example lang_probe -- amsterd SET.zip
 
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::mephisto::Key;
-use femtochess_retro::mephisto68k::{Machine, Model};
+use femtochess_retro::machines::mephisto::mephisto68k::{Machine, Model};
+use femtochess_retro::machines::mephisto::mm2::Key;
 use femtochess_retro::rom;
 
 fn main() {

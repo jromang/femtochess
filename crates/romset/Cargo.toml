@@ -1,0 +1,21 @@
+[package]
+name = "femtochess-romset"
+description = "The ROMs of the vintage machines, known by their hashes: the catalogue, archives, verified sets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Sets without their program, for the tests of the machines that need no ROM.
+samples = []
+
+[dependencies]
+femtochess-bounded.workspace = true
+flate2.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -5,7 +5,7 @@ use crate::support::keyed::{NEVER, player_move, uci};
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::modular::{Machine, Model};
+use femtochess_retro::machines::mephisto::modular::{Machine, Model};
 use femtochess_retro::{machines, rom};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
@@ -77,7 +77,7 @@ fn the_66_mhz_genius_modules_share_their_original_programs() {
 #[ignore = "needs the ROMs"]
 fn accelerated_module_clocks_tick_once_per_second() {
     use femtochess_retro::follow::Hands;
-    use femtochess_retro::modular::Button::{Cl, Down, Ent, Right};
+    use femtochess_retro::machines::mephisto::modular::Button::{Cl, Down, Ent, Right};
     for (_, model) in MODULES_24.into_iter().chain(GENIUS_66) {
         let set = roms::load(model.set());
         let mut machine = Machine::new(model, &set);
@@ -151,7 +151,7 @@ fn levels(model: Model) -> &'static [&'static str] {
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_24_mhz_berlins_count_real_seconds_on_the_lcd() {
-    use femtochess_retro::modular::Button::{Cl, Down, Ent, Right};
+    use femtochess_retro::machines::mephisto::modular::Button::{Cl, Down, Ent, Right};
     use shakmaty::Square::{A3, B1, E5, E7};
 
     for model in [Model::Berl16Oc, Model::Berl16aOc, Model::Berl16lOc] {

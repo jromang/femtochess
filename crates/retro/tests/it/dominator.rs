@@ -3,8 +3,8 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::dominator::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::cxg::dominator::{Key, Machine, Model};
 use shakmaty::{File, Rank, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): the square pressed

@@ -15,7 +15,7 @@
  *   rows × blocks × 16 bytes of `x` and blocks × 256 bytes of `panel` (never past their ends),
  *   writes exactly rows × 64 bytes of `sums`.
  *
- * The caller (src/pie.rs) checks the alignments and the lengths: the PIE's 128-bit loads and
+ * The caller (src/ffi/pie.rs) checks the alignments and the lengths: the PIE's 128-bit loads and
  * stores clear an address's low four bits (CFG.mis_ld and mis_st are 0, as at reset), so a
  * misaligned pointer would read and write the wrong bytes.
  *

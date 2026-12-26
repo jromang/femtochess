@@ -5,12 +5,12 @@
 | Thread | Core | Priority | Stack |
 |---|---|---|---|
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
-| `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 96 KB, internal RAM |
+| `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 80 KB, internal RAM |
 | `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), the tutor's own Maia beside Gaia, a vintage machine, the provisional engine | 1 | 1 | 64 KB, PSRAM with 256 KiB L2 |
 | `v5-sub`: secondary 68000 for the Fidelity V5 | 0 | 1 | 16 KB, PSRAM with 256 KiB L2 |
-| `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 768 KB, PSRAM (`femtochess_gaia::STACK`; below) |
+| `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 1 MB, PSRAM (`femtochess_gaia::STACK`; below) |
 | `gaia-helper`: the threads started from `gaia`, with its core, priority and memory: each search's helper (it stops the search, and reads an analysis's lines), gaiachess's reporter (idle) | 1 | 1 | theirs, in PSRAM: 32 KB (`femtochess_gaia::HELPER_STACK`, 2 KB measured), 64 KB (gaiachess's) |
-| `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 64 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 37 KB deep on the PC with the firmware's optimisation) |
+| `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 96 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 62 KB deep) |
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`); a Bluetooth board looked for and connected (`src/ble.rs`) | 0 | 6 | 16 KB, internal RAM |
 | `touch`: the touch panel read every 20 ms when its interrupt says it has a report, and while a finger is down; its touches queued for `app` (`src/touch.rs`, `femtochess_ui::touch`) | 0 | 6 | 6 KB, internal RAM (1.6 KB used under esp-emu) |
 | `sound`: the samples taken from the application's mixer and written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
@@ -18,11 +18,12 @@
 | `radio`: the C6 module, Wi-Fi and Bluetooth LE brought up (`src/net.rs`, `src/ble.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
 | `improv`: Improv Serial on the USB console (`src/improv.rs`) | 0 | 4 | 8 KB, internal RAM |
 | `web`: FemtoChess Web HTTP and WebSocket worker, started from Settings. Reads and writes SD files. The application handles changes to settings and firmware. | 0 | 5 | 48 KiB, PSRAM |
-| the network's services, started by the application (`ThreadClass`'s `Wifi`, `Computers`, `Pairing` and `Lichess…`) without a stack size: Lichess, each of its streams and their readers, Wi-Fi and the set-up page's clients, the computers of the network (`pthread` among the tasks) | any | 5 | ESP-IDF's default for threads, `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`: 16 KB, internal RAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
+| the network's services: `lichess`, a `lichess-stream` for each, `lichess-analys`, `wifi` (and the set-up page's clients), `computers`, `pairing` | any | 5 | ESP-IDF's default for threads, 16 KB, internal RAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
 | ESP-Hosted's (`sdio_rx_buf`, `sdio_read`, `sdio_process_rx`, `sdio_write`, its RPC tasks), started before `main` by its constructor; lwIP's `tiT`, ESP-IDF's `sys_evt`, mDNS's | any | ESP-Hosted's 23, lwIP's 18 | ESP-Hosted's 5 KB each (3 KB for `sdio_rx_buf`, `CONFIG_ESP_HOSTED_DFLT_TASK_STACK`), lwIP's 3 KB, the event loop's 6 KB (it runs our handlers of the Wi-Fi's events), mDNS's 4 KB |
 | `nimble_host`: NimBLE's host (its events, the GATT service's accesses, our shim's callbacks), started at step 19 | 0 | 21 | 6 KB, internal RAM (`CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`; ESP-IDF's default is 4 KB) |
 
-`src/tasks.rs` starts the Rust threads through ESP-IDF's pthread settings
+The Rust threads above are the classes of `crates/board-logic/src/threads.rs`, which has these
+numbers and their reasons; `src/tasks.rs` starts each through ESP-IDF's pthread settings
 (`ThreadSpawnConfiguration`) and logs their stacks' high-water marks, then every task's
 (`uxTaskGetSystemState`, `CONFIG_FREERTOS_USE_TRACE_FACILITY`); the USB tasks are created by
 `components/femtochess_usb/shim.c` and Espressif's drivers. The sizes are guesses until the board
@@ -31,6 +32,11 @@ optimisation (below). `gaia` sets the settings the threads it starts inherit (ES
 `ThreadSpawnConfiguration`, `inherit`): Gaia's helpers are then named `gaia-helper` among the
 tasks, on the second core at priority 1, their stacks in PSRAM (without it, gaiachess's reporter
 would take 64 KB of internal RAM, and ESP-IDF's defaults: no core, priority 5).
+
+**A thread whose stack is in PSRAM never uses the flash's driver**, to read or to write: ESP-IDF
+turns the caches off meanwhile, and ends the firmware on such a stack. What reaches the flash
+(`src/ffi/flash.rs`: the NVS, the application's partition, the flasher) asks for a value that only a
+thread with its stack in internal RAM gets; on another, the call fails and the log names the thread.
 
 **The task watchdog does not watch the second core's idle task**
 (`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n`): that core is the engines', and one at work at
@@ -54,11 +60,23 @@ ESP-IDF memory protection remains enabled. See the [physical board results](http
 for timings.
 
 **Current release budget.** The [restored resources](#compressed-resources)
-occupy 6.03 MiB of PSRAM. Gaia uses a 4 MiB transposition table on the board. The JIT
+occupy 6.03 MiB of PSRAM. Gaia uses a 2 MiB transposition table on the board. The JIT
 reserves another 2 MiB. The desktop simulator keeps 8 MiB. In the JIT tutor test, an 8 MiB table required
 8.25 MiB contiguous while the largest available block was 6.75 MiB.
 The smaller tables leave space for both engines and the same allocation
 size is reused across games.
+
+The table was of 4 MiB until 26 December 2026. A smaller one costs the board nothing that shows: the
+nodes searched for 27 positions, all together, in millions (the same count on the PC and the board):
+
+| Table | Depth 12 | Depth 15 | Depth 18 |
+|---|---|---|---|
+| 1 MiB | 2.0 | 7.9 | 22.3 |
+| 2 MiB | 2.1 | 6.9 | 19.1 |
+| 4 MiB | 3.1 | 8.4 | 20.2 |
+| 8 MiB | 2.7 | 8.0 | 24.4 |
+
+A position at depth 18 is some 35 s on the board.
 
 The two DEFLATE tutor runs in esp-emu with radio off on 2026-12-19
 loaded Gaia beside Maia, then Maia beside Gaia and saved both games.
@@ -84,7 +102,7 @@ huge pages, as the board's plain heap allocations are):
   without the int8 file on the card). In f32 it took 20.6 MiB (`crates/maia3/README.md`).
 - **Gaia**, in the earlier tests with an 8 MiB table (2026-12-16): 12.5 MiB for its search (the table 8 MiB,
   its histories and its thread's data 4.5 MiB) and 3.1 MiB of network; with its thread's stack
-  (768 KB, below), about 16.4 MiB. Its first construction reads the network in 4 KB parts straight
+  (768 KB then, 1 MB now: below), about 16.4 MiB. Its first construction reads the network in 4 KB parts straight
   into its weights. The network then stays: gaiachess keeps it for the process (a search on another
   thread could still be reading it), so Gaia's later constructions read nothing from the card.
   Under `embedded`, gaiachess's pool allocates its table once, after its thread's data
@@ -101,7 +119,7 @@ huge pages, as the board's plain heap allocations are):
   aligned on 4 KB) needs a free block of 8.25 MiB (8 MiB's class is 256 KiB wide), and the hole
   it leaves, of its own size, does not take it again. (The heap's "largest block" is rounded down
   to its class's start: 8,388,608 is any block from 8 MiB to 8.25 MiB.) Rust's allocator
-  (`src/heap.rs`) now makes a block of 1 MiB or more aligned beyond 4 bytes from a plain block of
+  (`src/ffi/heap.rs`) now makes a block of 1 MiB or more aligned beyond 4 bytes from a plain block of
   a class's start, with room for the alignment: freed, it leaves a hole that the same block fits
   again, wherever the hole begins. It costs some 3 % of those blocks: about 0.35 MiB for Gaia's
   tables.
@@ -119,7 +137,7 @@ Bluetooth LE up, the PSRAM free (`tasks::report` every 20 s under esp-emu):
 | **The lowest since the boot** | **5,817 KB** | **3,968 KB** |
 
 (the runs of 2026-12-17 with `--pie-check`, gaiachess `cd09e886`, large aligned blocks made with
-room, `src/heap.rs`: some 0.4 MB less free than before, 6,211 KB at the lowest, but blocks of
+room, `src/ffi/heap.rs`: some 0.4 MB less free than before, 6,211 KB at the lowest, but blocks of
 about 4 MB instead of 3.7; five runs gave the same within 200 KB). The internal RAM's lowest
 since the boot is 139 KB, its largest block 104 KB (141 to 148 KB and 110 to 114 KB before the
 touch panel's thread and its 6 KB of stack), but 62 KB in one run (Maia's thread's 64 KB stack
@@ -176,15 +194,15 @@ than at 2.
 
 | Work | Thread | Measured | Its stack |
 |---|---|---|---|
-| Gaia's construction (its per-thread data built on the stack) | `gaia` | 375 KB | 768 KB |
+| Gaia's construction (its per-thread data built on the stack) | `gaia` | 375 KB | 1 MB |
 | A Gaia search: about 220 KB, then 4.9 KB a ply; depths 18 to 22 | `gaia` | 230 to 320 KB | |
 | A Gaia analysis, 3 lines, to depth 18 | `gaia` | 180 to 200 KB | |
-| The deepest search Gaia allows (128 plies), computed | `gaia` | about 735 KB | |
+| The deepest search Gaia allows (128 plies), computed from the firmware: 279 KB, then 4,928 bytes a ply | `gaia` | 910 KB | |
 | The endgame tables' probe (a 5-piece ending's best move and lines) | `gaia` | 130 KB | |
 | Each search's helper (its stop; an analysis's lines read and reported) | `gaia-helper` | 2.2 KB (15 KB in a debug build) | 32 KB |
 | Maia's weights read; one move | `engine` | 4.3 KB; 5.1 KB | 64 KB |
 
-**Rust's heap in PSRAM first** (`src/heap.rs`, the firmware's global allocator). ESP-IDF's
+**Rust's heap in PSRAM first** (`src/ffi/heap.rs`, the firmware's global allocator). ESP-IDF's
 `malloc` puts every allocation of 1 KB or less in internal RAM first
 (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`), and Rust makes many of them: the screen's tree of
 Slint items (444 KB of heap besides its frame, 294 KB of it in blocks of 1 KB or less), the

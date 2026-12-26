@@ -1,7 +1,7 @@
 //! Gaia's network kernels for a board (#83). gaiachess's P4-B network runs plain Rust kernels
 //! (`gaiachess::net::scalar`, the reference) unless its host installs its own through
 //! gaiachess's hook (`embedded`, which FemtoChess builds it with): the ESP32-P4's on its PIE,
-//! in assembly (`boards/corep4x/src/pie.rs`). A board's kernels give the reference's integers to
+//! in assembly (`boards/corep4x/src/ffi/pie.rs`). A board's kernels give the reference's integers to
 //! the bit, on every input. Here: the hook ([`install`], [`Kernels`] and its kernels' types), the
 //! reference kernels ([`mod@reference`]), what the kernels take ([`NNUEParams`], [`Color`], the
 //! sizes), and what a board's check of them needs: the evaluations of many positions

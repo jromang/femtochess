@@ -25,23 +25,20 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::hal::cpu::Core;
-use esp_idf_svc::sys::{
-    self, EspError, esp, uart_config_t, uart_hw_flowcontrol_t_UART_HW_FLOWCTRL_DISABLE,
-    uart_parity_t_UART_PARITY_DISABLE, uart_port_t, uart_stop_bits_t_UART_STOP_BITS_1,
-    uart_word_length_t_UART_DATA_8_BITS,
-};
+use esp_idf_svc::sys::EspError;
 use femtochess_eboard_reader::{self as reader, BoardEvent, BoardRequest};
 use femtochess_platform::{
-    BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method,
+    BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method, SystemClock,
+    ThreadClass, Threads,
 };
 use log::{info, warn};
 
-use crate::tasks;
+use crate::ffi::ethernet::station_address;
+use crate::ffi::heap;
+use crate::ffi::uart::{Pins, Uart};
+use crate::tasks::{self, AppThreads, Driver};
 
-/// The UART `--uart1-tcp` bridges.
-const PORT: uart_port_t = 1;
-/// Its pins: any, the emulator bridging the UART itself; none of the board's
+/// The pins of UART1, which `--uart1-tcp` bridges: any, the emulator bridging the UART itself; none of the board's
 /// (`docs/book/board/architecture.md`, "Pins and settings").
 const TX_PIN: i32 = 20;
 const RX_PIN: i32 = 21;
@@ -51,9 +48,26 @@ const BAUD: i32 = 9600;
 const RECEIVE_BUFFER: i32 = 1024;
 /// How long a write may wait for room (PicoChess's `BOARD_WRITE_TIMEOUT`, as over USB).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
-/// The reader's thread, as over USB (`usb.rs`).
-const READER_PRIORITY: u8 = 6;
-const READER_STACK: usize = 16 * 1024;
+
+/// How many threads [`check_threads`] starts.
+const FINISHED: usize = 40;
+
+/// Starts threads that end at once, and says what they left taken of the internal RAM: nothing, or
+/// each search of Gaia's, which has a thread, would take a little of it for good (the patch 0005 of
+/// `patches/`).
+pub(crate) fn check_threads() {
+    let run = || {
+        AppThreads
+            .spawn(ThreadClass::LichessAnalysis, Box::new(|| ()))
+            .map(JoinHandle::join)
+    };
+    // The first one makes what the others find.
+    let first = run();
+    let before = heap::Memory::Internal.free();
+    let all = first.is_ok() && (0..FINISHED).all(|_| run().is_ok());
+    let left = before.saturating_sub(heap::Memory::Internal.free());
+    info!("threads: {FINISHED} ended ({all}), {left} bytes of internal RAM not given back");
+}
 
 /// The releases' folder under esp-emu (#58): a test server on the PC, in plain HTTP
 /// (`tools/esp-emu/run.py --scenario update`). esp-emu's user-mode network (`--net
@@ -121,85 +135,29 @@ const SERVICE: &str = "_femtochess-uci._tcp";
 const BROWSE_WAIT: Duration = Duration::from_secs(3);
 
 /// The e-board's link on UART1.
-#[derive(Debug)]
-struct UartLink;
+#[derive(Clone, Copy, Debug)]
+struct UartLink(Uart);
 
 impl UartLink {
     /// UART1's driver, at the e-board's 9600 8N1.
     fn open() -> Result<UartLink, EspError> {
-        let config = uart_config_t {
-            baud_rate: BAUD,
-            data_bits: uart_word_length_t_UART_DATA_8_BITS,
-            parity: uart_parity_t_UART_PARITY_DISABLE,
-            stop_bits: uart_stop_bits_t_UART_STOP_BITS_1,
-            flow_ctrl: uart_hw_flowcontrol_t_UART_HW_FLOWCTRL_DISABLE,
-            ..Default::default()
+        let pins = Pins {
+            tx: TX_PIN,
+            rx: RX_PIN,
         };
-        // SAFETY: UART1, which nothing else uses, set up once from the reader's thread: its
-        // parameters (a valid configuration), its pins, then its driver with a receive buffer
-        // and no queue.
-        unsafe {
-            esp!(sys::uart_param_config(PORT, &config))?;
-            // `uart_set_pin` is a macro of ESP-IDF v6's, for this function: no RTS, CTS, DTR, DSR.
-            esp!(sys::_uart_set_pin6(PORT, TX_PIN, RX_PIN, -1, -1, -1, -1))?;
-            esp!(sys::uart_driver_install(
-                PORT,
-                RECEIVE_BUFFER,
-                0,
-                0,
-                std::ptr::null_mut(),
-                0
-            ))?;
-        }
-        Ok(UartLink)
+        Uart::install(pins, BAUD, RECEIVE_BUFFER).map(UartLink)
     }
-}
-
-/// FreeRTOS ticks for a duration, at least one.
-fn ticks(duration: Duration) -> u32 {
-    let ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
-    (ms / (1000 / sys::configTICK_RATE_HZ)).max(1)
 }
 
 impl BoardLink for UartLink {
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
-        // SAFETY: the driver copies `bytes`, valid for the call, into its transmit FIFO; then
-        // waits for them to be sent.
-        let written = unsafe { sys::uart_write_bytes(PORT, bytes.as_ptr().cast(), bytes.len()) };
-        if usize::try_from(written).ok() != Some(bytes.len()) {
-            return Err(LinkError::Io(std::io::Error::other(format!(
-                "UART1: {written} of {} bytes written",
-                bytes.len()
-            ))));
-        }
-        // SAFETY: a wait on the driver installed above.
-        esp!(unsafe { sys::uart_wait_tx_done(PORT, ticks(WRITE_TIMEOUT)) })
+        self.0
+            .write(bytes, WRITE_TIMEOUT)
             .map_err(|e| LinkError::Io(std::io::Error::other(format!("UART1: {e}"))))
     }
 
     fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
-        if buf.is_empty() {
-            return Ok(0);
-        }
-        // One byte waited for, then what came with it: the driver's read would wait for the
-        // whole buffer.
-        // SAFETY: the driver writes at most one byte into `buf`.
-        let first =
-            unsafe { sys::uart_read_bytes(PORT, buf.as_mut_ptr().cast(), 1, ticks(timeout)) };
-        if first <= 0 {
-            return Ok(0);
-        }
-        let mut more = 0;
-        // SAFETY: a query of the driver installed above, written into `more`.
-        unsafe { sys::uart_get_buffered_data_len(PORT, &mut more) };
-        let more = more.min(buf.len() - 1);
-        if more == 0 {
-            return Ok(1);
-        }
-        // SAFETY: the driver writes at most `more` bytes after the first, within `buf`.
-        let rest =
-            unsafe { sys::uart_read_bytes(PORT, buf[1..].as_mut_ptr().cast(), more as u32, 0) };
-        Ok(1 + usize::try_from(rest).unwrap_or(0))
+        Ok(self.0.read(buf, timeout))
     }
 }
 
@@ -209,19 +167,16 @@ pub(crate) fn spawn_reader(
     events: Sender<BoardEvent>,
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
-    tasks::spawn(
-        c"board-reader",
-        Core::Core0,
-        READER_PRIORITY,
-        READER_STACK,
+    AppThreads.spawn(
+        ThreadClass::EboardReader,
         Box::new(move || {
-            let link: Box<dyn BoardLink> = match UartLink::open() {
+            let link = match UartLink::open() {
                 Ok(link) => {
                     info!(
                         "emu: the e-board on UART1 (GPIO {TX_PIN} out, {RX_PIN} in), {BAUD} 8N1, \
                          in place of the USB host's port"
                     );
-                    Box::new(link)
+                    link
                 }
                 Err(e) => {
                     warn!("emu: UART1 not set up ({e}): no e-board");
@@ -230,9 +185,9 @@ pub(crate) fn spawn_reader(
             };
             // A UART is never unplugged: the reader asks the board again on the same link.
             reader::read_reconnecting(
-                &femtochess_platform::SystemClock::new(),
-                link,
-                || Ok(Box::new(UartLink) as Box<dyn BoardLink>),
+                &SystemClock::new(),
+                Box::new(link),
+                || Ok(Box::new(link) as Box<dyn BoardLink>),
                 &events,
                 &requests,
             );
@@ -248,11 +203,8 @@ pub(crate) fn spawn_network_check(
 ) -> std::io::Result<JoinHandle<()>> {
     // In PSRAM: a board has no such thread, and its services find the internal RAM that this one
     // would take from theirs.
-    tasks::spawn_in_psram(
-        c"emu-net",
-        Core::Core0,
-        4,
-        16 * 1024,
+    tasks::spawn(
+        Driver::NetworkCheck,
         Box::new(move || {
             let start = Instant::now();
             let (link, address) = loop {
@@ -284,8 +236,7 @@ pub(crate) fn spawn_network_check(
                     let title = String::from_utf8_lossy(&body)
                         .split_once("<title>")
                         .and_then(|(_, rest)| rest.split_once("</title>"))
-                        .map(|(title, _)| title.to_string())
-                        .unwrap_or_default();
+                        .map_or_default(|(title, _)| title.to_string());
                     info!(
                         "emu: HTTPS GET {NEUTRAL_URL}: {} in {:?}, {} bytes ({}), title \"{title}\"",
                         response.status,
@@ -316,30 +267,13 @@ pub(crate) fn spawn_network_check(
     )
 }
 
-/// The station's IPv4 address, once it has one.
-fn station_address() -> Option<std::net::Ipv4Addr> {
-    // SAFETY: a look-up of ESP-IDF's default station interface by its key (a static string);
-    // null when it does not exist.
-    let netif = unsafe { sys::esp_netif_get_handle_from_ifkey(c"WIFI_STA_DEF".as_ptr()) };
-    if netif.is_null() {
-        return None;
-    }
-    let mut info = sys::esp_netif_ip_info_t::default();
-    // SAFETY: an existing interface; ESP-IDF writes its addresses into `info`.
-    esp!(unsafe { sys::esp_netif_get_ip_info(netif, &mut info) }).ok()?;
-    let address = std::net::Ipv4Addr::from(u32::from_be(info.ip.addr));
-    (!address.is_unspecified()).then_some(address)
-}
-
-#[cfg(feature = "emu-ethernet")]
-pub(crate) static ETHERNET: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
-    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
-
 /// Exercise the same source address selection as the phone's sign-in page.
 /// Check ESP-IDF’s default interface while the station remains joined.
 #[cfg(feature = "emu-ethernet")]
 fn check_failover(local: &dyn LocalNetwork) -> std::io::Result<()> {
     use std::io::Error;
+
+    use esp_idf_svc::sys;
 
     let wait = |wired: bool| {
         let start = Instant::now();
@@ -360,30 +294,17 @@ fn check_failover(local: &dyn LocalNetwork) -> std::io::Result<()> {
     wait(true)?;
     // esp-emu has no WPA1 AP. Check the actual C6 station settings after the
     // Improv join, including the trip through ESP-Hosted, without logging credentials.
-    let mut config = sys::wifi_config_t {
-        sta: Default::default(),
-    };
-    // SAFETY: the C6 is up and ESP-IDF fills the station member on success.
-    let station = unsafe {
-        esp!(sys::esp_wifi_get_config(
-            sys::wifi_interface_t_WIFI_IF_STA,
-            &mut config
-        ))
-        .map_err(Error::other)?;
-        config.sta
-    };
+    let station = crate::ffi::wifi::station_config().map_err(Error::other)?;
     if station.threshold.authmode != sys::wifi_auth_mode_t_WIFI_AUTH_WPA_PSK
         || station.sort_method != sys::wifi_sort_method_t_WIFI_CONNECT_AP_BY_SECURITY
     {
         return Err(Error::other("unexpected C6 station security settings"));
     }
     info!("emu: C6 accepts WPA-Personal and prefers stronger security");
-    let driver = ETHERNET.load(std::sync::atomic::Ordering::Acquire);
-    // SAFETY: the installed driver lives until reboot. Only this test cycles it.
-    esp!(unsafe { sys::esp_eth_stop(driver) }).map_err(Error::other)?;
+    crate::ffi::ethernet::plug(false).map_err(Error::other)?;
     let fallback = wait(false);
-    // SAFETY: restart the same stopped driver even on a failed fallback check.
-    esp!(unsafe { sys::esp_eth_start(driver) }).map_err(Error::other)?;
+    // Started again even on a failed fallback check.
+    crate::ffi::ethernet::plug(true).map_err(Error::other)?;
     fallback?;
     wait(true)?;
     info!("emu: Ethernet failover passed");

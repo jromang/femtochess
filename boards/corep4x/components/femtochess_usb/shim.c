@@ -1,6 +1,6 @@
 /*
  * FemtoChess's thin C interface to Espressif's USB host stack, for the firmware's Rust
- * (boards/corep4x/src/usb.rs): the e-boards on the CoreP4X's USB-A host port.
+ * (boards/corep4x/src/ffi/usb.rs): the e-boards on the CoreP4X's USB-A host port.
  *
  * - The USB host library on the high-speed controller (peripheral 0, its UTMI PHY), which drives
  *   the USB-A socket, installed and served by its own task as M5Stack's factory firmware does
@@ -43,7 +43,7 @@
 
 static const char *TAG = "femtochess_usb";
 
-/* The transports: the values of `usb.rs`'s `transport` module. */
+/* The transports: the values of `ffi/usb.rs`'s `Driver`. */
 #define FC_USB_CDC_ACM 0
 #define FC_USB_CP210X 1
 #define FC_USB_CH34X 2
@@ -71,7 +71,7 @@ static const char *TAG = "femtochess_usb";
 #define FC_USB_MAX_DEVICES 8
 #define FC_USB_MAX_HID 8
 
-/* A device attached, as the Rust side reads it (`usb.rs`'s `ffi::Device`). */
+/* A device attached, as the Rust side reads it (`ffi/usb.rs`'s `Device`). */
 typedef struct {
     uint8_t address;
     uint8_t speed; /* usb_speed_t: 0 low, 1 full, 2 high */
@@ -90,7 +90,7 @@ typedef struct {
     char serial[24];
 } fc_usb_device_t;
 
-/* A serial line's settings (`usb.rs`'s `ffi::Line`). */
+/* A serial line's settings (`ffi/usb.rs`'s `Line`). */
 typedef struct {
     uint32_t baud;
     uint8_t data_bits;
@@ -100,7 +100,7 @@ typedef struct {
     uint8_t rts;
 } fc_usb_line_t;
 
-/* What opening a link did (`usb.rs`'s `ffi::Opened`). */
+/* What opening a link did (`ffi/usb.rs`'s `Opened`). */
 typedef struct {
     esp_err_t line_coding;      /* setting the line */
     esp_err_t control_lines;    /* setting DTR and RTS */

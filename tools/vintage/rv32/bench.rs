@@ -56,12 +56,12 @@ mod jit;
 /// Match the board scenario, including the takeback. Time the same
 /// answer_within calls as the fast-mode firmware log.
 #[cfg(feature = "na3")]
-fn v10_game(set: &[u8], na3: bool) {
+fn v10_game(set: &retro::rom::VerifiedSet, na3: bool) {
     use retro::eag68k::{Key, Machine, Model};
     use shakmaty::{Chess, Position, uci::UciMove};
     let stop = &|| false;
     let model = Model::EagV10;
-    let mut machine = Machine::new(model, &model.image(set));
+    let mut machine = Machine::new(model, set);
     machine.run(1., stop).unwrap();
     machine.press(Key::NewGame, 1., stop).unwrap();
     machine.run(3., stop).unwrap();
@@ -190,7 +190,7 @@ fn v11_state(rom: &retro::rom::VerifiedSet) {
                 count();
                 polls.get() >= halfway
             };
-            assert_eq!(find(&position, &history, &stop), None);
+            assert!(find(&position, &history, &stop).is_err());
             assert!(polls.get() >= halfway);
             println!("cancelled at poll {halfway}");
             let resumed = find(&position, &history, &|| false).unwrap();
@@ -332,27 +332,34 @@ fn main() {
         return jit::game(&load());
     }
     macro_rules! models {
-        ($($module:ident),* $(,)?) => {
-            $({
-                use retro::$module::{Machine, Model};
+        ($($maker:ident: $($module:ident),*;)*) => {
+            $($({
+                use retro::machines::$maker::$module::{Machine, Model};
                 if let Some(model) = Model::of_set(set) {
                     return measure(Machine::new(model, &load()));
                 }
-            })*
+            })*)*
         }
     }
     models!(
-        risc, diablo, eag68k, mephisto68k, modular, mondial68k, roma2, sphinx40, desdis, avrmax,
-        boris, brikett, chessking, chesstrv, compuchess, cp2000, debut, delta1, exechess, im01,
-        minichess, mm1, nmicro, tryom, tschess, arb, cexpert, challenger, chessmst, chesster,
-        companion2, conchess, csc, cyrus, dominator, elegance, elite, europa, fidelity, mark5,
-        mephisto, mondial, montec, novag, novag6301, polgar, primo, robotadv, sc12, sc2, sc9, scc,
-        senterprise, sexpert, ssystem3, stratos, superstar, triomphe, turbo16k, vip, y301xl, yeno,
-        sensory48, scisys, ivan, mm6,
+        applied_concepts: boris;
+        cxg: dominator, senterprise, sphinx40;
+        fidelity: challenger, chesster, csc, desdis, eag68k, elegance, elite, excellence, sc12, sc9, scc, sensory48;
+        gdr: chessmst, sc2;
+        mephisto: brikett, europa, mephisto68k, mm1, mm2, mm6, modular, mondial, mondial68k, montec, polgar, roma2;
+        novag: cexpert, constellation, diablo, nmicro, novag6301, primo, robotadv, sexpert, vip;
+        other: arb, avrmax, chessking, compuchess, conchess, cyrus, ivan, triomphe, tryom;
+        saitek: chesstrv, companion2, cp2000, delta1, exechess, mark5, minichess, scisys, ssystem3, stratos, superstar, tschess, turbo16k;
+        soviet: debut, im01;
+        tasc: risc;
+        yeno: y301xl, y532xl;
     );
-    if let Some(model) = retro::leonardo::Model::of_set(set) {
-        let host = retro::leonardo::Host::Alone(model);
-        return measure(retro::leonardo::Machine::new(host, &load()));
+    if let Some(model) = retro::machines::saitek::leonardo::Model::of_set(set) {
+        let host = retro::machines::saitek::leonardo::Host::Alone(model);
+        return measure(retro::machines::saitek::leonardo::Machine::new(
+            host,
+            &load(),
+        ));
     }
     std::process::exit(77)
 }

@@ -1,0 +1,398 @@
+//! SciSys's Travel Sensor Chess (1982): Mark Taylor's program for Intelligent Software (Philidor
+//! Software as it was), on a Hitachi HMCS40, with a board of buttons under the squares. The
+//! hardware follows MAME's driver (`src/mame/saitek/tschess.cpp`, BSD-3-Clause, copyright hap,
+//! thanks to Sean Riddle):
+//!
+//! - the HD44801 (its mask A85, [`crate::cpu::hmcs40`]) at about 400 kHz;
+//! - R2 and R3 (active low) select the board's files and the keys, and light the LEDs of the
+//!   row D1–D3 select (active low): the rank LEDs, the file LEDs, the others;
+//! - D8–D15 read the files' squares pressed (D8 the first rank), D6 and D7 the keys; D4 drives
+//!   the piezo;
+//! - New Game is wired to the CPU's reset.
+//!
+//! A move is two presses, on the piece's square and on the square it goes to; the machine shows
+//! its own on the LEDs beside the ranks and below the files, the piece's square first, then
+//! where it goes (Sandro Ronco's interface). A castling's rook and a pawn taken en passant are
+//! moved unseen; the machine promotes to a queen and is told no other promotion.
+//!
+//! The ROM is the user's own (`engines/retro/tschess.zip` on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use shakmaty::{Color, File, Rank, Role, Square};
+
+use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
+use crate::cpu::run::hmcs::{self, Board, Core};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{self, Duty, LedMatrix};
+pub use crate::follow::Halt;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
+
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        TravelSensor = "tschess",
+    }
+}
+
+/// The oscillator: about 400 kHz (MAME's approximation; a resistor sets it).
+pub(crate) const OSCILLATOR: u64 = 400_000;
+
+impl Model {
+    /// The ROM, from the set's ROM (`rom::load_set`).
+    pub fn image(self, set: &[u8]) -> Arc<[u16; ROM_WORDS]> {
+        hmcs::image(set)
+    }
+}
+
+/// How long a pressed square reads pressed (MAME's sensor board delay: 150 ms), in cycles.
+const PRESSED: u64 = OSCILLATOR / 4 * 150 / 1000;
+
+/// Where the program keeps its level, less one (Ronco's interface).
+const LEVEL_NIBBLE: u8 = 0xc9;
+
+/// The keys (New Game apart: it is the reset).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    WhiteBlack,
+    King,
+    Queen,
+    Rook,
+    Bishop,
+    Knight,
+    Pawn,
+    Compute,
+    SetUp,
+    Sound,
+    Level,
+}
+
+impl Key {
+    /// The key's row (MAME's `IN.n`) and bit.
+    fn row_bit(self) -> (usize, u8) {
+        match self {
+            Key::WhiteBlack => (0, 0x02),
+            Key::King => (0, 0x04),
+            Key::Queen => (0, 0x08),
+            Key::Rook => (0, 0x10),
+            Key::Bishop => (0, 0x20),
+            Key::Knight => (0, 0x40),
+            Key::Pawn => (0, 0x80),
+            Key::Compute => (1, 0x10),
+            Key::SetUp => (1, 0x20),
+            Key::Sound => (1, 0x40),
+            Key::Level => (1, 0x80),
+        }
+    }
+}
+
+/// Everything the CPU sees around it: the board, the keys, the LEDs.
+#[derive(Clone)]
+struct Io {
+    keys: [u8; 2],
+    /// R2 (low nibble) and R3, inverted: the files and keys selected, the LEDs' data.
+    mux: u8,
+    /// The LED rows selected (D1–D3, active low).
+    rows: u8,
+    pressed: Buttons,
+    lamps: LedMatrix<128>,
+    /// The piezo's line (D4), and when it last changed.
+    speaker: bool,
+    sounded: u64,
+    now: u64,
+}
+
+impl hmcs40::Bus for Io {
+    fn write_r(&mut self, port: u8, value: u8) {
+        let shift = match port {
+            2 => 0,
+            3 => 4,
+            _ => return,
+        };
+        self.mux = (self.mux & !(0x0f << shift)) | ((value ^ 0x0f) & 0x0f) << shift;
+        self.lamps
+            .drive(self.now, u32::from(self.rows), u32::from(self.mux));
+    }
+
+    /// The keys on D6 and D7, the board on D8–D15 (MAME's `input_r`): active low.
+    fn read_d(&mut self) -> u16 {
+        let mut data = 0u16;
+        for (row, keys) in self.keys.iter().enumerate() {
+            if self.mux & keys != 0 {
+                data |= 0x40 << row;
+            }
+        }
+        data |= u16::from(self.pressed.on_files(self.mux.reverse_bits())) << 8;
+        !data
+    }
+
+    fn write_d(&mut self, value: u16) {
+        self.rows = (!value >> 1) as u8 & 7;
+        self.lamps
+            .drive(self.now, u32::from(self.rows), u32::from(self.mux));
+        let speaker = value & 0x10 != 0;
+        if speaker != self.speaker {
+            self.speaker = speaker;
+            self.sounded = self.now;
+        }
+    }
+}
+
+impl Board for Io {
+    fn set_now(&mut self, now: u64) {
+        self.now = now;
+    }
+
+    fn next_event(&self) -> u64 {
+        self.pressed.next_event()
+    }
+
+    fn service(&mut self, now: u64) {
+        self.pressed.advance(now);
+    }
+}
+
+/// The board's LEDs over a look.
+#[derive(Clone, Copy, Debug)]
+pub struct BoardLeds(Duty<128>);
+
+impl BoardLeds {
+    /// The duty of the LED of the side to move: WHITE (row 0, column 0) or BLACK (column 1).
+    pub(crate) fn side(&self, color: Color) -> f32 {
+        self.0.duty(0, usize::from(color != Color::White))
+    }
+
+    /// The duty of the LEDs that light with the side's while the machine thinks (row 0, columns
+    /// 2 and 3, not on its panel).
+    pub(crate) fn thinking(&self) -> f32 {
+        self.0.duty(0, 2)
+    }
+
+    /// The duty of the LED below `file` (row 1, the a-file in column 7).
+    pub(crate) fn file(&self, file: File) -> f32 {
+        self.0.duty(1, 7 - file as usize)
+    }
+
+    /// The duty of the LED beside `rank` (row 2, the first rank in column 7).
+    pub fn rank(&self, rank: Rank) -> f32 {
+        self.0.duty(2, 7 - rank as usize)
+    }
+
+    /// The square shown: one file's LED and one rank's lit (at least a third of the brightest).
+    pub(crate) fn square(&self) -> Option<Square> {
+        leds::brightest_crossing(
+            File::ALL.map(|f| self.file(f)),
+            Rank::ALL.map(|r| self.rank(r)),
+        )
+    }
+}
+
+/// A Travel Sensor Chess, its time counted in its instruction cycles.
+#[derive(Clone)]
+pub struct Machine {
+    core: Core<Io>,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, from its set's ROM (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let io = Io {
+            keys: [0; 2],
+            mux: 0,
+            rows: 0,
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(8),
+            speaker: false,
+            sounded: 0,
+            now: 0,
+        };
+        Machine {
+            core: Core::new(Part::Cmos, model.image(set.bytes()), io, OSCILLATOR),
+        }
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (row, bit) = key.row_bit();
+        self.core.board.keys[row & 1] |= bit;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.core.board.keys[row & 1] &= !bit;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Presses `square` for a moment, then waits for the rest of `seconds`.
+    pub fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let now = self.core.cycles();
+        self.core.board.pressed.press(square, now, PRESSED);
+        self.run(seconds, stop)
+    }
+
+    /// The board's LEDs since the last look.
+    pub fn leds(&mut self) -> BoardLeds {
+        let now = self.core.cycles();
+        BoardLeds(self.core.board.lamps.look(now))
+    }
+
+    /// The machine's time since the piezo last sounded.
+    pub(crate) fn silent_for(&self) -> f64 {
+        let cycles = self.core.cycles().saturating_sub(self.core.board.sounded);
+        cycles as f64 / (OSCILLATOR / 4) as f64
+    }
+
+    /// The level the program is at, 1 to 4 (its RAM, as Ronco's interface reads it).
+    pub fn level(&self) -> u8 {
+        self.core.cpu.ram(LEVEL_NIBBLE) + 1
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move, Position};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+use crate::player::pressure::{self, PressureBoard};
+
+/// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
+const FINGER: f64 = 0.6;
+/// The pause before a square is pressed (Ronco's interface), then how long the piezo must
+/// have been quiet (the program sounds it in a loop and sees no square meanwhile: a check's
+/// alarm lasts a third of a second), and the longest wait for it.
+const BEFORE_PRESS: f64 = 0.5;
+const QUIET: f64 = 0.2;
+const LONGEST_SOUND: f64 = 10.0;
+/// The longest wait for the machine to be ready for the player's move.
+const LONGEST_WAIT: f64 = 30.0;
+
+impl Machine {
+    /// Waits until the piezo has been quiet for a moment (at most [`LONGEST_SOUND`]).
+    fn wait_quiet(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let start = self.seconds();
+        while self.silent_for() < QUIET && self.seconds() - start < LONGEST_SOUND {
+            self.run(0.05, stop)?;
+        }
+        Ok(())
+    }
+
+    /// Waits until the machine is ready for `side`'s move (at most [`LONGEST_WAIT`]): its
+    /// side's LED lit, not thinking, the piezo quiet. After its own move the program spends a
+    /// second looking at the position (and sounding a check) before it looks at the board.
+    fn wait_ready(&mut self, side: Color, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let start = self.seconds();
+        self.leds();
+        while self.seconds() - start < LONGEST_WAIT {
+            self.run(0.1, stop)?;
+            let leds = self.leds();
+            if leds.side(side) > 0.02 && leds.thinking() == 0.0 && self.silent_for() >= QUIET {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Sets a level, 1 to 4 (Ronco's interface): Level until the program is at it.
+    pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        for _ in 0..8 {
+            if self.level() == level {
+                return Ok(());
+            }
+            self.press(Key::Level, FINGER, stop)?;
+        }
+        Err(Halt::Refused)
+    }
+}
+
+impl PressureBoard for Machine {
+    /// Half a second first, as Ronco's interface waits before each press, then until the piezo
+    /// is quiet: a press comes and goes unseen while the machine sounds.
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.run(BEFORE_PRESS, stop)?;
+        self.wait_quiet(stop)?;
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    /// The machine promotes to a queen; it is not told another piece.
+    fn press_promotion(&mut self, role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if role == Role::Queen {
+            Ok(())
+        } else {
+            Err(Halt::Refused)
+        }
+    }
+
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        (self.leds().square(), None)
+    }
+
+    /// A castling's rook and a pawn taken en passant are moved without pressing.
+    fn follows_extra_pieces(&self) -> bool {
+        false
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.core.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.seconds()
+    }
+}
+
+impl Hands for Machine {
+    /// Once the machine is ready for it, the move pressed.
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.wait_ready(position.turn(), stop)?;
+        pressure::play(self, position, m, stop)
+    }
+
+    /// Compute: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Compute, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        pressure::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    /// `Level`: `1` to `4`.
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=4)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interface: a second, then the level).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        self.run(0.5, stop)?;
+        Ok(())
+    }
+}

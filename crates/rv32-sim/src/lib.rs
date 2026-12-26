@@ -1,5 +1,5 @@
 //! Runs RV32 machine code on the PC, for the tests of the vintage machines' JITs: the code that
-//! `femtochess-retro` emits for the ESP32-P4 is executed here one instruction at a time, and the
+//! `femtochess-retro-cpu` emits for the ESP32-P4 is executed here one instruction at a time, and the
 //! first thing it does wrong stops it with a [`Trap`] that names the place and the instruction.
 //!
 //! Only tests depend on this crate. It knows RV32IMC with Zba, Zbb and Zbs, and the two transfers

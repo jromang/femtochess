@@ -4,8 +4,8 @@
 use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::challenger::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::fidelity::challenger::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 

@@ -1,0 +1,562 @@
+//! Fidelity's Excellence family, Dan and Kathe Spracklen's programs on a 65C02: The Excellence
+//! (1985, and its 1987 program, also in the Excel Display and the Voice Excellence) and The Par
+//! Excellence (1986). The hardware follows MAME's
+//! driver (`src/mame/fidelity/excel.cpp`, BSD-3-Clause, copyright hap, thanks to Berger and
+//! yoyo_chessboard); the models differ in their CPU, clock and memory ([`Model`]):
+//!
+//! - a GTE G65SC102 at 3 MHz or a Rockwell R65C02 at 5 MHz, 2 or 8 KB of RAM, the program's
+//!   ROM at the top of memory;
+//! - an IRQ 600 times a second from a 555 timer, held 15.25 µs;
+//! - a 74259 latch written a bit at a time (`$4000`–`$4007`): its low four bits drive a 7442
+//!   decoder whose outputs 0 to 7 select a file of the board and a column of LEDs, 8 the keys;
+//!   bits 4 and 5, low, light the row of rank LEDs and the row of file LEDs;
+//! - a pressure-sensory board: a pressed square reads as pressed for a moment; the program
+//!   reads the selected file a rank at a time, a low bit 7 for a pressed square;
+//! - eight keys read the same way.
+//!
+//! The ROMs are the user's own (`engines/retro/fexcelp.zip`… on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use crate::cpu::bus65::{self, Cpu65, Io65, Mem, Memory};
+use crate::cpu::run::m6502;
+use crate::devices::board::Buttons;
+use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
+use shakmaty::Square;
+
+pub use crate::follow::Halt;
+
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// The Excellence (model 6080), 1985.
+        Excellence = "fexcela",
+        /// The Excellence (model EP12): its first program, on the G65SC102 at 3 MHz.
+        ExcellenceEp12a = "fexcel12a",
+        /// The Excellence (model EP12) on an R65C02 at 4 MHz.
+        ExcellenceEp12 = "fexcel12",
+        /// The Excellence (model 6080B), its 1987 program.
+        Excellence87 = "fexcel",
+        /// The Excel Display (model 6093): the 1987 program, a display of four digits more.
+        ExcelDisplay = "fexceld",
+        /// The Voice Excellence (model 6092): the 1987 program and a speech board.
+        VoiceExcellence = "fexcelv",
+        ParExcellence = "fexcelp",
+        /// The Par Excellence's other known ROM.
+        ParExcellence2 = "fexcelpa",
+        /// Remote Control Systems' Granit S: Peter Reckwitz's modified SC12B board (an R65C02 at
+        /// 8 MHz, the board's lines inverted), with a program based on the Par Excellence's.
+        GranitS = "granits",
+    }
+}
+
+impl Model {
+    /// The CPU clock.
+    pub(crate) fn clock(self) -> u64 {
+        match self {
+            Model::ParExcellence | Model::ParExcellence2 => 5_000_000,
+            Model::GranitS => 8_000_000,
+            Model::ExcellenceEp12 => 4_000_000,
+            _ => 3_000_000,
+        }
+    }
+
+    /// A Rockwell R65C02 (else GTE's G65SC102).
+    fn rockwell(self) -> bool {
+        matches!(
+            self,
+            Model::ParExcellence | Model::ParExcellence2 | Model::GranitS | Model::ExcellenceEp12
+        )
+    }
+
+    /// The 1985 boards: 2 KB of RAM, a 16 KB ROM at `$C000`.
+    fn small(self) -> bool {
+        matches!(
+            self,
+            Model::Excellence | Model::ExcellenceEp12a | Model::ExcellenceEp12
+        )
+    }
+
+    /// The RAM's addresses' mask (mirrored up to `$3FFF`): 2 or 8 KB.
+    fn ram_mask(self) -> u16 {
+        if self.small() { 0x07ff } else { 0x1fff }
+    }
+
+    /// The 32 KB from `$8000`, its ROM at the top (16 KB at `$C000`, or 32 KB).
+    fn image(self, rom: &[u8]) -> Vec<u8> {
+        let mut image = vec![0; 0x8000];
+        let at = if self.small() { 0x4000 } else { 0 };
+        let len = rom.len().min(image.len() - at);
+        image[at..at + len].copy_from_slice(&rom[..len]);
+        image
+    }
+
+    /// The level it starts at (Ronco's interfaces).
+    fn first_level(self) -> u8 {
+        if self.small() { 2 } else { 6 }
+    }
+
+    /// Cycles between two IRQs: 600 a second.
+    fn tick(self) -> u64 {
+        self.clock() / 600
+    }
+
+    /// Cycles the IRQ line is held: 15.25 µs.
+    fn pulse(self) -> u64 {
+        self.clock() * 1525 / 100_000_000
+    }
+
+    /// How long a pressed square reads pressed (MAME's sensor board delay: 100 ms), in cycles.
+    fn pressed(self) -> u64 {
+        self.clock() / 10
+    }
+}
+
+/// The keys, as MAME's `IN.0` port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Clear,
+    /// Move, Pawn.
+    Move,
+    /// Hint, Knight.
+    Hint,
+    /// Take Back, Bishop.
+    TakeBack,
+    /// Level, Rook.
+    Level,
+    /// Options, Queen.
+    Options,
+    /// Verify, King.
+    Verify,
+    NewGame,
+}
+
+impl Key {
+    fn bit(self) -> u8 {
+        match self {
+            Key::Clear => 0x01,
+            Key::Move => 0x02,
+            Key::Hint => 0x04,
+            Key::TakeBack => 0x08,
+            Key::Level => 0x10,
+            Key::Options => 0x20,
+            Key::Verify => 0x40,
+            Key::NewGame => 0x80,
+        }
+    }
+}
+
+/// Everything the CPU sees: memory and the I/O.
+#[derive(Clone)]
+struct Io {
+    ram_mask: u16,
+    /// The Granit S's board lines, inverted.
+    board_invert: u8,
+    /// The Voice Excellence's speech board, read on D6: its language switches (English) and
+    /// its speech chip, idle.
+    voice: bool,
+    /// The 74259 latch.
+    select: u8,
+    /// Keys held down.
+    keys: u8,
+    /// The square pressed now.
+    pressed: Buttons,
+    /// The CPU's cycle count at the instruction running.
+    now: u64,
+    leds: LedMatrix<16>,
+}
+
+impl Io {
+    /// The 7442's output: 0 to 7 a file and an LED column, 8 the keys.
+    fn line(&self) -> u8 {
+        self.select & 0x0f
+    }
+
+    /// The latch read a bit at a time: bit 7 low for a pressed square of the selected file at
+    /// rank `offset`, or a held key; bit 6 high (no speech board; on the Voice Excellence, the
+    /// speech chip idle at `offset` 7, its other lines low).
+    fn read_port(&self, offset: u8) -> u8 {
+        let line = self.line();
+        // Latch bit 7 low with line 0 reads the battery: normal.
+        let d7 = if line == 0 && self.select & 0x80 == 0 {
+            0
+        } else {
+            0x80
+        };
+        let data = match line {
+            0..=7 => self.pressed.file(line) ^ self.board_invert,
+            8 => self.keys,
+            _ => 0,
+        };
+        let bit7 = if (data >> offset) & 1 != 0 { 0 } else { d7 };
+        let d6 = if self.voice && offset != 7 { 0 } else { 0x40 };
+        bit7 | d6 | 0x3f
+    }
+
+    /// The LEDs the latch drives from now: a column by the 7442, the rows by bits 4 and 5, low.
+    fn drive_leds(&mut self) {
+        let columns = if self.line() < 8 { 1 << self.line() } else { 0 };
+        self.leds
+            .drive(self.now, u32::from(!self.select >> 4 & 3), columns);
+    }
+}
+
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
+        match address {
+            0x0000..=0x3fff => mem.ram[usize::from(address & self.ram_mask)],
+            0x4000..=0x7fff => self.read_port((address & 7) as u8),
+            _ => mem
+                .rom
+                .get(usize::from(address - 0x8000))
+                .copied()
+                .unwrap_or(0xff),
+        }
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
+        match address {
+            0x0000..=0x3fff => mem.ram[usize::from(address & self.ram_mask)] = value,
+            0x4000..=0x7fff => {
+                let bit = 1 << (address & 7);
+                if value & 1 != 0 {
+                    self.select |= bit;
+                } else {
+                    self.select &= !bit;
+                }
+                self.drive_leds();
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The LEDs over a look: the share of the time each was on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leds {
+    duty: Duty<16>,
+}
+
+/// An LED on for this share of a look is lit: a steady LED is on an eighth of the time (eight
+/// columns share it); one that flashes (the d-file's, for White to move) is on less, and is not
+/// read, as in Ronco's interface.
+const LIT: f32 = 0.08;
+
+impl Leds {
+    /// The share of the look the LED of `row` (0 the ranks, 1 the files) and `column` was on.
+    pub fn duty(&self, row: usize, column: usize) -> f32 {
+        self.duty.duty(row, column)
+    }
+
+    /// The rank LEDs lit, as a byte: bit 0 for the first rank.
+    pub(crate) fn rank_bits(&self) -> u8 {
+        self.duty.row(0, LIT)
+    }
+
+    /// The square shown: one rank and one file lit.
+    pub fn square(&self) -> Option<Square> {
+        leds::crossing(self.duty.row(1, LIT), self.duty.row(0, LIT))
+    }
+}
+
+/// The CPU, its memory and its I/O, on the shared bus.
+#[derive(Clone)]
+struct Core {
+    cpu: Cpu65,
+    mem: Memory,
+    io: Io,
+}
+
+impl Core {
+    /// The CPU on `mem` and `io`, reset. A CPU that waits (WAI) steps a cycle at a time.
+    fn new(chip: bus65::Chip, mut mem: Memory, io: Io) -> Core {
+        mem.pins.idle_on_wait = false;
+        let mut core = Core {
+            cpu: Cpu65::new(chip),
+            mem,
+            io,
+        };
+        core.cpu.reset(&mut core.mem.bus(&mut core.io));
+        core
+    }
+
+    fn io(&mut self) -> &mut Io {
+        &mut self.io
+    }
+
+    fn cycles(&self) -> u64 {
+        self.cpu.cycles()
+    }
+
+    /// Runs until cycle `deadline`, the IRQ line at `irq`; `false` if the CPU stopped for
+    /// good.
+    fn run_until(&mut self, deadline: u64, irq: bool) -> bool {
+        self.mem.pins.set_irq(irq);
+        self.mem.pins.deadline = deadline;
+        self.cpu.run(&mut self.mem.bus(&mut self.io))
+    }
+}
+
+/// A machine of the Excellence family, its time counted in its own cycles.
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    cpu: Core,
+    irq: Pulse,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, from its program's ROM.
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        // The 32 KB from `$8000`.
+        let mut mem = Memory::new(Arc::from(model.image(set.bytes())), 0x2000);
+        let ram_mask = model.ram_mask();
+        mem.map.ram(0x0000, 0x3fff, |a| usize::from(a & ram_mask));
+        mem.map.rom(0x8000, 0xffff, |a| usize::from(a - 0x8000));
+        let io = Io {
+            ram_mask: model.ram_mask(),
+            board_invert: if model == Model::GranitS { 0xff } else { 0 },
+            voice: model == Model::VoiceExcellence,
+            select: 0,
+            keys: 0,
+            pressed: Buttons::default(),
+            now: 0,
+            leds: LedMatrix::new(8),
+        };
+        let cpu = Core::new(
+            if model.rockwell() {
+                bus65::Chip::R65c02
+            } else {
+                bus65::Chip::G65sc02
+            },
+            mem,
+            io,
+        );
+        Machine {
+            model,
+            cpu,
+            irq: Pulse::fleeting(Periodic::every(model.tick()), model.pulse()),
+        }
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.cpu.io().keys |= key.bit();
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.cpu.io().keys &= !key.bit();
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Presses a piece down on `square`, then waits for the rest of `seconds`.
+    pub(crate) fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let (now, delay) = (self.cpu.cycles(), self.model.pressed());
+        self.cpu.io().pressed.press(square, now, delay);
+        self.run(seconds, stop)
+    }
+
+    /// The LEDs since the last look.
+    pub fn leds(&mut self) -> Leds {
+        let now = self.cpu.cycles();
+        Leds {
+            duty: self.cpu.io().leds.look(now),
+        }
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move, Role};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
+
+/// A short look, for the LEDs that flash.
+const ANNOUNCING: f64 = 0.1;
+/// The rank LEDs of levels 1 to 12, shown after Level.
+const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
+
+impl Machine {
+    /// Sets the level: Level shows the current one on the rank LEDs; Level again until it is
+    /// `level`, then Clear (Ronco's interface).
+    fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if level == self.model.first_level() {
+            return Ok(());
+        }
+        let shown = |m: &mut Machine| -> Result<Option<u8>, Halt> {
+            m.leds();
+            m.run(LOOK, stop)?;
+            let bits = m.leds().rank_bits();
+            Ok(LEVEL_LEDS
+                .iter()
+                .position(|&b| b == bits)
+                .map(|i| i as u8 + 1))
+        };
+        self.press(Key::Level, 0.5, stop)?;
+        for _ in 0..12 {
+            if shown(self)? == Some(level) {
+                break;
+            }
+            self.press(Key::Level, 0.5, stop)?;
+        }
+        self.press(Key::Clear, 0.5, stop)
+    }
+}
+
+impl PressureBoard for Machine {
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Level,
+            Role::Bishop => Key::TakeBack,
+            Role::Knight => Key::Hint,
+            _ => Key::Options,
+        };
+        self.press(key, FINGER, stop)
+    }
+
+    /// The machine does not show its promotion: a queen (as in Ronco's interface).
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        (self.leds().square(), None)
+    }
+
+    /// An announcement (a mate found, a draw…) flashes the c- or g-file LED and holds the game
+    /// until Clear, which Ronco's interface presses when either changes within a moment. Here,
+    /// over six short looks, the LED must go on and off at least twice: an LED that lights up
+    /// to show the machine's move changes once, and is left alone.
+    fn between_looks(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.leds();
+        let mut seen = [[false; 2]; 6];
+        for look in &mut seen {
+            self.run(ANNOUNCING, stop)?;
+            let leds = self.leds();
+            *look = [2, 6].map(|column| leds.duty.lit(1, column, LIT));
+        }
+        let flashing =
+            (0..2).any(|led| seen.windows(2).filter(|w| w[0][led] != w[1][led]).count() >= 2);
+        if flashing {
+            self.press(Key::Clear, FINGER, stop)?;
+            self.run(1.0, stop)?;
+        }
+        Ok(())
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        // Run in slices: the IRQ's edges and the pressed square's release fall between two.
+        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
+        while self.cpu.cycles() < end {
+            let now = self.cpu.cycles();
+            self.irq.update(now);
+            self.cpu.io().pressed.advance(now);
+            if now >= check {
+                check = now + m6502::STOP_EVERY;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            let release = self.cpu.io().pressed.next_event();
+            let deadline = end.min(self.irq.at()).min(check).min(release);
+            if !self.cpu.run_until(deadline, self.irq.high()) {
+                return Err(Halt::Crashed);
+            }
+        }
+        Ok(())
+    }
+
+    fn seconds(&self) -> f64 {
+        self.cpu.cycles() as f64 / self.model.clock() as f64
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        pressure::play(self, position, m, stop)
+    }
+
+    /// Move: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Move, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        pressure::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=12)
+    }
+
+    fn first_level(&self) -> u8 {
+        6
+    }
+
+    /// The machine switched on and set to `level`; the Granit S's game begun with New Game first
+    /// (Ronco's interface).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if self.model == Model::GranitS {
+            self.press(Key::NewGame, 0.5, stop)?;
+            self.run(1.0, stop)?;
+        }
+        self.set_level(level, stop)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs the ROMs"]
+    fn sets_its_level() {
+        let archive = femtochess_test_support::rom_archive("fexcelp");
+        let rom = crate::rom::load_set(&archive, "fexcelp").expect("the Par Excellence's ROM");
+        let never = || false;
+        for level in [1, 8, 11] {
+            let mut m = Machine::new(Model::ParExcellence, &rom);
+            m.begin(level, &never).expect("runs");
+            m.press(Key::Level, 0.5, &never).expect("runs");
+            m.leds();
+            m.run(LOOK, &never).expect("runs");
+            assert_eq!(
+                m.leds().rank_bits(),
+                LEVEL_LEDS[usize::from(level - 1)],
+                "level {level}"
+            );
+        }
+    }
+}

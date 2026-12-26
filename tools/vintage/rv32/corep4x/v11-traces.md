@@ -24,7 +24,7 @@ separate test of code placement.
 
 ## Why change how the second tier finds work?
 
-The [current sampler](../../../../crates/retro/src/rv32/tier.rs) sees
+The [current sampler](../../../../crates/retro-cpu/src/rv32/tier.rs) sees
 region entries and selected deadline exits and ranks six 64-byte guest
 ranges. It cannot see most transitions inside a long linked run. The
 [earlier cold replay](../../../../docs/measurements/vintage-rv32/corep4x/p4-229-replay.csv) spent 43 ms on promotions.

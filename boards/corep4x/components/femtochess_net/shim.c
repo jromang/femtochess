@@ -1,6 +1,6 @@
 /*
  * FemtoChess's thin C interface to ESP-Hosted (espressif/esp_hosted, Apache-2.0), for the
- * firmware's Rust (boards/corep4x/src/hosted.rs): the C6 module on SDIO slot 1, reset as M5Stack's
+ * firmware's Rust (boards/corep4x/src/ffi/hosted.rs): the C6 module on SDIO slot 1, reset as M5Stack's
  * factory firmware resets it (github.com/m5stack/M5CoreP4X-UserDemo at 2bd4c443:
  * `m5_corep4_tool::esp_hosted_manual_reset()` in
  * `components/m5_corep4_component/m5_corep4_component.cpp`, run from `main/main.cpp` by

@@ -209,7 +209,10 @@ fn main() {
             continue;
         }
         let zip = Path::new(&roms).join(format!("{}.zip", rom::archive_set(set)));
-        let Some(program) = std::fs::read(zip).ok().and_then(|z| rom::load_set(&z, set)) else {
+        let Some(program) = std::fs::read(zip)
+            .ok()
+            .and_then(|z| rom::load_set(&z, set).ok())
+        else {
             continue;
         };
         families.push(family);

@@ -4,7 +4,7 @@ use crate::support::keyed::NEVER;
 use crate::support::play::{engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::mattel::{Key, Machine, Model};
+use femtochess_retro::machines::other::mattel::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 3] = ["1", "2", "3"];

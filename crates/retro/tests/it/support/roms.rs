@@ -6,5 +6,5 @@ use femtochess_retro::rom::{self, VerifiedSet};
 /// `#[ignore = "needs the ROMs"]`: `cargo xtask test --full` runs it, and it fails without them.
 pub(crate) fn load(set: &str) -> VerifiedSet {
     let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
-    rom::load_set(&archive, set).unwrap_or_else(|| panic!("{set}: an incomplete archive"))
+    rom::load_set(&archive, set).unwrap_or_else(|e| panic!("{set}: {e}"))
 }

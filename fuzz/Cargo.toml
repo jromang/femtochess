@@ -81,7 +81,7 @@ femtochess-platform = { path = "../crates/platform" }
 femtochess-puzzles = { path = "../crates/puzzles", features = ["builder"] }
 femtochess-random = { path = "../crates/random" }
 femtochess-remote = { path = "../crates/remote" }
-femtochess-retro = { path = "../crates/retro" }
+femtochess-romset = { path = "../crates/romset" }
 femtochess-sdpack = { path = "../crates/sdpack" }
 femtochess-tablebase = { path = "../crates/tablebase" }
 femtochess-test-support = { path = "../crates/test-support" }
@@ -107,11 +107,8 @@ debug = "line-tables-only"
 [profile.dev]
 debug = "line-tables-only"
 
-[profile.dev.package.femtochess-retro]
+[profile.dev.package.femtochess-romset]
 opt-level = 3
-
-[profile.dev.package.femtochess-m68k]
-opt-level = 1
 
 [[bin]]
 name = "card_records"

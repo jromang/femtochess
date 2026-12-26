@@ -17,7 +17,7 @@
 use std::io;
 
 use esp_idf_svc::sys::{
-    esp_reset_reason, esp_reset_reason_t_ESP_RST_CPU_LOCKUP, esp_reset_reason_t_ESP_RST_INT_WDT,
+    esp_reset_reason_t_ESP_RST_CPU_LOCKUP, esp_reset_reason_t_ESP_RST_INT_WDT,
     esp_reset_reason_t_ESP_RST_PANIC, esp_reset_reason_t_ESP_RST_SW,
     esp_reset_reason_t_ESP_RST_TASK_WDT, esp_reset_reason_t_ESP_RST_WDT,
 };
@@ -27,13 +27,14 @@ use femtochess_platform::{NewImage, Store, Update};
 use femtochess_sdpack::{Trusted, Version};
 use log::{info, warn};
 
+use crate::ffi::system::reset_reason;
 use crate::nvs::NvsStore;
 
 /// The firmware's version. Built for esp-emu, the update's test overrides it at build time
 /// (`FEMTOCHESS_EMU_VERSION`, `tools/esp-emu/run.py --scenario update`): a firmware's package
 /// version is never changed for a test.
 #[cfg(feature = "emu")]
-pub const VERSION: &str = match option_env!("FEMTOCHESS_EMU_VERSION") {
+pub(crate) const VERSION: &str = match option_env!("FEMTOCHESS_EMU_VERSION") {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),
 };
@@ -60,9 +61,8 @@ pub(crate) const NOTE_KEY: &str = "fw-note";
 
 /// What the last reset was.
 pub(crate) fn last_reset() -> LastReset {
-    // SAFETY: a read of what ESP-IDF found at the start.
     #[expect(non_upper_case_globals, reason = "ESP-IDF's names")]
-    match unsafe { esp_reset_reason() } {
+    match reset_reason() {
         esp_reset_reason_t_ESP_RST_PANIC | esp_reset_reason_t_ESP_RST_CPU_LOCKUP => {
             LastReset::Crash(Crash::Error)
         }

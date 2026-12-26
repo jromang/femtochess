@@ -23,7 +23,7 @@ the disk images are unnecessary.
 
 ## Host interface
 
-The [driver](../../../../crates/retro/src/chesscard.rs) takes the place of
+The [driver](../../../../crates/retro/src/machines/tasc/chesscard.rs) takes the place of
 the host. It operates through the two byte latches at `$7F00–$7FFF`.
 Each write by the host raises NMI. The host waits for a new card write
 before sending another byte. Versions 1.5 and 3.6 alternate bit 7 on

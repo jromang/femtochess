@@ -1,7 +1,7 @@
 //! The touch panel: a Hynitron CST3530 on the internal I2C bus at 0x58, its interrupt on GPIO 1
 //! (LP GPIO 1, active low: a report ready), set up as M5Stack's factory firmware sets it up, with
 //! M5Stack's driver (`components/m5stack_display/esp_lcd_touch_cst3xx`, Apache-2.0) over
-//! Espressif's `esp_lcd_touch`; our C interface to them is `femtochess_display/shim.c`.
+//! Espressif's `esp_lcd_touch`, through [`crate::ffi::touch`].
 //!
 //! The panel is read on a thread of its own ([`Touch::read_on_thread`], `touch`: the first core,
 //! above the application's priority), every [`PERIOD`]: when its interrupt said it has a report,
@@ -24,7 +24,6 @@
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::EspError;
 use femtochess_ui::slint::LogicalPosition;
 use femtochess_ui::slint::platform::WindowEvent;
@@ -32,8 +31,9 @@ use femtochess_ui::touch::transitions;
 use log::{info, warn};
 
 use crate::display::UPSIDE_DOWN;
-use crate::i2c::Bus;
-use crate::tasks;
+use crate::ffi::i2c::Bus;
+use crate::ffi::touch as panel;
+use crate::tasks::{self, Driver};
 
 /// The panel's size, in the window's pixels.
 const SIZE: i32 = 480;
@@ -42,29 +42,6 @@ const TIMEOUT_MS: u32 = 100;
 /// How often the touch thread looks at the panel's interrupts, and reads it while a finger is
 /// down: some 7 readings in esp-emu's taps of 150 ms, and 2 or 3 in a quick tap of a finger.
 const PERIOD: Duration = Duration::from_millis(20);
-/// The touch thread's priority: above the application's (5), so that the panel is read while
-/// the application works; the e-board's reader's.
-const PRIORITY: u8 = 6;
-/// The touch thread's stack, in internal RAM (the I2C driver's transactions, the log).
-const STACK: usize = 6 * 1024;
-
-mod ffi {
-    use std::ffi::c_int;
-
-    use esp_idf_svc::sys::{esp_err_t, i2c_master_bus_handle_t};
-
-    // `components/m5stack_display/femtochess_display/shim.c`.
-    unsafe extern "C" {
-        pub(super) fn fc_touch_start(
-            bus: i2c_master_bus_handle_t,
-            timeout_ms: u32,
-            step: *mut c_int,
-        ) -> esp_err_t;
-        pub(super) fn fc_touch_interrupts() -> u32;
-        pub(super) fn fc_touch_interrupt_level() -> c_int;
-        pub(super) fn fc_touch_read(count: *mut u8, x: *mut u16, y: *mut u16) -> esp_err_t;
-    }
-}
 
 /// Why the touch panel did not start, at which step (`shim.c`'s order).
 #[derive(Debug)]
@@ -116,19 +93,15 @@ impl Touch {
     /// "CST3XX"), its interrupt. A failure of the interrupt alone leaves the panel read at every
     /// tick.
     pub(crate) fn start(bus: &Bus) -> Result<Touch, TouchError> {
-        let mut step = 0;
-        // SAFETY: the bus handle is ESP-IDF's master bus, valid for the program's life; the shim
-        // writes `step`; it is called once (again: ESP_ERR_INVALID_STATE).
-        let code = unsafe { ffi::fc_touch_start(bus.handle(), TIMEOUT_MS, &raw mut step) };
-        let interrupt = match EspError::convert(code) {
+        let interrupt = match panel::start(bus, TIMEOUT_MS) {
             Ok(()) => true,
-            Err(error) if step == 3 => {
+            Err(panel::StartError { step: 3, error }) => {
                 warn!(
                     "touch: its interrupt on GPIO 1 could not be had ({error}): read at every tick"
                 );
                 false
             }
-            Err(error) => {
+            Err(panel::StartError { step, error }) => {
                 return Err(TouchError {
                     step: usize::try_from(step).unwrap_or(0),
                     error,
@@ -137,7 +110,7 @@ impl Touch {
         };
         Ok(Touch {
             down: None,
-            interrupts: Touch::interrupt_count(),
+            interrupts: panel::interrupts(),
             interrupt_seen: false,
             interrupt,
             polled_logged: false,
@@ -148,13 +121,7 @@ impl Touch {
 
     /// Its interrupt line's level, for the log: high when idle.
     pub(crate) fn interrupt_level(&self) -> bool {
-        // SAFETY: reads a GPIO's level.
-        unsafe { ffi::fc_touch_interrupt_level() != 0 }
-    }
-
-    fn interrupt_count() -> u32 {
-        // SAFETY: an atomic read of the shim's counter.
-        unsafe { ffi::fc_touch_interrupts() }
+        panel::interrupt_level()
     }
 
     /// Reads the panel on a thread of its own from now on (`touch`, see the module's notes):
@@ -163,7 +130,7 @@ impl Touch {
         femtochess_ui::touch::read_on_thread(
             move || self.events(),
             PERIOD,
-            |run| tasks::spawn(c"touch", Core::Core0, PRIORITY, STACK, run).map(|_| ()),
+            |run| tasks::spawn(Driver::Touch, run).map(|_| ()),
         )
     }
 
@@ -171,39 +138,37 @@ impl Touch {
     /// put down (pressed), moved, lifted (released, then the pointer gone, as on a touch
     /// screen). Called every [`PERIOD`] by the touch thread.
     fn events(&mut self) -> Vec<WindowEvent> {
-        let interrupts = Touch::interrupt_count();
+        let interrupts = panel::interrupts();
         let announced = interrupts != self.interrupts;
         let poll = !self.interrupt || !self.interrupt_seen;
         if !announced && self.down.is_none() && !poll {
             return Vec::new();
         }
-        let (mut count, mut x, mut y) = (0u8, 0u16, 0u16);
-        // SAFETY: the shim writes the three values, valid for the call; the panel was set up.
-        let read = EspError::convert(unsafe {
-            ffi::fc_touch_read(&raw mut count, &raw mut x, &raw mut y)
-        });
-        if let Err(e) = read {
-            self.errors = self.errors.saturating_add(1);
-            if self.errors.is_power_of_two() {
-                warn!(
-                    "touch: reading the panel failed ({e}), {} consecutive errors",
-                    self.errors
-                );
+        let report = match panel::read() {
+            Ok(report) => report,
+            Err(e) => {
+                self.errors = self.errors.saturating_add(1);
+                if self.errors.is_power_of_two() {
+                    warn!(
+                        "touch: reading the panel failed ({e}), {} consecutive errors",
+                        self.errors
+                    );
+                }
+                return Vec::new();
             }
-            return Vec::new();
-        }
+        };
         // Consume only the edges seen before a successful read. A failed
         // first press must be retried even if GPIO 1 stays low.
         self.interrupts = interrupts;
         if !self.first_report {
-            info!("touch: first complete report ({count} fingers)");
+            info!("touch: first complete report ({} fingers)", report.fingers);
             self.first_report = true;
         }
         if self.errors != 0 {
             info!("touch: recovered after {} failed reads", self.errors);
             self.errors = 0;
         }
-        let finger = (count > 0).then(|| position(x, y));
+        let finger = (report.fingers > 0).then(|| position(report.x, report.y));
         // A finger put down tells whether the interrupt works: announced by it, the panel is read
         // on its interrupts from then on; found by reading at every tick, it still is.
         if finger.is_some() && self.down.is_none() {

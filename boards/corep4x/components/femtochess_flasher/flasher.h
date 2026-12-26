@@ -14,7 +14,7 @@
 #include "hal/dw_gdma_ll.h"
 
 /* What to write, and where; the screen to keep on the panel. Given by the firmware's Rust
- * (boards/corep4x/src/install.rs), which must keep the image and the frames alive: they are never
+ * (boards/corep4x/src/ffi/flash.rs), which must keep the image and the frames alive: they are never
  * freed, the chip restarting at the end. */
 typedef struct {
     /* The image, whole, in PSRAM, checked by the caller (its signature, its SHA-256 `sha256`). */

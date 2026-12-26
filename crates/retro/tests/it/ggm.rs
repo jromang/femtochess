@@ -1,6 +1,6 @@
 use crate::support::play::{Find, engine_at};
 use crate::support::{roms, vintage};
-use femtochess_retro::ggm::Model;
+use femtochess_retro::machines::applied_concepts::ggm::Model;
 
 #[test]
 #[ignore = "needs the ROMs"]

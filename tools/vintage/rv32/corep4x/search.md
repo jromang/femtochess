@@ -54,7 +54,7 @@ initialization and MAC types appeared again.
 ## Protocol
 
 [The old sampler](tier2.md) could finish before the first move. The
-new [search scope](../../../../crates/retro/src/rv32/tier.rs) starts
+new [search scope](../../../../crates/retro-cpu/src/rv32/tier.rs) starts
 after move entry and ends when the machine answers or stops.
 A global count skips thread-local lookups while every engine is idle.
 Only a thread inside the scope may contribute samples. The second V5

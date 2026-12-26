@@ -4,8 +4,8 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{Find, engine_at, game, replay, takeback};
 use crate::support::roms;
 use femtochess_engines::Engine;
-use femtochess_retro::debut::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::soviet::debut::{Key, Machine, Model};
 use shakmaty::{Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): 40 moves in 3, 5, 10,

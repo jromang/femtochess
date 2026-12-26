@@ -710,8 +710,8 @@ mod tests {
         assert_eq!(names.len(), 67);
 
         let stop = AtomicBool::new(false);
-        let set = femtochess_retro::rom::KNOWN[0].set;
-        let size = femtochess_retro::rom::set_files(set)
+        let set = femtochess_romset::KNOWN[0].set;
+        let size = femtochess_romset::set_files(set)
             .map(|chip| chip.size)
             .sum();
         assert_eq!(

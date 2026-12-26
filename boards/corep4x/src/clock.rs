@@ -14,16 +14,14 @@
 //! does not say).
 
 use std::ffi::c_int;
-use std::ptr;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use esp_idf_svc::sys::{EspError, esp, settimeofday, time_t, timeval};
-
-type Error = Box<dyn std::error::Error>;
+use esp_idf_svc::sys::EspError;
 use femtochess_platform::{DateTime, KNOWN_FROM, Store, TimeSource, WallClock};
 
-use crate::i2c::locked;
+use crate::Error;
+use crate::ffi::rtc::{self, set_system_time};
 use crate::nvs::NvsStore;
 
 /// The lost-time flag (`RX8130_BIT_FLAG_VLF`) and the clock's stop bit (`RX8130_BIT_CTRL_STOP`).
@@ -31,41 +29,6 @@ const VLF: u8 = 1 << 1;
 const STOP: u8 = 1 << 6;
 /// The NVS's key, present while the time is the one the player set by hand.
 const HAND: &str = "clock.hand";
-
-mod ffi {
-    use std::ffi::c_int;
-
-    use esp_idf_svc::sys::esp_err_t;
-
-    // `components/m5stack_tools/shim.cpp`.
-    unsafe extern "C" {
-        pub(super) fn fc_rtc_begin() -> esp_err_t;
-        pub(super) fn fc_rtc_registers(
-            flags: *mut u8,
-            control0: *mut u8,
-            control1: *mut u8,
-        ) -> esp_err_t;
-        pub(super) fn fc_rtc_get_time(
-            year: *mut c_int,
-            month: *mut c_int,
-            day: *mut c_int,
-            hour: *mut c_int,
-            minute: *mut c_int,
-            second: *mut c_int,
-        ) -> esp_err_t;
-        pub(super) fn fc_rtc_init_backup(control1: *mut u8) -> esp_err_t;
-        pub(super) fn fc_rtc_clear_interrupt_flags() -> esp_err_t;
-        pub(super) fn fc_rtc_set_time(
-            year: c_int,
-            month: c_int,
-            day: c_int,
-            hour: c_int,
-            minute: c_int,
-            second: c_int,
-            weekday: c_int,
-        ) -> esp_err_t;
-    }
-}
 
 /// What the clock said at boot.
 #[derive(Clone, Copy, Debug)]
@@ -97,56 +60,28 @@ impl Reading {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Clock(());
 
-/// Sets the system's time to `seconds` since 1970 (UTC).
-fn set_system_time(seconds: u64) -> std::io::Result<()> {
-    let time = timeval {
-        tv_sec: time_t::try_from(seconds).unwrap_or(time_t::MAX),
-        tv_usec: 0,
-    };
-    // SAFETY: `time` is read during the call; no time zone is given.
-    if unsafe { settimeofday(&raw const time, ptr::null()) } == 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error())
-    }
-}
-
 impl Clock {
     /// Starts the clock (the scans must have found it), reads it, and sets the system's time from
     /// it when it holds one; then its backup supply and its interrupt flags as the factory
     /// firmware sets them.
     pub(crate) fn start() -> Result<(Clock, Reading), EspError> {
-        // SAFETY: the shim's functions, under the tools' lock, writing only the locals given.
-        let (flags, control0, control1, fields) = locked(|| unsafe {
-            esp!(ffi::fc_rtc_begin())?;
-            let (mut flags, mut control0, mut control1) = (0, 0, 0);
-            esp!(ffi::fc_rtc_registers(
-                &raw mut flags,
-                &raw mut control0,
-                &raw mut control1
-            ))?;
-            let mut f: [c_int; 6] = [0; 6];
-            let [year, month, day, hour, minute, second] = &mut f;
-            esp!(ffi::fc_rtc_get_time(year, month, day, hour, minute, second))?;
-            Ok::<_, EspError>((flags, control0, control1, f))
-        })?;
-        let [year, month, day, hour, minute, second] = fields;
+        let read = rtc::begin()?;
         let small = |v: c_int| u8::try_from(v).unwrap_or(u8::MAX);
         let time = DateTime {
-            year,
-            month: small(month),
-            day: small(day),
-            hour: small(hour),
-            minute: small(minute),
-            second: small(second),
+            year: read.time.year,
+            month: small(read.time.month),
+            day: small(read.time.day),
+            hour: small(read.time.hour),
+            minute: small(read.time.minute),
+            second: small(read.time.second),
         };
         let time = time.to_unix().map(|_| time);
         let mut reading = Reading {
             time,
-            flags,
-            control0,
-            control1,
-            control1_after: control1,
+            flags: read.flags,
+            control0: read.control0,
+            control1: read.control1,
+            control1_after: read.control1,
             applied: false,
         };
         let seconds = time.and_then(|t| t.to_unix());
@@ -159,14 +94,7 @@ impl Clock {
                 Err(e) => log::warn!("the system's time not set: {e}"),
             }
         }
-        // SAFETY: the shim's functions, under the tools' lock, writing only the local given.
-        let after = locked(|| unsafe {
-            let mut control1 = 0;
-            esp!(ffi::fc_rtc_init_backup(&raw mut control1))?;
-            esp!(ffi::fc_rtc_clear_interrupt_flags())?;
-            Ok::<_, EspError>(control1)
-        });
-        match after {
+        match rtc::set_up() {
             Ok(control1) => reading.control1_after = control1,
             Err(e) => log::warn!("the clock's backup and flags: {e}"),
         }
@@ -178,18 +106,15 @@ impl Clock {
     pub(crate) fn set(&self, seconds: u64) -> Result<(), Error> {
         let time = DateTime::from_unix(seconds);
         let weekday = time.weekday().ok_or("no weekday for this date")?;
-        // SAFETY: the shim's function, under the tools' lock; it checks its arguments.
-        locked(|| unsafe {
-            esp!(ffi::fc_rtc_set_time(
-                time.year,
-                time.month.into(),
-                time.day.into(),
-                time.hour.into(),
-                time.minute.into(),
-                time.second.into(),
-                weekday.into(),
-            ))
-        })?;
+        let fields = rtc::Time {
+            year: time.year,
+            month: time.month.into(),
+            day: time.day.into(),
+            hour: time.hour.into(),
+            minute: time.minute.into(),
+            second: time.second.into(),
+        };
+        rtc::set_time(fields, weekday.into())?;
         Ok(set_system_time(seconds)?)
     }
 }

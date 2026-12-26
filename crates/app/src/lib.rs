@@ -185,7 +185,7 @@ pub struct Overrides {
 }
 
 /// Opens the loudspeaker, when the sounds are on at start-up.
-pub type OpenSpeaker = Box<dyn FnOnce() -> Result<Box<dyn AudioOut>, String>>;
+pub type OpenSpeaker = Box<dyn FnOnce() -> std::io::Result<Box<dyn AudioOut>>>;
 
 /// The hardware, as the platform's traits. What the [`Capabilities`] say a board lacks is not
 /// used, given or not; and what is not given, the board lacks. The network's parts given without
@@ -537,5 +537,6 @@ impl App {
         self.tell(HostEvent::Tick);
         self.tutor_tick();
         self.light_board();
+        self.sound.tick();
     }
 }

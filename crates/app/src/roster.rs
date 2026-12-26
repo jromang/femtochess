@@ -326,7 +326,7 @@ impl EngineRoster {
         }
         close(&mut self.analyst);
         let plan = self.engines.build(&self.spec, maia.elo);
-        match self.start_opponent(plan) {
+        match self.start_opponent(plan, None) {
             Ok(()) => {
                 info!("engine: {} comes back", self.name());
                 self.set_maia(maia);
@@ -337,12 +337,14 @@ impl EngineRoster {
 
     /// The opponent of `wanted` plays from now on, Maia at `elo`, unless it does already. Gaia's
     /// place is built again for a `new_computer`. The last request of the opponent that went, if
-    /// it had one: nobody else answers it.
+    /// it had one: nobody else answers it. The tutor, if it is on (`tutored`), wants a Maia beside
+    /// another opponent.
     pub(crate) fn play(
         &mut self,
         wanted: OpponentSpec,
         new_computer: bool,
         elo: u32,
+        tutored: bool,
     ) -> Option<RequestId> {
         if wanted == self.spec && !(new_computer && self.plays_strong()) {
             return None;
@@ -350,7 +352,7 @@ impl EngineRoster {
         let asked = self
             .current(Role::Opponent)
             .and_then(EngineWorker::current_id);
-        self.replace_opponent(wanted, elo);
+        self.replace_opponent(wanted, elo, tutored);
         asked
     }
 
@@ -360,37 +362,63 @@ impl EngineRoster {
     /// Maia before Maia. A big one is then built on its thread while the application goes on: a
     /// search waits for it there. What stops here is the time for the old one to stop, or to be
     /// built if it still was and does not give up.
-    fn replace_opponent(&mut self, wanted: OpponentSpec, elo: u32) {
+    ///
+    /// **Maia changes its role rather than being read again**: the opponent becomes the tutor's,
+    /// the tutor's becomes the opponent. Its memory given back is cut up by what is allocated
+    /// meanwhile: on the CoreP4X, the same Maia read again beside Gaia found 3.8 MB free, and no
+    /// block of 128 KB.
+    fn replace_opponent(&mut self, wanted: OpponentSpec, elo: u32, tutored: bool) {
         let begun = Instant::now();
-        close(&mut self.opponent);
+        let to_maia = wanted.kind == Opponent::HumanLike;
+        let is_maia = self.identity.maia_elo.is_some() && !self.is_building();
+        if self.together && tutored && is_maia && !to_maia {
+            close(&mut self.tutors_maia);
+            self.tutors_maia = self.opponent.take();
+            idle(&mut self.tutors_maia);
+            info!("tutor: its Maia is the one that played, {}", self.name());
+        } else {
+            close(&mut self.opponent);
+        }
         // One Gaia at a time; and a big engine beside Gaia only where both fit.
         if wanted.kind == Opponent::Strong || self.engines.big(wanted.kind) && !self.together {
             close(&mut self.analyst);
         }
         // The tutor's own Maia goes for Maia the opponent, or where Maia and Gaia do not fit; its
         // computer alone serves only beside Maia.
-        if wanted.kind == Opponent::HumanLike || !self.together {
+        let ready = self.tutors_maia.as_ref().is_some_and(|m| !m.is_building());
+        let mut lent = (to_maia && ready)
+            .then(|| self.tutors_maia.take())
+            .flatten();
+        idle(&mut lent);
+        if to_maia || !self.together {
             close(&mut self.tutors_maia);
         }
-        if wanted.kind != Opponent::HumanLike {
+        if !to_maia {
             close(&mut self.judge);
         }
         let plan = self.engines.build(&wanted, elo);
-        if let Err(e) = self.start_opponent(plan) {
+        if let Err(e) = self.start_opponent(plan, lent) {
             warn!("engine: {e}");
         }
         self.spec = wanted;
         info!("engine: {}, in {:.1?}", self.name(), begun.elapsed());
     }
 
-    /// Starts the opponent of `plan`, without waiting for one that is built on its thread.
-    fn start_opponent(&mut self, plan: Plan) -> std::io::Result<()> {
+    /// Starts the opponent of `plan`, without waiting for one that is built on its thread: `maia`,
+    /// there already, if that is who plays.
+    fn start_opponent(&mut self, plan: Plan, maia: Option<EngineWorker>) -> std::io::Result<()> {
         // Who plays is known even without a thread for it now: it is brought back later.
         self.identity = Identity {
             name: plan.name,
             maia_elo: plan.elo,
         };
         self.book = plan.book;
+        if maia.is_some() && plan.elo.is_some() {
+            self.opponent = maia;
+            return Ok(());
+        }
+        let mut unwanted = maia;
+        close(&mut unwanted);
         let replies = self.replies.sender.clone();
         self.opponent = Some(launch(self.threads.as_ref(), plan.ready, replies)?);
         Ok(())
@@ -533,6 +561,13 @@ impl EngineRoster {
             info!("engine: {engine} plays, in {}'s place", self.name());
             self.identity.name = engine;
         }
+    }
+}
+
+/// Stops what an engine does, before it changes its role: nobody waits for it any more.
+fn idle(worker: &mut Option<EngineWorker>) {
+    if let Some(worker) = worker {
+        worker.cancel();
     }
 }
 

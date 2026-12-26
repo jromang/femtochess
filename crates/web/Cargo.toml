@@ -21,7 +21,7 @@ femtochess-core.workspace = true
 femtochess-http-server.workspace = true
 femtochess-platform.workspace = true
 femtochess-random = { workspace = true, features = ["secret"] }
-femtochess-retro.workspace = true
+femtochess-romset.workspace = true
 femtochess-storage.workspace = true
 
 [dev-dependencies]

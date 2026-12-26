@@ -4,7 +4,7 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::superstar::{Key, Machine, Model};
+use femtochess_retro::machines::saitek::superstar::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): squares of the board,
 /// quickest first.

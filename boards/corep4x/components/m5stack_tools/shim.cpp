@@ -1,6 +1,6 @@
 /*
  * FemtoChess's thin C interface to two of the tools of M5Stack's factory firmware for the
- * CoreP4X (otool_esp_component), for the firmware's Rust (boards/corep4x/src/tools.rs):
+ * CoreP4X (otool_esp_component), for the firmware's Rust (boards/corep4x/src/ffi/i2c.rs, rtc.rs):
  * - i2c_bus_tools: the internal I2C bus, created as the factory firmware does (espressif/i2c_bus,
  *   400 kHz, internal pull-ups), scanned, each chip found registered at 400 kHz; its ESP-IDF
  *   master bus handle is the one the other drivers share;

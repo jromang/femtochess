@@ -33,57 +33,6 @@ impl Probe for Timed {
     }
 }
 
-#[cfg(feature = "bench-waits")]
-static CLOCK: std::sync::OnceLock<fn() -> u32> = std::sync::OnceLock::new();
-
-#[cfg(feature = "bench-waits")]
-pub fn install_clock(read: fn() -> u32) {
-    let _ = CLOCK.set(read);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn stamp() -> u32 {
-    CLOCK.get().map_or(0, |read| read())
-}
-
-#[cfg(feature = "bench-waits")]
-thread_local! {
-    static LOCAL: std::cell::Cell<[u64; 4]> = const { std::cell::Cell::new([0; 4]) };
-}
-
-#[cfg(feature = "bench-waits")]
-static WAITS: std::sync::Mutex<[[u64; 4]; 2]> = std::sync::Mutex::new([[0; 4]; 2]);
-
-/// The counts, whole even after a panic: they are only added to.
-#[cfg(feature = "bench-waits")]
-fn waits() -> std::sync::MutexGuard<'static, [[u64; 4]; 2]> {
-    WAITS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn reset_cycles() {
-    LOCAL.set([0; 4]);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn record_cycles(index: usize, start: u32, wait: u32) {
-    let elapsed = stamp().wrapping_sub(start);
-    let mut totals = LOCAL.get();
-    totals[index] += u64::from(elapsed.saturating_sub(wait));
-    totals[1] += u64::from(wait);
-    LOCAL.set(totals);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn collect_cycles(role: usize) {
-    let sample = LOCAL.replace([0; 4]);
-    for (total, value) in waits()[role].iter_mut().zip(sample) {
-        *total += value;
-    }
-}
-
 /// Engine cycles, both cores' L1 misses and core 1 cache traffic.
 /// The array order matches femto_bench_cache_sample on CoreP4X.
 pub fn install_counters(sample: fn(bool) -> [u64; 15]) {
@@ -94,7 +43,7 @@ pub(crate) fn start_time() -> (Instant, Option<[u64; 15]>) {
     #[cfg(feature = "bench-waits")]
     {
         crate::cpu::linked::reset();
-        *waits() = [[0; 4]; 2];
+        crate::cpu::waits::clear();
     }
     (Instant::now(), COUNTERS.get().map(|sample| sample(true)))
 }
@@ -135,7 +84,7 @@ pub(crate) fn report_time(
         if entries != 0 || steps != 0 {
             println!("P4LINKED {phase} {entries} {early} {steps}");
         }
-        let samples = *waits();
+        let samples = crate::cpu::waits::totals();
         if samples != [[0; 4]; 2] {
             for (role, [work, native, rust, fallback]) in
                 ["primary", "secondary"].into_iter().zip(samples)

@@ -6,7 +6,7 @@ use crate::library;
 use femtochess_core::personal::Problem;
 use femtochess_core::{estimate::Estimate, preferences::Preferences, puzzle, repertoire};
 use femtochess_platform::Files;
-use femtochess_retro::rom;
+use femtochess_romset as rom;
 use femtochess_storage::{Folder, FolderFiles, Storage as _};
 use std::collections::HashSet;
 use std::io::Read as _;
@@ -193,7 +193,10 @@ pub(super) fn export_rom(card: Option<&FolderFiles>, set: &str) -> Result<Vec<u8
     let archive = read(&dir, &format!("{set}.zip"), MAX_ROM)?;
     rom::load_set(&archive, set)
         .map(rom::VerifiedSet::into_bytes)
-        .ok_or(WebError::InvalidRom)
+        .map_err(|e| {
+            log::warn!("engines/retro/{set}.zip: {e}");
+            WebError::InvalidRom
+        })
 }
 
 /// A record a browser gives back, checked, to put on the card where there is none.

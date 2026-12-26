@@ -19,7 +19,7 @@ const OUTPUTS: [Output; 3] = [
     ("crates/core/src/vintage/programs.rs", |catalogue| {
         Ok(render::programs(catalogue))
     }),
-    ("crates/retro/src/rom/catalogue.rs", |catalogue| {
+    ("crates/romset/src/catalogue.rs", |catalogue| {
         Ok(render::roms(catalogue))
     }),
     ("tools/installer/roms.json", render::installer),

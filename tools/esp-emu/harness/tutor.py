@@ -42,24 +42,28 @@ class TutorGame(Player):
         self.position_at = 0.0
         self.waiting = None  # the player's next move against Gaia, until the judge sees
         self.gaia_moves = list(GAIA_MOVES)
-        self.maia_built = False  # the tutor's Maia beside Gaia, for the last move's share
+        self.maia_built = False  # the tutor's Maia is there, for the last move's share
+        self.network_checked = not radio
 
     def line(self, text: str) -> None:
         if "emu: the e-board on UART1" in text:
             # The Ruy Lopez on the board from the start (the pieces at their start would start a
             # game at once): Home offers to set it up.
             self.board(f"setup {RUY}")
-        elif "femtochess: the application started" in text:
+        elif ": the application started in" in text:
             if self.radio:
                 self.join()
-        elif "femtochess: the first screen drawn" in text and self.step == "boot":
-            if self.radio:
-                # Wi-Fi's checks first, then the engines' work.
-                self.to("network")
-            else:
+        elif ": the first screen drawn in" in text and self.step == "boot":
+            # The network's checks first, then the engines' work.
+            if self.network_checked:
                 self.set_up()
-        elif ("emu: mDNS" in text or "emu: no network address" in text) and self.step == "network":
-            self.set_up()
+            else:
+                self.to("network")
+        elif "emu: mDNS" in text or "emu: no network address" in text:
+            # Over Ethernet, they may end before the first screen.
+            self.network_checked = True
+            if self.step == "network":
+                self.set_up()
         if m := re.search(r"tutor: the judge's lines before (\d+\.+), depth (\d+)", text):
             if int(m.group(2)) >= 10 and self.judged_at < self.position_at:
                 self.judged_at = time.monotonic()
@@ -88,7 +92,7 @@ class TutorGame(Player):
         elif re.search(r"engine: Gaia[ ,]", text) and self.step == "to-gaia":
             self.note("Gaia the opponent")
             self.to("gaia-start")
-        elif "tutor: its Maia built" in text:
+        elif "tutor: its Maia is the one that played" in text:
             self.maia_built = True
         elif "game: a new game" in text and self.step == "gaia-start":
             self.to("gaia")

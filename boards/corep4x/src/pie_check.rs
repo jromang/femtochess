@@ -1,4 +1,4 @@
-//! The `pie-check` feature (#155, #83): the board's kernels ([`crate::pie`]) checked against their
+//! The `pie-check` feature (#155, #83): the board's kernels ([`crate::ffi::pie`]) checked against their
 //! pure-Rust references on the board, bit for bit, and timed: Maia's int8 kernels (the panel
 //! product on the PIE, a row's quantization and a panel's dequantization on the FPU) against
 //! `femtochess_nn::int8`'s, here; Gaia's P4-B kernels on the PIE against gaiachess's, in
@@ -25,7 +25,7 @@
 //!   part (the segments between the network's products, `Model::forward_until`'s stops), and the
 //!   kernels' share of each. Then the check's verdict, all equal or not.
 //!
-//! The board's kernels are installed at every boot whatever the check says (`main.rs`, decided on
+//! The board's kernels are installed at every boot whatever the check says (`start.rs`, decided on
 //! 2026-12-17): it runs first, against the Rust references, and puts them back after Maia's
 //! passes. A difference is a bug to report (#155), not a switch.
 //!
@@ -40,7 +40,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 
-use esp_idf_svc::hal::cpu::Core;
 use femtochess_maia3::encode::{PLANES, SQUARES, encode};
 use femtochess_maia3::model::{Model, Workspace};
 use femtochess_nn::int8::{
@@ -52,28 +51,21 @@ use log::{error, info};
 use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Chess};
 
-use crate::{pie, tasks};
+use crate::ffi::pie;
+use crate::tasks::{self, Driver};
 
 mod gaia;
 
 /// Maia's int8 weights on the card.
 const WEIGHTS: &str = "engines/maia3/maia3-5m-int8.safetensors";
-/// The check's thread's stack (its buffers are on the heap): an engine's.
-const STACK: usize = tasks::ENGINE_STACK;
 /// The core's clock, for the times from its cycles.
 const HZ: f64 = 400e6;
 
 /// Runs `check` on a thread of its own on the second core, and waits for it.
-fn on_second_core<T: Send + 'static>(
-    name: &'static std::ffi::CStr,
-    check: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
+fn on_second_core<T: Send + 'static>(check: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = tasks::spawn(
-        name,
-        Core::Core1,
-        1,
-        STACK,
+        Driver::KernelCheck,
         Box::new(move || {
             let _ = tx.send(check());
         }),
@@ -92,14 +84,14 @@ fn on_second_core<T: Send + 'static>(
 
 /// Whether each engine's kernels were all equal to their references.
 #[derive(Clone, Copy, Debug)]
-pub struct Verdicts {
+pub(crate) struct Verdicts {
     pub maia: bool,
     pub gaia: bool,
 }
 
 /// The kernels' check and timing, Maia's then Gaia's, before the drivers.
-pub fn kernels() -> Verdicts {
-    on_second_core(c"pie-check", || {
+pub(crate) fn kernels() -> Verdicts {
+    on_second_core(|| {
         let maia = check_kernels();
         time_products();
         time_scaling();
@@ -116,8 +108,8 @@ pub fn kernels() -> Verdicts {
 
 /// Gaia's evaluations and searches, Rust's kernels then the board's, after the bring-up (the
 /// card mounted), and the check's verdict with [`kernels`]'s (`kernels_equal`). The board's
-/// kernels stay installed either way (`main.rs`).
-pub fn gaia(card: &Path, kernels_equal: bool) {
+/// kernels stay installed either way (`start.rs`).
+pub(crate) fn gaia(card: &Path, kernels_equal: bool) {
     gaia::run(card, kernels_equal);
 }
 
@@ -822,11 +814,11 @@ fn timed_pass(model: &Model, tokens: &[f32], ws: &mut Workspace, kernels: Kernel
 
 /// Maia's forward passes, Rust's then the board's, after the bring-up (the card mounted), and
 /// the check's verdict with [`kernels`]'s (`kernels_equal`). The board's kernels stay installed
-/// either way (`main.rs`).
-pub fn maia(card: &Path, kernels_equal: bool) {
+/// either way (`start.rs`).
+pub(crate) fn maia(card: &Path, kernels_equal: bool) {
     let path = card.join(WEIGHTS);
     let equal = if path.exists() {
-        on_second_core(c"pie-check", move || check_maia(&path)).unwrap_or(false)
+        on_second_core(move || check_maia(&path)).unwrap_or(false)
     } else {
         info!(
             "PIE check: no {} on the card: no pass of Maia",
@@ -853,7 +845,7 @@ pub fn maia(card: &Path, kernels_equal: bool) {
 fn check_maia(path: &Path) -> bool {
     tasks::report("PIE check: before Maia");
     let loaded = Instant::now();
-    // Its small allocations in the PSRAM, as all of Rust's (`heap.rs`).
+    // Its small allocations in the PSRAM, as all of Rust's (`ffi/heap.rs`).
     let read = File::open(path)
         .map_err(|e| e.to_string())
         .and_then(|f| Model::read_from(&mut BufReader::new(f)).map_err(|e| e.to_string()))

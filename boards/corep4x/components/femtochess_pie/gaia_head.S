@@ -2,7 +2,7 @@
  * Gaia's output on the ESP32-P4's PIE (#83): gaiachess's `nnue_p4::scalar::activate` (the
  * pairwise product of the accumulators) and `nnue_p4::scalar::forward` (the head), bit for bit,
  * for its network P4-B. The hook gaiachess takes under `embedded` (`nnue_p4::hook`) calls them
- * in turn, its `output` (src/pie.rs).
+ * in turn, its `output` (src/ffi/pie.rs).
  *
  *     void femtochess_pie_gaia_activate(const int16_t *first, const int16_t *second, uint8_t *out);
  *
@@ -39,7 +39,7 @@
  *   additions then does not matter, and the zero groups of four inputs the reference skips add 0
  *   here. Reads exactly the 256 bytes of `ft` and the head's arrays, nothing past their ends.
  *
- * The caller (src/pie.rs) checks the alignments: the PIE's 128-bit loads and stores clear an
+ * The caller (src/ffi/pie.rs) checks the alignments: the PIE's 128-bit loads and stores clear an
  * address's low four bits, its 32-bit ones the low two (CFG.mis_ld and mis_st are 0, as at
  * reset). gaiachess aligns them under `embedded` (its #502).
  *

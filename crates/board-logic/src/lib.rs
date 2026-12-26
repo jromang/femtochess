@@ -5,9 +5,12 @@
 pub mod crash;
 pub mod frame;
 pub mod heap;
+pub mod hosted;
 pub mod install;
 pub mod nvs;
 pub mod pool;
 pub mod redirect;
 pub mod start;
+pub mod text;
+pub mod threads;
 pub mod wifi;

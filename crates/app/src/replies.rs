@@ -86,9 +86,11 @@ impl App {
             // A hint, not a move of the game.
             if self.session.hint_id() == Some(id) {
                 self.give_hint(id, &reply);
-            } else {
+            } else if self.roster.has(Role::Opponent, reply.id) {
                 self.answers.kept = Some((id, reply));
             }
+            // Else a hint overtaken by a move, or a search cancelled: the opponent's answer, which
+            // may be kept already, stays.
         }
         let now = self.now();
         if let Some((id, reply)) = self.answers.due(now) {

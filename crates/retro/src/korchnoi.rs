@@ -11,7 +11,7 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, Chess, Move, Position, Role, Square};
 
 use crate::cpu::m65::{Bus, Cpu, M6502, State};
-use crate::follow::{self, Clocked, Halt, Hands, Shown};
+use crate::follow::{self, Clocked, FollowError, Halt, Hands, Shown};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -231,7 +231,7 @@ fn move_packet(position: &Chess, m: Move) -> Option<[u8; 10]> {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.command(3, &move_packet(position, m).ok_or(Halt::Crashed)?, stop)
+        self.command(3, &move_packet(position, m).ok_or(Halt::Refused)?, stop)
     }
 
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -252,29 +252,32 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let deadline = self
             .cpu
             .cycles()
             .saturating_add((longest * CLOCK as f64) as u64);
         while self.cpu.cycles() < deadline {
-            let data = self.report(deadline, stop).ok()?;
+            let data = self.report(deadline, stop)?;
             if self.cpu.cycles() > deadline {
-                return None;
+                return Err(FollowError::Silent);
             }
             if data[65] == 1 {
                 let square = |i: usize| {
                     let n = data[i] << 4 | data[i + 1];
                     (n < 64).then(|| Square::new(u32::from(n)))
                 };
-                let m = follow::move_from_to(position, square(66)?, square(68)?, None)?;
-                return Some(Shown {
+                let m = square(66)
+                    .zip(square(68))
+                    .and_then(|(from, to)| follow::move_from_to(position, from, to, None))
+                    .ok_or(FollowError::Misread)?;
+                return Ok(Shown {
                     m,
                     at: self.seconds(),
                 });
             }
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 

@@ -376,7 +376,7 @@ const LIT: f32 = 0.03;
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// A segment on for this share of a look is lit (a lit segment is on a sixth of the time).
@@ -396,8 +396,8 @@ pub(crate) fn level_number(level: &str) -> Option<u8> {
         return (1..=48).contains(&n).then_some(n);
     }
     let group = GROUPS.iter().position(|g| level.starts_with(g))?;
-    let n: u8 = level.get(2..)?.trim().parse().ok()?;
-    (1..=8).contains(&n).then_some(group as u8 * 8 + n)
+    let n = crate::opponent::number_in(level.get(2..)?, 1..=8)?;
+    Some(group as u8 * 8 + n)
 }
 
 /// The groups' names on the LCD: `tr`, `Ft`, `Sd`, `Fd`, `An`, `EA`.
@@ -447,10 +447,10 @@ impl Machine {
 
     /// The level the LCD shows after Set Level (its digits read over a look): the Primo's and
     /// the Beluga's `LE` and the level's number, the others' group and number (`Ft 2`).
-    pub fn shown_level(&mut self) -> Option<u8> {
+    pub fn shown_level(&mut self) -> Result<Option<u8>, Halt> {
         self.lcd();
-        self.run(0.25, &|| false).ok()?;
-        level_shown(self.lcd())
+        self.run(0.25, &|| false)?;
+        Ok(level_shown(self.lcd()))
     }
 
     /// The squares the LEDs show: a file's LED and a rank's.
@@ -525,14 +525,14 @@ impl Sensory for Machine {
 
     /// The piece in the LCD's first digit (the Supremo and the Super Nova show it with the
     /// move); on the Primo and the Beluga, once the pawn is down, the piece Verify tells.
-    fn promotion(&mut self, to: Square) -> Option<Role> {
+    fn promotion(&mut self, to: Square) -> Result<Option<Role>, Halt> {
         let shown = self
             .last_lcd
             .and_then(|lcd| seg7::piece(lcd_digits(&lcd, SEGMENT)[0]));
         if shown.is_some() || !self.model.mask_rom() || self.last_pressed != Some(to) {
-            return shown;
+            return Ok(shown);
         }
-        self.verified_piece(to, &|| false).ok().flatten()
+        self.verified_piece(to, &|| false)
     }
 }
 
@@ -561,7 +561,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

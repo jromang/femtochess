@@ -2,6 +2,7 @@
 
 use crate::support::keyed::uci;
 use crate::support::roms;
+use femtochess_retro::follow::{FollowError, Halt};
 use femtochess_retro::korchnoi::{Machine, Model};
 use femtochess_retro::opponent::Opponent;
 use shakmaty::{Chess, Position, uci::UciMove};
@@ -26,7 +27,7 @@ fn plays_both_colours_and_replays_a_takeback() {
             let m = if position.turn().is_white() == white {
                 let m = machine
                     .find_within(position, &history, 20., &|| false)
-                    .unwrap_or_else(|| panic!("no reply after {moves:?}"));
+                    .unwrap_or_else(|e| panic!("after {moves:?}: {e}"));
                 assert!(position.is_legal(m));
                 m
             } else {
@@ -48,7 +49,7 @@ fn plays_both_colours_and_replays_a_takeback() {
                 .find_within(&history[at], &history[..=at], 20., &|| false)
                 .map(uci)
                 .as_ref(),
-            Some(&moves[at])
+            Ok(&moves[at])
         );
     }
 }
@@ -67,18 +68,18 @@ fn stop_and_timeout_leave_a_fresh_game_playable() {
     let history = [start, position.clone()];
     assert_eq!(
         machine.find_within(&position, &history, 20., &|| true),
-        None
+        Err(Halt::Stopped.into())
     );
     assert_eq!(
         machine.find_within(&position, &history, 0.001, &|| false),
-        None
+        Err(FollowError::Silent)
     );
     assert_eq!(
         machine
             .find_within(&position, &history, 20., &|| false)
             .map(uci)
             .as_deref(),
-        Some("c7c6")
+        Ok("c7c6")
     );
 }
 
@@ -102,7 +103,7 @@ fn the_controller_reports_the_rook_and_the_pawn_taken_en_passant() {
             let position = history.last().expect("starting position");
             let reply = machine
                 .find_within(position, &history, 20., &|| false)
-                .unwrap_or_else(|| panic!("no reply to {played} in {position:?}"));
+                .unwrap_or_else(|e| panic!("{played} in {position:?}: {e}"));
             eprintln!("{played} {}", uci(reply));
             history.push(position.clone().play(reply).expect("legal reply"));
         }

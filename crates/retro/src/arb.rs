@@ -441,7 +441,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a look at the LEDs lasts.
@@ -473,7 +473,8 @@ impl SensorBoard for Machine {
         // Clear (Ronco's interface).
         let diagonals = Bitboard(0x8142_2418_1824_4281);
         if self.model.gms() && lit & diagonals == diagonals {
-            Machine::press(self, Key::White, LOOK * 2.0, &|| false).ok()?;
+            // A processor that stops here stops the next look too.
+            let _ = Machine::press(self, Key::White, LOOK * 2.0, &|| false);
             return None;
         }
         let (from, to) = sensors::two_lit(position, lit)?;
@@ -559,7 +560,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensors::answer(self, position, longest, stop)
     }
 }

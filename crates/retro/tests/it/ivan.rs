@@ -24,7 +24,7 @@ fn play_and_castle() {
             p.play_unchecked(mv);
             let reply = m
                 .answer_within(&p, 30., &NEVER)
-                .unwrap_or_else(|| panic!("{model:?} after {text}"));
+                .unwrap_or_else(|e| panic!("{model:?} after {text}: {e}"));
             assert!(p.is_legal(reply.m));
             p.play_unchecked(reply.m);
         }

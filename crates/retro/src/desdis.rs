@@ -637,7 +637,7 @@ impl Leds {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long to wait around a key or a square while a level is set (Ronco's interface).
@@ -766,7 +766,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, position, longest, stop)
     }
 }

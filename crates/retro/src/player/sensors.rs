@@ -6,7 +6,7 @@
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, Halt, Shown};
+use crate::follow::{Clocked, FollowError, Halt, Shown};
 use crate::player::steady::Steady;
 
 /// How long a hand stays on a square, a finger on a key (seconds of the machine's time).
@@ -145,40 +145,39 @@ pub(crate) fn answer<M: SensorBoard>(
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Shown> {
+) -> Result<Shown, FollowError> {
     let start = machine.seconds();
     let mut steady = Steady::new(STEADY, start);
     machine.shown_move(position);
     while machine.seconds() - start < longest {
-        machine.run(machine.look(), stop).ok()?;
+        machine.run(machine.look(), stop)?;
         let shown = machine.shown_move(position);
         if let Some((m, since)) = steady.look(shown, machine.seconds()) {
             let settle = machine.settle();
             if settle > 0.0 {
-                machine.run(settle, stop).ok()?;
+                machine.run(settle, stop)?;
             }
             if !m.is_promotion() {
-                place(machine, position, m, stop).ok()?;
-                return Some(Shown { m, at: since });
+                place(machine, position, m, stop)?;
+                return Ok(Shown { m, at: since });
             }
             // Its own promotion: the piece asked before the move is made, else after (some
             // machines tell it only then), else a queen; the piece put down, then its key if
             // the machine waits for it.
-            let mut piece = machine.promotion_asked(stop).ok()?;
-            place(machine, position, m, stop).ok()?;
+            let mut piece = machine.promotion_asked(stop)?;
+            place(machine, position, m, stop)?;
             if piece.is_none() {
-                piece = machine.promotion_asked(stop).ok()?;
+                piece = machine.promotion_asked(stop)?;
             }
             if piece.is_none() {
-                piece = machine.promotion_after(m.to(), stop).ok()?;
+                piece = machine.promotion_after(m.to(), stop)?;
             }
             // A machine that cannot be asked keeps the piece it showed.
-            let (from, to) = (m.from()?, m.to());
-            let m = crate::follow::move_from_to(position, from, to, piece.or(m.promotion()))?;
-            machine.own_promotion(m.promotion()?, stop).ok()?;
-            return Some(Shown { m, at: since });
+            let shown = Shown { m, at: since }.promoting(position, piece.or(m.promotion()))?;
+            machine.own_promotion(shown.m.promotion().ok_or(FollowError::Misread)?, stop)?;
+            return Ok(shown);
         }
-        machine.between_looks(stop).ok()?;
+        machine.between_looks(stop)?;
     }
-    None
+    Err(FollowError::Silent)
 }

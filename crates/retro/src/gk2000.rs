@@ -3,7 +3,7 @@
 //! follows Sandro Ronco's mame-chessengine interfaces (both BSD-3-Clause).
 use crate::cpu::h8::{Board, Core, Part};
 use crate::devices::leds::LedMatrix;
-use crate::follow::{Clocked, Halt, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
 use crate::opponent::{Program, square_named};
 use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
@@ -228,7 +228,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, position, longest, stop)
     }
 }

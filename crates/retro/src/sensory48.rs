@@ -623,7 +623,7 @@ const GLIMPSE: f64 = 0.0625;
 
 use shakmaty::{Bitboard, Chess, Move, Position};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 /// How many times the piece of a move is pressed before the machine is given up on.
@@ -638,8 +638,7 @@ const TAP: f64 = 0.6;
 
 /// A level of the table: its number, from 1 to the model's highest.
 fn level_number(model: Model, level: &str) -> Option<u8> {
-    let n: u8 = level.trim().parse().ok()?;
-    (1..=model.levels()).contains(&n).then_some(n)
+    crate::opponent::number_in(level, 1..=model.levels())
 }
 
 impl Machine {
@@ -809,7 +808,7 @@ impl Hands for Machine {
         if matches!(self.model, Model::Sc6 | Model::Advanced | Model::AdvancedZ8)
             && m.promotion().is_some_and(|role| role != Role::Queen)
         {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         let Some(from) = m.from() else {
             return Ok(());
@@ -864,22 +863,25 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
-        self.run(SETTLE, stop).ok()?;
+        self.run(SETTLE, stop)?;
         if !m.is_promotion() || matches!(self.model, Model::Micro2 | Model::Sc6) {
-            return Some(Shown { m, at });
+            return Ok(Shown { m, at });
         }
         // The CAC can still be flashing the promotion when Verify starts.
         // Wait for it to clear or the next piece key can appear to match instead.
         if matches!(self.model, Model::Advanced | Model::AdvancedZ8) {
-            self.run(2.0, stop).ok()?;
+            self.run(2.0, stop)?;
         }
-        let role = self.asked_promotion(m.to(), stop).ok()?;
+        let role = self.asked_promotion(m.to(), stop)?;
         let promoted = position.legal_moves().into_iter().find(|&other| {
             other.from() == m.from() && other.to() == m.to() && other.promotion() == Some(role)
         });
-        promoted.or(Some(m)).map(|m| Shown { m, at })
+        Ok(Shown {
+            m: promoted.unwrap_or(m),
+            at,
+        })
     }
 }
 

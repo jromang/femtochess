@@ -521,7 +521,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 
 /// How long a hand stays on a square, a finger on a key (Ronco's interface).
 const HAND: f64 = 0.5;
@@ -626,7 +626,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let pawn = Role::Pawn.of(position.turn());
         let moves: Vec<(Move, [Option<Piece>; 64])> = position
             .legal_moves()
@@ -642,7 +642,7 @@ impl Hands for Machine {
         let start = self.seconds();
         let mut steady = Steady::new(STEADY, start);
         while self.seconds() - start < longest {
-            self.run(LOOK, stop).ok()?;
+            self.run(LOOK, stop)?;
             let board = self.board();
             let shown = if self.arm_still() {
                 moves.iter().find(|(_, b)| *b == board).map(|&(m, _)| m)
@@ -651,16 +651,15 @@ impl Hands for Machine {
             };
             if let Some((m, since)) = steady.look(shown, self.seconds()) {
                 if !m.is_promotion() {
-                    return Some(Shown { m, at: since });
+                    return Ok(Shown { m, at: since });
                 }
-                let role = self.promotion_asked(m.to(), stop).ok()?;
+                let role = self.promotion_asked(m.to(), stop)?;
                 let i = Pieces::index(usize::from(m.to().file()), usize::from(m.to().rank()));
                 self.io.pieces.at[i] = Some(role.of(position.turn()));
-                return crate::follow::move_from_to(position, m.from()?, m.to(), Some(role))
-                    .map(|m| Shown { m, at: since });
+                return Shown { m, at: since }.promoting(position, Some(role));
             }
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 

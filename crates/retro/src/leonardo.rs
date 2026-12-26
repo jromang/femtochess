@@ -854,7 +854,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, LOOK, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -1041,11 +1041,13 @@ impl Sensory for Machine {
 
     /// The piece's button LED at the last look (Ronco's interfaces: the Turbo S-24K lights it, the
     /// Leonardo lit none in these tests, a queen then); on the Renaissance its symbol on the LCD.
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
         if self.model.kind() == Kind::Renaissance {
-            return seg7::piece_symbol(self.lcd_piece());
+            return Ok(seg7::piece_symbol(self.lcd_piece()));
         }
-        let buttons = self.last_buttons?;
+        let Some(buttons) = self.last_buttons else {
+            return Ok(None);
+        };
         let lit = |column: usize| buttons.duty(0, column) > LIT || buttons.duty(1, column) > LIT;
         let columns: [(usize, Role); 4] = if self.model.kind() == Kind::Turbo {
             [
@@ -1062,10 +1064,8 @@ impl Sensory for Machine {
                 (2, Role::Knight),
             ]
         };
-        columns
-            .into_iter()
-            .find(|&(c, _)| lit(c))
-            .map(|(_, role)| role)
+        let lit = columns.into_iter().find(|&(c, _)| lit(c));
+        Ok(lit.map(|(_, role)| role))
     }
 
     /// The Renaissance's announcements (a mate it sees…) are cleared with Normal (Ronco's
@@ -1162,7 +1162,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

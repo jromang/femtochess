@@ -12,4 +12,5 @@ pub mod pool;
 pub mod redirect;
 pub mod start;
 pub mod text;
+pub mod threads;
 pub mod wifi;

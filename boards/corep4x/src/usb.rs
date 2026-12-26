@@ -22,7 +22,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::{
     ESP_ERR_INVALID_RESPONSE, ESP_ERR_NOT_FOUND, ESP_ERR_NOT_SUPPORTED, ESP_OK, EspError, esp_err_t,
 };
@@ -36,15 +35,8 @@ use crate::ble::{self, Boards};
 use crate::board::{self, Board};
 use crate::ffi::chips::Voltmeter;
 use crate::ffi::usb as host;
-use crate::tasks;
+use crate::tasks::{self, Class};
 
-/// The reader's thread: on the first core with the USB host's tasks, above the application (5),
-/// below the USB drivers' tasks (10, 11).
-const READER_PRIORITY: u8 = 6;
-/// The board's protocol, and the chess the reader does for some boards (the move debouncer, an
-/// occupancy-only board's game: shakmaty's lists of legal moves, 1.6 KB each, two at most at
-/// once).
-const READER_STACK: usize = 16 * 1024;
 /// How long the reader waits for a board at the boot, before it says the board is lost: a board
 /// plugged in at the boot is enumerated half a second or so after the USB host starts.
 const AT_BOOT: Duration = Duration::from_secs(2);
@@ -119,10 +111,7 @@ pub(crate) fn spawn_reader(
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
     tasks::spawn(
-        c"board-reader",
-        Core::Core0,
-        READER_PRIORITY,
-        READER_STACK,
+        Class::BoardReader,
         Box::new(move || {
             let first: Box<dyn BoardLink> = match UsbLink::find(AT_BOOT, voltmeter) {
                 Ok(link) => Box::new(link),

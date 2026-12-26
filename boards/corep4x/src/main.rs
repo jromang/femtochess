@@ -86,7 +86,6 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_app::{App, Config, OpenSpeaker, Overrides, Parts};
 #[cfg(feature = "board-bench")]
@@ -130,13 +129,9 @@ fn main() {
     // The installer's questions over USB answered from the start.
     let console = improv::start();
     tasks::report("boot");
-    // The application on the first core, with a stack of its own size (the main task's is set
-    // by ESP-IDF's configuration).
+    // With a stack of its own size (the main task's is set by ESP-IDF's configuration).
     let app = tasks::spawn(
-        c"app",
-        Core::Core0,
-        5,
-        tasks::APP_STACK,
+        tasks::Class::App,
         Box::new(move || {
             // Without the application the screen would stay as it is until the power goes: a crash
             // tells why, and the next start may do better.
@@ -255,20 +250,8 @@ fn run(
     // application builds its engine.
     femtochess_retro::jit68k::install(jit::execute_68k);
     femtochess_retro::eag68k::install_v5_worker(|job| {
-        // A 256 KiB L2 takes another 128 KiB from the internal heap.
-        // The secondary CPU only emulates the guest and never writes
-        // flash. Both engine stacks use PSRAM with this cache setting.
-        #[cfg(esp_idf_cache_l2_cache_256kb)]
-        let spawn = tasks::spawn_in_psram;
-        #[cfg(not(esp_idf_cache_l2_cache_256kb))]
-        let spawn = tasks::spawn;
-        let worker = spawn(
-            c"v5-sub",
-            esp_idf_svc::hal::cpu::Core::Core0,
-            1,
-            16 * 1024,
-            job,
-        );
+        // The secondary CPU only emulates the guest and never writes flash.
+        let worker = tasks::spawn(tasks::Class::VintageWorker, job);
         #[cfg(feature = "board-bench")]
         if worker.is_err() {
             println!("BOARDTEST ERROR feagv5 worker unavailable");

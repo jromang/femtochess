@@ -26,7 +26,6 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::eventloop::EspSystemEventLoop;
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sntp::{EspSntp, SntpConf};
 use femtochess_board_logic::hosted::Versions;
 use femtochess_board_logic::text::address;
@@ -40,7 +39,7 @@ use crate::ffi::ethernet;
 use crate::hosted;
 use crate::https::Https;
 use crate::localnet::{self, LocalNet};
-use crate::tasks;
+use crate::tasks::{self, Class};
 use crate::wifi::Radio;
 
 /// How long after its start the module's bring-up may take, before the boot goes on without it:
@@ -51,8 +50,6 @@ pub(crate) const LINK_WAIT: Duration = Duration::from_secs(12);
 /// controller's two requests (5 s at most each, when the module does not know them) or NimBLE's
 /// sync (5 s at most); a fraction of a second when all goes well.
 pub(crate) const BLUETOOTH_WAIT: Duration = Duration::from_secs(20);
-/// The radio's thread: what ESP-IDF's and `esp-idf-svc`'s Wi-Fi calls need, a scan's records.
-const RADIO_STACK: usize = 12 * 1024;
 const STEP: u8 = 18;
 const WHAT: &str = "C6 module and Wi-Fi (ESP-Hosted, SDIO slot 1)";
 
@@ -107,10 +104,7 @@ pub(crate) fn start() -> Option<Pending> {
     let (bluetooth_tx, bluetooth) = mpsc::channel();
     let started = Instant::now();
     let spawned = tasks::spawn(
-        c"radio",
-        Core::Core0,
-        5,
-        RADIO_STACK,
+        Class::Radio,
         Box::new(move || {
             let (up, linked) = match link() {
                 Ok(link) => (wifi(link, &events), true),
@@ -289,10 +283,7 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
         board::step(STEP, WHAT, describe(up, mdns.is_ok(), sntp.is_ok()));
     }
     if let Err(e) = tasks::spawn(
-        c"ethernet",
-        Core::Core0,
-        5,
-        6144,
+        Class::Ethernet,
         Box::new(|| {
             if let Err(e) = ethernet::start() {
                 warn!("ethernet: unavailable ({e})");

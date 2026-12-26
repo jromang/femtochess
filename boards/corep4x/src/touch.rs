@@ -24,7 +24,6 @@
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::EspError;
 use femtochess_ui::slint::LogicalPosition;
 use femtochess_ui::slint::platform::WindowEvent;
@@ -34,7 +33,7 @@ use log::{info, warn};
 use crate::display::UPSIDE_DOWN;
 use crate::ffi::i2c::Bus;
 use crate::ffi::touch as panel;
-use crate::tasks;
+use crate::tasks::{self, Class};
 
 /// The panel's size, in the window's pixels.
 const SIZE: i32 = 480;
@@ -43,11 +42,6 @@ const TIMEOUT_MS: u32 = 100;
 /// How often the touch thread looks at the panel's interrupts, and reads it while a finger is
 /// down: some 7 readings in esp-emu's taps of 150 ms, and 2 or 3 in a quick tap of a finger.
 const PERIOD: Duration = Duration::from_millis(20);
-/// The touch thread's priority: above the application's (5), so that the panel is read while
-/// the application works; the e-board's reader's.
-const PRIORITY: u8 = 6;
-/// The touch thread's stack, in internal RAM (the I2C driver's transactions, the log).
-const STACK: usize = 6 * 1024;
 
 /// Why the touch panel did not start, at which step (`shim.c`'s order).
 #[derive(Debug)]
@@ -136,7 +130,7 @@ impl Touch {
         femtochess_ui::touch::read_on_thread(
             move || self.events(),
             PERIOD,
-            |run| tasks::spawn(c"touch", Core::Core0, PRIORITY, STACK, run).map(|_| ()),
+            |run| tasks::spawn(Class::Touch, run).map(|_| ()),
         )
     }
 

@@ -31,7 +31,6 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::EspError;
 use femtochess_platform::{AudioOut, AudioSource};
 use log::{debug, info, warn};
@@ -40,7 +39,7 @@ use crate::board::{self, Board};
 use crate::ffi::audio;
 use crate::ffi::chips::Output;
 use crate::ffi::i2c::Bus;
-use crate::tasks;
+use crate::tasks::{self, Class};
 
 /// The rate of the samples, in Hz: the voices' own (see the module's documentation).
 pub(crate) const RATE: u32 = 24_000;
@@ -64,13 +63,6 @@ const CHUNK_TIME: Duration = Duration::from_micros(CHUNK as u64 * 1_000_000 / RA
 /// How long the thread waits for a sound at a time, silent, before it looks again at the
 /// amplifier and for a newer source.
 const LOOK: Duration = Duration::from_millis(250);
-/// The sound's thread: on the first core, above the application (5) and the e-board's reader
-/// (6), below the USB drivers' tasks (10, 11), so that the application's drawing does not starve
-/// the codec of samples (the DMA holds 64 ms).
-const PRIORITY: u8 = 7;
-/// Its stack: a chunk of frames (2 KB), of samples (0.5 KB), and the log. The voices are decoded
-/// on the voice's thread, not here.
-const STACK: usize = 8 * 1024;
 
 /// A step of the set-up: what it does, and what to suspect when it fails (`shim.c`'s order).
 const STEPS: [(&str, &str); 10] = [
@@ -209,10 +201,7 @@ impl Microphones {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
         let thread = tasks::spawn(
-            c"microphones",
-            Core::Core0,
-            PRIORITY,
-            4 * 1024,
+            Class::Microphones,
             Box::new(move || {
                 let mut failed = false;
                 while !stopped.load(Ordering::Relaxed) {
@@ -294,10 +283,7 @@ impl Speaker {
     pub(crate) fn start(codec: Codec, amplifier: Option<Output>) -> std::io::Result<Speaker> {
         let (sources, given) = mpsc::channel();
         let thread = tasks::spawn(
-            c"sound",
-            Core::Core0,
-            PRIORITY,
-            STACK,
+            Class::Sound,
             Box::new(move || play(&codec, amplifier, &given)),
         )?;
         Ok(Speaker {

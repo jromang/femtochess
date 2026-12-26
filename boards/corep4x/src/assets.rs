@@ -7,6 +7,8 @@ use std::thread::JoinHandle;
 
 use crate::Error;
 use crate::ffi::assets::{Unpacked, unpacked};
+#[cfg(packed_assets)]
+use crate::tasks::{self, Class};
 
 /// Their unpacking, under way.
 pub(crate) struct Unpacking {
@@ -17,11 +19,8 @@ pub(crate) struct Unpacking {
 impl Unpacking {
     pub(crate) fn start() -> std::io::Result<Unpacking> {
         #[cfg(packed_assets)]
-        let thread = crate::tasks::spawn(
-            c"assets",
-            esp_idf_svc::hal::cpu::Core::Core1,
-            5,
-            32 * 1024,
+        let thread = tasks::spawn(
+            Class::Assets,
             Box::new(|| crate::ffi::assets::unpack_with(restore)),
         )?;
         Ok(Unpacking {
@@ -93,6 +92,6 @@ fn restore(packed: &[u8], data: &mut [u8]) {
         packed.len(),
         data.len(),
         start.elapsed().as_millis(),
-        crate::tasks::free_psram() / 1024
+        tasks::free_psram() / 1024
     );
 }

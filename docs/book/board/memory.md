@@ -22,7 +22,8 @@
 | ESP-Hosted's (`sdio_rx_buf`, `sdio_read`, `sdio_process_rx`, `sdio_write`, its RPC tasks), started before `main` by its constructor; lwIP's `tiT`, ESP-IDF's `sys_evt`, mDNS's | any | ESP-Hosted's 23, lwIP's 18 | ESP-Hosted's 5 KB each (3 KB for `sdio_rx_buf`, `CONFIG_ESP_HOSTED_DFLT_TASK_STACK`), lwIP's 3 KB, the event loop's 6 KB (it runs our handlers of the Wi-Fi's events), mDNS's 4 KB |
 | `nimble_host`: NimBLE's host (its events, the GATT service's accesses, our shim's callbacks), started at step 19 | 0 | 21 | 6 KB, internal RAM (`CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`; ESP-IDF's default is 4 KB) |
 
-`src/tasks.rs` starts the Rust threads through ESP-IDF's pthread settings
+The Rust threads above are the classes of `crates/board-logic/src/threads.rs`, which has these
+numbers and their reasons; `src/tasks.rs` starts each through ESP-IDF's pthread settings
 (`ThreadSpawnConfiguration`) and logs their stacks' high-water marks, then every task's
 (`uxTaskGetSystemState`, `CONFIG_FREERTOS_USE_TRACE_FACILITY`); the USB tasks are created by
 `components/femtochess_usb/shim.c` and Espressif's drivers. The sizes are guesses until the board

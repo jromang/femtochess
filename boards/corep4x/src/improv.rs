@@ -16,7 +16,6 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
-use esp_idf_svc::hal::cpu::Core;
 use femtochess_app::App;
 use femtochess_platform::WifiNetwork;
 use femtochess_wifi::improv::{Action, DeviceInfo, Improv};
@@ -24,7 +23,7 @@ use femtochess_wifi::service::{Request, State};
 use log::{info, warn};
 
 use crate::ffi::console::Console as UsbConsole;
-use crate::tasks;
+use crate::tasks::{self, Class};
 
 /// The driver's buffers: received (a packet is 266 bytes at most), sent (a list of networks).
 const RECEIVE_BUFFER: u32 = 512;
@@ -33,7 +32,6 @@ const SEND_BUFFER: u32 = 2048;
 const READ_WAIT: Duration = Duration::from_millis(50);
 /// How long a reply may wait for room in the driver's buffer (no computer reading: dropped).
 const WRITE_WAIT: Duration = Duration::from_millis(200);
-const IMPROV_STACK: usize = 8 * 1024;
 
 /// What the application's side tells the console's thread.
 enum News {
@@ -62,10 +60,7 @@ pub(crate) fn start() -> Option<Console> {
     let (actions_tx, actions) = mpsc::channel();
     let (news, news_rx) = mpsc::channel();
     let spawned = tasks::spawn(
-        c"improv",
-        Core::Core0,
-        4,
-        IMPROV_STACK,
+        Class::Improv,
         Box::new(move || serve(usb, &actions_tx, &news_rx)),
     );
     match spawned {

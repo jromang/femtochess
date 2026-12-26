@@ -25,7 +25,6 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::EspError;
 use femtochess_core::reader::{self, BoardEvent, BoardRequest};
 use femtochess_platform::{
@@ -35,7 +34,7 @@ use log::{info, warn};
 
 use crate::ffi::ethernet::station_address;
 use crate::ffi::uart::{Pins, Uart};
-use crate::tasks;
+use crate::tasks::{self, Class};
 
 /// The pins of UART1, which `--uart1-tcp` bridges: any, the emulator bridging the UART itself; none of the board's
 /// (`docs/book/board/architecture.md`, "Pins and settings").
@@ -47,9 +46,6 @@ const BAUD: i32 = 9600;
 const RECEIVE_BUFFER: i32 = 1024;
 /// How long a write may wait for room (PicoChess's `BOARD_WRITE_TIMEOUT`, as over USB).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
-/// The reader's thread, as over USB (`usb.rs`).
-const READER_PRIORITY: u8 = 6;
-const READER_STACK: usize = 16 * 1024;
 
 /// The releases' folder under esp-emu (#58): a test server on the PC, in plain HTTP
 /// (`tools/esp-emu/run.py --scenario update`). esp-emu's user-mode network (`--net
@@ -150,10 +146,7 @@ pub(crate) fn spawn_reader(
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
     tasks::spawn(
-        c"board-reader",
-        Core::Core0,
-        READER_PRIORITY,
-        READER_STACK,
+        Class::BoardReader,
         Box::new(move || {
             let link = match UartLink::open() {
                 Ok(link) => {
@@ -187,11 +180,8 @@ pub(crate) fn spawn_network_check(
 ) -> std::io::Result<JoinHandle<()>> {
     // In PSRAM: a board has no such thread, and its services find the internal RAM that this one
     // would take from theirs.
-    tasks::spawn_in_psram(
-        c"emu-net",
-        Core::Core0,
-        4,
-        16 * 1024,
+    tasks::spawn(
+        Class::NetworkCheck,
         Box::new(move || {
             let start = Instant::now();
             let (link, address) = loop {

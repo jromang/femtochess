@@ -35,6 +35,7 @@ use tungstenite::{
 };
 
 pub const PORT: u16 = 8647;
+const PAIRING: Duration = Duration::from_secs(180);
 const TIMEOUT: Duration = Duration::from_secs(3);
 /// The wrong PINs that end the pairing.
 const TRIES: u8 = 6;
@@ -157,6 +158,24 @@ impl Server {
         port: u16,
         card: Option<FolderFiles>,
     ) -> io::Result<Self> {
+        Self::start_with_code(
+            threads,
+            ip,
+            port,
+            card,
+            key()?[..10].to_owned(),
+            Instant::now() + PAIRING,
+        )
+    }
+
+    fn start_with_code(
+        threads: &dyn Threads,
+        ip: IpAddr,
+        port: u16,
+        card: Option<FolderFiles>,
+        code: String,
+        until: Instant,
+    ) -> io::Result<Self> {
         let socket_error = |e| io::Error::other(format!("TCP {port} · {e}"));
         let listener = TcpListener::bind((ip, port)).map_err(socket_error)?;
         listener.set_nonblocking(true).map_err(socket_error)?;
@@ -165,8 +184,6 @@ impl Server {
         let stop = Arc::new(AtomicBool::new(false));
         let paired = Arc::new(AtomicBool::new(false));
         let locked = Arc::new(AtomicBool::new(false));
-        let code = key()?[..10].to_string();
-        let until = Instant::now() + Duration::from_secs(180);
         let worker = Worker {
             code: code.clone(),
             owner: key()?,
@@ -240,6 +257,10 @@ impl Worker {
 
     /// The paired browser's key, for the right PIN. The last wrong one ends the pairing.
     fn pair(&mut self, pin: &[u8]) -> Option<String> {
+        // Reading the request body may outlast the code shown on the device.
+        if !self.may_pair() {
+            return None;
+        }
         if bool::from(pin.ct_eq(self.code.as_bytes())) {
             self.paired.store(true, Ordering::Release);
             return Some(self.owner.clone());
@@ -802,6 +823,28 @@ mod tests {
                 format!("POST /api/v1/{address} HTTP/1.1\r\nAuthorization: Bearer {token}");
             assert_eq!(code(&http(&addr, &request, &games)), why, "{address}");
         }
+    }
+
+    #[test]
+    fn the_screen_and_the_pairing_endpoint_both_retire_an_expired_code() {
+        let pin = "1234567890";
+        let server = Server::start_with_code(
+            &StdThreads,
+            [127, 0, 0, 1].into(),
+            0,
+            None,
+            pin.into(),
+            Instant::now(),
+        )
+        .expect("a loopback server");
+        assert!(server.pairing_code().is_none());
+        let addr = server
+            .address
+            .trim_start_matches("http://")
+            .trim_end_matches('/');
+        let pair = "POST /api/v1/pair HTTP/1.1\r\nX-Femto: pair";
+        assert!(http(addr, pair, pin).starts_with("HTTP/1.1 403"));
+        assert!(!server.paired());
     }
 
     #[test]

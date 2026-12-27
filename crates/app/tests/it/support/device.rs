@@ -12,7 +12,9 @@ use femtochess_core::preferences::Opponent;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Position, Role, Square};
-use femtochess_platform::{Capabilities, MemorySecrets, Secrets, Threads, Update, Uptime};
+use femtochess_platform::{
+    Capabilities, MemorySecrets, Microphone, Secrets, Threads, Update, Uptime,
+};
 use femtochess_ui_model::{Command, UpdateState, WifiState};
 use femtochess_web::api::{self, Anchor, Answer, Question, Reply, Settings, State, WebError};
 use femtochess_web::{Job, Outcome, Request};
@@ -61,6 +63,7 @@ pub(crate) struct Setup<'a> {
     pub(crate) network: Option<Network>,
     pub(crate) update: Option<Box<dyn Update>>,
     pub(crate) speaker: Option<OpenSpeaker>,
+    pub(crate) microphone: Option<Box<dyn Microphone>>,
 }
 
 impl<'a> Setup<'a> {
@@ -86,6 +89,7 @@ impl<'a> Setup<'a> {
             network: None,
             update: None,
             speaker: None,
+            microphone: None,
         }
     }
 
@@ -135,6 +139,7 @@ impl<'a> Setup<'a> {
             board: Some(board),
             board_requests: Some(asked),
             speaker: self.speaker,
+            microphone: self.microphone,
             phone: None,
             // Its radio is off, unless the capabilities have Wi-Fi.
             network: Some(self.network.unwrap_or_else(silent_network)),

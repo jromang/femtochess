@@ -46,7 +46,11 @@ pub fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
             phases[phase]
                 .iter()
                 .zip(whole - reach..)
-                .filter_map(|(tap, i)| Some(tap * samples.get(usize::try_from(i).ok()?)?))
+                // Nothing before the first sample, nor after the last.
+                .filter_map(|(tap, i)| {
+                    let at = usize::try_from(i).unwrap_or(usize::MAX);
+                    samples.get(at).map(|sample| tap * sample)
+                })
                 .sum()
         })
         .collect()

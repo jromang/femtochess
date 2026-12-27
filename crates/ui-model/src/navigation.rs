@@ -207,6 +207,8 @@ impl Ui {
             OpenCommand::OpenBooks => self.books_page(),
             OpenCommand::BooksPage(page) => self.books_page_at(page),
             OpenCommand::OpenComputers => Some(self.computers_page(touch)),
+            OpenCommand::OpenVoiceCommands => self.spoken_page(),
+            OpenCommand::OpenWhatToSay => self.spoken_page().map(|_| SettingsPage::WhatToSay),
             OpenCommand::OpenVoiceRecorder => self.voice_page(),
         };
         // One that cannot open leaves the one that shows.

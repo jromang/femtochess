@@ -2,7 +2,7 @@
 
 use femtochess_ui_model::{
     ClockTile, ClockView, CustomView, EngineMoveView, FixView, GameView, InterruptedView, MenuIcon,
-    NewGameView, PhoneView, PlayerLine, SetTimeView, SetupView, VintageView, WhoView,
+    NewGameView, PhoneView, PlayerLine, SetTimeView, SetupView, TalkView, VintageView, WhoView,
 };
 use slint::ModelRc;
 
@@ -11,8 +11,8 @@ use super::{actions, choice, choices, chosen, count, items, kept, list};
 use crate::{
     ClockData, DeviceWindow, EngineMoveData, FixBoardData, GameData, GameWhoData, InterruptedData,
     MachineData, MaiaLevelData, MenuPicture, MenuRowData, NewGameData, OpponentKind, PhoneAppData,
-    PlayerData, PositionSetupData, ProgramData, SetValueData, SwitchState, TileData, TileRowData,
-    VintageMakerData, VintageTabsData, VintageVersionsData,
+    PlayerData, PositionSetupData, ProgramData, SetValueData, SwitchState, TalkData, TalkKind,
+    TileData, TileRowData, VintageMakerData, VintageTabsData, VintageVersionsData,
 };
 
 /// The game, whose clocks tick: what did not change is not drawn again.
@@ -34,6 +34,10 @@ pub(super) fn show_game(d: &DeviceWindow, v: &GameView) {
     d.set_your_clock(v.you.clock.as_str().into());
     let buttons = actions(&v.actions, v.hurry.then_some(0));
     d.set_game_actions(kept(&d.get_game_actions(), buttons));
+    d.set_talk((&v.talk).into());
+    if let TalkView::Listening { level, .. } = v.talk {
+        d.set_talk_level(f32::from(level) / 100.0);
+    }
     let menu = list(&v.menu, |row| MenuRowData {
         picture: match row.icon {
             MenuIcon::Switch => MenuPicture::Switch,
@@ -47,6 +51,36 @@ pub(super) fn show_game(d: &DeviceWindow, v: &GameView) {
     d.set_game_menu(kept(&d.get_game_menu(), menu));
     d.set_asking_who(v.who.is_some());
     d.set_game_who(v.who.as_ref().map(GameWhoData::from).unwrap_or_default());
+}
+
+impl From<&TalkView> for TalkData {
+    fn from(v: &TalkView) -> TalkData {
+        let of = |kind, title: &str, hint: &str, label: &str| TalkData {
+            kind,
+            title: title.into(),
+            hint: hint.into(),
+            label: label.into(),
+            ..TalkData::default()
+        };
+        match v {
+            TalkView::Absent => of(TalkKind::Absent, "", "", ""),
+            TalkView::Button => of(TalkKind::Button, "", "", ""),
+            TalkView::Offer(label) => of(TalkKind::Offer, "", "", label),
+            TalkView::Listening { title, hint, .. } => of(TalkKind::Listening, title, hint, ""),
+            TalkView::Sure { title, hint } => of(TalkKind::Sure, title, hint, ""),
+            TalkView::Missed { title, hint, again } => of(TalkKind::Missed, title, hint, again),
+            TalkView::Which { title, moves } => {
+                let [(first, first_written), (second, second_written)] = moves;
+                TalkData {
+                    first: first.as_str().into(),
+                    first_written: first_written.as_str().into(),
+                    second: second.as_str().into(),
+                    second_written: second_written.as_str().into(),
+                    ..of(TalkKind::Which, title, "", "")
+                }
+            }
+        }
+    }
 }
 
 impl From<&PlayerLine> for PlayerData {

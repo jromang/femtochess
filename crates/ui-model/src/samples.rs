@@ -31,6 +31,8 @@ use femtochess_wifi::service::{Setup, State as WifiState};
 use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
 use crate::tutor::{Heard, Lines, News};
+mod spoken;
+
 use crate::{Command, Found, HostEffect, HostEvent, Ui, View, VintageTab, view};
 
 /// 25 December 2026, 09:30 UTC.
@@ -988,4 +990,5 @@ fn all() -> impl Iterator<Item = Sample> {
         .chain(STUDY)
         .chain(ONLINE)
         .chain(SETTINGS)
+        .chain(spoken::SPOKEN)
 }

@@ -294,6 +294,7 @@ impl Ui {
         touch.applied.effects.extend(session.new_game(human, now));
         // Its level is the one New game showed.
         self.rating.begun(session.game_id());
+        self.lead_by_voice(session);
         self.show_game();
     }
 

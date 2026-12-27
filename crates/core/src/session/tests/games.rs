@@ -175,6 +175,58 @@ fn keyboard_castles_promotes_and_observes_flag_fall() {
     }
 }
 
+/// A move misheard is taken back as if it had never been: a takeback is a help, this is none.
+#[test]
+fn a_move_misheard_does_not_count_as_a_help() {
+    let mut s = on_the_board();
+    let say = |s: &mut Session, uci| {
+        let m = mv(s.game().current(), uci);
+        s.keyboard_position(Some(m), T(1000))
+    };
+    assert!(s.unhear(T(500)).is_empty(), "nothing was said yet");
+    say(&mut s, "d2d4");
+    let effects = s.unhear(T(2000));
+    assert!(
+        work(effects)
+            .iter()
+            .any(|e| matches!(e, Effect::CancelSearch))
+    );
+    s.keyboard_position(None, T(2050));
+    assert_eq!((s.phase(), s.game().ply_count()), (Phase::HumanToMove, 0));
+    assert!(!s.aids().taken_back);
+    let id = search_id(&say(&mut s, "b2b4"));
+    let reply = mv(s.game().current(), "e7e5");
+    s.on_engine_move(id, reply, T(3000));
+    assert!(s.unhear(T(3500)).is_empty(), "answered: a takeback, then");
+}
+
+#[test]
+fn the_player_ends_a_local_game() {
+    let playing = || {
+        let mut s = on_the_board();
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(1000));
+        s
+    };
+    let loser = Color::White;
+    for (end, effects, session) in [
+        {
+            let mut s = playing();
+            let effects = s.resign(T(2000));
+            (GameEnd::Resignation { loser }, effects, s)
+        },
+        {
+            let mut s = playing();
+            let effects = s.agree_draw(T(2000));
+            (GameEnd::Draw, effects, s)
+        },
+    ] {
+        assert_eq!(session.phase(), Phase::Over(end));
+        assert_eq!(finished(&effects).len(), 1);
+        // Once.
+        assert!(session.clone().resign(T(3000)).is_empty());
+    }
+}
+
 /// The engine thinking too long: its flag ends the game.
 #[test]
 fn the_flag_ends_the_game() {

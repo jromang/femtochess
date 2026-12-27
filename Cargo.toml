@@ -180,6 +180,9 @@ opt-level = 3
 [profile.dev.package.femtochess-maia3]
 opt-level = 3
 
+[profile.dev.package.femtochess-voice-commands]
+opt-level = 3
+
 # The voices are decoded clip by clip: fast enough in tests only when optimised.
 [profile.dev.package.opus-pure]
 opt-level = 3

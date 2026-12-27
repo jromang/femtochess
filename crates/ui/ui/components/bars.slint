@@ -170,6 +170,7 @@ export component ActionBar inherits HorizontalLayout {
     for action[i] in root.actions: BarButton {
         text: action.label;
         main: action.main;
+        grave: action.grave;
         clicked => {
             root.picked(i);
         }

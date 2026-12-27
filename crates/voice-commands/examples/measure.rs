@@ -8,8 +8,6 @@
 //! FOLDER holds `phrases.tsv`, a line a phrase: its kind, its sound (16 kHz, 16 bits, one channel,
 //! no header), the position it is said in and its text ("-" for talk that is not for the board).
 
-#![expect(clippy::print_stdout, reason = "a tool's report")]
-
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs::{self, File};
@@ -51,8 +49,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .iter()
             .map(|&bytes| f32::from(i16::from_le_bytes(bytes)) / 32768.0)
             .collect();
-        let position = position(fen);
-        let question = Question::Turn(&position, &Order::ALL);
+        let question = &Question::Turn(position(fen), Order::ALL.to_vec());
         let started = Instant::now();
         let scores = recogniser.scores(&sound, question);
         let count = counts.entry(kind.to_string()).or_default();

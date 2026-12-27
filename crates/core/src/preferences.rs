@@ -118,6 +118,15 @@ pub enum Speak {
     Both,
 }
 
+/// When the microphones listen to what the player says (#104).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum VoiceCommands {
+    Off,
+    /// At each touch of the microphone's button.
+    #[default]
+    Touch,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum SoundLevel {
     Off,
@@ -298,6 +307,7 @@ pub struct Preferences {
     /// the card's first such pack, whose name the device then keeps.
     pub voice: Option<String>,
     pub speak: Speak,
+    pub voice_commands: VoiceCommands,
     /// The screens' language: "en", "fr", "de", "nl", "es" or "it" (another is read as English).
     pub language: String,
     pub web_theme: WebTheme,
@@ -434,6 +444,7 @@ impl Default for Preferences {
             sound: SoundLevel::Essential,
             voice: Some("en-m".to_string()),
             speak: Speak::Opponent,
+            voice_commands: VoiceCommands::Touch,
             language: "en".to_string(),
             web_theme: WebTheme::default(),
             book: Some(DEFAULT_BOOK.to_string()),

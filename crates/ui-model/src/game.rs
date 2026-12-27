@@ -18,8 +18,8 @@ use crate::command::GameCommand;
 use crate::home::HomeAt;
 use crate::navigation::{Asked, GamePage, Touch};
 use crate::{
-    Action, BoardView, Command, CorrectionLine, Language, Mark, Told, Ui, WhoView, analysis, home,
-    text,
+    Action, BoardView, Command, CorrectionLine, Language, Mark, TalkView, Told, Ui, WhoView,
+    analysis, home, text,
 };
 
 /// One player's line: name, detail, clock.
@@ -53,6 +53,8 @@ pub struct GameView {
     pub rating: Option<Told>,
     /// Who played it, being asked.
     pub who: Option<WhoView>,
+    /// The voice commands.
+    pub talk: TalkView,
 }
 
 /// The label of the button that opens the game's menu: three dots, drawn.
@@ -122,6 +124,9 @@ impl Ui {
         match command {
             GameCommand::Undo | GameCommand::SwitchBack if session.can_switch_back() => {
                 applied.effects = session.switch_back(now);
+            }
+            GameCommand::Undo if self.led_by_voice(session) => {
+                applied.effects = session.undo_without_board(now);
             }
             GameCommand::Undo => applied.effects = session.undo(now),
             // Nothing to come back from, or not what the opponent can do.
@@ -260,50 +265,56 @@ fn online_news(lang: Language, ui: &Ui, game: &Followed, now: Duration) -> Optio
     }
 }
 
-/// Below the move: the end, what is wrong, the news, what the engine does, else the opening.
-fn detail(lang: Language, session: &Session, ui: &Ui, opponent: &str, now: Duration) -> String {
+/// Below the move: the end, what is wrong, the news, what the engine does; nothing else than the
+/// opening when none.
+fn news(
+    lang: Language,
+    session: &Session,
+    ui: &Ui,
+    opponent: &str,
+    now: Duration,
+) -> Option<String> {
     if let Phase::Over(end) = session.phase() {
-        return text::game_end(lang, end, session.human());
+        return Some(text::game_end(lang, end, session.human()));
+    }
+    if let Some(words) = ui.words_heard().filter(|words| !words.is_empty()) {
+        return Some(text::said_words(lang, words));
     }
     if session.board_lost() {
-        return if session.remote() {
+        return Some(if session.remote() {
             text::board_lost_online(lang)
         } else {
             text::board_lost(lang)
-        };
+        });
     }
     let online = ui.online_game(session);
     if let Some(news) = online.and_then(|game| online_news(lang, ui, game, now)) {
-        return news;
+        return Some(news);
     }
     if let Some(notice) = ui.notice(now) {
-        return notice.to_string();
+        return Some(notice.to_string());
     }
     if let Some(note) = session.note(now) {
-        return text::note(lang, note);
+        return Some(text::note(lang, note));
     }
     if let Some(why) = session.engine_failure() {
-        return text::engine_lost(lang, opponent, why);
+        return Some(text::engine_lost(lang, opponent, why));
     }
     if session.taking_up() {
-        return text::taking_up(lang, opponent);
+        return Some(text::taking_up(lang, opponent));
     }
     if session.phase() == Phase::EngineThinking {
-        return text::thinking(lang, opponent);
+        return Some(text::thinking(lang, opponent));
     }
     // Gaia kibitzing: its evaluation and depth.
     if session.watching() && session.mode() != Mode::Observe {
-        return match ui.current_analysis(session) {
+        return Some(match ui.current_analysis(session) {
             Some(a) if !a.lines.is_empty() => analysis::kibitz(lang, session.game().current(), a),
             _ => analysis::engine_line(lang, None),
-        };
+        });
     }
-    if let Some(hint) = ui.current_hint(session) {
-        return text::hint_move(lang, hint);
-    }
-    ui.opening(session)
-        .map(|opening| opening.name.clone())
-        .unwrap_or_default()
+    ui.current_hint(session)
+        .map(|hint| text::hint_move(lang, hint))
 }
 
 /// The buttons of an online game in progress.
@@ -415,7 +426,17 @@ pub(crate) fn game_view(
             String::new()
         }
     };
-    let actions = actions(lang, session, ui, hurry, now);
+    let talk = ui.talk_view(session);
+    let actions = ui
+        .talk_actions(session)
+        .unwrap_or_else(|| actions(lang, session, ui, hurry, now));
+    let news = news(lang, session, ui, opponent, now);
+    let opening = || ui.opening(session).map(|opening| opening.name.clone());
+    // The button that offers to speak takes the news' place: they go over the move.
+    let (caption, detail) = match (&talk, news) {
+        (TalkView::Offer(_), news) => (news.unwrap_or(caption), String::new()),
+        (_, news) => (caption, news.or_else(opening).unwrap_or_default()),
+    };
     GameView {
         opponent: PlayerLine {
             name: opponent.to_string(),
@@ -435,7 +456,7 @@ pub(crate) fn game_view(
         },
         caption,
         headline,
-        detail: detail(lang, session, ui, opponent, now),
+        detail,
         game_over: over,
         hurry: actions
             .first()
@@ -444,6 +465,7 @@ pub(crate) fn game_view(
         menu: ui.menu(session, opponent),
         rating: ui.rating_told(session),
         who: ui.who_view(session),
+        talk,
     }
 }
 

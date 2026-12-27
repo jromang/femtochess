@@ -17,6 +17,9 @@ pub enum ThreadClass {
     /// The voice: it decodes what the voice says, clip by clip, while the loudspeaker plays it
     /// (`femtochess_audio::player`).
     Voice,
+    /// The voice commands (#104): it reads their network from the card, and understands a phrase at a
+    /// time.
+    VoiceCommands,
     /// The updates (`femtochess_update`): it looks for a release, downloads it to the card and
     /// checks what it downloaded (each file's SHA-256 as it comes).
     Update,
@@ -41,10 +44,11 @@ pub enum ThreadClass {
 }
 
 impl ThreadClass {
-    pub const ALL: [ThreadClass; 13] = [
+    pub const ALL: [ThreadClass; 14] = [
         ThreadClass::Engine,
         ThreadClass::Gaia,
         ThreadClass::Voice,
+        ThreadClass::VoiceCommands,
         ThreadClass::Update,
         ThreadClass::Web,
         ThreadClass::Load,
@@ -63,6 +67,7 @@ impl ThreadClass {
             ThreadClass::Engine => "engine",
             ThreadClass::Gaia => "gaia",
             ThreadClass::Voice => "voice",
+            ThreadClass::VoiceCommands => "voice-commands",
             ThreadClass::Update => "update",
             ThreadClass::Web => "web",
             ThreadClass::Load => "load",

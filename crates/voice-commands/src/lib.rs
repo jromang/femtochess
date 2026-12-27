@@ -14,13 +14,22 @@ pub mod bands;
 mod network;
 pub mod phrases;
 mod resample;
+mod sayings;
 mod words;
 
 pub use answer::{Answer, Recogniser, Understood};
 pub use network::{Error, Network};
-pub use phrases::{Meaning, Order, Question};
+pub use phrases::{Difference, Meaning, Order, Question};
 pub use resample::resample;
+pub use sayings::{castling_name, order_name, piece_name, radio_word};
 pub use words::{LINES, words};
 
 /// The rate the network hears at, speech recognition's.
 pub const RATE: u32 = 16_000;
+/// Where the languages' networks are on the card.
+pub const DIR: &str = "voice-commands";
+
+/// A language's network on the card.
+pub fn path(language: femtochess_i18n::Language) -> String {
+    format!("{DIR}/{}.bin", language.code())
+}

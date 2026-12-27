@@ -1,6 +1,5 @@
 ---
 source: crates/ui-model/tests/snapshots.rs
-assertion_line: 18
 ---
 Settings(
     SettingsView {
@@ -14,6 +13,7 @@ Settings(
                     Edit,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Rename",
@@ -23,6 +23,7 @@ Settings(
                     Rename,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Duplicate",
@@ -32,6 +33,7 @@ Settings(
                     Duplicate,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Use this profile",
@@ -41,6 +43,7 @@ Settings(
                     0,
                 ),
                 enabled: true,
+                kind: Plain,
             },
         ],
     },

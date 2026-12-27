@@ -13,6 +13,7 @@ Settings(
                     New,
                 ),
                 enabled: true,
+                kind: Plain,
             },
         ],
     },

@@ -1,6 +1,7 @@
 //! The words of each language, as the training names them (`train.py`, `Words`).
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::OnceLock;
 
 use femtochess_i18n::Language;
 use serde::Deserialize;
@@ -26,10 +27,17 @@ pub fn words(language: Language) -> BTreeSet<String> {
 }
 
 impl Lines {
-    pub(crate) fn of(language: Language) -> Lines {
+    /// A language's, read once.
+    pub(crate) fn of(language: Language) -> &'static Lines {
+        static READ: OnceLock<HashMap<String, Lines>> = OnceLock::new();
+        static NONE: Lines = Lines {
+            digits: Vec::new(),
+            words: Vec::new(),
+            commands: Vec::new(),
+        };
         // The file is the program's own: the tests read it whole.
-        let mut all: HashMap<String, Lines> = serde_json::from_str(LINES).unwrap_or_default();
-        all.remove(language.code()).unwrap_or_default()
+        let all = READ.get_or_init(|| serde_json::from_str(LINES).unwrap_or_default());
+        all.get(language.code()).unwrap_or(&NONE)
     }
 
     /// The words of `text`, in small letters: a square is two of them ("f", "3"), and a number is

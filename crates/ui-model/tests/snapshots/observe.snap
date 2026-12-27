@@ -39,5 +39,6 @@ Game(
         menu: [],
         rating: None,
         who: None,
+        talk: Absent,
     },
 )

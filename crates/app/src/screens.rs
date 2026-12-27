@@ -112,6 +112,8 @@ impl App {
             // Its screen drawn first, then the install.
             HostEffect::Install => self.updates.install_soon(),
             HostEffect::TryVoice => self.sound.speak(voice::sample()),
+            HostEffect::Listen(listening) => return self.listen(listening),
+            HostEffect::SayAloud(aloud) => self.say_aloud(&aloud),
             HostEffect::KeepPuzzles => self.save_puzzles(),
             // The card's games, a few files at a time.
             HostEffect::Games(request) if self.records.has_card() => {

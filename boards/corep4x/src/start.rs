@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 use std::convert::Infallible;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, OnceLock};
@@ -104,6 +104,7 @@ pub(crate) fn run(
         bluetooth_boards,
         codec,
     } = devices;
+    let microphone = microphone(codec.as_ref(), &start.board);
     let speaker = codec.map(|codec| speaker(codec, &start.board));
     #[cfg(feature = "test-sound")]
     let speaker = speaker.and_then(test_sound);
@@ -133,6 +134,7 @@ pub(crate) fn run(
         clock.clone(),
         eboard,
         speaker,
+        microphone,
         &mut links,
     )?;
     let boot = Boot {
@@ -206,6 +208,7 @@ fn parts(
     clock: BoardClock,
     eboard: Option<EBoard>,
     speaker: Option<OpenSpeaker>,
+    microphone: Option<Box<dyn Microphone>>,
     links: &mut Links,
 ) -> Result<Parts, Error> {
     let update = update::BoardUpdate::new(start.store()?);
@@ -223,6 +226,7 @@ fn parts(
         board: events,
         board_requests: requests,
         speaker,
+        microphone,
         phone: links.phone.take(),
         network: links.network.take(),
         free_space: card.then(|| Arc::new(sdcard::free_space) as femtochess_app::FreeSpace),
@@ -436,7 +440,8 @@ struct Devices {
 
 impl Devices {
     /// Steps 15 to 17: the first screen, the USB host and the e-board's reader, the sound's codec
-    /// and its I2S, with the microphones' when they `record`.
+    /// and its I2S, with the microphones' when they `record`, or when the card has what understands
+    /// the voice commands.
     fn start(start: &mut Start, record: bool) -> Result<Devices, Error> {
         let lcd = start.board.take_lcd();
         let touch = start.board.take_touch();
@@ -445,7 +450,12 @@ impl Devices {
             .map_err(|e| format!("the screen: {e}"))?;
         let bluetooth_boards = Arc::new(OnceLock::new());
         let eboard = EBoard::start(&start.board, &bluetooth_boards);
-        let codec = audio::bring_up(&start.board, record);
+        let understands = || {
+            let mut languages = Language::ALL.into_iter();
+            languages.any(|l| Path::new(SD).join(femtochess_voice_commands::path(l)).exists())
+        };
+        let microphones = record || start.board.card() && understands();
+        let codec = audio::bring_up(&start.board, microphones);
         Ok(Devices {
             display,
             window,
@@ -480,6 +490,13 @@ impl Devices {
         }
         power_off(power, &start.board)
     }
+}
+
+/// The microphones, when the codec started with them.
+fn microphone(codec: Option<&Codec>, board: &Board) -> Option<Box<dyn Microphone>> {
+    codec.filter(|codec| codec.hears())?;
+    let bus = board.i2c()?;
+    Some(Box::new(audio::OnDemand { bus }))
 }
 
 /// Opens the loudspeaker, its thread with it: when the application's sounds are on.
@@ -584,8 +601,8 @@ impl Present {
             ble: self.ble,
             wifi: self.wifi,
             audio_out: self.audio_out,
-            // The ES7210 on the ES8311's I2S port (#104): used by the voice recorder alone, which
-            // finds out whether it answers.
+            // The ES7210 on the ES8311's I2S port (#104): the voice recorder and the voice commands
+            // find out whether it answers.
             microphone: self.audio_out,
             engine_memory: tasks::free_psram(),
             // Maia in int8 on the PIE (#155: 5.1 MiB of weights, 0.9 MiB of workspace) and Gaia

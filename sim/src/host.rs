@@ -9,11 +9,12 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use femtochess_app::{Config, Makers, Network, Overrides, Parts, Updates};
 use femtochess_audio::Level;
 use femtochess_core::eboard::{BoardEvent, BoardRequest};
-use femtochess_platform::{AudioOut, BleUart, Capabilities, Part, Screen, Secrets};
+use femtochess_platform::{AudioOut, BleUart, Capabilities, Microphone, Part, Screen, Secrets};
 use femtochess_ui_model::LinkStatus;
 use femtochess_update::{Source, Trusted};
 
 use crate::args::Clock;
+use crate::microphone::{PcMicrophone, Recording};
 use crate::{Args, Error, clock, localnet, net, secrets, speaker, storage, store, threads};
 use crate::{update, wifi};
 
@@ -113,6 +114,10 @@ pub(crate) fn parts(
     // The firmware's version, remembered across the interactive runs.
     let memory = (!scripted).then(update::SimUpdate::default_memory);
     let space_of = card.root.clone();
+    let microphone: Box<dyn Microphone> = match &args.microphone {
+        Some(file) => Box::new(Recording::read(file)?),
+        None => Box::new(PcMicrophone),
+    };
     Ok(Parts {
         capabilities: capabilities(args, phone.is_some()),
         store: Box::new(store::FolderStore::new()),
@@ -127,6 +132,7 @@ pub(crate) fn parts(
                 .map(|s| Box::new(s) as Box<dyn AudioOut>)
                 .map_err(std::io::Error::other)
         })),
+        microphone: Some(microphone),
         phone,
         network: Some(Network {
             wifi: Some(Box::new(wifi::SimWifi)),
@@ -140,7 +146,7 @@ pub(crate) fn parts(
     })
 }
 
-/// The PC has it all but a microphone, less what the command line takes away; the radio is the
+/// The PC has it all, less what the command line takes away; the radio is the
 /// PC's network.
 fn capabilities(args: &Args, phone: bool) -> Capabilities {
     let mut capabilities = Capabilities {
@@ -155,7 +161,7 @@ fn capabilities(args: &Args, phone: bool) -> Capabilities {
         ble: phone,
         wifi: true,
         audio_out: true,
-        microphone: false,
+        microphone: true,
         engine_memory: usize::MAX,
         // The PC holds Maia and Gaia together: the whole tutor (#90).
         maia_and_gaia: true,

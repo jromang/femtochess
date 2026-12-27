@@ -851,3 +851,58 @@ updates-ready: Updates
   Wi-Fi lost for good: Updates → Settings · OpenLanguages → Home
   the sound lost for good: Updates → Settings · OpenLanguages → Home
   the game shown to a browser: Game
+spoken-turn: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-listening: Game · Listening
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-heard: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-which: Game · Which
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-which-piece: Game · Which
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-missed: Game · Missed
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-resign: Game · Sure
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-queens: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-with-a-board: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+spoken-settings: Settings · SetVoiceCommands
+  the pieces at the start: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · SetVoiceCommands → Settings · OpenLanguages → Game
+  a move from the start: Settings · SetVoiceCommands → Settings · OpenLanguages → Game
+  the board lost: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  an hour: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  an online game: Settings · SetVoiceCommands → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  the game shown to a browser: Home
+spoken-what-to-say: Sayings
+  the pieces at the start: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  the board empty, then at the start: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Game
+  a move from the start: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Game
+  the board lost: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  an hour: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  an online game: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Game
+  signed out of Lichess: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  Lichess out of reach: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  the sound lost for good: Sayings → Settings · SetVoiceCommands → Settings · OpenLanguages → Home
+  the game shown to a browser: Home

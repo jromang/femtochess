@@ -65,5 +65,6 @@ Game(
         ],
         rating: None,
         who: None,
+        talk: Absent,
     },
 )

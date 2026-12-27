@@ -538,6 +538,9 @@ def write_sounds(options: argparse.Namespace, words: Words, kept: list[str]) -> 
             add(f"{who} {kind}", sound, rate, chance.choice(boards[tokens]), text)
         elif text in words.lines["commands"][:2] + words.lines["commands"][5:]:
             add(f"{who} orders", sound, rate, chance.choice(everywhere), text)
+        elif len(tokens) == 1 and text not in words.lines["commands"]:
+            # A phrase cut short: nothing to play.
+            add(f"{who} words", sound, rate, chance.choice(everywhere), text)
 
     google = options.voices / "google"
     for line in (google / "sources.jsonl").read_text().splitlines():

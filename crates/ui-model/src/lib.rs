@@ -49,6 +49,7 @@ pub mod samples;
 mod settings;
 mod setup;
 mod sharing;
+mod spoken;
 mod time;
 mod training;
 mod updates;
@@ -98,8 +99,9 @@ pub use rating::{PlayerRating, RatingSource, RatingView, Told, WhoView, lichess_
 pub use repertoire::{
     BookNews, BookRequest, Opened, RepertoireNews, RepertoireRequest, RepertoireTab,
 };
-pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
+pub use settings::{CardVoice, RowKind, SettingsRow, SettingsView, SoundView};
 pub use setup::SetupView;
+pub use spoken::{Aloud, Listening, SayingsView, TalkView, VoiceNews};
 pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView};
 pub use training::{TrainingChoice, TrainingView};
 pub use tutor::TutorView;
@@ -167,6 +169,10 @@ pub(crate) struct Applied {
     pub(crate) estimate_changed: bool,
     /// Who played the game over changed: save it again.
     pub(crate) save_again: bool,
+    /// For the microphones: their answer is [`HostEvent::Voice`].
+    pub(crate) listening: Option<Listening>,
+    /// What the player asked to hear.
+    pub(crate) aloud: Option<Aloud>,
 }
 
 /// What the set-up screen says of the link to the e-board (the host's news of it).
@@ -235,6 +241,8 @@ pub struct Ui {
     repertoires: femtochess_core::repertoire::Progress,
     profiles: Profiles,
     players: Option<LocalPlayers>,
+    /// The voice commands.
+    spoken: spoken::Spoken,
     /// The wall clock's time, and the clock at rest's delays.
     time: TimeState,
     /// The firmware's version and its updates.
@@ -273,6 +281,7 @@ impl Ui {
             repertoires: femtochess_core::repertoire::Progress::default(),
             profiles: Profiles::default(),
             players: None,
+            spoken: spoken::Spoken::default(),
             time: TimeState::default(),
             updates: Updates::default(),
             random: Xorshift64::new(seed),
@@ -305,7 +314,12 @@ impl Ui {
         }
         self.connection_change = None;
         touch.asked = std::mem::take(&mut self.asked);
-        match command.of() {
+        let command = command.of();
+        if !matches!(command, Of::Talk(_)) {
+            touch.applied.listening = self.end_talk();
+        }
+        match command {
+            Of::Talk(command) => self.talk_command(command, &mut touch),
             Of::Open(command) => self.open(command, &mut touch),
             Of::Root(command) => self.root_command(command, &mut touch),
             Of::Game(command) => self.game_command(command, &mut touch),

@@ -6,6 +6,12 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Added
+
+- Play without an electronic board, by voice: touch the screen and say your move, and the
+  opponent's is said back. Questions and orders too: a hint, the time left, take back, resign.
+  In French first, with the CoreP4X's microphones or the PC's, on the device alone (#104).
+
 ### Fixed
 
 - The CoreP4X's screen no longer flashes blue while an update installs. The update that brings this

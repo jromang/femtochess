@@ -1003,6 +1003,46 @@ month-short-october = Oct
 month-short-november = Nov
 month-short-december = Dec
 
+## The voice commands: what the player says, at a touch of the microphone, and their settings
+
+voice-commands = Voice commands
+voice-commands-not-yet = Not in this language yet
+touch-to-speak = Touch to speak
+touch-to-speak-about = It listens at each touch
+after-femto = After "Femto"
+always-listening = Always listening
+later = Later
+voice-commands-off = Off
+voice-commands-off-about = The microphone stays off
+what-to-say = What you can say
+say-a-move = A move
+say-letters = The letters, safer
+say-a-question = A question
+say-an-order = An order
+touch-and-speak = Touch and speak
+listening = I am listening
+# $one, $two, $three (String): things to say, as they are understood: "bishop a4", "hint".
+may-say = "{ $one }", "{ $two }", "{ $three }"…
+not-understood = I did not understand
+# $phrase (String): a move said with a radio word: "bishop Alpha 4".
+try-radio = Try "{ $phrase }", with the radio words
+# $first, $second (String): what tells the two moves apart: "Bravo", "Delta"; "Bishop", "Rook"; "4", "5".
+which-move = { $first } or { $second }?
+neither-move = Neither
+# $phrase (String): what was understood: "bishop Alpha 4".
+said-words = "{ $phrase }"
+not-what-i-said = No, not that
+resign-sure = Resign the game?
+resign-yes = Yes, resign
+draw-sure = Call it a draw?
+draw-yes = Yes, a draw
+# $yes, $no (String): the words that are understood.
+yes-or-no = Say "{ $yes }" or "{ $no }"
+# $clock (String): "12:47".
+time-left = You have { $clock } left
+# $yours, $theirs (String): the squares of the queens, or a dash.
+queens = Your queen: { $yours } · theirs: { $theirs }
+
 ## Settings › Lend your voice, and the voice recorder's screens (the lines read are in
 ## tools/installer/voice/lines.json)
 

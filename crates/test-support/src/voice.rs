@@ -70,7 +70,7 @@ impl Speech {
             &mut file,
             tokens,
             tokens,
-            |out| if out == 0 { 1.0 } else { 0.0 },
+            |out| if out == 0 { 8.0 } else { 0.0 },
             |out, input| {
                 if out == input { 4 } else { 0 }
             },

@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{
     AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, FARTHEST, Opponent, Preferences, SoundLevel, Speak,
-    TimeFormat, TutorLevel, VINTAGE, VINTAGE_RECENT, VintageSpeed,
+    TimeFormat, TutorLevel, VINTAGE, VINTAGE_RECENT, VintageSpeed, VoiceCommands,
 };
 use crate::clock::Cadence;
 use crate::commands::Mode;
@@ -69,6 +69,17 @@ impl Named for Speak {
         match self {
             Speak::Opponent => "opponent",
             Speak::Both => "both",
+        }
+    }
+}
+
+impl Named for VoiceCommands {
+    const ALL: &'static [VoiceCommands] = &[VoiceCommands::Off, VoiceCommands::Touch];
+
+    fn name(self) -> &'static str {
+        match self {
+            VoiceCommands::Off => "off",
+            VoiceCommands::Touch => "touch",
         }
     }
 }
@@ -201,6 +212,8 @@ struct Sound {
     voice: String,
     #[serde(with = "by_name")]
     speak: Speak,
+    #[serde(with = "by_name")]
+    commands: VoiceCommands,
 }
 
 /// Read only when both are there.
@@ -410,6 +423,7 @@ impl From<&Preferences> for File {
                 level: prefs.sound,
                 voice: prefs.voice.clone().unwrap_or_else(|| NO_VOICE.into()),
                 speak: prefs.speak,
+                commands: prefs.voice_commands,
             },
             computer: Computer {
                 id: Some(id),
@@ -467,6 +481,7 @@ impl From<File> for Preferences {
             sound: sound.level,
             voice: named(sound.voice, NO_VOICE),
             speak: sound.speak,
+            voice_commands: sound.commands,
             language: ui.language,
             web_theme: ui.web_theme,
             book: named(game.book, NO_BOOK),
@@ -518,6 +533,7 @@ tutor =  # off | mistakes (? and ?? stop the game; the saved game annotated) | p
 level =  # off | essential | all
 voice =  # a voice of voices/ (en-al, nl-dirkjan…), or off
 speak =  # opponent | both: whose moves the voice says
+commands =  # touch | off: the voice commands, at a touch of the microphone
 
 [computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place
 id =  # its bridge's id, empty: the board's own engine

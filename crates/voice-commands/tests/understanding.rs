@@ -29,7 +29,7 @@ fn uci(position: &Chess, uci: &str) -> Move {
 fn read(fen: &str, text: &str) -> Vec<String> {
     let position = position(fen);
     let (_, recogniser) = speech(Language::Fr);
-    let meanings = recogniser.read(text, Question::Turn(&position, &Order::ALL));
+    let meanings = recogniser.read(text, &Question::Turn(position, Order::ALL.to_vec()));
     let mut said: Vec<String> = meanings
         .iter()
         .map(|meaning| match meaning {
@@ -87,7 +87,7 @@ fn orders_have_short_and_long_ways() {
     }
     assert_eq!(read(MIDDLE, "Où est la dame ?"), ["WhereIsTheQueen"]);
     let (_, recogniser) = speech(Language::Fr);
-    let asked = Question::Orders(&[Order::Yes, Order::No]);
+    let asked = &Question::Orders(vec![Order::Yes, Order::No]);
     assert_eq!(recogniser.read("oui", asked), [Meaning::Order(Order::Yes)]);
     assert_eq!(recogniser.read("indice", asked), []);
 }
@@ -141,7 +141,10 @@ fn every_language_says_its_moves() {
         let (speech, recogniser) = speech(language);
         let hear = |position: &Chess, text: &str| {
             let sound = speech.say(text.split(' '));
-            recogniser.understand(&sound, Question::Turn(position, &Order::ALL))
+            recogniser.understand(
+                &sound,
+                &Question::Turn(position.clone(), Order::ALL.to_vec()),
+            )
         };
         let Answer::Heard(heard) = hear(&position, knight) else {
             panic!("{language:?}: {knight}");
@@ -161,13 +164,15 @@ fn the_same_phrase_for_two_moves_is_asked_about() {
     let position = position(MIDDLE);
     let (speech, recogniser) = speech(Language::Fr);
     let sound = speech.say(["cavalier", "d", "2"]);
-    let Answer::Unsure(two) = recogniser.understand(&sound, Question::Turn(&position, &[])) else {
+    let Answer::Unsure(two) =
+        recogniser.understand(&sound, &Question::Turn(position.clone(), Vec::new()))
+    else {
         panic!("not asked");
     };
     let [b, f] = ["b1d2", "f3d2"].map(|m| uci(&position, m));
     assert!(two == [b, f] || two == [f, b], "{two:?}");
     // The file is then enough, in both ways, or "no".
-    let question = Question::Which(&position, two);
+    let question = &Question::Which(position, two);
     for (said, meaning) in [
         ("bravo", Meaning::Move(b)),
         ("f", Meaning::Move(f)),
@@ -183,7 +188,7 @@ fn the_same_phrase_for_two_moves_is_asked_about() {
 #[test]
 fn silence_is_not_a_phrase() {
     let (_, recogniser) = speech(Language::En);
-    let question = Question::Orders(&Order::ALL);
+    let question = &Question::Orders(Order::ALL.to_vec());
     for sound in [Vec::new(), vec![0.0; 16_000]] {
         assert_eq!(recogniser.understand(&sound, question), Answer::Missed);
     }

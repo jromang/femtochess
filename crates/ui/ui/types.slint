@@ -43,6 +43,8 @@ export enum ScreenId {
     updates,
     time-zones,
     rating,
+    // What may be said to the voice commands.
+    sayings,
     voice,
 }
 
@@ -87,10 +89,11 @@ export struct ChoiceRowData {
     options: [ChoiceData],
 }
 
-/// A button of a bar; `main`: the one that matters now.
+/// A button of a bar; `main`: the one that matters now; `grave`: what it does is not undone.
 export struct ActionData {
     label: string,
     main: bool,
+    grave: bool,
 }
 
 /// A tile: a clock, a book, Lichess's AI.

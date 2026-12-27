@@ -9,7 +9,7 @@ use super::{COLORS, Touches, action, row};
 use crate::{
     ClockTouches, DeviceWindow, EngineMoveTouches, GameMenuTouches, GameTouches, GameWhoTouches,
     HomeTouches, InterruptedTouches, NewGameTouches, OpponentTouches, PositionSetupTouches,
-    RestTouches, SetUpTouches, VintageTouches,
+    RestTouches, SetUpTouches, TalkTouches, VintageTouches,
 };
 
 pub(super) fn connect(d: &DeviceWindow, touches: &Touches) {
@@ -45,6 +45,10 @@ fn game(d: &DeviceWindow, touches: &Touches) {
         _ => None,
     }));
     game.on_ask_who(touches.on(Command::AskWho));
+
+    let talk = d.global::<TalkTouches>();
+    talk.on_speak(touches.on(Command::Speak));
+    talk.on_pick(touches.pick(|i| Some(Command::PickSaid(i))));
 
     let menu = d.global::<GameMenuTouches>();
     menu.on_close(touches.on(Command::CloseMore));

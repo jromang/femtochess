@@ -64,7 +64,7 @@ impl Recogniser {
         if network.language() != language.code() {
             return Err(Error::Language(network.language().to_string()));
         }
-        let vocabulary = Vocabulary::new(&Lines::of(language), network.tokens())?;
+        let vocabulary = Vocabulary::new(Lines::of(language), network.tokens())?;
         Ok(Recogniser {
             language,
             network,
@@ -73,7 +73,7 @@ impl Recogniser {
     }
 
     /// All that `text` means as an answer to `question`: two moves, if it is said of both.
-    pub fn read(&self, text: &str, question: Question) -> Vec<Meaning> {
+    pub fn read(&self, text: &str, question: &Question) -> Vec<Meaning> {
         let words = Lines::of(self.language).split(text);
         let said = |phrase: &Phrase| {
             let names = phrase
@@ -91,12 +91,12 @@ impl Recogniser {
     }
 
     /// What `sound`, a phrase at [`RATE`], answers to `question`.
-    pub fn understand(&self, sound: &[f32], question: Question) -> Answer {
+    pub fn understand(&self, sound: &[f32], question: &Question) -> Answer {
         self.scores(sound, question).answer()
     }
 
     /// How likely each answer to `question` is: what [`Recogniser::understand`] decides on.
-    pub fn scores(&self, sound: &[f32], question: Question) -> Scores {
+    pub fn scores(&self, sound: &[f32], question: &Question) -> Scores {
         debug_assert_eq!(RATE, 16_000, "the rate that the bands are made for");
         let told = self.network.listen(&bands::hear(sound));
         let mut best: Vec<(f32, Phrase)> = Vec::new();

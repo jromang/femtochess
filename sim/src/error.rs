@@ -6,6 +6,8 @@ use femtochess_app::StartError;
 use femtochess_platform::LinkError;
 use femtochess_ui::ScreenId;
 
+use crate::microphone::MicrophoneError;
+
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -17,6 +19,8 @@ pub enum Error {
     NoBluetooth,
     #[error("the application does not start: {0}")]
     App(#[from] StartError),
+    #[error("the microphone: {0}")]
+    Microphone(#[from] MicrophoneError),
     #[error("the windows: {0}")]
     Windows(#[from] slint::PlatformError),
     #[error(transparent)]

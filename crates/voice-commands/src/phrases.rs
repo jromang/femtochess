@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use shakmaty::{CastlingSide, Chess, File, Move, MoveList, Position, Role, Square};
+use shakmaty::{CastlingSide, Chess, File, Move, MoveList, Position, Rank, Role, Square};
 
 use crate::network::Error;
 use crate::words::Lines;
@@ -47,7 +47,7 @@ impl Order {
     ];
 
     /// The ways to say it, by their places among the commands of the lines.
-    fn commands(self) -> &'static [usize] {
+    pub(crate) fn commands(self) -> &'static [usize] {
         match self {
             Order::Yes => &[5],
             Order::No => &[6],
@@ -73,14 +73,46 @@ pub enum Meaning {
 }
 
 /// What is listened for.
-#[derive(Clone, Copy, Debug)]
-pub enum Question<'a> {
+#[derive(Clone, Debug, PartialEq)]
+pub enum Question {
     /// The player's turn: a move of the position, or one of the orders.
-    Turn(&'a Chess, &'a [Order]),
+    Turn(Chess, Vec<Order>),
     /// One of the orders: it is not the player's turn, or the pieces of an e-board say the moves.
-    Orders(&'a [Order]),
+    Orders(Vec<Order>),
     /// Which of these two moves of the position, or neither ([`Order::No`]).
-    Which(&'a Chess, [Move; 2]),
+    Which(Chess, [Move; 2]),
+}
+
+/// What tells two moves apart, at once: their pieces, else the square they go to, else the one
+/// they come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Difference {
+    Pieces([Role; 2]),
+    Files([File; 2]),
+    Ranks([Rank; 2]),
+    /// Nothing that one word says: a castling, a promotion.
+    Other,
+}
+
+impl Difference {
+    pub fn between([a, b]: [Move; 2]) -> Difference {
+        if a.is_castle() || b.is_castle() {
+            return Difference::Other;
+        }
+        if a.role() != b.role() {
+            return Difference::Pieces([a.role(), b.role()]);
+        }
+        let places = if a.to() == b.to() {
+            a.from().zip(b.from())
+        } else {
+            Some((a.to(), b.to()))
+        };
+        match places {
+            Some((a, b)) if a.file() != b.file() => Difference::Files([a.file(), b.file()]),
+            Some((a, b)) if a.rank() != b.rank() => Difference::Ranks([a.rank(), b.rank()]),
+            _ => Difference::Other,
+        }
+    }
 }
 
 /// A phrase as the network's tokens, and what it means.
@@ -177,7 +209,7 @@ impl Vocabulary {
     }
 
     /// All that answers `question`.
-    pub(crate) fn phrases(&self, question: Question) -> Vec<Phrase> {
+    pub(crate) fn phrases(&self, question: &Question) -> Vec<Phrase> {
         match question {
             Question::Turn(position, orders) => {
                 let mut phrases = self.moves(position, &position.legal_moves());
@@ -186,8 +218,8 @@ impl Vocabulary {
             }
             Question::Orders(orders) => self.orders(orders).collect(),
             Question::Which(position, moves) => {
-                let mut phrases = self.moves(position, &moves);
-                phrases.extend(self.differences(moves));
+                let mut phrases = self.moves(position, moves);
+                phrases.extend(self.differences(*moves));
                 phrases.extend(self.orders(&[Order::No, Order::Cancel]));
                 phrases
             }
@@ -296,38 +328,21 @@ impl Vocabulary {
 
     /// What is enough to tell one move from the other once they were asked about: "Bravo".
     fn differences(&self, moves: [Move; 2]) -> Vec<Phrase> {
-        let [a, b] = moves;
-        let squares = |m: Move| (m.role(), said_to(m), m.from());
-        let ((role_a, to_a, from_a), (role_b, to_b, from_b)) = (squares(a), squares(b));
-        let mut phrases = Vec::new();
-        let mut add = |m: Move, tokens: &[Word]| {
-            phrases.push(Phrase {
-                tokens: tokens.to_vec(),
+        let words: Vec<[&Vec<Word>; 2]> = match Difference::between(moves) {
+            Difference::Pieces(roles) => vec![roles.map(|role| &self.pieces[piece(role)])],
+            Difference::Files(files) => [&self.letters, &self.radio]
+                .map(|names| files.map(|file| &names[usize::from(file)]))
+                .to_vec(),
+            Difference::Ranks(ranks) => vec![ranks.map(|rank| &self.digits[usize::from(rank)])],
+            Difference::Other => Vec::new(),
+        };
+        let phrases = words.into_iter().flat_map(|words| {
+            moves.into_iter().zip(words).map(|(m, word)| Phrase {
+                tokens: word.clone(),
                 meaning: Meaning::Move(m),
-            });
-        };
-        if role_a != role_b {
-            add(a, &self.pieces[piece(role_a)]);
-            add(b, &self.pieces[piece(role_b)]);
-        }
-        // The squares they go to; if they are the same, those they come from.
-        let (place_a, place_b) = if to_a == to_b {
-            (from_a, from_b)
-        } else {
-            (to_a, to_b)
-        };
-        if let (Some(place_a), Some(place_b)) = (place_a, place_b) {
-            if place_a.file() != place_b.file() {
-                for files in [&self.letters, &self.radio] {
-                    add(a, &files[usize::from(place_a.file())]);
-                    add(b, &files[usize::from(place_b.file())]);
-                }
-            } else if place_a.rank() != place_b.rank() {
-                add(a, &self.digits[usize::from(place_a.rank())]);
-                add(b, &self.digits[usize::from(place_b.rank())]);
-            }
-        }
-        phrases
+            })
+        });
+        phrases.collect()
     }
 }
 
@@ -343,7 +358,7 @@ fn said_to(m: Move) -> Option<Square> {
 }
 
 /// Its place in the lines.
-fn piece(role: Role) -> usize {
+pub(crate) fn piece(role: Role) -> usize {
     match role {
         Role::King => 0,
         Role::Queen => 1,

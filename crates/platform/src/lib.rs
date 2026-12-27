@@ -350,6 +350,20 @@ pub trait AudioOut {
     fn play(&mut self, source: Box<dyn AudioSource>);
 }
 
+/// The microphones, closed until something is to be heard.
+pub trait Microphone {
+    /// Opens them: they listen until what this gives is dropped.
+    fn open(&mut self) -> std::io::Result<Box<dyn AudioIn>>;
+}
+
+/// The microphones open, as one channel.
+pub trait AudioIn {
+    fn sample_rate(&self) -> u32;
+
+    /// Adds to `sound` what was heard since the last call, from −1 to 1. Does not wait.
+    fn take(&mut self, sound: &mut Vec<f32>);
+}
+
 /// What happens on a Bluetooth LE peripheral.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BleEvent {

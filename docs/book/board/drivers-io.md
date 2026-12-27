@@ -170,9 +170,10 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   therefore starts 50 ms late. The AW8737A's enable also selects its mode by the number of pulses
   it sees in a short time; it is only ever held high or low for seconds here (mode 1, as the
   factory firmware's).
-- **The microphones** (the ES7210 at 0x40, #104) serve "Lend your voice" alone (`src/recorder.rs`,
-  `crates/voice-recorder`), which runs in the application's place once the settings asked for it and
-  the board restarted: the I2S port is then a full-duplex pair (`i2s_new_channel(&cfg, &tx, &rx)`,
+- **The microphones** (the ES7210 at 0x40, #104) serve the voice commands, opened while they listen
+  (`src/audio.rs`, `OnDemand`), and "Lend your voice" (`src/recorder.rs`, `crates/voice-recorder`),
+  which runs in the application's place once the settings asked for it and the board restarted. For
+  it, and when the card has a language's network (`voice-commands/`), the I2S port is a full-duplex pair (`i2s_new_channel(&cfg, &tx, &rx)`,
   as the factory firmware), the receive channel in the same standard mode with its data on GPIO 5,
   and `esp_codec_dev`'s ES7210 driver takes MIC1 and MIC2, one in each 32-bit slot, at 30 dB (the
   factory firmware takes the four inputs as TDM, at 27 to 33 dB; by its notes MIC3 is what the

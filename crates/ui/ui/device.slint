@@ -8,6 +8,8 @@ import { SetUpData, SetUpScreen } from "screens/set-up.slint";
 import { HomeData, HomeScreen } from "screens/home.slint";
 import { RestData, RestScreen, ScreenOff } from "screens/rest.slint";
 import { GameData, PlayerData, GameScreen } from "screens/game.slint";
+import { TalkData } from "screens/talk.slint";
+import { SayingsData, SayingsScreen } from "screens/sayings.slint";
 import { GameMenu, MenuRowData } from "screens/game-menu.slint";
 import { GameWho, GameWhoData } from "screens/game-who.slint";
 import { EngineMoveData, EngineMoveScreen } from "screens/engine-move.slint";
@@ -63,6 +65,8 @@ export component DeviceWindow inherits Window {
     in property <string> opponent-clock;
     in property <string> your-clock;
     in property <[ActionData]> game-actions;
+    in property <TalkData> talk;
+    in property <float> talk-level;
     // Over the game: its menu, and who played it, being asked.
     in property <[MenuRowData]> game-menu;
     in property <bool> asking-who;
@@ -97,6 +101,7 @@ export component DeviceWindow inherits Window {
     in property <UpdatesData> updates;
     in property <TimeZonesData> time-zones;
     in property <RatingData> rating;
+    in property <SayingsData> sayings;
     in property <VoiceData> voice;
     in property <float> voice-level;
 
@@ -121,6 +126,8 @@ export component DeviceWindow inherits Window {
         opponent-clock: root.opponent-clock;
         your-clock: root.your-clock;
         actions: root.game-actions;
+        talk: root.talk;
+        talk-level: root.talk-level;
     }
     if root.screen == ScreenId.game && root.asking-who: GameWho {
         who: root.game-who;
@@ -212,6 +219,9 @@ export component DeviceWindow inherits Window {
     }
     if root.screen == ScreenId.rating: RatingScreen {
         rating: root.rating;
+    }
+    if root.screen == ScreenId.sayings: SayingsScreen {
+        sayings: root.sayings;
     }
     if root.screen == ScreenId.voice: VoiceScreen {
         voice: root.voice;

@@ -10,7 +10,7 @@ use femtochess_platform::{Files, Threads};
 use femtochess_storage::FolderFiles;
 use log::{info, warn};
 
-use crate::OpenSpeaker;
+use crate::{OpenSpeaker, Overrides};
 
 /// The voice wanted.
 #[derive(Debug)]
@@ -19,6 +19,13 @@ pub(crate) enum VoiceChoice {
     Preferred,
     /// The host's over the preferences' (`None`: silent), until one is chosen on the screen.
     Forced(Option<String>),
+}
+
+impl VoiceChoice {
+    pub(crate) fn of(forced: &Overrides) -> VoiceChoice {
+        let forced = forced.voice.clone();
+        forced.map_or(VoiceChoice::Preferred, VoiceChoice::Forced)
+    }
 }
 
 /// The loudspeaker, its level and its voice.
@@ -134,6 +141,13 @@ impl Sound {
         }
         if let (Some(_), Some(speaker)) = (&self.voice, &mut self.speaker) {
             speaker.say(ids);
+        }
+    }
+
+    /// Silence, at once: the player is about to speak.
+    pub(crate) fn hush(&mut self) {
+        if let Some(speaker) = &mut self.speaker {
+            speaker.hush();
         }
     }
 

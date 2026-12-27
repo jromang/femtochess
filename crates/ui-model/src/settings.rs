@@ -45,6 +45,9 @@ pub(crate) enum SettingsPage {
         draft: TimeDraft,
         from: Option<Box<SettingsPage>>,
     },
+    /// The voice commands, and what to say.
+    VoiceCommands,
+    WhatToSay,
     /// Lend your voice.
     Voice,
     /// The firmware's version and its updates.
@@ -57,6 +60,7 @@ impl SettingsPage {
         match self {
             SettingsPage::List => None,
             SettingsPage::TimeZones(_) => Some(SettingsPage::DateTime),
+            SettingsPage::WhatToSay => Some(SettingsPage::VoiceCommands),
             SettingsPage::SetTime { from, .. } => from.as_deref().cloned(),
             SettingsPage::Profiles
             | SettingsPage::Players
@@ -71,6 +75,7 @@ impl SettingsPage {
             | SettingsPage::Web
             | SettingsPage::Computers
             | SettingsPage::DateTime
+            | SettingsPage::VoiceCommands
             | SettingsPage::Voice
             | SettingsPage::Updates => Some(SettingsPage::List),
         }
@@ -84,6 +89,7 @@ impl SettingsPage {
             | SettingsPage::Computers
             | SettingsPage::Sharing => Some(Part::Wifi),
             SettingsPage::Sound | SettingsPage::Voices => Some(Part::AudioOut),
+            SettingsPage::VoiceCommands | SettingsPage::WhatToSay => Some(Part::Microphone),
             SettingsPage::List
             | SettingsPage::Profiles
             | SettingsPage::Players
@@ -201,6 +207,8 @@ impl Ui {
             SettingsPage::Languages => View::Settings(languages_view(lang)),
             SettingsPage::Tutor => View::Settings(tutor_view(lang, prefs)),
             SettingsPage::Rating => View::Rating(self.rating_view()),
+            SettingsPage::VoiceCommands => View::Settings(self.spoken_settings()),
+            SettingsPage::WhatToSay => View::Sayings(self.sayings_view()),
             SettingsPage::Voice => View::Voice(Box::new(self.voice_view())),
             SettingsPage::DateTime => View::Settings(self.date_time_view()),
             SettingsPage::TimeZones(region) => View::TimeZones(self.time_zone_view(*region)),
@@ -243,6 +251,18 @@ pub struct SettingsRow {
     /// Greyed when false: what it sets needs what the device lacks, or what the card lacks;
     /// its command does nothing.
     pub enabled: bool,
+    pub kind: RowKind,
+}
+
+/// What a row of the settings is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RowKind {
+    #[default]
+    Plain,
+    /// One of the choices of its page: whether it is the one in use.
+    Choice(bool),
+    /// The way to more about its page.
+    Link,
 }
 
 impl SettingsRow {
@@ -253,6 +273,7 @@ impl SettingsRow {
             hint: String::new(),
             command,
             enabled: true,
+            kind: RowKind::Plain,
         }
     }
 
@@ -398,6 +419,7 @@ fn list_view(ui: &Ui) -> SettingsView {
     rows.extend(network_rows(ui));
     rows.extend(ui.share_row());
     rows.extend(play_rows(ui));
+    rows.extend(ui.spoken_row());
     rows.extend(ui.voice_row());
     let lang = ui.language();
     // The last: the firmware's version, and its updates.

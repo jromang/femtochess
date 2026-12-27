@@ -20,7 +20,7 @@ alone 390 × 21 regular × 1 · Starting: before "25/25"
     boot-roms
 
 alone 404 × 32 semibold × 1 · The title bar, beside its back button
-    settings language date-and-time time-zone set-the-time updates opening-book wifi custom-clock
+    voice-commands settings language date-and-time time-zone set-the-time updates opening-book wifi custom-clock
     challenge computer-engine playing-profiles repertoire set-up-title puzzle-theme local-player
 alone 300 × 24 regular × 1 · The local player on the settings page
     player-active player-loading player-locked temporary-guest
@@ -116,6 +116,25 @@ alone 448 × 24 regular × 1 · Over and under the game's move
     you-play-white you-play-black you-played played best-move thinking engine-lost engine-taking-up engine-other-game note-*
     board-lost board-lost-online game-end-draw game-end-aborted hint-move draw-offered
     opponent-gone claim-hint confirm-resign-hint reconnecting
+alone 448 × 24 regular × 1 · Under or over the game's move: what the player said, or asked
+    said-words time-left queens
+alone 370 × 24 semibold × 1 · The microphone's button, under the game's move
+    touch-and-speak
+alone 400 × 32 bold × 1 · In the move's place, beside the microphone
+    listening which-move resign-sure draw-sure not-understood
+alone 448 × 24 regular × 2 · Under it
+    may-say try-radio yes-or-no
+bar 480 × 24 semibold · The voice commands' buttons
+    not-what-i-said
+    neither-move
+    voice-no resign-yes
+    voice-no draw-yes
+alone 392 × 32 regular × 1 · The voice commands' settings
+    touch-to-speak after-femto always-listening what-to-say voice-commands-off
+alone 392 × 24 regular × 1 · Under them
+    touch-to-speak-about later voice-commands-off-about
+alone 440 × 24 regular × 1 · What to say: a heading
+    say-a-move say-letters say-a-question say-an-order
 joined 448 × 24 regular · The end of a game
     game-end-checkmate outcome-you-lose
     game-end-stalemate outcome-draw
@@ -347,7 +366,7 @@ alone 420 × 32 regular × 1 · A line of the settings
     pairing search-again profile-save voice-off tutor-level-* tutor voice mode voice-title
     pairing-code
 alone 427 × 24 regular × 1 · Under it
-    human-time instant vintage-live vintage-real vintage-fast rating-lichess rating-none
+    voice-commands-not-yet human-time instant vintage-live vintage-real vintage-fast rating-lichess rating-none
     language-in-use language-name-* mode-* tutor-about-* tutor-in-use no-voices voice-in-use man
     woman no-books-on-card in-use in-use-not-found no-computer tap-to-pair tap-to-pair-again
     tap-to-cancel not-paired accept-on part-absent-* part-failed-* signed-in-as

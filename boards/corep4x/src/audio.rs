@@ -32,7 +32,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::sys::EspError;
-use femtochess_platform::{AudioOut, AudioSource};
+use femtochess_platform::{AudioIn, AudioOut, AudioSource, Microphone};
 use log::{debug, info, warn};
 
 use crate::board::{self, Board};
@@ -46,6 +46,9 @@ pub(crate) const RATE: u32 = 24_000;
 /// The output volume, 0 to 100 on `esp_codec_dev`'s default curve (−50 to 0 dB): the factory
 /// firmware's (`set_volume(80.0)`).
 const VOLUME: c_int = 80;
+/// The microphones' gain, in dB: about the factory firmware's (27 to 33). A voice at 40 cm is
+/// then some 40 dB over the room, with 7 dB to spare at its loudest (measured, #104).
+pub(crate) const GAIN: f32 = 30.0;
 /// The codec's I2C address (`ES8311_CODEC_DEFAULT_ADDR`, 0x30 in 8 bits).
 const ADDRESS: u8 = 0x18;
 /// The time between the DAC's start and the amplifier's first switching on (the factory
@@ -120,11 +123,18 @@ impl std::error::Error for AudioError {}
 #[derive(Debug)]
 pub(crate) struct Codec {
     info: audio::Info,
+    /// Its I2S port receives the microphones too.
+    hears: bool,
     /// When its DAC started.
     started: Instant,
 }
 
 impl Codec {
+    /// Whether it started with the microphones.
+    pub(crate) fn hears(&self) -> bool {
+        self.hears
+    }
+
     /// Sets the codec and its I2S up (the factory firmware's `audio_system_init()` and
     /// `es8311_init()`): the I2S channel, the ES8311 on `bus`, its volume, its opening at
     /// [`RATE`]. The DMA sends silence from then on; the amplifier is left as it is (off). Call it
@@ -136,6 +146,7 @@ impl Codec {
         })?;
         Ok(Codec {
             info,
+            hears: microphones,
             started: Instant::now(),
         })
     }
@@ -193,9 +204,9 @@ pub(crate) struct Microphones {
 }
 
 impl Microphones {
-    /// Switches them on, `codec` having started the I2S port they share, at `gain` dB.
-    pub(crate) fn start(_codec: &Codec, bus: &Bus, gain: f32) -> Result<Microphones, crate::Error> {
-        let port = Arc::new(audio::Microphones::start(bus, RATE, gain)?);
+    /// Switches them on, at [`GAIN`]; an error if the codec was not started with them.
+    pub(crate) fn start(bus: &Bus) -> Result<Microphones, crate::Error> {
+        let port = Arc::new(audio::Microphones::start(bus, RATE, GAIN)?);
         let read = Arc::clone(&port);
         let (sent, blocks) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -235,6 +246,37 @@ impl Drop for Microphones {
             let _ = thread.join();
         }
     }
+}
+
+/// The microphones, for the application, which opens them while it listens to the player: their
+/// thread and its 4 KB of internal RAM are there only then.
+#[derive(Debug)]
+pub(crate) struct OnDemand {
+    pub bus: &'static Bus,
+}
+
+impl Microphone for OnDemand {
+    fn open(&mut self) -> std::io::Result<Box<dyn AudioIn>> {
+        let open = Microphones::start(self.bus).map_err(|e| std::io::Error::other(e.to_string()))?;
+        Ok(Box::new(open))
+    }
+}
+
+impl AudioIn for Microphones {
+    fn sample_rate(&self) -> u32 {
+        RATE
+    }
+
+    fn take(&mut self, sound: &mut Vec<f32>) {
+        for block in self.blocks.try_iter() {
+            sound.extend(block.iter().map(voice));
+        }
+    }
+}
+
+/// A frame's voice, from −1 to 1: MIC2's, a little quieter than MIC1 (2 dB, measured).
+pub(crate) fn voice(frame: &[i32; 2]) -> f32 {
+    frame[1] as f32 / 2f32.powi(31)
 }
 
 /// The bring-up's step 17: the codec and its I2S. Logs what it did; `None` when it could not

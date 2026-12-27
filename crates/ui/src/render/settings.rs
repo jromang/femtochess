@@ -1,15 +1,16 @@
 //! The settings' screens.
 
 use femtochess_ui_model::{
-    BooksView, ProfileNameView, RatingView, SettingsView, SoundView, TimeZoneView, UpdatesView,
-    WifiView,
+    BooksView, ProfileNameView, RatingView, RowKind, SayingsView, SettingsView, SoundView,
+    TimeZoneView, UpdatesView, WifiView,
 };
 
 use super::play::{switch, tile_rows};
 use super::{actions, choice_row, choices, chosen, count, items, kept, list, qr};
 use crate::{
-    BooksData, DeviceWindow, ProfileNameData, RatedGameData, RatingData, RowData, SettingsData,
-    SoundData, TimeZonesData, UpdateRowData, UpdatesData, WifiData,
+    BooksData, DeviceWindow, ProfileNameData, RatedGameData, RatingData, RowData, RowLook,
+    SayingData, SayingsData, SettingsData, SoundData, TimeZonesData, UpdateRowData, UpdatesData,
+    WifiData,
 };
 
 /// The codes' side, in pixels at most.
@@ -36,6 +37,24 @@ impl From<&SettingsView> for SettingsData {
                 value: r.value.as_str().into(),
                 hint: r.hint.as_str().into(),
                 enabled: r.enabled,
+                look: match r.kind {
+                    RowKind::Plain => RowLook::Plain,
+                    RowKind::Choice(false) => RowLook::ChoiceOff,
+                    RowKind::Choice(true) => RowLook::ChoiceOn,
+                    RowKind::Link => RowLook::Link,
+                },
+            }),
+        }
+    }
+}
+
+impl From<&SayingsView> for SayingsData {
+    fn from(v: &SayingsView) -> SayingsData {
+        SayingsData {
+            title: v.title.as_str().into(),
+            sayings: list(&v.sayings, |(heading, text)| SayingData {
+                heading: heading.as_str().into(),
+                text: text.as_str().into(),
             }),
         }
     }

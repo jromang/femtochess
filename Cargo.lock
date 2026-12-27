@@ -1993,6 +1993,7 @@ dependencies = [
  "crc32fast",
  "femtochess-platform",
  "femtochess-sdpack",
+ "log",
  "thiserror 2.0.21",
 ]
 

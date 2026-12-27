@@ -10,6 +10,7 @@ pub mod install;
 pub mod nvs;
 pub mod pool;
 pub mod redirect;
+pub mod secrets;
 pub mod start;
 pub mod text;
 pub mod threads;

@@ -10,9 +10,12 @@ use std::io;
 
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_board_logic::nvs::nvs_key;
+use femtochess_board_logic::secrets::{self, Kept};
+use femtochess_board_logic::threads::Driver;
 use femtochess_platform as platform;
 
 use crate::ffi::flash::{self, Access};
+use crate::tasks;
 
 /// The game store's namespace.
 const STORE: &str = "femtochess";
@@ -82,10 +85,10 @@ impl platform::Store for NvsStore {
 
 /// The secrets (the Lichess token, Wi-Fi passwords, the computers' tokens), unencrypted. Without
 /// its namespace (the NVS full or broken), none is kept and every write fails.
-pub(crate) struct NvsSecrets(Option<Namespace>);
+struct NvsSecrets(Option<Namespace>);
 
 impl NvsSecrets {
-    pub(crate) fn open(partition: EspDefaultNvsPartition) -> NvsSecrets {
+    fn open(partition: EspDefaultNvsPartition) -> NvsSecrets {
         match Namespace::open(partition, SECRETS) {
             Ok(namespace) => NvsSecrets(Some(namespace)),
             Err(e) => {
@@ -100,6 +103,17 @@ impl NvsSecrets {
             .as_mut()
             .ok_or_else(|| io::Error::other("the secrets' NVS is not open"))
     }
+}
+
+/// The secrets for the application's services, whose stacks are in PSRAM: a thread that reaches the
+/// flash keeps them. Without it, none is kept.
+pub(crate) fn keep_secrets(partition: EspDefaultNvsPartition) -> Kept {
+    let (kept, asked) = secrets::keeper();
+    let keep = move || asked.serve(&mut NvsSecrets::open(partition));
+    if let Err(e) = tasks::spawn(Driver::Secrets, Box::new(keep)) {
+        log::error!("no thread to keep the secrets: {e}");
+    }
+    kept
 }
 
 impl platform::Secrets for NvsSecrets {

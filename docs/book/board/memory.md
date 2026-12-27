@@ -18,7 +18,8 @@
 | `radio`: the C6 module, Wi-Fi and Bluetooth LE brought up (`src/net.rs`, `src/ble.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
 | `improv`: Improv Serial on the USB console (`src/improv.rs`) | 0 | 4 | 8 KB, internal RAM |
 | `web`: FemtoChess Web HTTP and WebSocket worker, started from Settings. Reads and writes SD files. The application handles changes to settings and firmware. | 0 | 5 | 48 KiB, PSRAM |
-| the network's services: `lichess`, a `lichess-stream` for each, `lichess-analys`, `wifi` (and the set-up page's clients), `computers`, `pairing` | any | 5 | ESP-IDF's default for threads, 16 KB, internal RAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
+| the network's services: `lichess`, a `lichess-stream` for each, `lichess-analys`, `wifi` (and the set-up page's clients), `computers`, `pairing` | any | 5 | 16 KB, PSRAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
+| `secrets`: the services' secrets read and written in the NVS for them (`femtochess_board_logic::secrets`) | 0 | 6: above those that wait for its answer | 6 KB, internal RAM |
 | ESP-Hosted's (`sdio_rx_buf`, `sdio_read`, `sdio_process_rx`, `sdio_write`, its RPC tasks), started before `main` by its constructor; lwIP's `tiT`, ESP-IDF's `sys_evt`, mDNS's | any | ESP-Hosted's 23, lwIP's 18 | ESP-Hosted's 5 KB each (3 KB for `sdio_rx_buf`, `CONFIG_ESP_HOSTED_DFLT_TASK_STACK`), lwIP's 3 KB, the event loop's 6 KB (it runs our handlers of the Wi-Fi's events), mDNS's 4 KB |
 | `nimble_host`: NimBLE's host (its events, the GATT service's accesses, our shim's callbacks), started at step 19 | 0 | 21 | 6 KB, internal RAM (`CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`; ESP-IDF's default is 4 KB) |
 
@@ -37,6 +38,26 @@ would take 64 KB of internal RAM, and ESP-IDF's defaults: no core, priority 5).
 turns the caches off meanwhile, and ends the firmware on such a stack. What reaches the flash
 (`src/ffi/flash.rs`: the NVS, the application's partition, the flasher) asks for a value that only a
 thread with its stack in internal RAM gets; on another, the call fails and the log names the thread.
+The services keep a few secrets there (Wi-Fi's passwords, the Lichess token): they ask the thread
+`secrets`, so that their own stacks need not be in internal RAM (#341).
+
+**What holds the internal RAM** (#341). The chip has 768 KB: 256 are the L2 cache, some 130 the code
+and the data that must be there, 32 the JITs' fast blocks. The heap gets the rest, some 350 KB, and
+34 KB more of the low-power memory, which the DMA does not reach. What is left of it for the DMA, on
+a CoreP4X on 27 December 2026, in KB:
+
+| Step | Left | Taken since the line above |
+|---|---|---|
+| Boot | 270 | |
+| Bring-up | 148 | the drivers of the screen, the touch panel, the card, the sound and the module's link; the stack of `app` (80) |
+| Network | 88 | Wi-Fi, lwIP, mDNS |
+| Bluetooth | 68 | NimBLE; Ethernet's DMA buffers (15) are taken beside it |
+| Application started | 47 | the stacks of `board-reader` (16) and `secrets` (6) |
+| Working, Wi-Fi and FemtoChess Web on | 44 to 46 | |
+| The lowest since the boot | 39 | |
+
+The services' stacks were in internal RAM until 0.3.0: 9 KB were left, 4 at the lowest. The log warns
+under 16 KB.
 
 **The task watchdog does not watch the second core's idle task**
 (`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n`): that core is the engines', and one at work at

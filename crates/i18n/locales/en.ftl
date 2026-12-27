@@ -887,6 +887,11 @@ page-address = No page? Open { $address }
 
 # The button that opens the board to the browsers of the network, and the one that closes it.
 web-enable = Enable
+web-allow = Allow
+web-forget-network = Forget this Wi-Fi network? The Web connection may close.
+web-sign-out = Sign out of this Lichess account?
+web-forget-engine = Remove this computer’s pairing?
+web-switch-engine = Use this engine for the next game?
 web-disable = Disable
 # While it is closed: who can reach it once it is open.
 web-trusted = Trusted local network only

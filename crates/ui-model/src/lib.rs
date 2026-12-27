@@ -22,6 +22,8 @@ mod cadence;
 mod card;
 mod command;
 mod computers;
+mod connections;
+pub use connections::ConnectionChange;
 mod custom;
 mod device;
 mod gaia;
@@ -221,6 +223,7 @@ pub struct Ui {
     card: Card,
     network: Network,
     computers: Computers,
+    connection_change: Option<connections::Pending>,
     lichess: Lichess,
     sharing: sharing::Sharing,
     gaia: Watched,
@@ -260,6 +263,7 @@ impl Ui {
             card: Card::new(available),
             network: Network::default(),
             computers: Computers::default(),
+            connection_change: None,
             lichess: Lichess::default(),
             sharing: sharing::Sharing::default(),
             gaia: Watched::default(),
@@ -296,6 +300,10 @@ impl Ui {
             return touch.applied;
         }
         // What the last touch had opened closes, whatever this one is.
+        if self.connection_pending(touch.session, now) {
+            return self.answer_connection(command);
+        }
+        self.connection_change = None;
         touch.asked = std::mem::take(&mut self.asked);
         match command.of() {
             Of::Open(command) => self.open(command, &mut touch),

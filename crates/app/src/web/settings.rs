@@ -5,7 +5,9 @@ use femtochess_core::vintage::PROGRAMS;
 use femtochess_core::zones;
 use femtochess_platform::Files as _;
 use femtochess_retro::{cartridge, rom};
-use femtochess_ui_model::{Command, HostEvent, Language, Restored, text};
+use femtochess_ui_model::{
+    Account, Command, ConnectionChange, HostEvent, Language, Restored, WebNews, text,
+};
 use femtochess_web::Outcome;
 use femtochess_web::api::{Answer, Availability, Choice, Program, Reply, Settings, WebError};
 
@@ -38,6 +40,63 @@ pub(super) fn favourite(program: &str) -> Result<Command, WebError> {
 }
 
 impl App {
+    fn request_connection(&mut self, change: ConnectionChange) -> Outcome {
+        self.no_game_in_progress()?;
+        if !self.ui.can_restore(&self.session) {
+            return Err(WebError::BoardBusy);
+        }
+        self.tell(HostEvent::Web(WebNews::Confirm(change)));
+        Ok(Reply::Done)
+    }
+
+    pub(super) fn forget_network(&mut self, ssid: String) -> Outcome {
+        let wifi = self.services.wifi().ok_or(WebError::NotOffered)?;
+        let remembered = wifi.remembered().ok_or(WebError::BoardBusy)?;
+        if !remembered.contains(&ssid) {
+            return Err(WebError::NotOffered);
+        }
+        self.request_connection(ConnectionChange::ForgetNetwork(ssid))
+    }
+
+    pub(super) fn sign_out_account(&mut self, account: String) -> Outcome {
+        if self.services.lichess().is_none()
+            || !matches!(self.ui.lichess(), Account::SignedIn {user} if account == *user)
+        {
+            return Err(WebError::NotOffered);
+        }
+        self.request_connection(ConnectionChange::SignOut(account))
+    }
+
+    fn paired_name(&self, id: &str) -> Result<String, WebError> {
+        self.services.computers().ok_or(WebError::NotOffered)?;
+        self.ui
+            .paired_computers()
+            .find(|c| c.id == id)
+            .map(|c| c.name.clone())
+            .ok_or(WebError::NotOffered)
+    }
+
+    pub(super) fn choose_computer(&mut self, id: Option<String>) -> Outcome {
+        let change = match id {
+            Some(id) => ConnectionChange::UseComputer {
+                name: self.paired_name(&id)?,
+                id,
+            },
+            None if self.services.computers().is_some()
+                && self.ui.preferences().computer.is_some() =>
+            {
+                ConnectionChange::LocalEngine
+            }
+            None => return Err(WebError::NotOffered),
+        };
+        self.request_connection(change)
+    }
+
+    pub(super) fn forget_computer(&mut self, id: String) -> Outcome {
+        let name = self.paired_name(&id)?;
+        self.request_connection(ConnectionChange::ForgetComputer { id, name })
+    }
+
     pub(super) fn web_settings(&self) -> Settings {
         let p = self.ui.preferences();
         let language = self.ui.language();
@@ -57,6 +116,20 @@ impl App {
             wifi: self.services.wifi().is_some(),
             lichess: self.services.lichess().is_some(),
             computers: self.services.computers().is_some(),
+            networks: self
+                .services
+                .wifi()
+                .and_then(femtochess_wifi::service::Service::remembered),
+            account: match self.ui.lichess() {
+                Account::SignedIn { user } => Some(user.clone()),
+                _ => None,
+            },
+            bridges: choices(
+                self.ui
+                    .paired_computers()
+                    .map(|c| (c.id.as_str(), c.name.as_str())),
+            ),
+            computer: p.computer.as_ref().map(|(id, _)| id.clone()),
             audio: self.capabilities.audio_out,
             card: self.records.has_card(),
             // Not shown when the card does not say.

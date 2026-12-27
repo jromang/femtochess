@@ -13,6 +13,10 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 
 Choose **Green**, **Slate** or **Walnut** under **Settings → FemtoChess Web** on the device. Green restores the original colours. You can choose a palette with the service off. Connected players and spectators see changes immediately. The setting survives a restart and also applies to exported board diagrams.
 
+In **Settings**, the paired browser shows remembered Wi-Fi names, the signed-in Lichess account and paired UCI computers found on the network. Use **UCI** to search from the device and then refresh the connections. The passwords, tokens and pairing codes stay on the device.
+
+To forget a network, sign out, switch engine or remove a pairing, confirm on the touchscreen within one minute. You can cancel there. Leaving an active Wi-Fi network may end the Web session. A game in progress blocks these changes.
+
 ## Play and study
 
 Use **Tab** to reach the board in the analysis editor. The arrow keys follow the orientation on screen. **Home** and **End** jump to the first and last squares. Use **Enter** or **Space** to select a square, then move to the destination and select it. Press **Tab** again to leave the board. The live board is read-only. **Escape** closes a dialogue or the full-screen clock.

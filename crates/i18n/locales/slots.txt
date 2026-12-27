@@ -26,6 +26,10 @@ alone 300 × 24 regular × 1 · The local player on the settings page
     player-active player-loading player-locked temporary-guest
 alone 404 × 32 semibold × 1 · Sending a game
     share-title
+alone 190 × 24 semibold × 1 · Confirm a change of connection
+    web-allow
+alone 430 × 24 regular × 3 · Confirmation of a browser request
+    web-forget-network web-sign-out web-forget-engine web-switch-engine
 alone 280 × 24 regular × 1 · Sharing choices
     share-ask share-always share-moves
 alone 440 × 20 regular × 1 · Sharing choice detail

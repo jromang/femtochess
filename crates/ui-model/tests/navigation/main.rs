@@ -128,6 +128,7 @@ const COMMANDS: &[Command] = {
         C::FindComputers,
         C::WifiSetup,
         C::WifiCancel,
+        C::AllowConnection(std::time::Duration::ZERO),
         C::WifiForget,
         C::TryVoice,
         C::Hint,

@@ -53,7 +53,7 @@ pub(crate) fn why(lang: Language, failure: &WifiFailure) -> String {
     }
 }
 
-fn view(
+pub(super) fn view(
     lang: Language,
     headline: impl Into<String>,
     text: String,

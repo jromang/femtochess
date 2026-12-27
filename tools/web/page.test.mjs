@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { refusals } from "../../crates/web/assets/errors.js";
 import { crc32, zip } from "../installer/roms.js";
 import { GAMES, STUDY, withGames, withStudy } from "./collections.mjs";
+import { checkConnections } from "./connections.mjs";
 import { Device, START, watching } from "./device.mjs";
 import { Page } from "./page.mjs";
 
@@ -133,6 +134,8 @@ test("the game's commands carry the position they are meant for", async (t) => {
     assert.deepEqual(page.device.actions.at(-1), { op, game });
   }
 });
+
+test("connection changes ask the device", async (t) => checkConnections(await open(t)));
 
 test("a game under way on Lichess leaves the live page alone", async (t) => {
   const page = await open(t);

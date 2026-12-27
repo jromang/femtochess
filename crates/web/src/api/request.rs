@@ -152,6 +152,18 @@ pub enum Command {
     OpenWifi,
     OpenLichess,
     OpenComputers,
+    ForgetNetwork {
+        ssid: String,
+    },
+    SignOut {
+        account: String,
+    },
+    UseComputer {
+        id: Option<String>,
+    },
+    ForgetComputer {
+        id: String,
+    },
 
     // ---- Updates, as `revision` shows them ----
     OpenUpdates {

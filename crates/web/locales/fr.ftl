@@ -44,6 +44,10 @@ no-games = Aucune partie
 random = Aléatoire
 
 ## Navigation
+confirm-on-device = Confirmez sur la carte
+local-engine = Moteur local
+use-engine = Utiliser
+refresh-connections = Actualiser les connexions
 
 games = Parties
 analyse = Analyser

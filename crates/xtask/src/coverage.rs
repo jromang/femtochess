@@ -18,8 +18,8 @@ const HEADER: &str = "\
 #   cargo xtask coverage --update
 ";
 const REPORT: &str = "target/coverage.json";
-/// Some lines run or not as the threads fall: a floor lets go of one in this many, and of this many
-/// in a small crate.
+/// Some lines run or not as the threads fall: one in this many, and this many in a small crate. A floor
+/// is set so far under the figure, and a figure so little under its floor has not fallen.
 const ONE_IN: u64 = 200;
 const FEW: u64 = 3;
 
@@ -38,14 +38,27 @@ impl Lines {
         self.covered as f64 * 100.0 / self.count as f64
     }
 
+    /// The lines that another run may count otherwise.
+    fn unsure(self) -> u64 {
+        (self.count / ONE_IN).max(FEW)
+    }
+
     /// The highest floor for this figure, in whole points.
     fn floor(self) -> u32 {
-        let sure = self.covered.saturating_sub((self.count / ONE_IN).max(FEW));
         let sure = Lines {
-            covered: sure,
+            covered: self.covered.saturating_sub(self.unsure()),
             ..self
         };
         sure.percent() as u32
+    }
+
+    /// Whether the figure is under `floor`, whatever the threads did.
+    fn is_under(self, floor: u32) -> bool {
+        let most = Lines {
+            covered: self.covered + self.unsure(),
+            ..self
+        };
+        most.percent() < f64::from(floor)
     }
 }
 
@@ -186,7 +199,8 @@ fn under(crates: &Crates, floors: &Floors) -> Vec<String> {
     all.chain([("total", total(crates))])
         .filter_map(|(name, lines)| {
             let floor = *floors.get(name)?;
-            (lines.percent() < f64::from(floor))
+            lines
+                .is_under(floor)
                 .then(|| format!("{name}: {:.1} %, under {floor} %", lines.percent()))
         })
         .collect()
@@ -264,7 +278,8 @@ mod tests {
     #[test]
     fn a_figure_under_its_floor_is_reported() {
         let floors = |text: &str| floors(text).expect("read");
-        assert!(under(&crates(), &floors("a 75\ntotal 60")).is_empty());
-        assert_eq!(under(&crates(), &floors("a 76\ntotal 61")).len(), 2);
+        // 75.5 % and 60.4 %; three lines more, 77 and 61.6 %.
+        assert!(under(&crates(), &floors("a 77\ntotal 61")).is_empty());
+        assert_eq!(under(&crates(), &floors("a 78\ntotal 62")).len(), 2);
     }
 }

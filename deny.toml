@@ -8,7 +8,11 @@ version = 2
 yanked = "deny"
 # A crate nobody maintains any more is worth knowing about when we chose it ourselves.
 unmaintained = "workspace"
-ignore = []
+ignore = [
+  # Mended in zbus 6 alone, and Slint's accessibility on Linux takes 5. Only the simulator on a Linux
+  # desktop runs it: no release has one, and the board has no D-Bus.
+  { id = "RUSTSEC-2026-0724", reason = "no mended zbus 5; the simulator on Linux only" },
+]
 
 [licenses]
 version = 2

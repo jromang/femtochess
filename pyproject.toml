@@ -40,8 +40,8 @@ ignore = ["ANN401", "B905", "E501"]
 "tools/web/smoke.py" = ["B023"]
 
 [tool.ty.environment]
-# Where scripts find the shared module, and train.py its neighbour check.py.
-extra-paths = ["tools", "tools/release", "tools/voice-commands"]
+# Where scripts find the shared module, and train.py and smoke.py their neighbours.
+extra-paths = ["tools", "tools/release", "tools/voice-commands", "tools/web"]
 
 [tool.ty.analysis]
 # The packages of the scripts that have their own environment: torch alone is 200 MB.

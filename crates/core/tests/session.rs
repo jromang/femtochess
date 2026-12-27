@@ -375,6 +375,7 @@ impl World {
             Effect::Search { position, .. }
             | Effect::Analyze { position, .. }
             | Effect::Ponder { position, .. } => Some(position),
+            Effect::TakeUp { history, .. } => history.last(),
             _ => None,
         });
         if self.work != Work::Idle
@@ -587,6 +588,18 @@ const FOUND: &[(&str, &[Event])] = &[
             Event::PlayOn(Mode::Normal),
             Event::BoardMove(0),
             Event::Undo,
+        ],
+    ),
+    (
+        "the engine takes up a game that goes on from the board, just after it was asked to ponder",
+        &[
+            Event::SetMode(Mode::Analysis),
+            Event::BoardAsExpected,
+            Event::BoardMove(0),
+            Event::SetMode(Mode::Brain),
+            Event::Undo,
+            Event::Suspend,
+            Event::Resume,
         ],
     ),
 ];

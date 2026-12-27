@@ -24,6 +24,15 @@ impl App {
         self.tell(HostEvent::Saving);
         let text = self.pgn(finished);
         self.records.keep_personal(&path, &text);
+        if !finished.online
+            && finished.end.is_some()
+            && !self.session.watching()
+            && !self.session.replaying()
+        {
+            self.tell(HostEvent::Sharing(
+                femtochess_ui_model::ShareNews::Finished(text),
+            ));
+        }
     }
 
     /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
@@ -57,7 +66,7 @@ impl App {
         let local = !finished.online && !self.session.watching() && !self.session.replaying();
         let mut tags = pgn::Tags {
             event: "FemtoChess game".into(),
-            site: "FemtoChess".into(),
+            site: femtochess_ui_model::LOCAL_SITE.into(),
             date: date.map_or_else(|| games::UNKNOWN_DATE.to_string(), |d| d.pgn_date()),
             utc_date: utc.map(|d| d.pgn_date()),
             utc_time: utc.map(|d| d.pgn_time()),

@@ -1926,6 +1926,7 @@ dependencies = [
  "femtochess-update",
  "femtochess-wifi",
  "qrcodegen",
+ "serde",
 ]
 
 [[package]]

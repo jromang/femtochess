@@ -128,6 +128,33 @@ fn read(
     Ok((records, more.then_some(at)))
 }
 
+fn share(files: &dyn Files, path: &str) -> Result<String, femtochess_ui_model::ShareReadError> {
+    use femtochess_ui_model::ShareReadError;
+    if path.strip_prefix("games/").and_then(saved).is_none() {
+        return Err(ShareReadError::Invalid);
+    }
+    let file = files.open(path).map_err(|error| {
+        warn!("{path}: {error}");
+        ShareReadError::Unavailable
+    })?;
+    let bytes = femtochess_bounded::read_whole(file, "PGN", femtochess_core::record::LONGEST)
+        .map_err(|error| {
+            warn!("{path}: {error}");
+            ShareReadError::Unavailable
+        })?;
+    let mut reader = bytes.as_slice();
+    let found = next_game(&mut reader)
+        .map_err(|error| {
+            warn!("{path}: {error}");
+            ShareReadError::Invalid
+        })?
+        .ok_or(ShareReadError::Invalid)?;
+    if !reader.iter().all(u8::is_ascii_whitespace) {
+        return Err(ShareReadError::Invalid);
+    }
+    String::from_utf8(found.text).map_err(|_| ShareReadError::Invalid)
+}
+
 /// Reads what the games' screens ask for. A file that cannot be read has its row without a game.
 pub(crate) fn answer(files: &mut dyn Files, request: GamesRequest) -> GamesNews {
     let entry = |file: &str, record: Option<Record>, several| Entry {
@@ -137,6 +164,7 @@ pub(crate) fn answer(files: &mut dyn Files, request: GamesRequest) -> GamesNews 
     };
     let failed = |file: &str, e: std::io::Error| warn!("{file}: {e}");
     match request {
+        GamesRequest::Share(path) => GamesNews::Share(share(files, &path)),
         GamesRequest::Files => {
             let names = files.list_kept(DIR).unwrap_or_else(|e| {
                 failed(DIR, e);

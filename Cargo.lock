@@ -2440,6 +2440,7 @@ dependencies = [
  "insta",
  "proptest",
  "qrcodegen",
+ "serde",
  "serde_json",
  "skrifa 0.49.0",
 ]

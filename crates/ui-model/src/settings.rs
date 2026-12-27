@@ -20,6 +20,7 @@ pub(crate) enum SettingsPage {
     List,
     Profiles,
     Players,
+    Sharing,
     /// The languages of the screens.
     Languages,
     /// The tutor's levels.
@@ -59,6 +60,7 @@ impl SettingsPage {
             SettingsPage::SetTime { from, .. } => from.as_deref().cloned(),
             SettingsPage::Profiles
             | SettingsPage::Players
+            | SettingsPage::Sharing
             | SettingsPage::Languages
             | SettingsPage::Tutor
             | SettingsPage::Rating
@@ -77,7 +79,10 @@ impl SettingsPage {
     /// The part of the device it closes without.
     pub(crate) fn needs(&self) -> Option<Part> {
         match self {
-            SettingsPage::Wifi | SettingsPage::Web | SettingsPage::Computers => Some(Part::Wifi),
+            SettingsPage::Wifi
+            | SettingsPage::Web
+            | SettingsPage::Computers
+            | SettingsPage::Sharing => Some(Part::Wifi),
             SettingsPage::Sound | SettingsPage::Voices => Some(Part::AudioOut),
             SettingsPage::List
             | SettingsPage::Profiles
@@ -123,6 +128,9 @@ impl Ui {
                 }
                 return page.parent();
             }
+            (PageCommand::ChooseSharing(mode), SettingsPage::Sharing) => {
+                self.choose_sharing(mode, applied);
+            }
             (PageCommand::PickPlayer(i), SettingsPage::Players) => {
                 if self.can_select_player(touch.session) {
                     applied.player = self.players.as_ref().and_then(|list| list.at(i));
@@ -160,6 +168,7 @@ impl Ui {
                 PageCommand::Voice(_)
                 | PageCommand::PickProfile(_)
                 | PageCommand::PickPlayer(_)
+                | PageCommand::ChooseSharing(_)
                 | PageCommand::PickBook(_)
                 | PageCommand::TimeZoneRegion(_),
                 _,
@@ -176,6 +185,7 @@ impl Ui {
             SettingsPage::List => View::Settings(list_view(self)),
             SettingsPage::Profiles => View::Settings(self.profiles_view()),
             SettingsPage::Players => View::Settings(self.players_view(session)),
+            SettingsPage::Sharing => View::Settings(self.sharing_settings()),
             SettingsPage::Languages => View::Settings(languages_view(lang)),
             SettingsPage::Tutor => View::Settings(tutor_view(lang, prefs)),
             SettingsPage::Rating => View::Rating(self.rating_view()),
@@ -374,6 +384,7 @@ impl Ui {
 fn list_view(ui: &Ui) -> SettingsView {
     let mut rows = sound_rows(ui);
     rows.extend(network_rows(ui));
+    rows.extend(ui.share_row());
     rows.extend(play_rows(ui));
     rows.extend(ui.voice_row());
     let lang = ui.language();

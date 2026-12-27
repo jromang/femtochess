@@ -47,6 +47,7 @@ pub enum GamesTab {
 /// What the screens need read from the card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GamesRequest {
+    Share(String),
     /// The files' names.
     Files,
     /// The first game of each of these files.
@@ -62,6 +63,7 @@ pub enum GamesRequest {
 /// The card's answer.
 #[derive(Clone, Debug)]
 pub enum GamesNews {
+    Share(Result<String, crate::sharing::ReadError>),
     /// The files the board saved, newest first, and the others.
     Files {
         played: Vec<String>,
@@ -108,6 +110,7 @@ struct OpenFile {
 
 #[derive(Clone, Debug)]
 struct Open {
+    file: String,
     record: Arc<Record>,
     /// The moves played in the position shown.
     ply: usize,
@@ -294,6 +297,7 @@ impl Library {
             Color::White
         };
         self.open = Some(Open {
+            file: entry.file,
             record,
             ply: 0,
             facing,
@@ -323,6 +327,7 @@ impl Ui {
         };
         let library = self.stack.games.as_mut()?;
         match news {
+            GamesNews::Share(answer) => self.offer_saved(answer),
             GamesNews::Files { played, others } => {
                 // Nothing saved yet, but files copied: those.
                 if played.is_empty() && !others.is_empty() {
@@ -348,10 +353,12 @@ impl Ui {
         let (session, now) = (&mut *touch.session, touch.now);
         let applied = &mut touch.applied;
         let gaia = self.offers(Opponent::Strong);
+        let share = self.share_file();
         let Some(library) = self.stack.games.as_mut() else {
             return;
         };
         match command {
+            GamesCommand::ShareGame => applied.games = share.map(GamesRequest::Share),
             GamesCommand::GamesTab(tab) => {
                 if library.tab != tab {
                     library.tab = tab;
@@ -566,6 +573,16 @@ impl Ui {
         }
     }
 
+    fn share_file(&self) -> Option<String> {
+        let library = self.stack.games.as_ref()?;
+        let open = library.open.as_ref()?;
+        (library.tab == GamesTab::Played
+            && library.file.is_none()
+            && !open.on_board
+            && self.can_share_record(&open.record))
+        .then(|| open.file.clone())
+    }
+
     /// The game on the screen: the position after the move, its mark and comment.
     fn step_view(&self, session: &Session, open: &Open) -> ReplayView {
         let lang = self.language();
@@ -592,6 +609,9 @@ impl Ui {
         }
         if self.offers(Opponent::Strong) && !position.legal_moves().is_empty() {
             actions.push(Action::new(text::analyse(lang), Command::AnalyseFromHere));
+        }
+        if self.share_file().is_some() {
+            actions.push(Action::new(lang.text("share-send"), Command::ShareGame));
         }
         ReplayView {
             tone: Tone::Step,

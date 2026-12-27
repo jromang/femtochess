@@ -18,6 +18,7 @@ mod fakes;
 pub mod pace;
 pub mod play;
 pub mod service;
+pub mod share;
 pub mod signin;
 
 use std::time::Duration;

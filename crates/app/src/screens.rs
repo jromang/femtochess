@@ -62,6 +62,21 @@ impl App {
     fn carry_out_one(&mut self, effect: HostEffect) -> Option<HostEvent> {
         match effect {
             HostEffect::SelectPlayer(player) => self.pick_player(player),
+            HostEffect::KeepSharing(choice) => {
+                let player = self.ui.local_players()?.active;
+                let key = crate::players::share_key(player);
+                let saved = serde_json::to_string(&choice)
+                    .map_err(std::io::Error::other)
+                    .and_then(|value| self.records.remember(&key, &value));
+                use femtochess_ui_model::ShareNews;
+                return Some(HostEvent::Sharing(match saved {
+                    Ok(()) => ShareNews::Preference(choice),
+                    Err(error) => {
+                        warn!("sharing preference: {error}");
+                        ShareNews::NotSaved
+                    }
+                }));
+            }
             HostEffect::VoiceRecorder => {
                 if let Err(e) = self.records.ask_next_start(VOICE_KEY) {
                     warn!("the voice recorder not asked for: {e}");

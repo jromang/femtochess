@@ -46,6 +46,7 @@ mod repertoire;
 pub mod samples;
 mod settings;
 mod setup;
+mod sharing;
 mod time;
 mod training;
 mod updates;
@@ -88,6 +89,8 @@ pub use new_game::NewGameView;
 pub use online::{AiView, ChallengeView, LichessView, LobbyView, OnlineTags, SeekingView, Tile};
 pub use phone::PhoneView;
 pub use players::{LocalPlayer, LocalPlayers, PlayerId, PlayerStatus, Score as PlayerScore};
+pub use sharing::{ReadError as ShareReadError, ShareMode, ShareNews, ShareSetting};
+pub const LOCAL_SITE: &str = "FemtoChess";
 pub use profiles::{MAX_PROFILES, PlayingProfile};
 pub use rating::{PlayerRating, RatingSource, RatingView, Told, WhoView, lichess_pool};
 pub use repertoire::{
@@ -122,6 +125,7 @@ use wifi::Network;
 #[derive(Debug, Default)]
 pub(crate) struct Applied {
     player: Option<LocalPlayer>,
+    sharing: Option<ShareSetting>,
     pub(crate) effects: Vec<Effect>,
     /// The preferences changed: save them and apply them (engine level, sounds).
     pub(crate) preferences_changed: bool,
@@ -218,6 +222,7 @@ pub struct Ui {
     network: Network,
     computers: Computers,
     lichess: Lichess,
+    sharing: sharing::Sharing,
     gaia: Watched,
     /// The tutor's verdicts on the game's moves, and its screen.
     tutor: tutor::Tutor,
@@ -256,6 +261,7 @@ impl Ui {
             network: Network::default(),
             computers: Computers::default(),
             lichess: Lichess::default(),
+            sharing: sharing::Sharing::default(),
             gaia: Watched::default(),
             tutor: tutor::Tutor::default(),
             rating: Standing::default(),

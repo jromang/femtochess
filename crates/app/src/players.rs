@@ -159,7 +159,26 @@ pub(super) fn start(records: &mut Records, screens: &mut Screens, reading: &mut 
         }
         list.scores.push(score);
     }
+    let choice = share_setting(records, list.active);
     screens.tell(HostEvent::Players(list));
+    if let Some(news) = choice {
+        screens.tell(HostEvent::Sharing(news));
+    }
+}
+
+pub(super) fn share_key(player: LocalPlayer) -> String {
+    format!("share.{}", player.key())
+}
+
+fn share_setting(records: &Records, player: LocalPlayer) -> Option<femtochess_ui_model::ShareNews> {
+    let value = records.recall(&share_key(player))?;
+    match serde_json::from_str(&value) {
+        Ok(choice) => Some(femtochess_ui_model::ShareNews::Preference(choice)),
+        Err(error) => {
+            warn!("ignoring unreadable sharing preference: {error}");
+            None
+        }
+    }
 }
 
 fn updated(list: &mut LocalPlayers, change: Change) -> Result<(), WebError> {
@@ -362,6 +381,9 @@ impl App {
                                 list.active = next;
                                 self.records.select(loaded.files.take());
                                 self.tell(HostEvent::Players(list));
+                                if let Some(news) = share_setting(&self.records, next) {
+                                    self.tell(HostEvent::Sharing(news));
+                                }
                                 self.tell(HostEvent::Restored(Restored::Rating(loaded.rating)));
                                 self.tell(HostEvent::Restored(Restored::Puzzles(loaded.puzzles)));
                                 self.tell(HostEvent::Restored(Restored::Openings(loaded.openings)));

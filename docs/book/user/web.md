@@ -51,6 +51,12 @@ Choose **Download** to save `diagnostics.json` locally. Review it before sharing
 
 The device keeps up to 128 warnings and errors in `logs/diagnostics.json` on a writable card. Writes run in the background when idle. A sudden power cut can lose the latest entries. The report omits the console text, network and account names, addresses, players, moves and piece positions.
 
+### Practise with a recorded game
+
+Open a replay and choose **Guess the next move** at any position. The move list, notes and analysis disappear. Enter the move in English algebraic notation or coordinates. A legal alternative lets you try again. **Hand and Brain** names only the piece to move. **Show solution** reveals a single move and continues the exercise. **Back** returns to the replay. The recorded game stays unchanged.
+
+Open **Annotate and share** to mark a square (`f3`) or draw an arrow (`f2f3`). Enter the same coordinates again to remove a mark. Use **PNG** to save a diagram to share with a student. The marks belong to the displayed position and disappear when you advance.
+
 ## Update the firmware and SD card
 
 Open **Settings → Updates** in a paired browser. The panel shows the installed version and the result of the last check. Finish the game before checking for updates or starting a download.

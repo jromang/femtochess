@@ -148,11 +148,24 @@ export const askPromotion = () => prompt("Q R B N", "Q")?.toLowerCase();
 export const paper = (canvas) => /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 
 /**
- * Offers the position as a picture.
+ * @param {Arrow[]} arrows
+ * @param {string[]} [marks]
+ */
+export function overlay(arrows, marks = []) {
+  board.querySelector("canvas")?.remove();
+  if (!arrows.length && !marks.length) return;
+  const canvas = node("canvas");
+  canvas.width = canvas.height = 800;
+  drawArrows(paper(canvas), store.reversed, arrows, marks);
+  board.append(canvas);
+}
+
+/**
  * @param {string} fen
  * @param {Arrow[]} [arrows]
+ * @param {string[]} [marks]
  */
-export async function diagram(fen, arrows = []) {
+export async function diagram(fen, arrows = [], marks = []) {
   const position = squares(fen);
   const sprite = new Image();
   sprite.src = "/pieces.svg";
@@ -173,7 +186,7 @@ export async function diagram(fen, arrows = []) {
     const [col, row] = tile(piece);
     ctx.drawImage(sprite, col * 100, row * 100, 100, 100, x * 100, y * 100, 100, 100);
   }
-  drawArrows(ctx, store.reversed, arrows);
+  drawArrows(ctx, store.reversed, arrows, marks);
   canvas.toBlob((blob) => {
     if (blob) download("FemtoChess.png", blob, "image/png");
   });

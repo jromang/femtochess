@@ -28,6 +28,7 @@ from study_smoke import (
     statistics,
     variations,
 )
+from teaching import teaching
 from web_fixture import binary, fixture
 
 
@@ -654,6 +655,7 @@ if __name__ == "__main__":
             practice(browser)
             puzzle_sessions(browser)
             game_analysis(browser)
+            teaching(browser)
             variations(browser)
             personal_openings(browser)
             diagrams(browser)

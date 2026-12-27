@@ -1,5 +1,5 @@
 import { command, seen } from "../api.js";
-import { askPromotion, diagram, draw, paper } from "../board.js";
+import { askPromotion, diagram, draw, overlay } from "../board.js";
 import { Chess } from "../chess.js";
 import {
   board,
@@ -18,7 +18,7 @@ import { locale, t } from "../locale.js";
 import { sideToMove } from "../position.js";
 import { navigate, showBoard, showTab, underway } from "../router.js";
 import { game, isOwner, store } from "../store.js";
-import { branch, comparisonRows, drawArrows, notation, root } from "../variations.js";
+import { branch, comparisonRows, DRAWN, MAX_ARROWS, notation, root } from "../variations.js";
 import { eloRange, PersonalExplorer } from "./explorer.js";
 import { startReview } from "./replay.js";
 
@@ -27,8 +27,6 @@ import { startReview } from "./replay.js";
 /** @import { Arrow, Tried } from "../variations.js" */
 
 const BEST = "#006bbddd";
-const DRAWN = "#c4450cdd";
-const MAX_ARROWS = 8;
 
 /** When the board is asked again, in milliseconds. */
 const DELAY = { settled: 180, stale: 120, busy: 450, idle: 3000 };
@@ -286,13 +284,7 @@ class Variations {
   }
 
   overlay() {
-    board.querySelector("canvas")?.remove();
-    const arrows = this.arrows();
-    if (!arrows.length) return;
-    const canvas = node("canvas");
-    canvas.width = canvas.height = 800;
-    drawArrows(paper(canvas), store.reversed, arrows);
-    board.append(canvas);
+    overlay(this.arrows());
   }
 
   paint() {

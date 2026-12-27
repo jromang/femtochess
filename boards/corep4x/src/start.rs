@@ -133,8 +133,10 @@ pub(crate) fn run(
         store,
         clock.clone(),
         eboard,
-        speaker,
-        microphone,
+        Sound {
+            speaker,
+            microphone,
+        },
         &mut links,
     )?;
     let boot = Boot {
@@ -207,8 +209,7 @@ fn parts(
     store: NvsStore,
     clock: BoardClock,
     eboard: Option<EBoard>,
-    speaker: Option<OpenSpeaker>,
-    microphone: Option<Box<dyn Microphone>>,
+    sound: Sound,
     links: &mut Links,
 ) -> Result<Parts, Error> {
     let update = update::BoardUpdate::new(start.store()?);
@@ -225,8 +226,8 @@ fn parts(
         threads: Arc::new(tasks::AppThreads),
         board: events,
         board_requests: requests,
-        speaker,
-        microphone,
+        speaker: sound.speaker,
+        microphone: sound.microphone,
         phone: links.phone.take(),
         network: links.network.take(),
         free_space: card.then(|| Arc::new(sdcard::free_space) as femtochess_app::FreeSpace),
@@ -494,6 +495,12 @@ impl Devices {
         }
         power_off(power, &start.board)
     }
+}
+
+/// What plays, and what hears.
+struct Sound {
+    speaker: Option<OpenSpeaker>,
+    microphone: Option<Box<dyn Microphone>>,
 }
 
 /// The microphones, when the codec started with them.

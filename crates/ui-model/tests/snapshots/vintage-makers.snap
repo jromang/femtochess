@@ -159,8 +159,8 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Conic",
-                    detail: "3 programs · none on the card",
+                    name: "Tasc",
+                    detail: "4 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
@@ -172,7 +172,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Tasc",
+                    name: "Conic",
                     detail: "3 programs · none on the card",
                     elo: "",
                     side: More,

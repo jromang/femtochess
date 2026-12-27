@@ -5412,7 +5412,7 @@ name = "The Final ChessCard 2.0"
 year = 1989
 maker = "Tasc"
 author = "M. Derksen"
-levels = "chesscard"
+levels = "depth_1_4"
 keys = ["sides"]
 engine_name = "The Final ChessCard 2.0"
 
@@ -5423,7 +5423,7 @@ year = 1990
 maker = "Tasc"
 author = "M. Derksen"
 family = "fcc20"
-levels = "chesscard"
+levels = "depth_1_4"
 keys = ["move-now", "sides"]
 engine_name = "The Final ChessCard 3.6"
 
@@ -5434,7 +5434,7 @@ year = 1989
 maker = "Tasc"
 author = "M. Derksen"
 family = "fcc20"
-levels = "chesscard"
+levels = "depth_1_4"
 keys = ["sides"]
 engine_name = "The Final ChessCard 1.0"
 
@@ -5445,6 +5445,16 @@ year = 1990
 maker = "Tasc"
 author = "M. Derksen"
 family = "fcc20"
-levels = "chesscard"
+levels = "depth_1_4"
 keys = ["move-now", "sides"]
 engine_name = "The Final ChessCard 1.5"
+
+[[machine]]
+set = "chessm31"
+name = "Tasc ChessMachine DR (The King 2.2)"
+year = 1993
+maker = "Tasc"
+author = "J. de Koning"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]

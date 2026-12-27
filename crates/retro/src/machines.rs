@@ -166,6 +166,7 @@ static FAMILIES: &[MachineFamily] = families![
     soviet::im01::Machine,
     soviet::intel02::Player,
     tasc::chesscard::Card,
+    tasc::chessmachine::Machine,
     tasc::risc::Machine,
     yeno::y301xl::Machine,
     yeno::y532xl::Machine,

@@ -1,17 +1,23 @@
 # Vintage opponents
 
-The [public catalogue](https://jromang.github.io/femtochess/vintage/) lists **502 opponents**
+The [public catalogue](https://jromang.github.io/femtochess/vintage/) lists **503 opponents**
 including versions. Select your firmware version to see the programs in the stable installer.
 **In development** marks programs available on `main` ahead of a release. Turochamp (1948)
-and MicroChess (1976) are built in. The other 500 use **your own ROMs**.
+and MicroChess (1976) are built in. The other 501 use **your own ROMs**.
 
-The [development manifest](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json) recognises **798 distinct ROM images**
-across **496 sets**, including [25 optional cartridges](https://github.com/jromang/femtochess/blob/main/tools/vintage/modules.md).
+The [development manifest](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json) recognises **800 distinct ROM images**
+across **497 sets**, including [25 optional cartridges](https://github.com/jromang/femtochess/blob/main/tools/vintage/modules.md).
 Use **All cartridges** in the catalogue to select a ZIP file and see which machines accept it.
 Open a profile to check the archive name, file sizes and checksums for that version.
 In *New game → Vintage*, tap the module button below the level to cycle through
 compatible cartridges installed on the card or play with an empty slot.
 The MM IV and MM V still use their HG 440 and HG 550 automatically when available.
+
+For **Tasc ChessMachine DR**, select your original 1.44 MB version 3.1 floppy
+image (`chessm31.img`) or its ZIP in the installer or in *Vintage → Import*
+on FemtoChess Web. The browser extracts the two ARM programs into `chessm31.zip`.
+The King 2.2 runs without DOS or the PC opening book. Levels 1–4 select a
+fixed search depth, starting at level 3.
 
 Each of the four Tasc R30 archives also enables its R40 version. The same program
 runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.

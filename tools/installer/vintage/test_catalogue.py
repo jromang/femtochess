@@ -86,7 +86,8 @@ class CatalogueTest(unittest.TestCase):
         survey = benchmarks(SURVEY)
         additions = benchmarks(ADDITIONS)
         new = additions.keys() - survey.keys()
-        self.assertEqual(len(new), 8)
+        self.assertEqual(len(new), 9)
+        self.assertIn("chessm31", new)
         for key in new:
             speed = self.profiles[key]["speed"]
             self.assertEqual(speed, additions[key])

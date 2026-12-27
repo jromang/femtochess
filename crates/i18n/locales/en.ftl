@@ -1761,6 +1761,7 @@ vintage-about-osa_sparc512a = Saitek Kasparov SPARC 512A (Galileo, OSA), from yo
 vintage-about-risc2500 = Saitek RISC 2500 1.04 (ARM2), from your ROM
 vintage-about-risc2500a = Saitek RISC 2500 1.03 (ARM2), from your ROM
 vintage-about-montreux = Mephisto Montreux (ARM2), from your ROM
+vintage-about-chessm31 = Tasc ChessMachine DR (ARM2), The King 2.2, from your floppy disk
 vintage-about-tascr30 = Tasc R30 King 2.50 (ARM60), from your ROM
 vintage-about-tascr30a = Tasc R30 King 2.20 (ARM60), from your ROM
 vintage-about-tascr30b = Tasc R30 King 2.23 (ARM60), from your ROM

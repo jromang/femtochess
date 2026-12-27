@@ -1,8 +1,10 @@
+use crate::support::play::{castle, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::machines;
 use shakmaty::{Chess, Position, uci::UciMove};
 
-const SETS: [&str; 14] = [
+const SETS: [&str; 15] = [
+    "chessm31",
     "risc2500",
     "risc2500a",
     "montreux",
@@ -18,6 +20,27 @@ const SETS: [&str; 14] = [
     "mrisca",
     "mrisc2",
 ];
+
+#[test]
+#[ignore = "needs the ChessMachine DR monitor and The King 2.2"]
+fn chessmachine_plays_at_each_depth_and_after_a_castle() {
+    let set = roms::load("chessm31");
+    for level in ["1", "2", "3", "4"] {
+        let mut engine = engine_at(&set, level);
+        takeback(engine.as_mut());
+    }
+    castle(engine_at(&set, "3").as_mut(), set.set());
+}
+
+#[test]
+#[ignore = "needs the ChessMachine DR monitor and The King 2.2"]
+fn chessmachine_plays_both_colours_through_a_game() {
+    let set = roms::load("chessm31");
+    for white in [false, true] {
+        let (positions, moves) = game(engine_at(&set, "2").as_mut(), white, 80);
+        assert!(moves.len() == 80 || positions.last().is_some_and(Position::is_game_over));
+    }
+}
 
 #[test]
 #[ignore = "needs the ROMs"]

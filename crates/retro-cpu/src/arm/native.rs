@@ -15,7 +15,7 @@ type Reference<P> = std::marker::PhantomData<P>;
 pub(super) struct Cache<P> {
     pub(super) code: jit::Cache,
     journal: Option<Journal>,
-    reference: Reference<P>,
+    pub(super) reference: Reference<P>,
 }
 
 impl<P> Default for Cache<P> {

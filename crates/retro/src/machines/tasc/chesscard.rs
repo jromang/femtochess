@@ -13,7 +13,11 @@ use crate::rom::VerifiedSet;
 const HZ: f64 = 5_000_000.0;
 const POLL: u32 = 10_000;
 /// The search depth, 1 to 4, before a level is asked for.
-const FIRST_DEPTH: u8 = 3;
+pub(super) const FIRST_DEPTH: u8 = 3;
+
+pub(super) fn depth(text: &str) -> Option<u8> {
+    number_in(text, 1..=4)
+}
 
 models! {
     pub(crate) enum Model {
@@ -164,7 +168,7 @@ impl Clocked for Card {
 
 // Ten-wide mailbox, a1 = 22. For promotions the early protocol uses the
 // two high bits. The later one moves the target rank in towards the centre.
-fn squares(m: Move, sync: bool) -> Option<[u8; 2]> {
+pub(super) fn squares(m: Move, sync: bool) -> Option<[u8; 2]> {
     let UciMove::Normal {
         from,
         to,
@@ -196,6 +200,21 @@ fn squares(m: Move, sync: bool) -> Option<[u8; 2]> {
     })
 }
 
+pub(super) fn reply(
+    position: &Chess,
+    sync: bool,
+    frame: Option<[u8; 3]>,
+    at: f64,
+) -> Result<Shown, FollowError> {
+    let [_, from, to] = frame.ok_or(FollowError::Silent)?;
+    let m = position
+        .legal_moves()
+        .into_iter()
+        .find(|&m| squares(m, sync) == Some([from, to]))
+        .ok_or(FollowError::Misread)?;
+    Ok(Shown { m, at })
+}
+
 impl Hands for Card {
     fn play(&mut self, _: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let [from, to] = squares(m, self.sync).ok_or(Halt::Refused)?;
@@ -223,16 +242,7 @@ impl Hands for Card {
             self.command(&[0x10, 0, self.depth, 2, 0x0d])?;
         }
         let told = self.wait(7, longest, stop)?;
-        let [_, from, to] = told.ok_or(FollowError::Silent)?;
-        let m = position
-            .legal_moves()
-            .into_iter()
-            .find(|&m| squares(m, self.sync) == Some([from, to]))
-            .ok_or(FollowError::Misread)?;
-        Ok(Shown {
-            m,
-            at: self.seconds(),
-        })
+        reply(position, self.sync, told, self.seconds())
     }
 }
 
@@ -242,7 +252,7 @@ impl Program for Card {
 
     /// `Level`: the search's depth, `1` to `4`.
     fn level(&self, text: &str) -> Option<u8> {
-        number_in(text, 1..=4)
+        depth(text)
     }
 
     fn first_level(&self) -> u8 {

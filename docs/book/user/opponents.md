@@ -43,9 +43,9 @@ typical thinking time, time control or fixed search depth for each level.
 [Explore the Vintage Collection](https://jromang.github.io/femtochess/vintage/) to compare
 machines, browse their history, filter by Elo and check the SHA-256 of each required file.
 
-There are **502 opponents** to explore, counting different program versions.
+There are **503 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **500 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **501 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 

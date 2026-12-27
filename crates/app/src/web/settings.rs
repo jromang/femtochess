@@ -215,6 +215,7 @@ impl App {
                 year: program.year,
                 elo: program.elo,
                 processor: program.processor,
+                first_level: program.first_level,
                 availability: if program.built_in {
                     Availability::BuiltIn
                 } else if installed.iter().any(|set| set == program.set) {

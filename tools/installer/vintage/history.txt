@@ -102,3 +102,4 @@ im01 im05
 debutm
 chesskng
 avrmax atm18mcc
+chessm31

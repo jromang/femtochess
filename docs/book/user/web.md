@@ -37,6 +37,12 @@ Use **Tab** to reach the board in the analysis editor. The arrow keys follow the
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+### Play with a keyboard
+
+In a paired browser, open a local game and choose **Play by keyboard**. Confirm to start without an electronic board or take over the current position. Type a move in English algebraic notation (`Nf3`, `O-O`, `e8=Q`) or coordinates (`g1f3`, `e7e8q`) and press Enter. The computer's replies appear automatically. The normal clock runs even while you refresh the page, so pause before taking a break.
+
+While **Keyboard input** is shown, moving the pieces on a connected board has no effect on the game. Set up the position shown on screen, then choose **Return to board** and confirm. If the pieces do not match, correct them and try again. Spectators cannot take control. Keyboard play is unavailable for online games.
+
 ## Check the board and download a report
 
 Open **Settings → Diagnostics** in a paired browser. The connection and sensor readings follow the board while the page is open. If a Certabo is learning its pieces, set up the starting position and place any spare queens on d3 and d6. Wait for the instructions to disappear before starting play.

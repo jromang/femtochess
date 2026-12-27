@@ -90,6 +90,37 @@ impl Session {
         self.link == Link::Lost
     }
 
+    /// The paired keyboard supplies a complete position, including the engine's reply.
+    /// Physical setup gestures and automatic takebacks are never inferred from typed moves.
+    pub fn keyboard_position(&mut self, played: Option<Move>, now: Duration) -> Vec<Effect> {
+        if self.remote() || self.suspended || self.pending.is_some() || self.replaying() {
+            return Vec::new();
+        }
+        let board = match played {
+            Some(m) => {
+                let mut position = self.game().current().clone();
+                if self.phase() != Phase::HumanToMove || !position.is_legal(m) {
+                    return Vec::new();
+                }
+                position.play_unchecked(m);
+                position.board().clone()
+            }
+            None => self.expected_board(),
+        };
+        if self.link == Link::Lost {
+            self.link = Link::Live;
+            if let Some(color) = self.play.paused.take() {
+                self.play.clock.start(color, now);
+            }
+            self.announce(Announcement::BoardBack);
+        }
+        self.codes = Some(board::codes_from_board(&board, self.field_orientation()));
+        self.actual = Some(board.clone());
+        self.command = None;
+        let effects = self.on_actual(&board, now);
+        self.flush(effects)
+    }
+
     /// The first snapshot since the link came back: the game goes on from what the board shows.
     /// The game's position: the clock starts again; a move made meanwhile: it is played; anything
     /// else: the corrections are shown at once, and the clock starts once the board is right.

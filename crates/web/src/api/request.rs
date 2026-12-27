@@ -78,6 +78,11 @@ pub enum Command {
         name: String,
     },
     // ---- The game ----
+    UseKeyboard,
+    UseBoard,
+    EnterMove {
+        notation: String,
+    },
     Undo,
     SwitchSides,
     MoveNow,

@@ -91,6 +91,51 @@ function position(s) {
   );
 }
 
+/** @param {State} s */
+function moveSource(s) {
+  if (s.keyboard === undefined || s.paused) return;
+  const anchor = { id: s.id, ply: s.ply, fen: s.fen };
+  if (!s.keyboard) {
+    panel.append(
+      button(t("keyboard-use"), () => {
+        if (confirm(t("keyboard-confirm"))) return command("useKeyboard", anchor);
+      }),
+    );
+    return;
+  }
+  panel.append(node("strong", t("keyboard-active")));
+  if (s.phase === "turn") {
+    const field = input(t("keyboard-notation"));
+    field.maxLength = 12;
+    field.spellcheck = false;
+    field.autocomplete = "off";
+    field.autocapitalize = "none";
+    const send = button(
+      t("keyboard-play"),
+      async () => {
+        if (send.disabled || !field.value.trim()) return;
+        send.disabled = true;
+        try {
+          await command({ enterMove: { notation: field.value.trim() } }, anchor);
+          field.value = "";
+        } finally {
+          send.disabled = false;
+        }
+      },
+      "",
+    );
+    field.onkeydown = (event) => {
+      if (event.key === "Enter" && !event.repeat && !event.isComposing) send.click();
+    };
+    panel.append(row(field, send));
+  }
+  panel.append(
+    button(t("keyboard-return"), () => {
+      if (confirm(t("keyboard-handover"))) return command("useBoard", anchor);
+    }),
+  );
+}
+
 /** What the player may ask of the game. @param {State} s */
 function commands(s) {
   const controls = row();
@@ -142,6 +187,7 @@ async function live() {
   const s = game();
   const key = JSON.stringify([
     s.id,
+    s.keyboard,
     s.fen,
     s.expected,
     s.actual,
@@ -160,6 +206,7 @@ async function live() {
   drawn = drawing;
   position(s);
   if (s.guest || s.online) return;
+  moveSource(s);
   const controls = commands(s);
   panel.append(controls);
   for (const line of s.lines || []) panel.append(node("p", line));

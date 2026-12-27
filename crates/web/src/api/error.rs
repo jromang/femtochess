@@ -38,6 +38,10 @@ pub enum WebError {
     BoardBusy,
     #[error("no electronic board is connected")]
     BoardDisconnected,
+    #[error("the physical position does not match the game")]
+    BoardMismatch,
+    #[error("the move is not legal in this position")]
+    IllegalMove,
 
     // ---- The device ----
     #[error("the device has no such part")]

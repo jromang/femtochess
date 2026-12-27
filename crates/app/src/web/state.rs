@@ -49,6 +49,7 @@ impl App {
             human: side(s.human()),
             online: s.remote(),
             guest: spectator,
+            keyboard: None,
             player_name: if spectator || s.remote() {
                 None
             } else {
@@ -92,6 +93,7 @@ impl App {
     /// What only the paired browser is told.
     fn add_players_state(&self, state: &mut State) {
         let s = &self.session;
+        state.keyboard = self.keyboard_available().then(|| self.keyboard_active());
         state.switch_sides = Some(self.ui.switches_sides() && s.can_switch_sides());
         state.move_now = Some(self.ui.moves_now() && s.phase() == Phase::EngineThinking);
         state.connected = Some(self.board.occupancy().is_some() || !s.board_lost());
@@ -108,6 +110,11 @@ impl App {
             state.actual = s.actual_board().map(ToString::to_string);
         }
         state.expected = Some(s.expected_board().to_string());
+        if self.keyboard_active() {
+            state.connected = Some(true);
+            state.occupied = None;
+            state.calibration = None;
+        }
         if let Phase::EngineMoveToPlay(m) = s.phase() {
             let position = s.game().current().clone();
             state.pending = Some(SanPlus::from_move(position, m).to_string());

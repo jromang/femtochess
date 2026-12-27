@@ -68,6 +68,10 @@ pub struct State {
     pub human: Side,
     pub online: bool,
     pub guest: bool,
+    /// Omitted for spectators and for activities that do not accept local moves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub keyboard: Option<bool>,
     /// Local library and revision, visible to the paired browser only.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]

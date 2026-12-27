@@ -13,6 +13,9 @@ use super::{Profile, Sound, Talk, Tutor};
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Question {
+    Diagnostics {
+        before: Option<u32>,
+    },
     /// The player's ratings.
     Progress,
     IsLegal {

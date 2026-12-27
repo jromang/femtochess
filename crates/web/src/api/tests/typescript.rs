@@ -58,6 +58,7 @@ fn declarations() -> String {
         text: HEADER.to_owned(),
     };
     all.add::<Question>()
+        .add::<super::super::Calibration>()
         .add::<CommandRequest>()
         .add::<Anchor>()
         .add::<Confirmation>()
@@ -65,6 +66,11 @@ fn declarations() -> String {
         .add::<Command>()
         .add::<Training>()
         .add::<TrainedSide>()
+        .add::<super::super::Subsystem>()
+        .add::<super::super::Severity>()
+        .add::<super::super::Diagnostic>()
+        .add::<super::super::LogEntry>()
+        .add::<super::super::LogPage>()
         .add::<Answer>()
         .add::<ErrorBody>()
         .add::<WebError>();

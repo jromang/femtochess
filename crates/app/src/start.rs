@@ -147,6 +147,7 @@ impl App {
             sound,
             records,
             player_change: None,
+            archive: crate::diagnostics::Archive::default(),
             card,
             clocks: Clocks::ready(parts.clock, parts.uptime),
             services,

@@ -29,6 +29,7 @@ export default {
   "board-matches": "Posizione corretta",
   "board-unreachable": "La scacchiera non risponde",
   "book": "Libro",
+  "calibrate-certabo": "Certabo sta riconoscendo i pezzi. Disponili nella posizione iniziale. Se hai donne aggiuntive, mettile in d3 e d6.",
   "cancel-analysis": "Annulla analisi",
   "card-failed": "Impossibile leggere o scrivere la scheda",
   "castling": "Arrocco",

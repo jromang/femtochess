@@ -49,6 +49,15 @@ fn main() {
     let mut lines = None;
     let mut device = match scenario.as_deref() {
         None => real_time(Setup::on(&card)).play(),
+        Some("diagnostics") => {
+            use femtochess_app::diagnostics;
+            diagnostics::start();
+            for index in 1..=140 {
+                diagnostics::memory(index, index, index);
+            }
+            card.write("logs/diagnostics.json", br#"[{"seconds":1,"event":{"site":{"severity":"warning","line":145,"subsystem":"network"}},"private":"private-net"}]"#);
+            real_time(Setup::on(&card)).start()
+        }
         Some("progress") => {
             add_progress(&card);
             real_time(Setup::on(&card)).play()

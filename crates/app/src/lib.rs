@@ -31,6 +31,7 @@ mod activity;
 mod board_io;
 mod card;
 mod clocks;
+pub mod diagnostics;
 mod engines;
 mod games;
 mod journal;
@@ -269,6 +270,7 @@ pub struct App {
     /// The player's files on the card, and the store.
     records: Records,
     player_change: Option<players::Pending>,
+    archive: diagnostics::Archive,
     card: card::OpenFiles,
     clocks: Clocks,
     threads: Arc<dyn Threads>,
@@ -541,5 +543,6 @@ impl App {
         self.tutor_tick();
         self.light_board();
         self.sound.tick();
+        self.archive_diagnostics();
     }
 }

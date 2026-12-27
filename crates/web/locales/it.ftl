@@ -39,6 +39,7 @@ board-busy = Attendi che la scacchiera sia libera
 occupancy-only = Sono rilevate solo le case occupate. Controlla pezzi e colori.
 physical-board = Scacchiera fisica
 board-disconnected = Scacchiera scollegata
+calibrate-certabo = Certabo sta riconoscendo i pezzi. Disponili nella posizione iniziale. Se hai donne aggiuntive, mettile in d3 e d6.
 show-solution = Mostra soluzione
 no-games = Nessuna partita
 random = Casuale

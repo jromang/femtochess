@@ -29,6 +29,7 @@ export default {
   "board-matches": "Board matches",
   "board-unreachable": "The board does not answer",
   "book": "Book",
+  "calibrate-certabo": "Certabo is learning the pieces. Set up the starting position. If you have spare queens, place them on d3 and d6.",
   "cancel-analysis": "Cancel analysis",
   "card-failed": "The card cannot be read or written",
   "castling": "Castling",

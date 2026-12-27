@@ -29,6 +29,7 @@ export default {
   "board-matches": "Opstelling klopt",
   "board-unreachable": "Het bord antwoordt niet",
   "book": "Boek",
+  "calibrate-certabo": "Certabo leert de stukken herkennen. Zet de stukken in de beginstelling. Plaats eventuele extra dames op d3 en d6.",
   "cancel-analysis": "Analyse annuleren",
   "card-failed": "De kaart kan niet worden gelezen of beschreven",
   "castling": "Rokade",

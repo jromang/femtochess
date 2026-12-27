@@ -136,6 +136,7 @@ export default {
   "lichess-unreachable": "Connexion à Lichess impossible",
   "live": "Direct",
   "live-game": "Partie en direct",
+  "loading-programs": "Chargement des ordinateurs d’échecs…",
   "local-players": "Joueurs locaux",
   "maia-elo": "Elo de Maia",
   "main-line": "Sans annotations",

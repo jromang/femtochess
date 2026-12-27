@@ -810,6 +810,23 @@ test("the player's own words are never translated", async (t) => {
 
 // ---- The vintage collection ----
 
+test("the vintage page explains the wait for the catalogue", async (t) => {
+  const device = new Device();
+  const fetch = device.fetch;
+  const { promise, resolve } = Promise.withResolvers();
+  device.fetch = async (url, options) => {
+    if (options?.body?.includes?.('"programs"')) await promise;
+    return fetch(url, options);
+  };
+  const page = await open(t, { device });
+  await page.click("{vintage}");
+  assert.equal(page.$('#page [role="status"]')?.textContent, page.words["loading-programs"]);
+  resolve();
+  await page.settle();
+  assert.equal(page.$('#page [role="status"]'), null);
+  assert.equal(page.$$("article").length, 2);
+});
+
 test("the vintage collection is filtered, and a favourite kept", async (t) => {
   const page = await open(t);
   await page.click("{vintage}");

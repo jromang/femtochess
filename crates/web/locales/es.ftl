@@ -286,6 +286,7 @@ errors-per-game = Errores señalados por partida
 annotated-games = Partidas anotadas
 
 ## The vintage collection
+loading-programs = Cargando equipos de ajedrez…
 
 installed = Instalados
 favourites = Favoritos

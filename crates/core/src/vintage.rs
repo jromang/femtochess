@@ -23,6 +23,9 @@ pub struct VintageProgram {
     pub maker: &'static str,
     /// Who wrote the program, short (empty if unknown).
     pub author: &'static str,
+    /// The engine's processor family, absent for a native algorithm.
+    pub processor: Option<&'static str>,
+    pub built_in: bool,
     pub year: u16,
     /// Its strength, if rated.
     pub elo: Option<u16>,

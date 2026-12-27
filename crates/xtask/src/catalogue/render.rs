@@ -70,13 +70,15 @@ fn program(machine: &Machine) -> String {
     let has = |key| machine.keys.contains(&key);
     format!(
         "VintageProgram {{ set: {:?}, family: {:?}, name: {:?}, maker: {:?}, author: {:?}, \
-         year: {}, elo: {:?}, levels: {levels}, first_level: {}, \
+         processor: {:?}, built_in: {}, year: {}, elo: {:?}, levels: {levels}, first_level: {}, \
          keys: Keys {{ move_now: {}, sides: {} }} }}",
         machine.set,
         machine.family(),
         machine.shown(),
         machine.maker,
         machine.author,
+        machine.processor,
+        machine.built_in,
         machine.year,
         machine.elo,
         machine.first_level,

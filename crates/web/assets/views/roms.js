@@ -1,4 +1,4 @@
-import { catalogue, forgetPrograms, hasPrograms, installRom, knownRoms } from "../api.js";
+import { catalogue, forgetPrograms, hasPrograms, installRom, knownRoms, playable } from "../api.js";
 import { hex } from "../backup.js";
 import { button, input, modal, node, onceClosed, row, run, title } from "../dom.js";
 import { Refusal } from "../errors.js";
@@ -75,7 +75,7 @@ export async function romImporter() {
     const chips = new Map(found.map(({ rom, bytes }) => [rom.sha256, bytes]));
     results.replaceChildren();
     say(`${chips.size} ROMs`);
-    const programs = (await catalogue()).filter((m) => m.installed);
+    const programs = (await catalogue()).filter(playable);
     const installed = new Set(programs.map((m) => m.archive));
     // Several sets may share a chip, which is found once.
     const sets = new Set(roms.filter((r) => chips.has(r.sha256)).map((r) => r.set));

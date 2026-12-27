@@ -287,6 +287,11 @@ annotated-games = Parties annotées
 
 ## The vintage collection
 loading-programs = Chargement des ordinateurs d’échecs…
+processor = Processeur
+rom-builtin = Intégré
+rom-complete = ROM complètes
+rom-incomplete = ROM incomplètes ou endommagées
+rom-missing = ROM absentes
 
 installed = Installés
 favourites = Favoris

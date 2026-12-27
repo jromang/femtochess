@@ -34,14 +34,16 @@ pub(super) struct Companion {
     port: u16,
     /// The cartridges of the card whose archive verified.
     cartridges: BTreeSet<&'static str>,
+    incomplete: BTreeSet<&'static str>,
 }
 
 impl Companion {
-    pub(super) fn new(port: Option<u16>, cartridges: BTreeSet<&'static str>) -> Companion {
+    pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
             server: None,
             port: port.unwrap_or(femtochess_web::PORT),
-            cartridges,
+            cartridges: offered.modules.clone(),
+            incomplete: std::mem::take(&mut offered.incomplete),
         }
     }
 }
@@ -573,6 +575,7 @@ impl App {
 
     /// Offers the machines and cartridges of a ROM that has just come on the card.
     fn rom_installed(&mut self, set: &str) {
+        self.web.incomplete.remove(set);
         let mut installed = self.ui.installed_programs().to_vec();
         for &program in engines::rom_programs() {
             if rom::archive_set(program) == set && !installed.iter().any(|id| id == program) {
@@ -587,6 +590,7 @@ impl App {
         let offered = rom_cache::Offered {
             programs: installed,
             modules: self.web.cartridges.clone(),
+            ..Default::default()
         };
         let modules = engines::vintage_modules(&offered);
         self.tell(HostEvent::Found(Found::VintageModules(modules)));

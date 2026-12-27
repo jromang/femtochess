@@ -312,11 +312,16 @@ export type Program = { id: string,
 /**
  * The set of the ROM archive that it needs.
  */
-archive: string, name: string, maker: string, author: string, year: number, elo: number | null, installed: boolean,
+archive: string, name: string, maker: string, author: string, year: number, elo: number | null, processor: string | null, availability: Availability,
 /**
  * The cartridges on the card that it takes.
  */
 modules: Array<string>, };
+
+/**
+ * The result of the card scan or the last successful import.
+ */
+export type Availability = "builtIn" | "complete" | "incomplete" | "missing";
 
 /**
  * The updates, as the device's screen shows them.

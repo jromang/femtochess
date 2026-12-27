@@ -287,6 +287,11 @@ annotated-games = Partidas anotadas
 
 ## The vintage collection
 loading-programs = Cargando equipos de ajedrez…
+processor = Procesador
+rom-builtin = Integrado
+rom-complete = ROM completas
+rom-incomplete = ROM incompletas o dañadas
+rom-missing = Faltan ROM
 
 installed = Instalados
 favourites = Favoritos

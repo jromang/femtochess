@@ -19,7 +19,8 @@ const PROGRAMS = [
     year: 1976,
     elo: 900,
     author: "Peter Jennings",
-    installed: true,
+    processor: "6502",
+    availability: "builtIn",
     levels: [],
     modules: [],
   },
@@ -30,7 +31,8 @@ const PROGRAMS = [
     year: 1987,
     elo: 1900,
     author: "Ed Schröder",
-    installed: true,
+    processor: "65C02",
+    availability: "complete",
     levels: ["1 · 5 s", "2 · 15 s", "3 · 30 s"],
     modules: ["hg440"],
   },
@@ -41,7 +43,8 @@ const PROGRAMS = [
     year: 1981,
     elo: null,
     author: "David Levy",
-    installed: false,
+    processor: "6502",
+    availability: "missing",
     levels: ["1", "2"],
     modules: [],
   },
@@ -298,7 +301,9 @@ export class Device {
           archive: p.id,
         }));
       case "levels":
-        return PROGRAMS.find((p) => p.id === program && p.installed).levels;
+        return PROGRAMS.find(
+          (p) => p.id === program && ["complete", "builtIn"].includes(p.availability),
+        ).levels;
       case "isLegal":
         return /k/.test(fen) && /K/.test(fen) && !/4R3\/4K3 w/.test(fen);
       case "progress":

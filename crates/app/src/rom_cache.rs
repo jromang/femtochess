@@ -55,6 +55,7 @@ fn read_index(card: &FolderFiles, max: usize) -> io::Result<BTreeSet<Key>> {
 pub(crate) struct Offered {
     pub programs: Vec<String>,
     pub modules: BTreeSet<&'static str>,
+    pub incomplete: BTreeSet<&'static str>,
 }
 
 pub(crate) fn vintages(
@@ -77,7 +78,12 @@ fn scan(
     mut verify: impl FnMut(&str) -> bool,
 ) -> Offered {
     let start = Instant::now();
-    let mut names = vec!["turochamp".to_string(), "microchess".to_string()];
+    let mut names: Vec<_> = femtochess_core::vintage::PROGRAMS
+        .iter()
+        .filter(|machine| machine.built_in)
+        .map(|machine| machine.set.to_owned())
+        .collect();
+    let mut incomplete = BTreeSet::new();
     let programs = rom_programs();
     progress(0, programs.len());
     // Scripted simulator runs leave the card untouched. Never follow a host
@@ -99,7 +105,7 @@ fn scan(
     let mut next = BTreeSet::new();
     let mut hits = 0;
     let mut checked = 0;
-    let mut on_card = |set: &str| {
+    let mut on_card = |set: &'static str| {
         let archive = archive_set(set);
         let metadata = match &files {
             Some(entries) => entries.get(archive).copied(),
@@ -118,6 +124,9 @@ fn scan(
         }
         checked += 1;
         let present = verify(set);
+        if !present && metadata.is_some() {
+            incomplete.insert(archive);
+        }
         if let Some(id) = id.filter(|_| present) {
             next.insert(id);
         }
@@ -150,6 +159,7 @@ fn scan(
     Offered {
         programs: names,
         modules,
+        incomplete,
     }
 }
 

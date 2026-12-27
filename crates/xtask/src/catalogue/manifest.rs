@@ -9,7 +9,7 @@ use std::path::Path;
 
 const FOLDER: &str = "catalogue";
 
-/// The three files of the manifest, whose references to one another hold.
+/// The files of the manifest, whose references to one another hold.
 #[derive(Clone, Debug)]
 pub(super) struct Catalogue {
     pub sockets: BTreeMap<String, Vec<String>>,
@@ -47,6 +47,8 @@ pub(super) struct Cartridge {
 #[serde(deny_unknown_fields)]
 pub(super) struct Machine {
     pub set: String,
+    #[serde(skip)]
+    pub processor: Option<String>,
     pub name: String,
     pub year: u16,
     #[serde(default = "yes")]
@@ -192,7 +194,9 @@ pub(super) struct RomFile {
 
 /// Reads the manifest under the repository's root; fails with everything that is wrong in it.
 pub(super) fn read(root: &Path) -> Result<Catalogue> {
-    let machines: MachinesFile = parse(root, "machines.toml")?;
+    let mut machines: MachinesFile = parse(root, "machines.toml")?;
+    let processors: Processors = parse(root, "processors.toml")?;
+    processors.assign(&mut machines.machine)?;
     let roms: RomsFile = parse(root, "roms.toml")?;
     let catalogue = Catalogue {
         sockets: machines.sockets,
@@ -206,6 +210,38 @@ pub(super) fn read(root: &Path) -> Result<Catalogue> {
         bail!("in {FOLDER}/:\n  {}", problems.join("\n  "));
     }
     Ok(catalogue)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Processors {
+    native: Vec<String>,
+    family: BTreeMap<String, Vec<String>>,
+}
+
+impl Processors {
+    fn assign(self, machines: &mut [Machine]) -> Result<()> {
+        let mut left: BTreeMap<_, _> = machines
+            .iter_mut()
+            .map(|machine| (machine.set.as_str(), &mut machine.processor))
+            .collect();
+        let families = self.family.into_iter().map(|(cpu, sets)| (Some(cpu), sets));
+        for (cpu, sets) in families.chain([(None, self.native)]) {
+            if cpu.as_ref().is_some_and(|name| name.trim().is_empty()) {
+                bail!("empty processor family");
+            }
+            for set in sets {
+                let slot = left
+                    .remove(set.as_str())
+                    .with_context(|| format!("unknown or repeated processor entry for {set}"))?;
+                slot.clone_from(&cpu);
+            }
+        }
+        if let Some(set) = left.keys().next() {
+            bail!("missing processor entry for {set}");
+        }
+        Ok(())
+    }
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(root: &Path, name: &str) -> Result<T> {

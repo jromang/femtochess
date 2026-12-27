@@ -287,6 +287,11 @@ annotated-games = Kommentierte Partien
 
 ## The vintage collection
 loading-programs = Schachcomputer werden geladen…
+processor = Prozessor
+rom-builtin = Integriert
+rom-complete = Vollständiger ROM-Satz
+rom-incomplete = Unvollständiger oder beschädigter ROM-Satz
+rom-missing = Fehlender ROM-Satz
 
 installed = Installiert
 favourites = Favoriten

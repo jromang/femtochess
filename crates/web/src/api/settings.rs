@@ -181,6 +181,17 @@ pub struct PlayerChoice {
     pub games: u32,
 }
 
+/// The result of the card scan or the last successful import.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Availability {
+    BuiltIn,
+    Complete,
+    Incomplete,
+    Missing,
+}
+
 /// A vintage program.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -193,7 +204,8 @@ pub struct Program {
     pub author: &'static str,
     pub year: u16,
     pub elo: Option<u16>,
-    pub installed: bool,
+    pub processor: Option<&'static str>,
+    pub availability: Availability,
     /// The cartridges on the card that it takes.
     pub modules: Vec<&'static str>,
 }

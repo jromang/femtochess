@@ -177,6 +177,30 @@ test("finds known ROMs in zips within zips, by their SHA-256", async () => {
   assert.equal((await scanRoms(new Blob([outer]), liar)).length, 0);
 });
 
+test("a stored inner archive is checked and scanned in slices on a phone", async () => {
+  const rom = bytes("synthetic chip");
+  const known = [{ size: rom.length, crc32: crc32(rom).toString(16), sha256: await sha256Hex(rom) }];
+  const inner = zip([
+    { path: "unrelated.dat", bytes: new Uint8Array(3 * 1024 * 1024) },
+    { path: "part.bin", bytes: rom },
+  ]);
+  const archive = zip([{ path: "machine.zip", bytes: inner }]);
+  let largest = 0;
+  class PhoneFile extends Blob {
+    slice(start, end) {
+      const part = super.slice(start, end);
+      largest = Math.max(largest, part.size);
+      return part;
+    }
+  }
+  const [found] = await scanRoms(new PhoneFile([archive]), known);
+  assert.deepEqual(found.bytes, rom);
+  assert.ok(largest <= 256 * 1024, `largest read: ${largest}`);
+  // Damage a byte outside the chip. Its own hash still matches, the containing ZIP's CRC does not.
+  archive[100] ^= 1;
+  assert.deepEqual(await scanRoms(new Blob([archive]), known), []);
+});
+
 const hash = "ab".repeat(20);
 const tracker = encodeURIComponent("wss://tracker.example.org/announce");
 const magnet = `magnet:?xt=urn:btih:${hash}&tr=${tracker}`;

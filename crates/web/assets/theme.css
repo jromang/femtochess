@@ -1,4 +1,12 @@
 :root {
+  --light-square: #f2ecd9;
+  --dark-square: #739889;
+  --square-label: #284840;
+  --selected-square: #f6c75d;
+  --correction: #e49648;
+  --board-focus: #224eb0;
+  --plot-dark: #243935;
+  --plot-line: #159179;
   --accent: #19614f;
   --accent-hover: #0a4739;
   --bg: #f4f6f2;
@@ -9,6 +17,41 @@
   --border: #c9d5ce;
   --accent-text: white;
   --standard-border-radius: 9px;
+}
+:root[data-theme="slate"] {
+  --accent: #244e82;
+  --accent-hover: #12355f;
+  --bg: #f0f4f9;
+  --accent-bg: #dce7f4;
+  --text: #132339;
+  --text-light: #465e79;
+  --border: #bdcfe1;
+  --light-square: #e4edf7;
+  --dark-square: #7895bd;
+  --square-label: #122f52;
+  --selected-square: #ffda7a;
+  --correction: #bd4d14;
+  --board-focus: #492069;
+  --plot-dark: #19283c;
+  --plot-line: #538bcd;
+}
+:root[data-theme="walnut"] {
+  --accent: #7b4320;
+  --accent-hover: #552809;
+  --bg: #f8f3eb;
+  --paper: #fffcf6;
+  --accent-bg: #f4e3d2;
+  --text: #35251e;
+  --text-light: #745a49;
+  --border: #dac5af;
+  --light-square: #f8e6c6;
+  --dark-square: #b28660;
+  --square-label: #42220f;
+  --selected-square: #fadc66;
+  --correction: #8d2923;
+  --board-focus: #123860;
+  --plot-dark: #35251e;
+  --plot-line: #b37547;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -21,6 +64,28 @@
     --accent-text: #102622;
     --accent-bg: #2b3d3a;
     --border: #384b47;
+  }
+  :root[data-theme="slate"] {
+    --bg: #101926;
+    --paper: #19283c;
+    --text: #edf5ff;
+    --text-light: #b6c8df;
+    --accent: #a7cdfc;
+    --accent-hover: #c9e2ff;
+    --accent-text: #11233f;
+    --accent-bg: #293e59;
+    --border: #415975;
+  }
+  :root[data-theme="walnut"] {
+    --bg: #211a16;
+    --paper: #33261e;
+    --text: #fff3e4;
+    --text-light: #dbc3a9;
+    --accent: #f8c48a;
+    --accent-hover: #ffdfb6;
+    --accent-text: #331e12;
+    --accent-bg: #503b2b;
+    --border: #6a503c;
   }
 }
 body {
@@ -324,10 +389,10 @@ dialog {
   min-height: 0;
   border: 0;
   border-radius: 0;
-  background: #f2ecd9;
+  background: var(--light-square);
 }
 :is(#board, .mini-board) .dark {
-  background: #739889;
+  background: var(--dark-square);
 }
 .piece {
   display: block;
@@ -338,24 +403,25 @@ dialog {
   pointer-events: none;
 }
 #board .selected {
-  background: #f6c75d;
+  background: var(--selected-square);
 }
 #board .changed {
-  box-shadow: inset 0 0 0 0.5cqw #e49648;
+  box-shadow: inset 0 0 0 0.5cqw var(--correction);
 }
 #board .square:focus-visible {
-  outline: 3px solid #224eb0;
+  outline: 3px solid var(--board-focus);
   outline-offset: -3px;
 }
 .square small {
   position: absolute;
   font: bold 1.9cqw / 1 var(--sans-font);
-  color: #284840;
+  color: var(--square-label);
   top: 5%;
   left: 5%;
 }
-.dark small {
+.dark:not(.selected) small {
   color: white;
+  text-shadow: 0 1px 2px black;
 }
 .side {
   justify-content: space-between;
@@ -372,6 +438,12 @@ dialog {
 .side.running b {
   background: var(--accent);
   color: var(--accent-text);
+}
+.side.urgent b {
+  background: #a51422;
+  color: white;
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
 }
 #panel {
   min-width: 0;
@@ -578,10 +650,10 @@ body.clock #topSide {
 }
 .palette button {
   padding: 0;
-  background: #f2ecd9;
+  background: var(--light-square);
 }
 .palette button[aria-pressed="true"] {
-  background: #f6c75d;
+  background: var(--selected-square);
   border-color: #995400;
 }
 .palette .piece {
@@ -597,7 +669,7 @@ body.clock #topSide {
 .corrections {
   font-weight: 600;
   color: var(--text);
-  border-left: 4px solid #e49648;
+  border-left: 4px solid var(--correction);
   padding-left: 0.75em;
 }
 @media (max-width: 540px) {

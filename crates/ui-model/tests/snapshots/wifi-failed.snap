@@ -15,5 +15,6 @@ Wifi(
                 command: WifiCancel,
             },
         ],
+        palettes: [],
     },
 )

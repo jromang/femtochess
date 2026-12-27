@@ -211,7 +211,11 @@ fn in_the_settings(view: &View) -> Vec<Command> {
             commands.extend(row(v.tiles.len(), C::PickBook));
             commands
         }
-        View::Wifi(v) => of_actions(&v.actions),
+        View::Wifi(v) => {
+            let mut actions = of_actions(&v.actions);
+            actions.extend(row(v.palettes.len(), Command::PickWebTheme));
+            actions
+        }
         View::TimeZones(v) => {
             let mut commands = of_items(&v.items);
             commands.extend(Region::ALL.map(C::TimeZoneRegion));

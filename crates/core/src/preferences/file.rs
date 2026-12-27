@@ -17,6 +17,14 @@ use crate::commands::Mode;
 use crate::personal::{Named, Problem, Record, by_name, checked};
 use crate::zones;
 
+impl Named for super::WebTheme {
+    const ALL: &'static [Self] = &Self::ALL;
+
+    fn name(self) -> &'static str {
+        self.key()
+    }
+}
+
 impl Named for Opponent {
     const ALL: &'static [Opponent] = &[Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
 
@@ -231,6 +239,8 @@ struct Device {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct Screens {
+    #[serde(with = "by_name")]
+    web_theme: super::WebTheme,
     #[serde(deserialize_with = "language")]
     language: String,
 }
@@ -417,6 +427,7 @@ impl From<&Preferences> for File {
                 time_format: prefs.time_format,
             },
             ui: Screens {
+                web_theme: prefs.web_theme,
                 language: prefs.language.clone(),
             },
         }
@@ -457,6 +468,7 @@ impl From<File> for Preferences {
             voice: named(sound.voice, NO_VOICE),
             speak: sound.speak,
             language: ui.language,
+            web_theme: ui.web_theme,
             book: named(game.book, NO_BOOK),
             human_time: game.human_time,
             online_rated: online.rated,
@@ -478,8 +490,8 @@ impl From<File> for Preferences {
 }
 
 /// The file as the player reads it, each key with what it takes and without its value.
-fn layout() -> String {
-    format!(
+fn layout(theme: super::WebTheme) -> String {
+    let mut layout = format!(
         "\
 # FemtoChess settings. A wrong value falls back to its default.
 
@@ -525,7 +537,12 @@ time_format =  # auto (as the language) | 24 | 12
 [ui]
 language =  # en | fr | de | nl | es | it
 "
-    )
+    );
+    // Keep the default settings file byte-compatible with released firmware.
+    if theme != super::WebTheme::default() {
+        layout.push_str("web_theme =  # palette for connected browsers\n");
+    }
+    layout
 }
 
 impl Preferences {
@@ -548,7 +565,7 @@ impl Preferences {
         let values = File::from(self).to_table();
         let mut text = String::new();
         let mut section = None;
-        for line in layout().lines() {
+        for line in layout(self.web_theme).lines() {
             if let Some((name, _)) = line.strip_prefix('[').and_then(|l| l.split_once(']')) {
                 section = values.get(name);
             }

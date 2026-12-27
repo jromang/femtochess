@@ -1676,6 +1676,10 @@ city-pacific-tahiti = Tahiti
 city-africa-tunis = Tunisi
 city-etc-utc = UTC
 
+palette-green = Verde
+palette-slate = Ardesia
+palette-walnut = Noce
+
 local-player = Giocatore locale
 player-locked = Termina l’attività
 temporary-guest = Senza salvataggio

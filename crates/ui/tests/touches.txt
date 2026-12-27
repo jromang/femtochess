@@ -401,6 +401,9 @@ wifi-failed
     WifiCancel: 80
 web
     CloseSettings: 9
+    PickWebTheme(0): 18
+    PickWebTheme(1): 18
+    PickWebTheme(2): 18
     ToggleWeb: 80
 computers
     CancelPairing: 100

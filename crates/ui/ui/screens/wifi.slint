@@ -1,11 +1,13 @@
 // Wi-Fi, and the pages of the Web: a QR code, what to do, the buttons.
 
 import { Theme, TextSize, Space } from "../theme.slint";
-import { ActionData, QrData } from "../types.slint";
+import { ActionData, QrData, ChoiceData } from "../types.slint";
+import { SegmentButton } from "../components/buttons.slint";
 import { ActionBar, TitleBar } from "../components/bars.slint";
 import { QrCode } from "../components/icons.slint";
 
 export struct WifiData {
+    palettes: [ChoiceData],
     title: string,
     qr: QrData,
     headline: string,
@@ -17,6 +19,7 @@ export struct WifiData {
 }
 
 export global WifiTouches {
+    callback pick-theme(int);
     callback back();
     callback pick-action(int);
 }
@@ -63,6 +66,27 @@ export component WifiScreen inherits VerticalLayout {
                 color: Theme.text;
                 wrap: word-wrap;
             }
+        }
+    }
+    if root.wifi.palettes.length > 0: HorizontalLayout {
+        height: 74px;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-bottom: Space.small;
+        spacing: Space.small;
+        for palette[i] in root.wifi.palettes: SegmentButton {
+            text: palette.label;
+            selected: palette.selected;
+            horizontal-stretch: 1;
+            Rectangle {
+                x: Space.snug;
+                y: parent.height - Space.medium;
+                width: parent.width - 2 * Space.snug;
+                height: Space.tight;
+                border-radius: self.height / 2;
+                background: i == 0 ? Theme.green : i == 1 ? Theme.blue : Theme.dark-last;
+            }
+            clicked => { WifiTouches.pick-theme(i); }
         }
     }
     if root.wifi.actions.length > 0: ActionBar {

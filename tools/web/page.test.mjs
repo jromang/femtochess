@@ -106,6 +106,11 @@ test("the clocks run between two updates", async (t) => {
   assert.equal(page.text("#topSide b"), "0:05");
   assert.match(page.text("#topSide"), /Maia/);
   assert.ok(page.$("#bottomSide").classList.contains("running"));
+  assert.ok(!page.$("#topSide").classList.contains("urgent"));
+  page.device.push({ running: 1, theme: "slate" });
+  await page.advance(200);
+  assert.ok(page.$("#topSide").classList.contains("urgent"));
+  assert.equal(page.document.documentElement.dataset.theme, "slate");
   await page.click("{clock}");
   assert.ok(page.document.body.classList.contains("clock"));
   page.$("#table").click();

@@ -199,6 +199,27 @@ impl TutorLevel {
     }
 }
 
+/// The colour scheme for all browsers paired with this device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WebTheme {
+    #[default]
+    Green,
+    Slate,
+    Walnut,
+}
+
+impl WebTheme {
+    pub const ALL: [Self; 3] = [Self::Green, Self::Slate, Self::Walnut];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Green => "green",
+            Self::Slate => "slate",
+            Self::Walnut => "walnut",
+        }
+    }
+}
+
 /// How the time is written: 24-hour or 12-hour, by default as the language writes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TimeFormat {
@@ -279,6 +300,7 @@ pub struct Preferences {
     pub speak: Speak,
     /// The screens' language: "en", "fr", "de", "nl", "es" or "it" (another is read as English).
     pub language: String,
+    pub web_theme: WebTheme,
     /// Opening book for the engines other than Maia (which plays its own openings): a file of
     /// `books/engine/` on the card, or none.
     pub book: Option<String>,
@@ -413,6 +435,7 @@ impl Default for Preferences {
             voice: Some("en-m".to_string()),
             speak: Speak::Opponent,
             language: "en".to_string(),
+            web_theme: WebTheme::default(),
             book: Some(DEFAULT_BOOK.to_string()),
             human_time: true,
             online_rated: false,

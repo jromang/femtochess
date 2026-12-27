@@ -1849,6 +1849,10 @@ city-pacific-tahiti = Tahiti
 city-africa-tunis = Tunis
 city-etc-utc = UTC
 
+palette-green = Green
+palette-slate = Slate
+palette-walnut = Walnut
+
 local-player = Local player
 player-locked = Finish the activity first
 temporary-guest = No games saved

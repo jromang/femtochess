@@ -87,6 +87,10 @@ class GameAnalysis {
     chart.setAttribute("aria-label", t("evaluation-for-white"));
     chart.setAttribute("aria-valuemin", "0");
     chart.setAttribute("aria-valuemax", String(last));
+    chart.addEventListener("palettechange", () => {
+      const { points, moves, selected } = this;
+      plot(paper(chart), points, moves.length, selected, turningPoints(moves, points));
+    });
     /** @param {number} ply */
     const jump = (ply) => {
       const focus = document.activeElement === chart;

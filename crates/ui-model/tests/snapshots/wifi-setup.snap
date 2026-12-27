@@ -1,5 +1,6 @@
 ---
 source: crates/ui-model/tests/snapshots.rs
+assertion_line: 18
 ---
 Wifi(
     WifiView {
@@ -47,5 +48,6 @@ Wifi(
                 command: WifiCancel,
             },
         ],
+        palettes: [],
     },
 )

@@ -25,6 +25,7 @@ impl App {
         let now = self.now();
         let remaining = |c| s.clock().remaining(c, now).as_millis() as u64;
         let mut state = State {
+            theme: self.ui.preferences().web_theme.key(),
             id: s.game_id(),
             ply: g.ply_count(),
             fen: Fen::from_position(g.current(), EnPassantMode::Always).to_string(),

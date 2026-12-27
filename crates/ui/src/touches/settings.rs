@@ -43,6 +43,7 @@ fn lists(d: &DeviceWindow, touches: &Touches) {
     books.on_pick_book(touches.pick(|i| Some(Command::PickBook(i))));
 
     let wifi = d.global::<WifiTouches>();
+    wifi.on_pick_theme(touches.pick(|i| Some(Command::PickWebTheme(i))));
     wifi.on_back(touches.on(Command::CloseSettings));
     wifi.on_pick_action(touches.pick_as_shown(|view, i| match view {
         View::Wifi(v) => action(&v.actions, i),

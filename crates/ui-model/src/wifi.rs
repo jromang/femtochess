@@ -19,6 +19,7 @@ pub struct WifiView {
     /// The text says what went wrong.
     pub problem: bool,
     pub actions: Vec<Action>,
+    pub palettes: Vec<crate::Choice>,
 }
 
 /// The settings list's line.
@@ -65,6 +66,7 @@ fn view(
         text,
         detail: String::new(),
         problem: false,
+        palettes: Vec::new(),
         actions,
     }
 }
@@ -212,7 +214,21 @@ impl Default for Network {
 impl Ui {
     pub(crate) fn web_page(&self) -> WifiView {
         let closed = || web_view(self.language(), None, None, false);
-        self.network.web.clone().unwrap_or_else(closed)
+        use femtochess_core::preferences::WebTheme;
+        let mut page = self.network.web.clone().unwrap_or_else(closed);
+        page.palettes = WebTheme::ALL
+            .into_iter()
+            .map(|theme| crate::Choice {
+                label: self.language().text(match theme {
+                    WebTheme::Green => "palette-green",
+                    WebTheme::Slate => "palette-slate",
+                    WebTheme::Walnut => "palette-walnut",
+                }),
+                enabled: true,
+                selected: self.prefs.web_theme == theme,
+            })
+            .collect();
+        page
     }
 
     /// News from the Wi-Fi.

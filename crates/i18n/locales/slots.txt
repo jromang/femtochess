@@ -36,6 +36,8 @@ alone 448 × 32 semibold × 3 · Confirmation
     share-enable share-confirm share-sending share-sent
 alone 448 × 24 regular × 4 · Consent and failures
     share-warning share-invalid share-unavailable share-not-saved
+alone 132 × 24 semibold × 1 · Browser palettes
+    palette-*
 alone 404 × 32 semibold × 1 · The title bar
     set-up-position lichess-ai voice-agreement voice-you voice-reviewing voice-asked voice-paused
 alone 288 × 32 semibold × 1 · The sounds' title, beside Try

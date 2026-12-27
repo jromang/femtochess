@@ -199,7 +199,7 @@ fn web_spectators_read_these_fields_and_no_other() {
         names,
         [
             "clock", "fen", "guest", "human", "id", "last", "online", "opening", "opponent",
-            "paused", "phase", "ply", "result", "running", "timed"
+            "paused", "phase", "ply", "result", "running", "theme", "timed"
         ]
     );
     assert_eq!(state["guest"], true);
@@ -338,6 +338,10 @@ fn web_settings_open_pair_and_revoke() {
         device
     };
     let mut device = on_port(port);
+    assert!(page(&device).palettes[0].selected);
+    device.touch(Command::PickWebTheme(1));
+    assert!(page(&device).palettes[1].selected);
+    assert!(device.web_server().is_none());
     assert_eq!(page(&device).actions[0].command, Command::ToggleWeb);
     assert!(page(&device).qr.is_none());
     device.touch(Command::ToggleWeb);
@@ -353,6 +357,7 @@ fn web_settings_open_pair_and_revoke() {
     assert!(device.web_server().is_none());
 
     let mut device = on_port(0);
+    assert!(page(&device).palettes[1].selected);
     device.touch(Command::ToggleWeb);
     let server = device.web_server().expect("started");
     let url = server.address.clone();
@@ -361,6 +366,10 @@ fn web_settings_open_pair_and_revoke() {
     assert!(open.qr.is_some() && !open.problem);
     assert_eq!(open.text, url);
     assert!(open.detail.ends_with(&code));
+    device.touch(Command::PickWebTheme(2));
+    assert_eq!(page(&device).qr, open.qr);
+    assert_eq!(device.state().theme, "walnut");
+    assert_eq!(device.state_for(true).theme, "walnut");
     let address = url
         .trim_start_matches("http://")
         .trim_end_matches('/')
@@ -372,6 +381,13 @@ fn web_settings_open_pair_and_revoke() {
     assert!(paired.qr.is_none());
     assert!(paired.detail.is_empty());
     assert_eq!(paired.text, url);
+    device.touch(Command::PickWebTheme(0));
+    assert_eq!(device.state().theme, "green");
+    assert!(
+        device
+            .web_server()
+            .is_some_and(femtochess_web::Server::paired)
+    );
     device.touch(Command::ToggleWeb);
     assert!(device.web_server().is_none());
     assert_ne!(page(&device).text, url);

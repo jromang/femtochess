@@ -62,6 +62,13 @@ async function receive(state) {
   }
   if (state.player) store.library = state.player;
   const previous = store.state;
+  if (!previous || previous.theme !== state.theme) {
+    document.documentElement.dataset.theme = state.theme;
+    // A canvas keeps the pixels drawn with the previous palette.
+    for (const canvas of document.querySelectorAll("canvas")) {
+      canvas.dispatchEvent(new Event("palettechange"));
+    }
+  }
   const returns = !previous || tries > 0;
   tries = 0;
   $("pair").hidden = true;

@@ -3,8 +3,8 @@
 use shakmaty::{Board, Chess, Color, Position};
 
 use super::{
-    T, announced, board_after, codes, finished, mv, recorded, recorded_board, search_id, to_play,
-    work,
+    T, announced, board_after, codes, finished, mv, recorded, recorded_board, search_id,
+    take_up_id, to_play, work,
 };
 use crate::board::{self, Orientation};
 use crate::commands::Mode;
@@ -146,10 +146,11 @@ fn a_replay_is_taken_over() {
     let effects = s.take_over(Mode::Normal, T(1000));
     assert!(!s.replaying() && s.game_id() != id);
     let history = effects.iter().find_map(|e| match e {
-        Effect::Search { history, .. } => Some(history.len()),
+        Effect::TakeUp { history, .. } => Some(history.len()),
         _ => None,
     });
     assert_eq!(history, Some(2), "the engine plays Black, knowing 1. e4");
+    let effects = s.on_game_taken_up(take_up_id(&effects), T(1000));
     assert_eq!(s.clock().running(), Some(Color::Black));
     assert!(s.game_in_progress().is_none(), "no move of its own yet");
     let reply = mv(s.game().current(), "c7c5");

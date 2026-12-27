@@ -23,6 +23,8 @@ game-start: Game →
 game: Game → 
 game-thinking: Game → 
 game-engine-lost: Game → 
+game-taking-up: Game → 
+game-not-taken-up: Game → 
 engine-move: EngineMove → 
 fix-board: FixBoard → 
 game-over: Game · over → 

@@ -4,9 +4,9 @@ use shakmaty::{Board, Chess, Color, Position};
 
 use crate::commands::Mode;
 use crate::game::GameEnd;
-use crate::session::{Aids, Effect, Note, Phase, Session, Settings};
+use crate::session::{Aids, Effect, Failure, Note, Phase, Session, Settings};
 
-use super::{T, board_after, codes, mv, search_id, work};
+use super::{T, board_after, codes, mv, search_id, take_up_id, work};
 
 /// The engine watching: the player plays both sides, every position is analysed, the clocks
 /// stand still, a takeback is one move; back to a game against the engine, it plays its side.
@@ -37,11 +37,12 @@ fn the_engine_watching() {
     s.undo(T(3000));
     assert_eq!(s.game().ply_count(), 1);
 
-    // Back to the engine: Black to move is the engine's side, it searches.
+    // Back to the engine: Black to move is the engine's side, it searches once it knows the moves
+    // that it did not choose.
     let effects = s.set_mode(Mode::Normal, T(4000));
     assert!(s.aids().hint, "Gaia's analysis was a help");
     assert!(matches!(effects.first(), Some(Effect::StopAnalysis)));
-    search_id(&effects);
+    search_id(&s.on_game_taken_up(take_up_id(&effects), T(4000)));
     assert_eq!(s.analysis_id(), None);
 }
 
@@ -201,11 +202,14 @@ fn a_failing_engine_does_not_resign() {
     let mut s = Session::new(Settings::default());
     s.on_board(&codes(&Board::new()), T(0));
     let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
-    assert!(!s.on_engine_failed(id + 1, T(1500)), "a stale search");
+    assert!(
+        !s.on_engine_failed(id + 1, Failure::NoAnswer, T(1500)),
+        "a stale search"
+    );
     assert!(s.ask_again(T(1500)).is_empty(), "nothing failed");
 
     // The game waits, and so does the engine's clock.
-    assert!(s.on_engine_failed(id, T(2000)));
+    assert!(s.on_engine_failed(id, Failure::NoAnswer, T(2000)));
     assert!(s.engine_lost());
     assert_eq!(s.phase(), Phase::EngineThinking);
     let left = s.clock().remaining(Color::Black, T(2000));
@@ -228,7 +232,7 @@ fn a_move_taken_back_forgets_the_engine_that_failed() {
     let mut s = Session::new(Settings::default());
     s.on_board(&codes(&Board::new()), T(0));
     let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
-    assert!(s.on_engine_failed(id, T(2000)));
+    assert!(s.on_engine_failed(id, Failure::NoAnswer, T(2000)));
     s.on_board(&codes(&Board::new()), T(3000));
     assert!(!s.engine_lost());
     assert_eq!(s.phase(), Phase::HumanToMove);

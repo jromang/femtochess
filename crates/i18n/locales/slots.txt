@@ -113,7 +113,7 @@ alone 200 × 48 bold × 1 · A month in the time set by hand
     month-short-*
 
 alone 448 × 24 regular × 1 · Over and under the game's move
-    you-play-white you-play-black you-played played best-move thinking engine-lost note-*
+    you-play-white you-play-black you-played played best-move thinking engine-lost engine-taking-up engine-other-game note-*
     board-lost board-lost-online game-end-draw game-end-aborted hint-move draw-offered
     opponent-gone claim-hint confirm-resign-hint reconnecting
 joined 448 × 24 regular · The end of a game

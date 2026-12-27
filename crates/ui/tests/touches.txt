@@ -197,6 +197,16 @@ game-engine-lost
     OpenMore: 16
     OpenNewGame: 28
     Undo: 16
+game-taking-up
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Undo: 16
+game-not-taken-up
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Undo: 16
 engine-move
     Undo: 54
 fix-board

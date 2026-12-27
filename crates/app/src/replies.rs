@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use femtochess_core::session::Failure;
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{CastlingMode, Position};
 use femtochess_engines::EngineError;
@@ -133,12 +134,20 @@ impl App {
         }
         let effects = match reply.result {
             Ok(Some(result)) => self.session.on_engine_move(id, result.best, now),
+            Ok(None) if self.session.taking_up() => self.session.on_game_taken_up(id, now),
             // No move in a position that has some: the engine gives up.
             Ok(None) => self.session.on_engine_gave_up(id, now),
+            // It would say the same again: the game waits for another opponent, or for moves taken
+            // back.
+            Err(e @ EngineError::OtherGame(_)) => {
+                self.answers.log_failure(&e);
+                self.session.on_engine_failed(id, Failure::OtherGame, now);
+                return;
+            }
             // The computer it runs on does not answer, or the machine failed: the game waits.
             Err(e) => {
                 self.answers.log_failure(&e);
-                if self.session.on_engine_failed(id, now) {
+                if self.session.on_engine_failed(id, Failure::NoAnswer, now) {
                     self.answers.failed(now);
                 }
                 return;

@@ -294,7 +294,7 @@ mod flows {
             applied
                 .effects
                 .iter()
-                .any(|e| matches!(e, Effect::Search { .. }))
+                .any(|e| matches!(e, Effect::TakeUp { .. }))
         );
     }
 

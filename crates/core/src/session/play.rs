@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use shakmaty::{Color, Move};
 
-use super::{Aids, Phase};
+use super::{Aids, Failure, Phase};
 use crate::clock::{Cadence, ChessClock};
 use crate::game::Game;
 use crate::movedetect::Correction;
@@ -34,8 +34,10 @@ pub(super) enum Work {
     Ponder,
     /// It watches.
     Analysis(u64),
+    /// It takes up a game that it did not play so far: its move is asked for once it has.
+    TakeUp(u64),
     /// It failed over its move: the game and its clock wait until it is asked again.
-    Failed,
+    Failed(Failure),
 }
 
 /// The board does not show what it should.
@@ -67,6 +69,8 @@ pub(super) struct Play {
     /// The board must show the position before moves count: a command changed the game.
     pub(super) sync: bool,
     pub(super) work: Work,
+    /// The engine has played the game from its start, or taken it up.
+    pub(super) followed: bool,
     /// The hint asked for in this position.
     pub(super) hint: Option<u64>,
     /// The moves the game started with, from a recorded game: nothing to save while there are
@@ -79,6 +83,7 @@ impl Play {
     /// clocks full and stopped.
     pub(super) fn new(kind: Kind, game: Game, human: Color, cadence: Cadence) -> Play {
         Play {
+            followed: game.ply_count() == 0,
             kind,
             game,
             phase: Phase::WaitingForStart,

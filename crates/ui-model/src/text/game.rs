@@ -2,7 +2,7 @@
 //! watching.
 
 use femtochess_core::game::GameEnd;
-use femtochess_core::session::Note;
+use femtochess_core::session::{Failure, Note};
 use femtochess_core::shakmaty::{CastlingSide, Chess, Color, Move, Position, Role};
 
 use super::{Arg, Language, message, new_game};
@@ -99,9 +99,17 @@ pub fn thinking(lang: Language, who: &str) -> String {
     message!(lang, "thinking", who = who)
 }
 
-/// The computer the engine runs on does not answer: the game waits.
-pub fn engine_lost(lang: Language, who: &str) -> String {
-    message!(lang, "engine-lost", who = who)
+/// The machine goes through a game that it did not play so far.
+pub fn taking_up(lang: Language, who: &str) -> String {
+    message!(lang, "engine-taking-up", who = who)
+}
+
+/// Why the game waits for its engine.
+pub fn engine_lost(lang: Language, who: &str, why: Failure) -> String {
+    match why {
+        Failure::NoAnswer => message!(lang, "engine-lost", who = who),
+        Failure::OtherGame => message!(lang, "engine-other-game", who = who),
+    }
 }
 
 pub fn note(lang: Language, note: Note) -> String {

@@ -342,14 +342,17 @@ impl Session {
             };
             return Vec::new();
         }
-        if self.timed_play() {
+        // The engine is not on its clock while it takes up the game.
+        let takes_up = !self.play.followed && !self.watching() && !self.play.remote();
+        if self.timed_play() && !(takes_up && turn != self.play.human) {
             self.start_clock(turn, now);
         } else {
             self.play.clock.stop(now);
         }
         if self.watching() {
-            // The player plays both sides; the engine analyses.
+            // The player plays both sides; the engine analyses, and misses the moves of its own.
             self.play.phase = Phase::HumanToMove;
+            self.play.followed = self.play.game.ply_count() == 0;
             let id = self.next_request();
             self.play.work = Work::Analysis(id);
             vec![Effect::Analyze {
@@ -371,6 +374,12 @@ impl Session {
                     history: self.play.game.positions().to_vec(),
                 }];
             }
+            if takes_up {
+                // Ready sooner for its move. Nobody waits for it now: as when it ponders.
+                let id = self.next_request();
+                self.play.work = Work::Ponder;
+                return vec![self.take_up_effect(id, now)];
+            }
             Vec::new()
         } else if self.play.remote() {
             // The opponent's move comes from the server.
@@ -378,6 +387,12 @@ impl Session {
             Vec::new()
         } else {
             self.play.phase = Phase::EngineThinking;
+            if takes_up {
+                self.play.paused = None;
+                let id = self.next_request();
+                self.play.work = Work::TakeUp(id);
+                return vec![self.take_up_effect(id, now)];
+            }
             // Its search replaces the thinking on the player's time.
             let id = self.next_request();
             self.play.work = Work::Search(id);
@@ -387,6 +402,15 @@ impl Session {
                 history: self.play.game.positions().to_vec(),
                 limits: self.search_limits(now),
             }]
+        }
+    }
+
+    fn take_up_effect(&self, id: u64, now: Duration) -> Effect {
+        Effect::TakeUp {
+            id,
+            history: self.play.game.positions().to_vec(),
+            engine: !self.play.human,
+            limits: self.search_limits(now),
         }
     }
 

@@ -15,7 +15,7 @@ use femtochess_core::preferences::{ColorChoice, Opponent, Preferences, TutorLeve
 use femtochess_core::puzzle::Progress;
 use femtochess_core::record::Record;
 use femtochess_core::repertoire::{Source, Tree};
-use femtochess_core::session::{Effect, Session, Settings};
+use femtochess_core::session::{Effect, Failure, Session, Settings};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Move, Position, Square};
 use femtochess_engines::{Analysis, Line, Score};
@@ -140,10 +140,34 @@ impl Table {
     /// The engine's part of what was asked: the search it works on.
     fn ask(&mut self, effects: &[Effect]) {
         for effect in effects {
-            if let Effect::Search { id, position, .. } = effect {
-                self.search = Some((*id, position.clone()));
+            match effect {
+                Effect::Search { id, position, .. } => {
+                    self.search = Some((*id, position.clone()));
+                }
+                // Most engines need no more than the position they search.
+                Effect::TakeUp { id, .. } => {
+                    let effects = self.session.on_game_taken_up(*id, self.now);
+                    self.ask(&effects);
+                }
+                _ => {}
             }
         }
+    }
+
+    /// A game goes on after another machine took the opponent's place, and has to go through it:
+    /// the request's id.
+    fn another_machine(&mut self) -> u64 {
+        self.moves("e2e4 e7e5");
+        self.session.on_engine_replaced();
+        self.step();
+        let after = after(self.session.game().current(), "g1f3");
+        let codes = codes_from_board(after.board(), Orientation::WhiteBottom);
+        let effects = self.session.on_board(&codes, self.now);
+        let id = effects.iter().find_map(|effect| match effect {
+            Effect::TakeUp { id, .. } => Some(*id),
+            _ => None,
+        });
+        id.expect("a game to take up")
     }
 
     /// The engine answers its last search with the `n`th legal move, modulo how many there are.
@@ -517,7 +541,7 @@ const HOME: [Sample; 11] = [
     }),
 ];
 
-const PLAY: [Sample; 15] = [
+const PLAY: [Sample; 17] = [
     ("new-game", |l| at(l, [Command::OpenNewGame])),
     ("new-game-gaia", |l| {
         at(
@@ -593,7 +617,19 @@ const PLAY: [Sample; 15] = [
             Effect::Search { id, .. } => Some(*id),
             _ => None,
         });
-        t.session.on_engine_failed(id.expect("a search"), t.now);
+        let id = id.expect("a search");
+        t.session.on_engine_failed(id, Failure::NoAnswer, t.now);
+        t
+    }),
+    ("game-taking-up", |l| {
+        let mut t = Table::set(l);
+        let _ = t.another_machine();
+        t
+    }),
+    ("game-not-taken-up", |l| {
+        let mut t = Table::set(l);
+        let id = t.another_machine();
+        t.session.on_engine_failed(id, Failure::OtherGame, t.now);
         t
     }),
     ("engine-move", |l| {

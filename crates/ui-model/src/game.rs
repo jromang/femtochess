@@ -282,8 +282,11 @@ fn detail(lang: Language, session: &Session, ui: &Ui, opponent: &str, now: Durat
     if let Some(note) = session.note(now) {
         return text::note(lang, note);
     }
-    if session.engine_lost() {
-        return text::engine_lost(lang, opponent);
+    if let Some(why) = session.engine_failure() {
+        return text::engine_lost(lang, opponent, why);
+    }
+    if session.taking_up() {
+        return text::taking_up(lang, opponent);
     }
     if session.phase() == Phase::EngineThinking {
         return text::thinking(lang, opponent);
@@ -403,10 +406,7 @@ pub(crate) fn game_view(
         (side, true) => format!("{side} · {}", text::to_move(lang)),
         (side, false) => side,
     };
-    let hurry = playing
-        && session.phase() == Phase::EngineThinking
-        && !session.engine_lost()
-        && ui.moves_now();
+    let hurry = playing && session.can_move_now() && ui.moves_now();
     // Depth and nodes have no clocks.
     let shown = |color: Color| {
         if clock.timed() {

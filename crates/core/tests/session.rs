@@ -9,7 +9,7 @@ use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::clock::{Cadence, TimeControl};
 use femtochess_core::commands::Mode;
 use femtochess_core::game::{Game, GameEnd};
-use femtochess_core::session::{Aids, Effect, Phase, Session, Settings};
+use femtochess_core::session::{Aids, Effect, Failure, Phase, Session, Settings};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Move, Position, Square};
 use proptest::prelude::*;
@@ -34,6 +34,9 @@ enum Event {
     /// It answers a search that is no longer the last.
     LateAnswer(usize),
     GivesUp,
+    /// The engine has taken up the game.
+    TakenUp,
+    EngineReplaced,
     Fails,
     AskAgain,
     Tick,
@@ -104,6 +107,8 @@ fn event() -> impl Strategy<Value = Event> {
         1 => Just(Event::BoardLost),
         1 => (0..40usize).prop_map(Event::LateAnswer),
         1 => Just(Event::GivesUp),
+        6 => Just(Event::TakenUp),
+        1 => Just(Event::EngineReplaced),
         1 => Just(Event::Fails),
         1 => Just(Event::AskAgain),
         1 => color().prop_map(Event::NewGame),
@@ -134,6 +139,7 @@ fn event() -> impl Strategy<Value = Event> {
 enum Work {
     Idle,
     Search(u64),
+    TakeUp(u64),
     Analysis(u64),
     Ponder,
 }
@@ -251,12 +257,10 @@ impl World {
                 Some((id, _)) => s.on_engine_gave_up(id, now),
                 None => Vec::new(),
             },
-            Event::Fails => {
-                // A cancelled search answers nobody.
-                if let (Work::Search(id), Some(_)) = (self.work, &self.asked) {
-                    s.on_engine_failed(id, now);
-                    self.work = Work::Idle;
-                }
+            Event::Fails => fails(s, &mut self.work, now),
+            Event::TakenUp => taken_up(s, &mut self.work, now),
+            Event::EngineReplaced => {
+                s.on_engine_replaced();
                 Vec::new()
             }
             Event::AskAgain => s.ask_again(now),
@@ -338,6 +342,10 @@ impl World {
                     self.work = Work::Search(*id);
                     self.before = self.asked.replace((*id, position.clone()));
                 }
+                Effect::TakeUp { id, .. } => {
+                    self.last_id = self.last_id.max(*id);
+                    self.work = Work::TakeUp(*id);
+                }
                 Effect::Analyze { id, .. } => {
                     self.last_id = self.last_id.max(*id);
                     self.work = Work::Analysis(*id);
@@ -347,7 +355,9 @@ impl World {
                     self.work = Work::Ponder;
                 }
                 Effect::Hint { id, .. } => self.last_id = self.last_id.max(*id),
-                Effect::CancelSearch if matches!(self.work, Work::Search(_) | Work::Ponder) => {
+                Effect::CancelSearch
+                    if matches!(self.work, Work::Search(_) | Work::TakeUp(_) | Work::Ponder) =>
+                {
                     self.work = Work::Idle;
                 }
                 Effect::StopAnalysis if matches!(self.work, Work::Analysis(_)) => {
@@ -383,11 +393,15 @@ impl World {
         // The engine works on what the session waits for, and on nothing else.
         let waits = phase == Phase::EngineThinking && engine && !s.suspended() && !s.engine_lost();
         assert_eq!(
-            matches!(self.work, Work::Search(_)),
+            matches!(self.work, Work::Search(_)) || s.taking_up(),
             waits,
             "a search the game waits for, or none: {:?}",
             self.work
         );
+        // On the player's turn too, where nobody waits for it.
+        if s.taking_up() {
+            assert!(matches!(self.work, Work::TakeUp(_)), "{:?}", self.work);
+        }
         if let Work::Analysis(id) = self.work {
             assert!(!s.remote(), "an engine analyses an online game");
             assert_eq!(Some(id), s.analysis_id(), "an analysis nobody reads");
@@ -442,11 +456,29 @@ impl World {
             Phase::Over(_) | Phase::WaitingForStart | Phase::Replayed
         ) || ((s.suspended() || board_wrong) && !s.remote())
             || s.replaying()
+            || s.taking_up()
             || s.engine_lost();
         if stopped {
             assert_eq!(s.clock().running(), None, "the clock runs in {phase:?}");
         }
     }
+}
+
+/// A cancelled search answers nobody.
+fn fails(session: &mut Session, work: &mut Work, now: Duration) -> Vec<Effect> {
+    if let Work::Search(id) | Work::TakeUp(id) = *work {
+        session.on_engine_failed(id, Failure::NoAnswer, now);
+        *work = Work::Idle;
+    }
+    Vec::new()
+}
+
+fn taken_up(session: &mut Session, work: &mut Work, now: Duration) -> Vec<Effect> {
+    let Work::TakeUp(id) = *work else {
+        return Vec::new();
+    };
+    *work = Work::Idle;
+    session.on_game_taken_up(id, now)
 }
 
 fn answer(

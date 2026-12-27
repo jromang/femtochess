@@ -75,7 +75,7 @@ set-up: SetUp
   → Setup: OpenSetup
 rest: Rest
 interrupted: Interrupted
-  → FixBoard [Persist, Announce, Announce]: ResumeInterrupted
+  → FixBoard [TakeUp, Persist, Announce, Announce]: ResumeInterrupted
   → Home [Persist, Announce]: ForgetInterrupted
 new-game: NewGame
   → Clock: OpenClock
@@ -122,6 +122,14 @@ game-thinking: Game
   → stays [MoveNow]: MoveNow
 game-engine-lost: Game
   → FixBoard [Persist, Announce, Announce]: Undo
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+game-taking-up: Game
+  → FixBoard [CancelSearch, TakeUp, Persist, Announce, Announce]: Undo
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+game-not-taken-up: Game
+  → FixBoard [TakeUp, Persist, Announce, Announce]: Undo
   → Game · menu: OpenMore
   → NewGame: OpenNewGame
 engine-move: EngineMove
@@ -204,7 +212,7 @@ observe: Game
   → Analysis: ShowAnalysis
   → Analysis [Analyze, Persist, preferences]: SetMode(Analysis)
   → FixBoard [StopAnalysis, Analyze, Persist, Announce, Announce]: Undo
-  → stays [StopAnalysis, Persist, preferences]: SetMode(Normal)
+  → stays [StopAnalysis, TakeUp, Persist, preferences]: SetMode(Normal)
   → stays [preferences]: SetMode(Observe)
 lichess-sign-in: Lichess
   → Home [CancelSignIn, Listen]: CloseLichess

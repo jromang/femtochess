@@ -12,7 +12,6 @@ use std::collections::BTreeSet;
 use femtochess_core::eboard::BoardRequest;
 use femtochess_core::game::Game;
 use femtochess_core::preferences::{self, Opponent};
-use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
@@ -442,7 +441,7 @@ impl App {
     }
 
     fn move_now(&self) -> Result<Command, WebError> {
-        allowed(self.ui.moves_now() && self.session.phase() == Phase::EngineThinking)?;
+        allowed(self.ui.moves_now() && self.session.can_move_now())?;
         Ok(Command::MoveNow)
     }
 

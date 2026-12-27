@@ -78,6 +78,16 @@ pub enum Effect {
         history: Vec<Chess>,
         limits: SearchLimits,
     },
+    /// The engine takes up this game, the side `engine` being its own, that it did not play so far
+    /// (a power cut interrupted it, another engine played it); reply with
+    /// [`on_game_taken_up`](super::Session::on_game_taken_up) and the same id. On the player's
+    /// turn too, so that it is ready sooner: no reply counts then, and it is asked again.
+    TakeUp {
+        id: u64,
+        history: Vec<Chess>,
+        engine: Color,
+        limits: SearchLimits,
+    },
     /// The current search is to give its move now.
     MoveNow,
     /// Cancel the current search; its reply will be ignored.
@@ -116,6 +126,15 @@ pub enum Effect {
     /// cannot leave it half written ([`crate::interrupted`]); `None`: nothing to keep any more
     /// (the game is over, or was left).
     Persist(Option<Interrupted>),
+}
+
+/// Why the game waits for its engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// It does not answer (the computer it runs on is out of reach): it may yet.
+    NoAnswer,
+    /// It cannot go on with this game: another opponent can, or it can from an earlier position.
+    OtherGame,
 }
 
 /// What changes the game kept across a power cut: its id, its moves, its phase, its mode, the

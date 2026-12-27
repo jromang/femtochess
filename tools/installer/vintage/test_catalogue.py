@@ -5,7 +5,7 @@ import re
 import unittest
 from statistics import median
 
-from build import ADDITIONS, HERE, MOVES, ROOT, SURVEY, benchmarks, catalogue
+from build import ADDITIONS, HERE, MOVES, ROOT, SURVEY, benchmarks, catalogue, include_development
 
 
 class CatalogueTest(unittest.TestCase):
@@ -24,6 +24,27 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(set(messages), keys, lang)
             self.assertIn(messages["knight"], messages["speed"], lang)
             self.assertIn("ROM", messages["rights"], lang)
+
+    def test_preview_keeps_the_release_and_marks_only_new_ids(self) -> None:
+        released = self.profiles["microchess"]
+        stable = dict(profiles=[released], files={}, history={}, photos={})
+        include_development(stable, self.data)
+        profiles = {p["id"]: p for p in stable["profiles"]}
+        self.assertEqual(len(profiles), len(self.profiles))
+        self.assertEqual(profiles["microchess"], released)
+        self.assertNotIn("development", released)
+        self.assertTrue(profiles["alm32"]["development"])
+        self.assertEqual(stable["files"], self.data["files"])
+        self.assertEqual(stable["photos"], self.data["photos"])
+        self.assertIn("emirage", stable["history"])
+        promoted = dict(profiles=list(self.data["profiles"]))
+        include_development(promoted, self.data)
+        self.assertTrue(all("development" not in p for p in promoted["profiles"]))
+
+    def test_different_chips_must_not_replace_a_released_archive(self) -> None:
+        stable = dict(profiles=[], files={"hg440": []}, history={}, photos={})
+        with self.assertRaises(ValueError):
+            include_development(stable, self.data)
 
     def test_histories_and_credits(self) -> None:
         for key, p in self.profiles.items():

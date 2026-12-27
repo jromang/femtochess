@@ -74,7 +74,11 @@
     "modified": "modifié",
     "board": "échiquier ESB II",
     "revision": "rév.",
-    "survey": "Sur CoreP4X, les 492 profils sur ROM ont atteint au moins 1× sur les deux recherches.",
+    "allVersions": "Toutes les versions",
+    "allModules": "Toutes les cartouches",
+    "development": "En développement",
+    "preview": "En développement sur main. Ce programme est absent de la version stable",
+    "survey": "Sur CoreP4X, les profils ROM mesurés ont tous atteint au moins 1× sur les deux recherches.",
     "findings": "Pour chaque profil sur ROM, on retient la recherche la plus lente. La médiane est de 3,63×. Sur 492 profils, 484 atteignent au moins 1,20× et 407 atteignent au moins 2×. Les 984 réponses correspondent aux coups de référence. Si l’on inclut le démarrage et la saisie des coups, 490 profils tiennent le temps réel à chaque étape. Seuls Genius v4.00 à 66 MHz et MM IV TurboKit passent sous 1× au démarrage.",
     "elapsed": "Turochamp n’a pas de fréquence de référence. Les durées en millisecondes indiquent le temps total pour obtenir chaque réponse."
   },

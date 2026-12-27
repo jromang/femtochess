@@ -2,6 +2,7 @@ import { liveSocket, pairWith, setToken } from "./api.js";
 import { $, button, run } from "./dom.js";
 import { playerName, t } from "./locale.js";
 import { navigate, titles, underway } from "./router.js";
+import { announce, silence } from "./speech.js";
 import { store } from "./store.js";
 
 /** @import { State } from "./api-types.d.ts" */
@@ -18,6 +19,7 @@ let tries = 0;
 const all = ["Play", "Games", "Analyse", "Train", "Vintage", "Settings"];
 
 export function login() {
+  silence();
   setToken(null);
   $("pair").hidden = false;
   $("workspace").hidden = $("page").hidden = $("nav").hidden = true;
@@ -70,6 +72,7 @@ async function receive(state) {
     }
   }
   const returns = !previous || tries > 0;
+  announce(returns ? null : previous, state);
   tries = 0;
   $("pair").hidden = true;
   $("status").className = "live";

@@ -42,11 +42,16 @@ From the repository root, with Chromium available to Playwright, run
 ```sh
 cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-romset streamed_set_matches
-node --test tools/installer/test.mjs tools/web/test.mjs tools/web/page.test.mjs
+node --test tools/installer/test.mjs tools/web/test.mjs tools/web/*.test.mjs
 cargo xtask web   # the smoke test, tools/web/smoke.py
 ```
 
-Playwright's Chromium is installed once:
+The mobile speech check uses a simulated local voice to count announcements while the real game
+stream advances. To check a physical phone, enable announcements on the paired page, play a move,
+wait for the reply, then place it on the board. Listen for a single announcement of the reply.
+Confirm the board speaker still works after disconnecting the phone.
+
+Install Playwright's Chromium once.
 
 ```sh
 uv sync --locked --script tools/web/smoke.py

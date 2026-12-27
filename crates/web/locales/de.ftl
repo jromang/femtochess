@@ -320,6 +320,18 @@ download-failed = Diese Datei konnte nicht heruntergeladen werden
 ## Settings and updates
 
 sound = Ton
+speech-phone = Auf diesem Telefon
+speech-enable = Züge ansagen
+speech-volume = Lautstärke
+speech-preview = Beispiel anhören
+speech-local = Lokale Stimme nur in diesem Tab. Der Brettton bleibt unabhängig.
+speech-unavailable = Keine lokale deutsche Stimme. Verwenden Sie den Brettton.
+speech-failed = Wiedergabe fehlgeschlagen. Aktivieren Sie die Ansagen erneut oder verwenden Sie den Brettton.
+say-short = kurze Rochade
+say-long = lange Rochade
+say-takes = schlägt
+say-mate = Schachmatt
+say-check = Schach
 essential = Wichtig
 diagnostics = Diagnose
 open-on-device = Am Gerät öffnen

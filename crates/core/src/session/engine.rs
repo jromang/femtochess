@@ -28,6 +28,31 @@ impl Session {
         {
             self.play.clock.start(color, now);
         }
+        self.accept_reply(m, now)
+    }
+
+    /// A disconnected or mismatched board must be corrected before an invited move can count.
+    pub fn browser_turn(&self) -> bool {
+        self.browser_opponent()
+            && self.phase() == Phase::EngineThinking
+            && !self.suspended
+            && !self.board_lost()
+            && !self.play.sync
+            && self.actual_board() == Some(self.game().current().board())
+    }
+
+    pub fn on_browser_move(&mut self, m: Move, now: Duration) -> Vec<Effect> {
+        if !self.browser_turn() || !self.game().current().is_legal(m) {
+            return Vec::new();
+        }
+        let mut effects = self.on_tick(now);
+        if self.browser_turn() {
+            effects.extend(self.accept_reply(m, now));
+        }
+        self.flush(effects)
+    }
+
+    fn accept_reply(&mut self, m: Move, now: Duration) -> Vec<Effect> {
         self.play.clock.complete_move(now);
         self.play.phase = Phase::EngineMoveToPlay(m);
         let chosen = self.describe(m, true);
@@ -110,7 +135,7 @@ impl Session {
     /// engine's or the player's). Not during an online game; once it is over, for the next.
     pub fn set_mode(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
         let online = self.play.online();
-        if online || mode == self.settings.mode {
+        if online || self.browser_opponent() && self.play.playing() || mode == self.settings.mode {
             return Vec::new();
         }
         let was_watching = self.watching();
@@ -152,7 +177,11 @@ impl Session {
 
     /// The player asks for a hint on their turn, against the engine. Never online.
     pub fn hint(&mut self) -> Vec<Effect> {
-        if self.play.remote() || self.play.phase != Phase::HumanToMove || self.watching() {
+        if self.play.remote()
+            || self.browser_opponent()
+            || self.play.phase != Phase::HumanToMove
+            || self.watching()
+        {
             return Vec::new();
         }
         let id = self.next_request();

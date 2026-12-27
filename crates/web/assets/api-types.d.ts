@@ -35,7 +35,7 @@ band: boolean, };
 /**
  * What the player does from the page.
  */
-export type Command = { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "useKeyboard" | "useBoard" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
+export type Command = { "invite": { white: boolean, } } | "endInvitation" | { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "useKeyboard" | "useBoard" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
 /**
  * The profile it takes the place of.
  */
@@ -157,6 +157,10 @@ human: Side, online: boolean, guest: boolean,
  * Omitted for spectators and for activities that do not accept local moves.
  */
 keyboard?: boolean,
+/**
+ * Whose input the invitation accepts. Omitted from games without an invited player.
+ */
+invited?: boolean,
 /**
  * Local library and revision, visible to the paired browser only.
  */
@@ -488,7 +492,7 @@ share: number | null,
 best: string | null, };
 
 /** What `GET /api/v1/…` answers. */
-export type Readable = "state" | "settings" | "pgn" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
+export type Readable = "state" | "settings" | "pgn" | "invitation" | "opponent" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
 
 /** What `POST /api/v1/…` takes. */
-export type Writable = "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";
+export type Writable = "opponent" | "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";

@@ -45,10 +45,15 @@ impl App {
                 .opening(s)
                 .map(|o| format!("{} · {}", o.eco, o.name)),
             last: g.last_san().map(|san| san.to_string()),
-            opponent: self.opponent().to_string(),
+            opponent: if s.browser_opponent() {
+                self.invited_name()
+            } else {
+                self.opponent().to_string()
+            },
             human: side(s.human()),
             online: s.remote(),
             guest: spectator,
+            invited: s.browser_opponent().then(|| s.browser_turn()),
             keyboard: None,
             player_name: if spectator || s.remote() {
                 None
@@ -119,7 +124,7 @@ impl App {
             let position = s.game().current().clone();
             state.pending = Some(SanPlus::from_move(position, m).to_string());
         }
-        if !s.remote() {
+        if !s.remote() && !s.browser_opponent() {
             state.lines = Some(self.ui.engine_lines(s));
             state.review_ready = Some(self.review_ready());
             state.practice_ready = Some(self.practice_ready());

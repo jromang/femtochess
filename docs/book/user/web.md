@@ -49,6 +49,12 @@ Choose **Analyse → Import a diagram** and select a JPEG or PNG of a printed ch
 
 Check every square, especially those marked in orange. Different fonts, shadows and grid lines can cause mistakes. If Black is at the bottom, choose **Flip** to change the coordinates. Select a square, pick the right piece or an empty square and confirm. **Open editor** creates an editable position with White to move and no assumed castling or en passant rights. Check these settings before using the position. The import itself does not change the live game.
 
+### Play someone on the local network
+
+Set up the starting position on the electronic board. In a paired browser choose **Invite a player**, then choose the **guest’s colour**. Send the player link privately to the other player on your local network. Anyone who receives this link can play that colour until you end the invitation. A spectator link remains read-only.
+
+The guest types moves using English algebraic notation or coordinates. Follow the display to play each guest move on the electronic board, then reply on the board. The guest can refresh the tab or reopen the link. To stop the match and invalidate the link, choose **End invitation**. Turning off FemtoChess Web also ends the invitation. An invitation cannot be resumed after a restart.
+
 ## Check the board and download a report
 
 Open **Settings → Diagnostics** in a paired browser. The connection and sensor readings follow the board while the page is open. If a Certabo is learning its pieces, set up the starting position and place any spare queens on d3 and d6. Wait for the instructions to disappear before starting play.

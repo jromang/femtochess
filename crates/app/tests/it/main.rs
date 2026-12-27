@@ -21,6 +21,7 @@ mod updates;
 mod vintage;
 mod web;
 mod web_keyboard;
+mod web_opponent;
 mod web_study;
 mod web_updates;
 mod window;

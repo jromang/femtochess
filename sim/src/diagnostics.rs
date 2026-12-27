@@ -211,9 +211,12 @@ impl log::Log for Stderr {
     fn flush(&self) {}
 }
 
-static STDERR: Stderr = Stderr;
+use femtochess_app::diagnostics::{self, Console};
+
+static STDERR: Console<Stderr> = Console(Stderr);
 
 pub(crate) fn log_to_stderr() {
+    diagnostics::start();
     if log::set_logger(&STDERR).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }

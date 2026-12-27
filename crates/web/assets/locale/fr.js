@@ -29,6 +29,7 @@ export default {
   "board-matches": "Placement correct",
   "board-unreachable": "L’échiquier ne répond pas",
   "book": "Livre",
+  "calibrate-certabo": "Certabo reconnaît les pièces. Placez-les en position initiale. Si vous avez des dames supplémentaires, posez-les en d3 et d6.",
   "cancel-analysis": "Annuler l’analyse",
   "card-failed": "La carte ne peut pas être lue ou écrite",
   "castling": "Roque",

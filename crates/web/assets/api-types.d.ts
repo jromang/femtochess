@@ -4,7 +4,9 @@
 /**
  * What the board is asked whatever the game, and changes nothing.
  */
-export type Question = "progress" | { "isLegal": { fen: string, } } | { "levels": { program: string, } } | { "programs": { offset: number, } } | { "updates": { page: number, language: string, } };
+export type Question = { "diagnostics": { before: number | null, } } | "progress" | { "isLegal": { fen: string, } } | { "levels": { program: string, } } | { "programs": { offset: number, } } | { "updates": { page: number, language: string, } };
+
+export type Calibration = "certabo";
 
 /**
  * A command, and the game it is for.
@@ -53,11 +55,24 @@ digest: string, side: TrainedSide, confirmed: Confirmation, };
  */
 export type TrainedSide = "white" | "black";
 
+export type Subsystem = "firmware" | "application" | "board" | "audio" | "engine" | "vintage" | "network" | "storage" | "update" | "web" | "simulator";
+
+export type Severity = "error" | "warning" | "info";
+
+/**
+ * A source location identifies the message in the build without storing its arguments.
+ */
+export type Diagnostic = { "site": { subsystem: Subsystem, severity: Severity, line: number, } } | { "memory": { internal: number, dma: number, psram: number, } };
+
+export type LogEntry = { seconds: number, event: Diagnostic, };
+
+export type LogPage = { entries: Array<LogEntry>, warnings: Array<LogEntry>, before: number | null, dropped: number, };
+
 /**
  * The answer to a [`Question`] or a [`Command`], under the name of what was asked, so that the
  * page's types find it. A command that is not here answers nothing.
  */
-export type Answer = { "isLegal": boolean } | { "levels": Array<string> } | { "programs": Array<Program> } | { "progress": Progress } | { "updates": Updates } | { "explore": number } | { "exploreStatus": Exploration } | { "review": number } | { "reviewStatus": Verdict | null };
+export type Answer = { "diagnostics": LogPage } | { "isLegal": boolean } | { "levels": Array<string> } | { "programs": Array<Program> } | { "progress": Progress } | { "updates": Updates } | { "explore": number } | { "exploreStatus": Exploration } | { "review": number } | { "reviewStatus": Verdict | null };
 
 /**
  * The body of a refusal.
@@ -149,7 +164,7 @@ result: string,
 /**
  * The squares of the last move: from, which a dropped piece does not have, and to.
  */
-highlight?: [string | null, string], switchSides?: boolean, moveNow?: boolean, connected?: boolean,
+highlight?: [string | null, string], switchSides?: boolean, moveNow?: boolean, connected?: boolean, calibration?: Calibration,
 /**
  * The placement that the board reads, when it recognises the pieces.
  */

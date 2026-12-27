@@ -294,6 +294,9 @@ impl App {
 
     fn web_answer(&self, question: Question) -> Outcome {
         let answer = match question {
+            Question::Diagnostics { before } => {
+                Answer::Diagnostics(crate::diagnostics::page(before)?)
+            }
             Question::Progress => {
                 self.not_online()?;
                 Answer::Progress(self.web_progress())

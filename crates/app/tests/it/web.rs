@@ -170,6 +170,33 @@ fn web_practice_never_plays_a_trial_move_or_stops_a_live_game() {
 }
 
 #[test]
+fn only_the_owner_sees_calibration_and_the_sensors_recover_after_a_disconnect() {
+    use femtochess_eboard_proto::certabo;
+    use femtochess_web::api::Calibration;
+    let card = Card::new("web-calibrate");
+    let mut device = Setup::on(&card).start();
+    device.send(BoardEvent::Connected {
+        trademark: certabo::LEARNING.into(),
+    });
+    device.tick();
+    assert_eq!(device.state().calibration, Some(Calibration::Certabo));
+    assert_eq!(device.state_for(true).calibration, None);
+    device.send(BoardEvent::Disconnected(Lost::Unplugged));
+    device.tick();
+    assert_eq!(device.state().calibration, None);
+    assert_eq!(device.state().connected, Some(false));
+    device.send(BoardEvent::Connected {
+        trademark: certabo::NAME.into(),
+    });
+    device.show(&Board::new());
+    device.tick();
+    let live = device.state();
+    assert_eq!(live.connected, Some(true));
+    assert_eq!(live.actual, Some(Board::new().to_string()));
+    assert_eq!(live.calibration, None);
+}
+
+#[test]
 fn web_reads_piece_sensors_in_the_sessions_orientation() {
     let card = Card::new("web-flipped");
     let mut device = Setup::on(&card).start();

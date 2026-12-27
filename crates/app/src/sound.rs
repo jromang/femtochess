@@ -35,6 +35,12 @@ pub(crate) struct Sound {
 }
 
 impl Sound {
+    pub(crate) fn busy(&mut self) -> bool {
+        self.speaker
+            .as_mut()
+            .is_some_and(|p| !p.decoded() || p.busy())
+    }
+
     /// Opens the loudspeaker there is, unless the sounds are off.
     pub(crate) fn open(
         speaker: Option<OpenSpeaker>,

@@ -3,7 +3,7 @@
 mod pool;
 
 use femtochess_retro::jit68k::{Program, Ram};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// A program in the SRAM's arena.
 struct Published {
@@ -13,6 +13,27 @@ struct Published {
 }
 
 static PROGRAMS: Mutex<Vec<Published>> = Mutex::new(Vec::new());
+
+// An interpreter can retry the same trace on every turn of a tight loop.
+macro_rules! warn_once {
+    ($($arg:tt)*) => {{
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static REPORTED: AtomicBool = AtomicBool::new(false);
+        if !REPORTED.swap(true, Ordering::Relaxed) {
+            log::warn!($($arg)*);
+        }
+    }};
+}
+
+fn published() -> Option<MutexGuard<'static, Vec<Published>>> {
+    match PROGRAMS.lock() {
+        Ok(programs) => Some(programs),
+        Err(error) => {
+            warn_once!("JIT program cache unavailable: {error}");
+            None
+        }
+    }
+}
 
 /// Whole cache lines of the SRAM's arena; when it is full, those of the programs that no machine
 /// holds and no core runs are given back first.
@@ -39,7 +60,7 @@ pub(crate) fn execute_68k(
     ram: &mut Ram,
     n: u32,
 ) -> Option<u32> {
-    let mut programs = PROGRAMS.lock().ok()?;
+    let mut programs = published()?;
     let ptr = (&raw mut ARENA).cast::<u32>();
     // Never rewrite an entry point in use. Identical functions (including after a
     // takeback) share a slot. Fall back to the interpreter when out of room.
@@ -50,9 +71,16 @@ pub(crate) fn execute_68k(
         (Arc::clone(&old.lease), false)
     } else {
         let words = code.words();
-        let lease = Arc::new(sram(&mut programs, size_of_val(words))?);
+        let Some(slot) = sram(&mut programs, size_of_val(words)) else {
+            warn_once!("68k: no SRAM for trace, using interpreter");
+            return None;
+        };
+        let lease = Arc::new(slot);
         let start = lease.offset() / size_of::<u32>();
-        programs.try_reserve(1).ok()?;
+        if let Err(error) = programs.try_reserve(1) {
+            warn_once!("68k: no memory for program cache: {error}");
+            return None;
+        }
         // SAFETY: the lock serializes publication into fresh cache lines.
         if !unsafe {
             femto_publish_code_both_cores(ptr.add(start), words.as_ptr(), size_of_val(words))
@@ -91,7 +119,7 @@ pub(crate) fn execute_68k(
 /// Each mapping owns both sections until its last snapshot is gone.
 pub(crate) mod region {
     use super::{
-        ARENA, PROGRAMS, femto_publish_code_both_cores, femto_regions,
+        ARENA, femto_publish_code_both_cores, femto_regions,
         pool::{self, Lease},
     };
     use femtochess_retro::rv32::{Call, Entry, Image, Native};
@@ -113,7 +141,7 @@ pub(crate) mod region {
     }
 
     fn hot_lines(bytes: usize) -> Option<Lease> {
-        super::sram(&mut *PROGRAMS.lock().ok()?, bytes)
+        super::sram(&mut *super::published()?, bytes)
     }
 
     pub(crate) fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
@@ -134,10 +162,14 @@ pub(crate) mod region {
             }
         }
         let bytes = image.publication_bytes(hot.is_some());
-        let mapping = Mapping {
-            main: pool::psram(bytes)?,
-            hot,
+        let Some(main) = pool::psram(bytes) else {
+            warn_once!(
+                "{}: no PSRAM for {bytes} bytes of generated code",
+                image.cpu()
+            );
+            return None;
         };
+        let mapping = Mapping { main, hot };
         image.bind(mapping.address().addr() as u32, sram)?;
         let words = image.words();
         // SAFETY: the lease owns whole cache lines through the last call.

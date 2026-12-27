@@ -298,8 +298,15 @@ export class Device {
     return json(answer === undefined ? null : { [op]: answer });
   }
 
-  #answer({ op, fen, program, offset }) {
+  #answer({ op, fen, program, offset, before }) {
     switch (op) {
+      case "diagnostics":
+        return {
+          before: before === null ? 3 : null,
+          entries: [{ seconds: before === null ? 5 : 2, event: { memory: { dma: 8192 } } }],
+          warnings: [],
+          dropped: 1,
+        };
       case "programs":
         return PROGRAMS.slice(offset, offset + 32).map(({ levels, ...p }) => ({
           ...p,

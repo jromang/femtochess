@@ -98,7 +98,14 @@ static HEAP: PsramFirst = PsramFirst;
 
 fn main() {
     esp_idf_svc::sys::link_patches();
-    esp_idf_svc::log::EspLogger::initialize_default();
+    use esp_idf_svc::log::{EspIdfLogFilter, EspLogger};
+    use femtochess_app::diagnostics::{self, Console};
+    static LOGGER: Console<EspLogger> = Console(EspLogger::new(EspIdfLogFilter::new()));
+    diagnostics::start();
+    match log::set_logger(&LOGGER) {
+        Ok(()) => LOGGER.0.filter().initialize(),
+        Err(error) => eprintln!("console logger unavailable: {error}"),
+    }
     match system::start_data_cache() {
         DataCache::Watched => {
             info!("L1 data cache: boot mode 0, mode 2 with both stall monitors enabled");

@@ -29,6 +29,7 @@ export default {
   "board-matches": "Colocación correcta",
   "board-unreachable": "El tablero no responde",
   "book": "Libro",
+  "calibrate-certabo": "Certabo está reconociendo las piezas. Colócalas en la posición inicial. Si tienes damas adicionales, ponlas en d3 y d6.",
   "cancel-analysis": "Cancelar análisis",
   "card-failed": "No se puede leer o escribir la tarjeta",
   "castling": "Enroque",

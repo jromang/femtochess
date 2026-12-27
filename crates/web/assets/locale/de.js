@@ -29,6 +29,7 @@ export default {
   "board-matches": "Aufstellung stimmt",
   "board-unreachable": "Das Brett antwortet nicht",
   "book": "Buch",
+  "calibrate-certabo": "Certabo lernt die Figuren. Stellen Sie die Grundstellung auf. Stellen Sie zusätzliche Damen, falls vorhanden, auf d3 und d6.",
   "cancel-analysis": "Analyse abbrechen",
   "card-failed": "Die Karte kann nicht gelesen oder beschrieben werden",
   "castling": "Rochade",

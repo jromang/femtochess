@@ -122,11 +122,12 @@ impl Threads for AppThreads {
 /// kernel critical section held. The LCD needs an interrupt to restart
 /// DMA every 16 ms. Keep that scan and the heap walk out of the UI loop and startup screen.
 pub(crate) fn report_live(when: &str) {
+    let free = heap();
+    let dma = heap::Memory::Dma.free();
+    femtochess_app::diagnostics::memory(free.internal, dma, free.psram);
     if cfg!(any(feature = "emu", feature = "stack-report")) {
         report(when);
     } else {
-        let free = heap();
-        let dma = heap::Memory::Dma.free();
         if dma < DMA_LOW {
             warn!(
                 "{when}: little internal RAM is left for the DMA: Wi-Fi, the card or the sound may fail"

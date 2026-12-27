@@ -34,6 +34,9 @@ pub const DEBOUNCE: Duration = Duration::from_millis(350);
 
 /// What the screen calls the board.
 pub const NAME: &str = "Certabo board";
+/// The temporary identity while the reader learns the pieces.
+pub const LEARNING: &str = "Certabo board: calibrating, set up the starting position (extra \
+                           queens on d3 and d6 if you have them)";
 const BAUERINO: &str = "Tabutronic Bauerino";
 
 /// The starting position, in the board's numbering, with White on the board's ranks 1 and 2.
@@ -179,11 +182,7 @@ impl Protocol for Certabo {
                 Event::Pieces(board) => {
                     self.recognised = true;
                     if self.calibrating() {
-                        self.identify(
-                            "Certabo board: calibrating, set up the starting position (extra \
-                             queens on d3 and d6 if you have them)",
-                            &mut readings,
-                        );
+                        self.identify(LEARNING, &mut readings);
                         let learnt = self.calibrator.as_mut().and_then(|c| c.add(&board));
                         if let Some(stones) = learnt {
                             let pieces = stones.values().filter(|p| !p.is_empty()).count();

@@ -1,4 +1,4 @@
-import { command, settings } from "../api.js";
+import { ask, command, settings } from "../api.js";
 import {
   button,
   choose,
@@ -14,7 +14,7 @@ import {
   wrap,
 } from "../dom.js";
 import { languages, playerName, t } from "../locale.js";
-import { navigate } from "../router.js";
+import { navigate, underway } from "../router.js";
 import { game, store } from "../store.js";
 import { backups } from "./backup.js";
 import { updateDialog } from "./updates.js";
@@ -185,20 +185,53 @@ function system(p) {
   );
 }
 
+async function history() {
+  const first = await ask({ diagnostics: { before: null } });
+  let { before } = first;
+  const pages = [first.entries];
+  // Read backwards so fresh messages cannot move the cursor or extend the download.
+  while (before !== null && pages.length < 64) {
+    const page = await ask({ diagnostics: { before } });
+    pages.push(page.entries);
+    if (page.before !== null && page.before >= before) break;
+    before = page.before;
+  }
+  return { entries: pages.reverse().flat(), warnings: first.warnings, dropped: first.dropped };
+}
+
 /** @param {Settings} p */
 function diagnostics({ version, card, free, audio, engines, lights }) {
-  const { connected, actual } = game();
-  const report = { version, card, free, audio, connected, engines };
+  const status = node("p");
+  status.setAttribute("role", "status");
+  const sensors = node("small");
+  const update = () => {
+    const { connected, actual, occupied, calibration } = game();
+    const message =
+      calibration === "certabo"
+        ? t("calibrate-certabo")
+        : t(connected ? "connected" : "board-disconnected");
+    if (status.textContent !== message) status.textContent = message;
+    const reading = connected && !calibration ? actual || occupied || "—" : "—";
+    if (sensors.textContent !== reading) sensors.textContent = reading;
+  };
+  underway.refresh = update;
+  update();
   return group(
     t("diagnostics"),
-    node("p", t(connected ? "connected" : "board-disconnected")),
+    status,
     node("p", `SD · ${free === null ? "—" : `${(free / GIB).toFixed(2)} GiB`}`),
-    node("small", actual || "—"),
+    sensors,
     ...(lights ? [button("LED · 3 s", () => command("flashLights"))] : []),
     row(
-      button(t("download"), () =>
-        download("diagnostics.json", JSON.stringify(report, null, 2), "application/json"),
-      ),
+      button(t("download"), async () => {
+        const report = { version, card, free, audio, connected: game().connected, engines };
+        const log = await history();
+        download(
+          "diagnostics.json",
+          JSON.stringify({ ...report, log }, null, 2),
+          "application/json",
+        );
+      }),
     ),
   );
 }

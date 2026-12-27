@@ -39,6 +39,7 @@ board-busy = Wait until the board is idle
 occupancy-only = Occupancy only. Check each piece and colour.
 physical-board = Physical board
 board-disconnected = Board disconnected
+calibrate-certabo = Certabo is learning the pieces. Set up the starting position. If you have spare queens, place them on d3 and d6.
 show-solution = Show solution
 no-games = No games
 random = Random

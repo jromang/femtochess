@@ -39,6 +39,7 @@ board-busy = Warten, bis das Brett frei ist
 occupancy-only = Nur belegte Felder werden erkannt. Figuren und Farben prüfen.
 physical-board = Schachbrett
 board-disconnected = Brett getrennt
+calibrate-certabo = Certabo lernt die Figuren. Stellen Sie die Grundstellung auf. Stellen Sie zusätzliche Damen, falls vorhanden, auf d3 und d6.
 show-solution = Lösung zeigen
 no-games = Keine Partien
 random = Zufällig

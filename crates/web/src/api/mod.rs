@@ -5,6 +5,7 @@
 //! checked. They know nothing of chess: a position is a FEN and a move is in UCI, for the
 //! application to read.
 
+mod diagnostics;
 mod error;
 mod game;
 mod request;
@@ -13,8 +14,9 @@ mod study;
 #[cfg(test)]
 mod tests;
 
+pub use diagnostics::{Diagnostic, LogEntry, LogPage, Severity, Subsystem};
 pub use error::{ErrorBody, WebError};
-pub use game::{Phase, Side, State};
+pub use game::{Calibration, Phase, Side, State};
 pub use request::{
     Anchor, Command, CommandRequest, Comparison, Confirmation, Folder, Page, Personal,
     PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
@@ -41,6 +43,7 @@ const DEPTH: usize = 4;
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Answer {
+    Diagnostics(LogPage),
     /// Whether the position is legal.
     IsLegal(bool),
     /// The names of a vintage program's levels, the first to the last.

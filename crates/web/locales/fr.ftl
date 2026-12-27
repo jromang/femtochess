@@ -39,6 +39,7 @@ board-busy = Attendez que l’échiquier soit libre
 occupancy-only = Seules les cases occupées sont détectées. Vérifiez les pièces et leurs couleurs.
 physical-board = Échiquier physique
 board-disconnected = Échiquier déconnecté
+calibrate-certabo = Certabo reconnaît les pièces. Placez-les en position initiale. Si vous avez des dames supplémentaires, posez-les en d3 et d6.
 show-solution = Voir la solution
 no-games = Aucune partie
 random = Aléatoire

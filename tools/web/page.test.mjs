@@ -8,6 +8,7 @@ import { crc32, zip } from "../installer/roms.js";
 import { GAMES, STUDY, withGames, withStudy } from "./collections.mjs";
 import { checkConnections } from "./connections.mjs";
 import { Device, START, watching } from "./device.mjs";
+import { checkDiagnostics } from "./diagnostics.mjs";
 import { Page } from "./page.mjs";
 
 /** A page, closed with the test, which fails for any error but those of `page.expected`. */
@@ -136,6 +137,7 @@ test("the game's commands carry the position they are meant for", async (t) => {
 });
 
 test("connection changes ask the device", async (t) => checkConnections(await open(t)));
+test("private diagnostics", async (t) => checkDiagnostics(await open(t)));
 
 test("a game under way on Lichess leaves the live page alone", async (t) => {
   const page = await open(t);

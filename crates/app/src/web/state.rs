@@ -74,6 +74,7 @@ impl App {
             switch_sides: None,
             move_now: None,
             connected: None,
+            calibration: None,
             actual: None,
             occupied: None,
             expected: None,
@@ -94,6 +95,11 @@ impl App {
         state.switch_sides = Some(self.ui.switches_sides() && s.can_switch_sides());
         state.move_now = Some(self.ui.moves_now() && s.phase() == Phase::EngineThinking);
         state.connected = Some(self.board.occupancy().is_some() || !s.board_lost());
+        if matches!(self.board.status(), femtochess_ui_model::LinkStatus::Connected(id)
+            if id == femtochess_eboard_proto::certabo::LEARNING)
+        {
+            state.calibration = Some(api::Calibration::Certabo);
+        }
         if let Some(fields) = self.board.occupancy() {
             // Such a board always has White at its bottom, a8 through h1.
             let taken = fields.iter().map(|&taken| if taken { '1' } else { '0' });

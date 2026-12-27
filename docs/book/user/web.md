@@ -31,6 +31,14 @@ Use **Tab** to reach the board in the analysis editor. The arrow keys follow the
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+## Check the board and download a report
+
+Open **Settings → Diagnostics** in a paired browser. The connection and sensor readings follow the board while the page is open. If a Certabo is learning its pieces, set up the starting position and place any spare queens on d3 and d6. Wait for the instructions to disappear before starting play.
+
+Choose **Download** to save `diagnostics.json` locally. Review it before sharing it. The report lists the firmware version, hardware capabilities, available engine types, free space and connection status. It also contains recent diagnostic events, identified by subsystem, severity, source line and seconds since startup. On the CoreP4X, memory readings are in bytes. The event history occupies up to 64 KiB in memory. The dropped count includes older entries that have been overwritten.
+
+The device keeps up to 128 warnings and errors in `logs/diagnostics.json` on a writable card. Writes run in the background when idle. A sudden power cut can lose the latest entries. The report omits the console text, network and account names, addresses, players, moves and piece positions.
+
 ## Update the firmware and SD card
 
 Open **Settings → Updates** in a paired browser. The panel shows the installed version and the result of the last check. Finish the game before checking for updates or starting a download.

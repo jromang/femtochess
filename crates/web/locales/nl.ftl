@@ -39,6 +39,7 @@ board-busy = Wacht tot het bord vrij is
 occupancy-only = Alleen bezette velden worden herkend. Controleer stukken en kleuren.
 physical-board = Fysiek bord
 board-disconnected = Bord niet verbonden
+calibrate-certabo = Certabo leert de stukken herkennen. Zet de stukken in de beginstelling. Plaats eventuele extra dames op d3 en d6.
 show-solution = Toon oplossing
 no-games = Geen partijen
 random = Willekeurig

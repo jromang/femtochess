@@ -39,6 +39,7 @@ board-busy = Espera a que el tablero esté libre
 occupancy-only = Solo se detectan las casillas ocupadas. Comprueba piezas y colores.
 physical-board = Tablero físico
 board-disconnected = Tablero desconectado
+calibrate-certabo = Certabo está reconociendo las piezas. Colócalas en la posición inicial. Si tienes damas adicionales, ponlas en d3 y d6.
 show-solution = Mostrar solución
 no-games = Sin partidas
 random = Aleatorio

@@ -121,7 +121,7 @@ export type Key = { token: string, };
  * a spectator's link: the fields that a spectator reads keep their names and meanings. The
  * others are left out for a spectator.
  */
-export type State = { id: number, ply: number, fen: string,
+export type State = { theme: string, id: number, ply: number, fen: string,
 /**
  * Milliseconds left, White's then Black's.
  */

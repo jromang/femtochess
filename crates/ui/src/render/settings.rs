@@ -54,6 +54,7 @@ impl From<&BooksView> for BooksData {
 impl From<&WifiView> for WifiData {
     fn from(v: &WifiView) -> WifiData {
         WifiData {
+            palettes: choices(&v.palettes),
             title: v.title.as_str().into(),
             qr: qr::data(v.qr.as_ref(), QR),
             headline: v.headline.as_str().into(),

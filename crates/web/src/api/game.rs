@@ -42,6 +42,7 @@ pub enum Phase {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct State {
+    pub theme: &'static str,
     pub id: u64,
     pub ply: usize,
     pub fen: String,

@@ -73,6 +73,7 @@ export class Device {
   /** What the analyst says of a replayed game's position. */
   reviewed = () => ({ score: "0.0", share: 0.5 });
   state = {
+    theme: "green",
     id: 7,
     ply: 0,
     fen: START,

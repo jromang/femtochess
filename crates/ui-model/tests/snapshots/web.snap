@@ -47,5 +47,22 @@ Wifi(
                 command: ToggleWeb,
             },
         ],
+        palettes: [
+            Choice {
+                label: "Green",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Slate",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Walnut",
+                selected: false,
+                enabled: true,
+            },
+        ],
     },
 )

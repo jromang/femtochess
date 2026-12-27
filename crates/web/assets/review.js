@@ -42,21 +42,23 @@ export function plot(ctx, points, count, selected, turns) {
   const { width: w, height: h } = ctx.canvas;
   const x = (/** @type {number} */ i) => (i * w) / count,
     y = (/** @type {number} */ i) => 8 + (1 - points[i].share) * (h - 16);
-  ctx.fillStyle = "#f1f5ee";
+  const style = getComputedStyle(document.documentElement);
+  const line = style.getPropertyValue("--plot-line").trim();
+  ctx.fillStyle = style.getPropertyValue("--light-square");
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#243935";
+  ctx.fillStyle = style.getPropertyValue("--plot-dark");
   ctx.fillRect(0, h / 2, w, h / 2);
   if (points.length) {
     ctx.beginPath();
     ctx.moveTo(0, h / 2);
     for (let i = 0; i < points.length; i++) ctx.lineTo(x(i), y(i));
     ctx.lineTo(x(points.length - 1), h / 2);
-    ctx.fillStyle = "#2db89a66";
+    ctx.fillStyle = `${line}66`;
     ctx.fill();
     ctx.beginPath();
     for (let i = 0; i < points.length; i++) ctx.lineTo(x(i), y(i));
     ctx.lineWidth = 5;
-    ctx.strokeStyle = "#159179";
+    ctx.strokeStyle = line;
     ctx.stroke();
   }
   ctx.fillStyle = "#dc651d";

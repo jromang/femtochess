@@ -102,6 +102,7 @@ fn round_trips() {
         screen_off: Some(30),
         time_in_bar: false,
         time_format: TimeFormat::H12,
+        web_theme: super::super::WebTheme::Slate,
     };
     let (read, problems) = Preferences::from_toml(&prefs.to_toml());
     assert_eq!(read, prefs);

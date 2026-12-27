@@ -297,6 +297,7 @@ commands! {
         PickProfile(profile: usize),
         PickPlayer(player: usize),
         ChooseSharing(mode: crate::ShareMode),
+        PickWebTheme(index: usize),
         /// A book of the page shown.
         PickBook(book: usize),
         TimeZoneRegion(region: Region),

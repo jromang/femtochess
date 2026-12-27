@@ -1645,6 +1645,10 @@ city-pacific-tahiti = Tahiti
 city-africa-tunis = Tunis
 city-etc-utc = UTC
 
+palette-green = Groen
+palette-slate = Leisteen
+palette-walnut = Walnoot
+
 local-player = Lokale speler
 player-locked = Rond de activiteit af
 temporary-guest = Niet opslaan

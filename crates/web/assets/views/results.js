@@ -39,14 +39,19 @@ function ratingPlot(values, caption) {
   const ctx = paper(canvas);
   const low = Math.min(...values),
     high = Math.max(...values);
-  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent");
   ctx.lineWidth = 4;
   for (const [i, value] of values.entries()) {
     const x = 10 + (i * 740) / (values.length - 1),
       y = high === low ? 60 : 110 - (100 * (value - low)) / (high - low);
     ctx.lineTo(x, y);
   }
-  ctx.stroke();
+  const paint = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent");
+    ctx.stroke();
+  };
+  canvas.addEventListener("palettechange", paint);
+  paint();
   const text = `${last} (${change > 0 ? "+" : ""}${change})`;
   box.append(row(node("small", caption), node("strong", text)), canvas);
   return box;

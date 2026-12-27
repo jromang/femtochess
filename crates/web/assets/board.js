@@ -95,11 +95,14 @@ export async function diagram(fen, arrows = []) {
   const canvas = node("canvas");
   canvas.width = canvas.height = 800;
   const ctx = paper(canvas);
+  const style = getComputedStyle(document.documentElement);
+  const dark = style.getPropertyValue("--dark-square").trim();
+  const light = style.getPropertyValue("--light-square").trim();
   for (let i = 0; i < 64; i++) {
     const x = i % 8,
       y = Math.floor(i / 8),
       piece = position[store.reversed ? 63 - i : i];
-    ctx.fillStyle = (x + y) % 2 ? "#739889" : "#f2ecd9";
+    ctx.fillStyle = (x + y) % 2 ? dark : light;
     ctx.fillRect(x * 100, y * 100, 100, 100);
     if (piece === " ") continue;
     const [col, row] = tile(piece);

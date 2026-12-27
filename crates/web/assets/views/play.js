@@ -42,6 +42,7 @@ function clock() {
     const elapsed = running ? performance.now() - receivedAt : 0;
     const seconds = Math.max(0, Math.ceil((left - elapsed) / 1000));
     el.classList.toggle("running", running);
+    el.classList.toggle("urgent", state.timed && running && seconds <= 10);
     time.textContent = state.timed
       ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
       : "—";

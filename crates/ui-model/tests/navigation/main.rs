@@ -119,6 +119,7 @@ const COMMANDS: &[Command] = {
         C::OpenWifi,
         C::OpenWeb,
         C::ToggleWeb,
+        C::PickWebTheme(1),
         C::WebLevel(2, "none"),
         C::OpenComputers,
         C::UseComputer(None),

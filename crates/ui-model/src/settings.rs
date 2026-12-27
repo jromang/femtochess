@@ -131,6 +131,14 @@ impl Ui {
             (PageCommand::ChooseSharing(mode), SettingsPage::Sharing) => {
                 self.choose_sharing(mode, applied);
             }
+            (PageCommand::PickWebTheme(index), SettingsPage::Web) => {
+                if let Some(&theme) = femtochess_core::preferences::WebTheme::ALL.get(index)
+                    && theme != self.prefs.web_theme
+                {
+                    self.prefs.web_theme = theme;
+                    applied.preferences_changed = true;
+                }
+            }
             (PageCommand::PickPlayer(i), SettingsPage::Players) => {
                 if self.can_select_player(touch.session) {
                     applied.player = self.players.as_ref().and_then(|list| list.at(i));
@@ -167,6 +175,7 @@ impl Ui {
             (
                 PageCommand::Voice(_)
                 | PageCommand::PickProfile(_)
+                | PageCommand::PickWebTheme(_)
                 | PageCommand::PickPlayer(_)
                 | PageCommand::ChooseSharing(_)
                 | PageCommand::PickBook(_)

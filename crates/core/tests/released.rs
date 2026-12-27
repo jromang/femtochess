@@ -13,6 +13,7 @@ use femtochess_core::interrupted::Interrupted;
 use femtochess_core::personal::Problem;
 use femtochess_core::preferences::{
     ColorChoice, Opponent, Preferences, SoundLevel, Speak, TimeFormat, TutorLevel, VintageSpeed,
+    WebTheme,
 };
 use femtochess_core::session::Aids;
 use femtochess_core::{puzzle, repertoire};
@@ -76,6 +77,7 @@ fn chosen() -> Preferences {
         voice: Some("fr-siwis".into()),
         speak: Speak::Both,
         language: "fr".into(),
+        web_theme: WebTheme::default(),
         book: Some("performance.bin".into()),
         human_time: false,
         online_rated: true,

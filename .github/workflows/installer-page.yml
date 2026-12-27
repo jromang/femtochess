@@ -9,6 +9,10 @@ on:
       - tools/installer/favicon.svg
       - tools/installer/vendor/**
       - tools/installer/vintage/**
+      - catalogue/machines.toml
+      - tools/installer/roms.json
+      - crates/i18n/locales/**
+      - tools/femtotools.py
       - tools/installer/voice/**
       - docs/**
       - .github/workflows/installer-page.yml

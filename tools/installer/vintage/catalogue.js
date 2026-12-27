@@ -86,8 +86,24 @@ function setup(catalogue) {
   const years = distinct(p => p.year);
   $("period").textContent = ui.period + " / " + years[0] + " — " + years.at(-1);
   $("version").textContent = "FemtoChess " + version;
+  const preview = profiles.filter(p => p.development).length;
+  const release = $("release");
+  release.setAttribute("aria-label", ui.version);
+  release.add(new Option(ui.allVersions, ""));
+  release.add(new Option(version + " (" + (profiles.length - preview) + ")", "stable"));
+  release.add(new Option(ui.development + " (" + preview + ")", "development"));
+  release.hidden = !preview;
+  release.onchange = render;
+  const cartridge = $("cartridge");
+  const modules = new Set(profiles.flatMap(p => p.modules));
+  cartridge.setAttribute("aria-label", ui.modules);
+  cartridge.add(new Option(ui.allModules, ""));
+  for (const id of [...modules].sort()) cartridge.add(new Option(id + ".zip", id));
+  cartridge.onchange = render;
   $("totals").textContent = join([counts(families.size, profiles.length),
-    Object.keys(files).length + " " + ui.sets]);
+    Object.keys(files).length + " " + ui.sets, modules.size + " " + ui.modules]);
+  if (preview) $("totals").append(document.createElement("br"),
+    join([release.options[1].text, release.options[2].text]));
   photoIds = ["vcc", ...Object.keys(photos).filter(k => k !== "vcc")];
   showcase(0);
   $("filters").onsubmit = e => e.preventDefault();
@@ -95,6 +111,7 @@ function setup(catalogue) {
   $("illustrated").onchange = render;
   $("filters").onreset = () => {
     $("illustrated").checked = false;
+    release.value = cartridge.value = "";
     expanded.clear();
     setTimeout(render, 0);
   };
@@ -159,6 +176,8 @@ function matches(p, words) {
     && (!$("decade").value || decade(p) === Number($("decade").value))
     && (!lo || (p.elo && p.elo >= Number(lo))) && (!hi || (p.elo && p.elo <= Number(hi)))
     && (!$("illustrated").checked || data.photos[p.id])
+    && (!$("release").value || $("release").value === (p.development ? "development" : "stable"))
+    && (!$("cartridge").value || p.modules.includes($("cartridge").value))
     && words.every(w => search.get(p.id).includes(w));
 }
 function order(a,b) {
@@ -171,7 +190,8 @@ function pick(p) {
   return `<input type="checkbox" data-pick="${p.id}" aria-label="${ui.compare} · ${esc(p.name)}" ${selected.has(p.id) ? "checked" : ""}>`;
 }
 function title(p) {
-  return `<a href="#${p.id}">${esc(p.name)}</a>`;
+  return `<a href="#${p.id}">${esc(p.name)}</a>` +
+    (p.development ? ` <small class="preview">${esc(ui.development)}</small>` : "");
 }
 function row(p, group) {
   const more = group && group.length > 1;
@@ -269,7 +289,7 @@ const sampleA = ui.knight;
 const maximum = ui.maximum;
 function profile(p) {
   const variants = families.get(p.family);
-  const opts = variants.map(v => `<option value="${v.id}" ${v===p ? "selected" : ""}>${esc(v.name)} · ${v.year} (${v.id})</option>`);
+  const opts = variants.map(v => `<option value="${v.id}" ${v===p ? "selected" : ""}>${esc(v.name)} · ${v.year} (${v.id})${v.development ? " · " + esc(ui.development) : ""}</option>`);
   const version = opts.length === 1 ? "" :
     `<select id="variants" aria-label="${ui.version}">${opts.join("")}</select>`;
   const facts = [[ui.year,p.year],["Elo",p.elo || "—"],[sampleA,sample(p,0)],
@@ -279,9 +299,10 @@ function profile(p) {
     <p>${ui.hash}</p>
     ${archive(p.archive,true)}
     ${p.modules.length ? `<h3>${ui.optional}</h3>${p.modules.map(k => archive(k)).join("")}` : ""}
-    <p><a href="../#vintage">${ui.prepare} ↗</a></p>`
+    ${p.development ? "" : `<p><a href="../#vintage">${ui.prepare} ↗</a></p>`}`
     : `<p>${ui.noRom}</p>`;
   show(join([p.maker || ui.builtin,p.id]), `<h2>${esc(p.name)}</h2>
+    ${p.development ? `<p class="preview">${esc(ui.preview)} (${esc(data.version)})</p>` : ""}
     ${picture(p)}
     <p><strong>${esc(p.about[lang])}</strong></p><p>${esc(story(p))}</p>
     ${p.id === "microchess" ? '<a href="https://www.computerhistory.org/chess/early-microcomputer-chess/">Computer History Museum ↗</a>' : ""}

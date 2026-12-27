@@ -1,10 +1,14 @@
 # Vintage opponents
 
-The *Vintage* menu lists **502 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 500 use **your own ROMs**.
+The [public catalogue](https://jromang.github.io/femtochess/vintage/) lists **502 opponents**
+including versions. Select your firmware version to see the programs in the stable installer.
+**In development** marks programs available on `main` ahead of a release. Turochamp (1948)
+and MicroChess (1976) are built in. The other 500 use **your own ROMs**.
 
-The [installer catalogue](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json) recognises **798 distinct ROM images**
+The [development manifest](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json) recognises **798 distinct ROM images**
 across **496 sets**, including [25 optional cartridges](https://github.com/jromang/femtochess/blob/main/tools/vintage/modules.md).
+Use **All cartridges** in the catalogue to select a ZIP file and see which machines accept it.
+Open a profile to check the archive name, file sizes and checksums for that version.
 In *New game → Vintage*, tap the module button below the level to cycle through
 compatible cartridges installed on the card or play with an empty slot.
 The MM IV and MM V still use their HG 440 and HG 550 automatically when available.

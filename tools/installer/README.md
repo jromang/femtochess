@@ -169,7 +169,10 @@ and the firmware's image by `release-tool release` (`crates/release-tool`).
 The [collection](https://jromang.github.io/femtochess/vintage/) uses the same release tag
 as the installer for programs, names, descriptions, hashes, archive aliases and cartridges,
 which it reads from the [manifest](../../catalogue/machines.toml) (from the sources of a release made
-before it: `vintage/before_manifest.py`).
+before it, see `vintage/before_manifest.py`). The page also lists IDs added on `main` since
+that tag, marked **In development**. These profiles have no installation link. The release
+filter separates them from the stable machines, and the cartridge filter lists compatible
+machines for each module. The installer's own `roms.json` still comes from the tag.
 The language picker follows the firmware language list. A `?lang=fr` link takes priority
 over the saved installer preference and browser languages. Choosing a language in the
 picker saves it for both pages.
@@ -183,16 +186,17 @@ The browser displays remote Wikimedia Commons thumbnails with credits from
 `vintage/photos.json`. The output contains no ROMs or local photographs.
 
 The [23 December 2026 survey](../vintage/rv32/corep4x/README.md#vintage) supplies both
-opening searches for all 494 profiles. The catalogue divides emulated search time by
+opening searches for the original 494 profiles. A [second run](../vintage/rv32/corep4x/p4-364-repeat.csv)
+covers eight more. The catalogue divides emulated search time by
 wall time before rounding for display. Turochamp has no reference processor clock,
 so its profile gives the elapsed call times in milliseconds. The build copies the
-survey CSV to `vintage/measurements.csv` for download alongside the catalogue.
+two CSV files to `vintage/measurements.csv` and `vintage/additional.csv` for download.
 
 To preview from the repository root, run
 
 ```sh
 python3 tools/installer/vintage/test_catalogue.py
-python3 tools/installer/vintage/build.py
+python3 tools/installer/vintage/build.py --tag "$(gh release view --json tagName --jq .tagName)"
 cp tools/installer/favicon.svg target/site/
 python3 -m http.server 8000 --directory target/site
 ```

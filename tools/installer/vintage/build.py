@@ -136,6 +136,8 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
         # A published installer may predate machines in the development catalogue.
         history = {key: story for key, story in history.items() if key in ids}
     photos = json.loads((HERE / "photos.json").read_text())
+    if tag:
+        photos = {key: photo for key, photo in photos.items() if key in ids}
     if not (set(photos) | set(history) | {p["family"] for p in profiles}) <= ids:
         raise ValueError("Unknown machine in catalogue metadata")
     cartridges = {name for p in profiles for name in p["modules"]}
@@ -153,12 +155,33 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
     )
 
 
+def include_development(stable: dict[str, Any], current: dict[str, Any]) -> None:
+    """Keep the installer's entries intact, including their archive fingerprints."""
+    released = {p["id"] for p in stable["profiles"]}
+    for profile in current["profiles"]:
+        key = profile["id"]
+        if key in released:
+            continue
+        stable["profiles"].append({**profile, "development": True})
+        if key in current["history"]:
+            stable["history"][key] = current["history"][key]
+        if key in current["photos"]:
+            stable["photos"][key] = current["photos"][key]
+        archives = [profile["archive"], *profile["modules"]]
+        for name in filter(None, archives):
+            chips = current["files"][name]
+            if stable["files"].setdefault(name, chips) != chips:
+                raise ValueError(f"Development archive conflicts with release: {name}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", help="Use the same stable tag as the installer")
     parser.add_argument("--out", type=Path, default=ROOT / "target/site/vintage")
     args = parser.parse_args()
     data = catalogue(args.tag)
+    if args.tag:
+        include_development(data, catalogue())
     args.out.mkdir(parents=True, exist_ok=True)
     for asset in ("index.html", "catalogue.js", "style.css"):
         shutil.copyfile(HERE / asset, args.out / asset)

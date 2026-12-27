@@ -74,7 +74,11 @@
     "modified": "modificado",
     "board": "tablero ESB II",
     "revision": "rev.",
-    "survey": "En el CoreP4X, los 492 perfiles con ROM alcanzaron al menos 1× en ambas búsquedas.",
+    "allVersions": "Todas las versiones",
+    "allModules": "Todos los cartuchos",
+    "development": "En desarrollo",
+    "preview": "En desarrollo en main. Este programa no está disponible en la versión estable",
+    "survey": "En el CoreP4X, todos los perfiles con ROM medidos alcanzaron al menos 1× en ambas búsquedas.",
     "findings": "Se tomó la búsqueda más lenta de cada perfil con ROM. La mediana fue de 3,63×. De los 492 perfiles, 484 alcanzaron al menos 1,20× y 407 al menos 2×. Las 984 respuestas coincidieron con las jugadas de referencia. Si se incluyen el arranque y la introducción de jugadas, 490 perfiles mantuvieron el ritmo en todas las fases. Solo Genius v4.00 a 66 MHz y MM IV TurboKit bajaron de 1× durante el arranque.",
     "elapsed": "Turochamp no tiene una frecuencia de reloj de referencia. Los tiempos en milisegundos indican la duración total de cada llamada hasta obtener la respuesta."
   },

@@ -74,7 +74,11 @@
     "modified": "aangepast",
     "board": "ESB II-bord",
     "revision": "rev.",
-    "survey": "Op de CoreP4X haalden alle 492 ROM-profielen bij beide zoekopdrachten minstens 1×.",
+    "allVersions": "Alle versies",
+    "allModules": "Alle cartridges",
+    "development": "In ontwikkeling",
+    "preview": "In ontwikkeling op main. Dit programma ontbreekt in de stabiele versie",
+    "survey": "Op de CoreP4X haalden alle gemeten ROM-profielen bij beide zoekopdrachten minstens 1×.",
     "findings": "Per ROM-profiel telt de traagste zoekopdracht. De mediaan was 3,63×. Van de 492 profielen haalden er 484 minstens 1,20× en 407 minstens 2×. Alle 984 antwoorden kwamen overeen met de referentiezetten. Tellen we ook het opstarten en de zetinvoer mee, dan haalden 490 profielen in elke fase minstens 1×. Alleen Genius v4.00 op 66 MHz en MM IV TurboKit bleven bij het opstarten onder 1×.",
     "elapsed": "Turochamp heeft geen referentieklokfrequentie. De tijden in milliseconden geven de totale duur van elke aanroep tot aan het antwoord."
   },

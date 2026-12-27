@@ -55,6 +55,8 @@ button:disabled { background: #e5e8df; color: #68756c; cursor: default }
 #filters button, .summary, footer { font-size: .88rem; color: var(--muted) }
 #filters button { padding: 11px 2px }
 .summary { padding: 14px 0; flex-wrap: wrap }
+.summary select { max-width: 100%; padding: 6px; font-size: inherit }
+.preview { color: var(--rust); font-weight: 650 }
 .summary button { padding: 0; color: var(--green); text-decoration: underline; text-underline-offset: 3px }
 .summary label { display: flex; align-items: center; gap: 6px }
 #count { margin-right: auto }

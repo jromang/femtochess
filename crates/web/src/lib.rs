@@ -458,6 +458,8 @@ fn club_origin(origin: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    mod invitation;
+
     use super::*;
     use api::{Folder, Upload};
     use femtochess_test_support::{NoRoomFor, StdThreads};

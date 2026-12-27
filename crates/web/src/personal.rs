@@ -208,6 +208,10 @@ pub struct StagedRecord {
 }
 
 impl StagedRecord {
+    pub fn shared(&self) -> bool {
+        matches!(self.record, RecordData::Settings(_))
+    }
+
     pub(super) fn prepare(
         card: Option<&FolderFiles>,
         name: &str,

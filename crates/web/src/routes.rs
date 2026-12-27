@@ -13,6 +13,7 @@ use crate::http::Content;
 use crate::personal::{self, StagedRecord};
 use crate::{Job, Worker, library};
 use femtochess_http_server::Head;
+use femtochess_storage::FolderFiles;
 
 /// A command's body: a line of 512 half-moves is the longest.
 const MAX_COMMAND: usize = 8192;
@@ -188,23 +189,51 @@ fn command(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     worker.tell(Job::Command { game, command })
 }
 
+fn player(call: &Call<'_>) -> Option<String> {
+    let key = call.head.get("x-femto-player");
+    (!key.is_empty()).then(|| key.to_owned())
+}
+
+/// Resolve the tree once per transfer. A switch on the device cannot redirect an upload.
+fn files(worker: &Worker, call: &Call<'_>) -> Result<FolderFiles, WebError> {
+    let card = worker.card().ok_or(WebError::NoCard)?;
+    match worker.ask(Job::PlayerFiles {
+        current: player(call),
+    })? {
+        api::Reply::Directory(Some(path)) => Ok(card.beneath(&path)?),
+        api::Reply::Directory(None) => Ok(card.clone()),
+        _ => Err(WebError::NoAnswer),
+    }
+}
+
 /// The repertoire is read and checked here, away from the clock's ticks.
 fn train(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     let training: Training = api::read(&call.body.whole()?)?;
-    let tree = library::opening(worker.card(), &training.name, &training.digest)?;
-    worker.tell(Job::Train { training, tree })
+    let tree = library::opening(
+        Some(&files(worker, call)?),
+        &training.name,
+        &training.digest,
+    )?;
+    worker.tell(Job::Train {
+        current: player(call),
+        training,
+        tree,
+    })
 }
 
 // ---- The card ----
 
 fn list(worker: &mut Worker, call: &mut Call<'_>, folder: Folder) -> Outcome {
     let Page { offset } = api::read_query(call.query)?;
-    Content::json(&library::list(worker.card(), folder, offset)?)
+    Content::json(&library::list(Some(&files(worker, call)?), folder, offset)?)
 }
 
 fn read_file(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     let api::Read { folder, name } = api::read_query(call.query)?;
-    library::open(worker.card(), folder, &name).map(Content::Games)
+    if !library::allowed(&name) {
+        return Err(WebError::InvalidFileName);
+    }
+    library::open(Some(&files(worker, call)?), folder, &name).map(Content::Games)
 }
 
 fn upload(worker: &mut Worker, call: &mut Call<'_>, folder: Folder) -> Outcome {
@@ -215,7 +244,7 @@ fn upload(worker: &mut Worker, call: &mut Call<'_>, folder: Folder) -> Outcome {
     let length = call.body.length;
     let stop = worker.stop.clone();
     let uploaded = library::upload(
-        worker.card(),
+        Some(&files(worker, call)?),
         folder,
         &upload,
         length,
@@ -228,7 +257,7 @@ fn upload(worker: &mut Worker, call: &mut Call<'_>, folder: Folder) -> Outcome {
 fn list_personal(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     let Personal { kind } = api::read_query(call.query)?;
     let names = match kind {
-        PersonalKind::Config => personal::records(worker.card())?,
+        PersonalKind::Config => personal::records(Some(&files(worker, call)?))?,
         PersonalKind::Roms => personal::roms(worker.card())?,
     };
     Content::json(&names)
@@ -236,15 +265,18 @@ fn list_personal(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
 
 fn read_record(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     let Record { name } = api::read_query(call.query)?;
-    personal::export_record(worker.card(), &name).map(Content::Bytes)
+    personal::export_record(Some(&files(worker, call)?), &name).map(Content::Bytes)
 }
 
 fn restore_record(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     let Record { name } = api::read_query(call.query)?;
     let data = call.body.whole()?;
     let text = str::from_utf8(&data).map_err(|_| WebError::InvalidRecord)?;
-    let staged = StagedRecord::prepare(worker.card(), &name, text)?;
-    worker.tell(Job::Restore(staged))
+    let staged = StagedRecord::prepare(Some(&files(worker, call)?), &name, text)?;
+    worker.tell(Job::Restore {
+        current: player(call),
+        staged,
+    })
 }
 
 /// Large files wait until nobody plays.

@@ -16,12 +16,14 @@ impl App {
         }
         let zone = zones::named(&self.ui.preferences().time_zone);
         let date = self.clocks.utc().map(|s| zone.local(s));
-        let path = self.records.game_path(finished.id, date.as_ref());
+        let Some(path) = self.records.game_path(finished.id, date.as_ref()) else {
+            return;
+        };
         // The tutor's verdict on the game's last move too (a move that ends the game is saved at
         // once), and its waiting ones given.
         self.tell(HostEvent::Saving);
         let text = self.pgn(finished);
-        self.records.keep(&path, &text);
+        self.records.keep_personal(&path, &text);
     }
 
     /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
@@ -92,19 +94,19 @@ impl App {
     pub(super) fn save_puzzles(&mut self) {
         if let Some(progress) = self.ui.puzzle_progress() {
             let text = progress.to_toml();
-            self.records.keep(puzzle::PATH, &text);
+            self.records.keep_personal(puzzle::PATH, &text);
         }
     }
 
     /// And in their openings.
     pub(super) fn save_repertoires(&mut self) {
         let text = self.ui.repertoires().to_toml();
-        self.records.keep(repertoire::PATH, &text);
+        self.records.keep_personal(repertoire::PATH, &text);
     }
 
     /// And their rating by their games.
     pub(super) fn save_estimate(&mut self) {
         let text = self.ui.estimate().to_toml();
-        self.records.keep(estimate::PATH, &text);
+        self.records.keep_personal(estimate::PATH, &text);
     }
 }

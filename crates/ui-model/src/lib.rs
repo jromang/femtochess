@@ -35,6 +35,7 @@ mod navigation;
 mod new_game;
 mod online;
 mod phone;
+mod players;
 mod preferences;
 mod profiles;
 mod puzzles;
@@ -86,6 +87,7 @@ pub use host::{
 pub use new_game::NewGameView;
 pub use online::{AiView, ChallengeView, LichessView, LobbyView, OnlineTags, SeekingView, Tile};
 pub use phone::PhoneView;
+pub use players::{LocalPlayer, LocalPlayers, PlayerId, PlayerStatus, Score as PlayerScore};
 pub use profiles::{MAX_PROFILES, PlayingProfile};
 pub use rating::{PlayerRating, RatingSource, RatingView, Told, WhoView, lichess_pool};
 pub use repertoire::{
@@ -119,6 +121,7 @@ use wifi::Network;
 /// What a command changed: the host gets it as [`HostEffect`]s.
 #[derive(Debug, Default)]
 pub(crate) struct Applied {
+    player: Option<LocalPlayer>,
     pub(crate) effects: Vec<Effect>,
     /// The preferences changed: save them and apply them (engine level, sounds).
     pub(crate) preferences_changed: bool,
@@ -223,6 +226,7 @@ pub struct Ui {
     progress: Option<femtochess_core::puzzle::Progress>,
     repertoires: femtochess_core::repertoire::Progress,
     profiles: Profiles,
+    players: Option<LocalPlayers>,
     /// The wall clock's time, and the clock at rest's delays.
     time: TimeState,
     /// The firmware's version and its updates.
@@ -258,6 +262,7 @@ impl Ui {
             progress: None,
             repertoires: femtochess_core::repertoire::Progress::default(),
             profiles: Profiles::default(),
+            players: None,
             time: TimeState::default(),
             updates: Updates::default(),
             random: Xorshift64::new(seed),

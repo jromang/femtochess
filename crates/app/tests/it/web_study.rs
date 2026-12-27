@@ -67,6 +67,7 @@ fn web_opening_uses_the_physical_training_session_and_keeps_the_game() {
     } = device.state();
     let train = |device: &mut Device, ply| {
         device.web(Job::Train {
+            current: None,
             training: Training {
                 game: Anchor {
                     id,

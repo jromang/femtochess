@@ -273,6 +273,11 @@ texts! {
 // The settings: the playing profiles.
 texts! {
     playing_profiles = "playing-profiles";
+    local_player = "local-player";
+    player_locked = "player-locked";
+    temporary_guest = "temporary-guest";
+    player_active = "player-active";
+    player_loading = "player-loading";
     /// A profile's name, before its number.
     playing_profile = "playing-profile";
     /// What a profile needs is not there.

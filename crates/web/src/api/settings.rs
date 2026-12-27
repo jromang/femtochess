@@ -152,9 +152,33 @@ pub struct Settings {
     pub book: Option<String>,
     pub books: Vec<Choice>,
     pub profiles: Profiles,
+    pub players: Vec<PlayerChoice>,
+    pub player: Option<String>,
+    pub player_limit: usize,
+    pub player_status: PlayerStatus,
 
     /// How the updates stand, in a line.
     pub updates: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PlayerStatus {
+    Ready,
+    Locked,
+    Loading,
+    Failed,
+    Damaged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlayerChoice {
+    pub id: String,
+    pub name: String,
+    pub elo: Option<u32>,
+    pub games: u32,
 }
 
 /// A vintage program.

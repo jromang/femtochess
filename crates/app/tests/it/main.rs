@@ -8,6 +8,7 @@ mod online;
 mod opponents;
 mod osa;
 mod phone;
+mod players;
 mod profiles;
 mod recovery;
 mod roster;

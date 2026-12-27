@@ -199,10 +199,16 @@ impl Ui {
 
     /// Who played `game` as its record names them: the player, or a guest; and the player's
     /// rating when they played it, if it is known.
-    pub fn signed(&self, game: u64) -> (&'static str, Option<u32>) {
+    pub fn signed(&self, game: u64) -> (&str, Option<u32>) {
         match self.rating.signed(game, self.known()) {
             Signed::Guest => (GUEST, None),
-            Signed::Player(elo) => (PLAYER, elo),
+            Signed::Player(elo) => (
+                self.players
+                    .as_ref()
+                    .and_then(|p| p.name(p.active))
+                    .unwrap_or(PLAYER),
+                elo,
+            ),
         }
     }
 

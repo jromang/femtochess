@@ -65,6 +65,7 @@ pub enum HostEvent {
     Phone(PhoneNews),
     Web(WebNews),
     Profiles(ProfileNews),
+    Players(crate::LocalPlayers),
     /// The answer to [`HostEffect::Games`].
     Games(GamesNews),
     /// The answer to [`HostEffect::Repertoire`].
@@ -210,6 +211,7 @@ pub enum ProfileNews {
 /// What the host is to do, in the order it is given.
 #[derive(Clone, Debug)]
 pub enum HostEffect {
+    SelectPlayer(crate::LocalPlayer),
     /// The next start is the voice recorder's (a restart follows).
     VoiceRecorder,
     /// The board asked to be switched off or restarted.
@@ -272,6 +274,7 @@ impl From<Applied> for Vec<HostEffect> {
         effects.extend(flag(applied.try_voice, HostEffect::TryVoice));
         effects.extend(flag(applied.puzzles_changed, HostEffect::KeepPuzzles));
         effects.extend(applied.games.map(HostEffect::Games));
+        effects.extend(applied.player.map(HostEffect::SelectPlayer));
         effects.extend(applied.repertoire.map(HostEffect::Repertoire));
         effects.extend(flag(applied.repertoires_changed, HostEffect::KeepOpenings));
         effects.extend(flag(applied.estimate_changed, HostEffect::KeepRating));
@@ -355,6 +358,10 @@ impl Ui {
             },
             HostEvent::Web(news) => {
                 self.on_web(news);
+                Applied::default()
+            }
+            HostEvent::Players(players) => {
+                self.set_players(players);
                 Applied::default()
             }
             HostEvent::Profiles(ProfileNews::Kept(profiles)) => {

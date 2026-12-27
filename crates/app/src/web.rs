@@ -176,7 +176,15 @@ impl App {
                 self.may_command(&game)?;
                 self.web_command(*command)
             }
-            Job::Train { training, tree } => self.start_web_opening(training, tree),
+            Job::PlayerFiles { current } => self.player_directory(current.as_deref()),
+            Job::Train {
+                current,
+                training,
+                tree,
+            } => {
+                self.player_directory(current.as_deref())?;
+                self.start_web_opening(training, tree)
+            }
             Job::MayEditRepertoire => {
                 self.may_change_progress()?;
                 Ok(Reply::Done)
@@ -189,7 +197,10 @@ impl App {
                 self.rom_installed(&set);
                 Ok(Reply::Done)
             }
-            Job::Restore(staged) => self.restore_record(staged),
+            Job::Restore { current, staged } => {
+                self.player_directory(current.as_deref())?;
+                self.restore_record(staged)
+            }
         }
     }
 
@@ -239,7 +250,7 @@ impl App {
     }
 
     /// The player's own files and progress change between activities only.
-    fn may_change_progress(&self) -> Result<(), WebError> {
+    pub(super) fn may_change_progress(&self) -> Result<(), WebError> {
         self.has_card()?;
         self.no_game_in_progress()?;
         self.has_board()?;
@@ -310,6 +321,15 @@ impl App {
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
         let touch = match command {
+            Asked::SelectPlayer { current, key } => {
+                return self.change_player(&current, crate::players::Change::Select(key));
+            }
+            Asked::AddPlayer { current, name } => {
+                return self.change_player(&current, crate::players::Change::Add(name));
+            }
+            Asked::RenamePlayer { current, name } => {
+                return self.change_player(&current, crate::players::Change::Rename(name));
+            }
             Asked::Undo => self.is_running().map(|()| Command::Undo),
             Asked::SwitchSides => self.switch_sides(),
             Asked::MoveNow => self.move_now(),
@@ -502,7 +522,15 @@ impl App {
         if !self.records.writes() {
             return Err(WebError::NotAvailable);
         }
-        match staged.commit(self.records.files_mut())? {
+        if staged.shared()
+            && self
+                .ui
+                .local_players()
+                .is_some_and(|p| p.active != femtochess_ui_model::LocalPlayer::FIRST)
+        {
+            return Err(WebError::NotAvailable);
+        }
+        match staged.commit(self.records.personal().ok_or(WebError::TemporaryGuest)?)? {
             RecordData::Settings(prefs) => {
                 self.tell(HostEvent::Restored(Restored::Preferences(prefs)));
                 self.apply_preferences();

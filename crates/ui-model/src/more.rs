@@ -71,13 +71,15 @@ impl Ui {
             command: Command::OpenSetup,
             on: None,
         });
-        rows.push(MenuRow {
-            icon: MenuIcon::Guest,
-            label: text::guest_plays(lang),
-            detail: text::guest_detail(lang),
-            command: Command::ToggleGuest,
-            on: Some(self.guest()),
-        });
+        if !self.visitor() {
+            rows.push(MenuRow {
+                icon: MenuIcon::Guest,
+                label: text::guest_plays(lang),
+                detail: text::guest_detail(lang),
+                command: Command::ToggleGuest,
+                on: Some(self.guest()),
+            });
+        }
         rows
     }
 

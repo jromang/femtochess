@@ -1,5 +1,5 @@
 import { Denied, Refusal } from "./errors.js";
-import { game } from "./store.js";
+import { game, store } from "./store.js";
 
 /** @import * as Api from "./api-types.d.ts" */
 /** @import { Rom } from "./roms.js" */
@@ -44,6 +44,9 @@ async function refusal(response) {
  * @param {RequestInit} options
  */
 async function send(url, options) {
+  if (store.library && options.headers && "Authorization" in options.headers) {
+    options.headers = { ...options.headers, "X-Femto-Player": store.library };
+  }
   let response;
   try {
     response = await fetch(url, options);

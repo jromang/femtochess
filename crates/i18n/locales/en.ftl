@@ -1848,3 +1848,9 @@ city-australia-sydney = Sydney
 city-pacific-tahiti = Tahiti
 city-africa-tunis = Tunis
 city-etc-utc = UTC
+
+local-player = Local player
+player-locked = Finish the activity first
+temporary-guest = No games saved
+player-active = Active
+player-loading = Loading…

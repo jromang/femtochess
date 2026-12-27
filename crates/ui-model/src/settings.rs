@@ -19,6 +19,7 @@ use crate::{
 pub(crate) enum SettingsPage {
     List,
     Profiles,
+    Players,
     /// The languages of the screens.
     Languages,
     /// The tutor's levels.
@@ -57,6 +58,7 @@ impl SettingsPage {
             SettingsPage::TimeZones(_) => Some(SettingsPage::DateTime),
             SettingsPage::SetTime { from, .. } => from.as_deref().cloned(),
             SettingsPage::Profiles
+            | SettingsPage::Players
             | SettingsPage::Languages
             | SettingsPage::Tutor
             | SettingsPage::Rating
@@ -79,6 +81,7 @@ impl SettingsPage {
             SettingsPage::Sound | SettingsPage::Voices => Some(Part::AudioOut),
             SettingsPage::List
             | SettingsPage::Profiles
+            | SettingsPage::Players
             | SettingsPage::Languages
             | SettingsPage::Tutor
             | SettingsPage::Rating
@@ -120,6 +123,11 @@ impl Ui {
                 }
                 return page.parent();
             }
+            (PageCommand::PickPlayer(i), SettingsPage::Players) => {
+                if self.can_select_player(touch.session) {
+                    applied.player = self.players.as_ref().and_then(|list| list.at(i));
+                }
+            }
             (PageCommand::PickProfile(i), SettingsPage::Profiles) => {
                 if !touch.session.remote()
                     && !self.phone_mode()
@@ -151,6 +159,7 @@ impl Ui {
             (
                 PageCommand::Voice(_)
                 | PageCommand::PickProfile(_)
+                | PageCommand::PickPlayer(_)
                 | PageCommand::PickBook(_)
                 | PageCommand::TimeZoneRegion(_),
                 _,
@@ -166,6 +175,7 @@ impl Ui {
         match page {
             SettingsPage::List => View::Settings(list_view(self)),
             SettingsPage::Profiles => View::Settings(self.profiles_view()),
+            SettingsPage::Players => View::Settings(self.players_view(session)),
             SettingsPage::Languages => View::Settings(languages_view(lang)),
             SettingsPage::Tutor => View::Settings(tutor_view(lang, prefs)),
             SettingsPage::Rating => View::Rating(self.rating_view()),
@@ -467,7 +477,7 @@ fn play_rows(ui: &Ui) -> Vec<SettingsRow> {
     let no_computer = ui
         .missing(Part::Wifi)
         .map(|why| computer.map_or(why.clone(), |name| text::kept_unused(lang, name, &why)));
-    vec![
+    let mut rows = vec![
         SettingsRow::new(
             text::date_and_time(lang),
             ui.date_time_summary(),
@@ -501,7 +511,19 @@ fn play_rows(ui: &Ui) -> Vec<SettingsRow> {
             Command::OpenProfiles,
         )
         .unless(ui.missing(Part::Card)),
-    ]
+    ];
+    if let Some(list) = &ui.players {
+        rows.insert(
+            2,
+            SettingsRow::new(
+                text::local_player(lang),
+                list.label(lang, list.active),
+                Command::OpenPlayers,
+            )
+            .unless(ui.missing(Part::Card)),
+        );
+    }
+    rows
 }
 
 /// The tutor's level, and what it lacks for the game the preferences make: "Your mistakes · no

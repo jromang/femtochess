@@ -34,6 +34,13 @@ impl std::fmt::Debug for FolderFiles {
 }
 
 impl FolderFiles {
+    /// A separate tree of files on this card, confined to its own directory.
+    pub fn beneath(&self, path: &str) -> std::io::Result<Self> {
+        let root = self.resolve(path)?;
+        self.folder(path)?;
+        Ok(Self::with_free_space(root, self.free_space.clone()))
+    }
+
     /// Opens a file read through a buffer of `buffer` bytes.
     pub fn open_with(&self, buffer: usize, path: &str) -> std::io::Result<Box<dyn ReadSeek>> {
         let file = std::fs::File::open(self.resolve(path)?)?;

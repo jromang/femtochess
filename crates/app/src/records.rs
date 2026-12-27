@@ -31,6 +31,7 @@ impl Keeps {
 
 pub(crate) struct Records {
     files: FolderFiles,
+    personal: Option<FolderFiles>,
     store: Box<dyn Store>,
     keeps: Keeps,
     /// A card to save to.
@@ -50,6 +51,7 @@ impl Records {
         card: bool,
     ) -> Records {
         Records {
+            personal: Some(files.clone()),
             files,
             store,
             keeps,
@@ -67,6 +69,15 @@ impl Records {
         &mut self.files
     }
 
+    pub(crate) fn personal(&mut self) -> Option<&mut FolderFiles> {
+        self.personal.as_mut()
+    }
+
+    pub(crate) fn select(&mut self, files: Option<FolderFiles>) {
+        self.games.clear();
+        self.personal = files;
+    }
+
     pub(crate) fn has_card(&self) -> bool {
         self.card
     }
@@ -82,7 +93,19 @@ impl Records {
         if !self.writes() {
             return false;
         }
-        match self.files.write_atomic(path, text.as_bytes()) {
+        Self::write(&mut self.files, path, text)
+    }
+
+    pub(crate) fn keep_personal(&mut self, path: &str, text: &str) {
+        if self.writes()
+            && let Some(files) = self.personal()
+        {
+            Self::write(files, path, text);
+        }
+    }
+
+    fn write(files: &mut FolderFiles, path: &str, text: &str) -> bool {
+        match files.write_atomic(path, text.as_bytes()) {
             Ok(()) => {
                 info!("saved {path}");
                 true
@@ -96,7 +119,7 @@ impl Records {
 
     /// Keeps the game in progress where a power cut cannot lose it, or forgets it.
     pub(crate) fn persist(&mut self, game: Option<&Interrupted>) {
-        if self.keeps == Keeps::Nothing {
+        if self.keeps == Keeps::Nothing || self.personal.is_none() {
             return;
         }
         let done = match game {
@@ -115,14 +138,14 @@ impl Records {
 
     /// The file of the game `id`, the same each time it is saved: named after `date`, else
     /// numbered.
-    pub(crate) fn game_path(&mut self, id: u64, date: Option<&DateTime>) -> String {
+    pub(crate) fn game_path(&mut self, id: u64, date: Option<&DateTime>) -> Option<String> {
         if let Some(path) = self.games.get(&id) {
-            return path.clone();
+            return Some(path.clone());
         }
-        let files = &self.files;
+        let files = self.personal.as_ref()?;
         let path = games::new_path(date, self.store.as_mut(), |p| files.exists(p));
         self.games.insert(id, path.clone());
-        path
+        Some(path)
     }
 
     /// Whether what changes is written.

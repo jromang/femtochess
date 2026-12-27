@@ -64,6 +64,14 @@ pub enum WebError {
     // ---- Profiles ----
     #[error("the profiles have changed since the page was drawn")]
     StaleProfiles,
+    #[error("the local player has changed")]
+    StalePlayer,
+    #[error("the player's name cannot be used")]
+    InvalidPlayerName,
+    #[error("the device cannot keep more local players")]
+    TooManyPlayers,
+    #[error("a temporary guest has no library")]
+    TemporaryGuest,
     #[error("the profile's name cannot be used")]
     InvalidProfileName,
     #[error("another profile has this name")]
@@ -114,6 +122,7 @@ impl WebError {
             | WebError::InvalidPosition
             | WebError::InvalidMoves
             | WebError::InvalidProfileName
+            | WebError::InvalidPlayerName
             | WebError::InvalidFileName
             | WebError::InvalidGames
             | WebError::InvalidRepertoire

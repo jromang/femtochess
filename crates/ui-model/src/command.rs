@@ -99,6 +99,7 @@ commands! {
         /// The settings, from the New game screen.
         OpenSettings,
         OpenProfiles,
+        OpenPlayers,
         /// The languages of the screens.
         OpenLanguages,
         OpenSoundSettings needs AudioOut,
@@ -293,6 +294,7 @@ commands! {
         /// Back from a settings screen.
         CloseSettings,
         PickProfile(profile: usize),
+        PickPlayer(player: usize),
         /// A book of the page shown.
         PickBook(book: usize),
         TimeZoneRegion(region: Region),

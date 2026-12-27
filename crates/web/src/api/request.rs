@@ -62,6 +62,18 @@ pub struct Comparison {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
+    SelectPlayer {
+        current: String,
+        key: String,
+    },
+    AddPlayer {
+        current: String,
+        name: String,
+    },
+    RenamePlayer {
+        current: String,
+        name: String,
+    },
     // ---- The game ----
     Undo,
     SwitchSides,

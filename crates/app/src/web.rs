@@ -265,6 +265,9 @@ impl App {
     /// The browser commands the game that it shows.
     fn may_command(&self, game: &api::Anchor) -> Result<(), WebError> {
         self.has_board()?;
+        if self.ui.connection_pending(&self.session, self.now()) {
+            return Err(WebError::BoardBusy);
+        }
         if self.session.interrupted_offer().is_some() {
             return Err(WebError::InterruptedGame);
         }
@@ -374,6 +377,10 @@ impl App {
 
             Asked::FlashLights => return self.flash_lights(),
             Asked::OpenWifi => available(self.services.wifi().is_some(), Command::OpenWifi),
+            Asked::ForgetNetwork { ssid } => return self.forget_network(ssid),
+            Asked::SignOut { account } => return self.sign_out_account(account),
+            Asked::UseComputer { id } => return self.choose_computer(id),
+            Asked::ForgetComputer { id } => return self.forget_computer(id),
             Asked::OpenLichess => available(
                 self.services.lichess().is_some(),
                 Command::OpenLichessAccount,

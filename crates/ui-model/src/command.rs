@@ -358,6 +358,7 @@ commands! {
         /// Open the board's own network for a phone.
         WifiSetup needs Wifi,
         WifiCancel,
+        AllowConnection(since: std::time::Duration) needs Wifi,
         /// Forget the network the board is on.
         WifiForget needs Wifi,
         /// Their engine: none, the board's own; else the computer found in that place, paired with

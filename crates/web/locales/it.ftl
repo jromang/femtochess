@@ -44,6 +44,10 @@ no-games = Nessuna partita
 random = Casuale
 
 ## Navigation
+confirm-on-device = Conferma sul dispositivo
+local-engine = Motore locale
+use-engine = Usa
+refresh-connections = Aggiorna connessioni
 
 games = Partite
 analyse = Analisi

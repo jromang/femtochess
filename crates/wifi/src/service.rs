@@ -4,6 +4,7 @@
 
 use std::net::IpAddr;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use femtochess_i18n::Language;
@@ -101,6 +102,7 @@ pub enum State {
 /// The screen's side.
 #[derive(Debug)]
 pub struct Service {
+    remembered: Arc<Mutex<Vec<String>>>,
     inbox: Sender<Request>,
     states: Receiver<State>,
     scans: Receiver<Vec<WifiNetwork>>,
@@ -128,7 +130,9 @@ impl Service {
         let (inbox, input) = mpsc::channel();
         let (out, states) = mpsc::channel();
         let (scanned, scans) = mpsc::channel();
+        let remembered = Arc::default();
         let worker = Worker {
+            remembered: Arc::clone(&remembered),
             wifi,
             secrets,
             port,
@@ -140,6 +144,7 @@ impl Service {
         };
         threads.spawn(ThreadClass::Wifi, Box::new(move || worker.run()))?;
         Ok(Service {
+            remembered,
             inbox,
             states,
             scans,
@@ -165,6 +170,18 @@ impl Service {
     /// The networks a [`Request::Scan`] found, if it is done; never blocks.
     pub fn networks(&self) -> Option<Vec<WifiNetwork>> {
         self.scans.try_recv().ok()
+    }
+
+    /// Only the names leave the worker. A reader never waits for a flash operation.
+    pub fn remembered(&self) -> Option<Vec<String>> {
+        match self.remembered.try_lock() {
+            Ok(names) => Some(names.clone()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+            Err(std::sync::TryLockError::Poisoned(error)) => {
+                warn!("Wi-Fi: remembered network list unavailable: {error}");
+                None
+            }
+        }
     }
 }
 
@@ -200,6 +217,7 @@ fn own_network([n0, n1, p0, p1, p2, p3]: [u8; 6]) -> (String, String) {
 }
 
 struct Worker {
+    remembered: Arc<Mutex<Vec<String>>>,
     wifi: Box<dyn Wifi>,
     secrets: Box<dyn Secrets>,
     port: u16,
@@ -264,6 +282,8 @@ impl Worker {
         let ip = self.wifi.connect(ssid, password)?;
         if let Err(e) = known::remember(&mut *self.secrets, ssid, password) {
             warn!("Wi-Fi: could not remember the network: {e}");
+        } else {
+            self.publish(&known::load(&*self.secrets));
         }
         self.connected = Some((ssid.to_string(), ip));
         Ok(())
@@ -311,6 +331,7 @@ impl Worker {
     /// none.
     fn join_known(&mut self) {
         let known = known::load(&*self.secrets);
+        self.publish(&known);
         if known.is_empty() {
             self.send(State::NotSetUp);
             return;
@@ -340,10 +361,20 @@ impl Worker {
         self.send(self.settled(failed));
     }
 
+    fn publish(&self, networks: &[known::Known]) {
+        let names = networks.iter().map(|n| n.ssid.clone()).collect();
+        match self.remembered.lock() {
+            Ok(mut list) => *list = names,
+            Err(error) => warn!("Wi-Fi: cannot publish network names: {error}"),
+        }
+    }
+
     fn forget(&mut self, ssid: &str) {
         if let Err(e) = known::forget(&mut *self.secrets, ssid) {
             warn!("Wi-Fi: could not forget a network: {e}");
+            return;
         }
+        self.publish(&known::load(&*self.secrets));
         if self.connected.as_ref().is_some_and(|(s, _)| s == ssid) {
             self.wifi.disconnect();
             self.connected = None;
@@ -436,6 +467,8 @@ impl Worker {
             Ok(Request::Forget(ssid)) => {
                 if let Err(e) = known::forget(&mut *self.secrets, &ssid) {
                     warn!("Wi-Fi: could not forget a network: {e}");
+                } else {
+                    self.publish(&known::load(&*self.secrets));
                 }
             }
             Ok(Request::Scan) => {
@@ -590,6 +623,7 @@ mod tests {
         assert!(matches!(next(&service), State::Connected { ssid, .. } if ssid == "Home"));
         service.send(Request::Forget("Home".into()));
         assert_eq!(next(&service), State::Offline { failed: None });
+        assert_eq!(service.remembered(), Some(vec!["Club".into()]));
     }
 
     #[test]

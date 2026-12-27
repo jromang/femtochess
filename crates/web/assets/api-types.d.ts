@@ -37,7 +37,7 @@ export type Command = { "selectPlayer": { current: string, key: string, } } | { 
 /**
  * The profile it takes the place of.
  */
-replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
+replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
 
 /**
  * Trains a repertoire of the card on the board.
@@ -196,7 +196,7 @@ lights: boolean, wifi: boolean, lichess: boolean,
 /**
  * Whether it may use a computer's engine.
  */
-computers: boolean, audio: boolean, card: boolean,
+computers: boolean, networks: Array<string> | null, account: string | null, bridges: Array<Choice>, computer: string | null, audio: boolean, card: boolean,
 /**
  * Bytes free on the card.
  */

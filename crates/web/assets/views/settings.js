@@ -129,6 +129,44 @@ const audio = (p) =>
     iconButton("▶", t("test-voice"), () => command("tryVoice")),
   );
 
+/** @param {string} label @param {Command} change */
+function request(label, change) {
+  return button(label, async () => {
+    await command(change);
+    notice(t("confirm-on-device"));
+  });
+}
+
+/** @param {Settings} p */
+function connections(p) {
+  const rows = [];
+  if (p.wifi && p.networks) {
+    for (const ssid of p.networks) {
+      rows.push(row(node("bdi", ssid), request(t("forget"), { forgetNetwork: { ssid } })));
+    }
+  }
+  if (p.lichess && p.account) {
+    const account = p.account;
+    rows.push(row(node("bdi", `@${account}`), request(t("sign-out"), { signOut: { account } })));
+  }
+  if (p.computers) {
+    if (p.computer) rows.push(request(t("local-engine"), { useComputer: { id: null } }));
+    for (const { id, name } of p.bridges) {
+      const current = p.computer === id;
+      rows.push(
+        row(
+          node("bdi", name),
+          current ? node("strong", "✓") : request(t("use-engine"), { useComputer: { id } }),
+          request(t("forget"), { forgetComputer: { id } }),
+        ),
+      );
+    }
+  }
+  if (p.wifi || p.lichess || p.computers)
+    rows.push(button(t("refresh-connections"), () => navigate("Settings")));
+  return rows;
+}
+
 /** @param {Settings} p */
 function system(p) {
   const updates = node("p", p.updates);
@@ -143,6 +181,7 @@ function system(p) {
       ...(p.player?.startsWith("guest.") ? [] : [button(t("backup"), backups)]),
       button(t("updates"), () => updateDialog(updates)),
     ),
+    ...connections(p),
   );
 }
 

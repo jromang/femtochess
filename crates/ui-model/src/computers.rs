@@ -31,6 +31,8 @@ impl Ui {
     pub(crate) fn network_command(&mut self, command: NetworkCommand, touch: &mut Touch<'_>) {
         let applied = &mut touch.applied;
         match command {
+            // Only a live confirmation can consume this command.
+            NetworkCommand::AllowConnection(_) => {}
             NetworkCommand::WifiSetup => {
                 applied.wifi.push(WifiRequest::Setup(self.language()));
             }

@@ -249,6 +249,89 @@ fn web_settings_are_chosen_by_name() {
 }
 
 #[test]
+fn wifi_names_exclude_passwords_and_forgetting_requires_a_touch() {
+    use crate::support::{HANG, Radio};
+    use femtochess_app::NewsFrom;
+    let card = Card::new("web-networks");
+    let mut setup = Setup::without_board(&card);
+    setup.capabilities.wifi = true;
+    let (radio, join, secrets) = Radio::new();
+    setup.secrets = secrets;
+    setup.network = Some(network_of(radio, Silent));
+    let mut device = setup.start();
+    join.send(()).expect("the radio waits");
+    device.until_connected();
+    let settings = device.settings();
+    let encoded = serde_json::to_string(&settings).expect("serialisable settings");
+    assert!(!encoded.contains("password"));
+    let names = settings.networks.expect("Wi-Fi is available");
+    assert_eq!(names, ["Home"]);
+    assert_eq!(
+        device.order(Asked::ForgetNetwork {
+            ssid: "unknown".into()
+        }),
+        Err(WebError::NotOffered)
+    );
+    assert_eq!(
+        device.order(Asked::ForgetNetwork {
+            ssid: names[0].clone()
+        }),
+        Ok(Reply::Done)
+    );
+    let View::Wifi(page) = device.view() else {
+        panic!("expected confirmation")
+    };
+    assert_eq!(device.settings().networks, Some(names));
+    device.touch(page.actions[1].command);
+    assert!(device.wait_for(NewsFrom::Wifi, HANG));
+    assert_eq!(device.settings().networks, Some(vec![]));
+}
+
+#[test]
+fn disconnecting_needs_recent_local_consent_for_the_same_account() {
+    use femtochess_ui_model::Account;
+    let card = Card::new("web-account");
+    let mut setup = Setup::without_board(&card);
+    setup.capabilities.wifi = true;
+    setup
+        .secrets
+        .set(TOKEN_KEY, "never-return-this")
+        .expect("kept");
+    setup.network = Some(network_of(Silent, Lichess::default()));
+    let mut device = setup.start();
+    device.until_lichess(|d| matches!(d.ui().lichess(), Account::SignedIn { .. }));
+    let settings = device.settings();
+    let encoded = serde_json::to_string(&settings).expect("serialisable settings");
+    assert!(!encoded.contains("never-return-this"));
+    let account = settings.account.expect("signed in");
+    let request = Asked::SignOut { account };
+    assert_eq!(
+        device.order(Asked::SignOut {
+            account: "other".into()
+        }),
+        Err(WebError::NotOffered)
+    );
+    let accept = |d: &Device| {
+        let View::Wifi(page) = d.view() else {
+            panic!("expected confirmation")
+        };
+        page.actions[1].command
+    };
+    assert_eq!(device.order(request.clone()), Ok(Reply::Done));
+    let stale = accept(&device);
+    assert_eq!(device.order(request.clone()), Err(WebError::BoardBusy));
+    device.touch(Command::CloseSettings);
+    assert!(matches!(device.ui().lichess(), Account::SignedIn { .. }));
+    assert_eq!(device.order(request.clone()), Ok(Reply::Done));
+    device.pass(std::time::Duration::from_secs(61));
+    device.touch(stale);
+    assert!(matches!(device.ui().lichess(), Account::SignedIn { .. }));
+    assert_eq!(device.order(request), Ok(Reply::Done));
+    device.touch(accept(&device));
+    device.until_lichess(|d| matches!(d.ui().lichess(), Account::SignedOut));
+}
+
+#[test]
 fn web_observers_stale_commands_and_online_games_are_read_only() {
     let card = Card::new("web-safety");
     let mut setup = Setup::without_board(&card);

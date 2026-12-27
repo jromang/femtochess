@@ -44,6 +44,10 @@ no-games = Geen partijen
 random = Willekeurig
 
 ## Navigation
+confirm-on-device = Bevestig op het apparaat
+local-engine = Lokale engine
+use-engine = Gebruiken
+refresh-connections = Verbindingen vernieuwen
 
 games = Partijen
 analyse = Analyse

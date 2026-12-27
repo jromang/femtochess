@@ -137,6 +137,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(view) = ui.sharing_view(session) {
         return View::Lichess(view);
     }
+    if let Some(view) = ui.connection_view(session, now) {
+        return View::Wifi(view);
+    }
     let open = match ui.screen(session) {
         Screen::Phone(lights) => Some(View::PhoneApp(phone_view(ui.language(), session, lights))),
         Screen::Rest => Some(View::Rest(ui.rest_view(session, opponent))),

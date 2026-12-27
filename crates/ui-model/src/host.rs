@@ -177,6 +177,7 @@ pub enum PhoneNews {
 /// FemtoChess Web's.
 #[derive(Debug)]
 pub enum WebNews {
+    Confirm(crate::ConnectionChange),
     Closed,
     /// The device has no address on the network.
     NoAddress,
@@ -360,7 +361,7 @@ impl Ui {
                 ..Applied::default()
             },
             HostEvent::Web(news) => {
-                self.on_web(news);
+                self.on_web(news, now);
                 Applied::default()
             }
             HostEvent::Sharing(news) => self.share_news(news, session),
@@ -494,9 +495,13 @@ impl Ui {
         }
     }
 
-    fn on_web(&mut self, news: WebNews) {
+    fn on_web(&mut self, news: WebNews, now: Duration) {
         match news {
-            WebNews::Closed => self.web_status(None, None, false),
+            WebNews::Confirm(change) => self.request_connection(change, now),
+            WebNews::Closed => {
+                self.connection_change = None;
+                self.web_status(None, None, false);
+            }
             WebNews::NoAddress => self.web_status(None, None, true),
             WebNews::Open { url, code } => self.web_status(Some(&url), code.as_deref(), false),
             WebNews::NotStarted { ip, why } => self.web_start_error(ip, why),

@@ -724,6 +724,11 @@ page-address = Geen pagina? Open { $address }
 ## Settings › FemtoChess Web
 
 web-enable = Aan
+web-allow = Toestaan
+web-forget-network = Dit wifinetwerk vergeten? De webverbinding kan wegvallen.
+web-sign-out = Afmelden bij dit Lichess-account?
+web-forget-engine = Koppeling met deze computer verwijderen?
+web-switch-engine = Deze engine in de volgende partij gebruiken?
 web-disable = Uit
 web-trusted = Alleen op een vertrouwd lokaal netwerk
 web-paired = Gekoppeld

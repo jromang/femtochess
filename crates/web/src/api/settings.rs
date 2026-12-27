@@ -115,6 +115,10 @@ pub struct Settings {
     pub lichess: bool,
     /// Whether it may use a computer's engine.
     pub computers: bool,
+    pub networks: Option<Vec<String>>,
+    pub account: Option<String>,
+    pub bridges: Vec<Choice>,
+    pub computer: Option<String>,
     pub audio: bool,
     pub card: bool,
     /// Bytes free on the card.

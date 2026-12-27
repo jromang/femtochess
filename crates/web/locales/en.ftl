@@ -44,6 +44,10 @@ no-games = No games
 random = Random
 
 ## Navigation
+confirm-on-device = Confirm on the device
+local-engine = Local engine
+use-engine = Use
+refresh-connections = Refresh connections
 
 games = Games
 analyse = Analyse

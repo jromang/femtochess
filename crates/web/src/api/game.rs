@@ -72,6 +72,10 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub keyboard: Option<bool>,
+    /// Whose input the invitation accepts. Omitted from games without an invited player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub invited: Option<bool>,
     /// Local library and revision, visible to the paired browser only.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]

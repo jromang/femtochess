@@ -2,6 +2,7 @@
 //! touchscreen's.
 
 mod keyboard;
+mod opponent;
 mod settings;
 mod state;
 mod updates;
@@ -95,6 +96,7 @@ impl App {
         self.board.end_test();
         if self.web.server.take().is_some() {
             self.stop_keyboard();
+            self.stop_invitation();
             self.stop_variation();
             self.tell(HostEvent::Web(WebNews::Closed));
             return;
@@ -172,6 +174,7 @@ impl App {
     fn do_web_job(&mut self, job: Job) -> Outcome {
         match job {
             Job::State { spectator } => Ok(Reply::State(Box::new(self.web_state(spectator)))),
+            Job::Opponent { game, played } => self.invited_player(game, played),
             Job::Settings => Ok(Reply::Settings(Box::new(self.web_settings()))),
             Job::Pgn => {
                 self.not_online()?;
@@ -180,6 +183,11 @@ impl App {
             Job::Ask(question) => self.web_answer(question),
             Job::Command { game, command } => {
                 self.may_command(&game)?;
+                if self.session.browser_opponent()
+                    && !matches!(*command, api::Command::EndInvitation)
+                {
+                    return Err(WebError::NotNow);
+                }
                 self.web_command(*command)
             }
             Job::PlayerFiles { current } => self.player_directory(current.as_deref()),
@@ -334,6 +342,8 @@ impl App {
         use api::Command as Asked;
         let touch = match command {
             Asked::UseKeyboard => return self.use_keyboard(),
+            Asked::Invite { white } => return self.invite_player(white),
+            Asked::EndInvitation => return self.end_invitation(),
             Asked::UseBoard => return self.use_board(),
             Asked::EnterMove { notation } => return self.enter_move(&notation),
             Asked::SelectPlayer { current, key } => {

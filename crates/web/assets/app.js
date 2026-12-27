@@ -1,6 +1,6 @@
 import { hasToken } from "./api.js";
 import { Chess } from "./chess.js";
-import { connect, login, pair } from "./connection.js";
+import { connect, join, login, pair } from "./connection.js";
 import { $, run } from "./dom.js";
 import { Refusal } from "./errors.js";
 import { locale, ready, t } from "./locale.js";
@@ -11,7 +11,9 @@ import { play } from "./views/play.js";
 document.documentElement.lang = locale;
 // The key goes out of the address at once, before anyone copies it.
 const link = new URLSearchParams(location.hash.slice(1));
-history.replaceState(null, "", location.pathname);
+const invited =
+  link.get("opponent") ?? (history.state?.invited ? sessionStorage.getItem("opponent") : null);
+history.replaceState({ invited: Boolean(invited) }, "", location.pathname);
 await ready;
 
 $("connect").textContent = t("connect");
@@ -81,6 +83,7 @@ Object.assign(views, {
 
 const pin = link.get("pair");
 const key = link.get("watch") ?? hasToken();
-if (pin !== null) run(() => pair(pin));
+if (invited !== null) run(() => join(invited));
+else if (pin !== null) run(() => pair(pin));
 else if (key) connect(key);
 else login();

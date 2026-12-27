@@ -51,6 +51,11 @@ pub enum Job {
         spectator: bool,
     },
     Settings,
+    /// A link scoped to a single match. Only a spectator snapshot or one move is available.
+    Opponent {
+        game: u64,
+        played: Option<api::OpponentMove>,
+    },
     /// The game, as a PGN.
     Pgn,
     Ask(Question),
@@ -188,6 +193,7 @@ impl Server {
             code: code.clone(),
             owner: key()?,
             guest: key()?,
+            invitation: None,
             until,
             paired: paired.clone(),
             locked: locked.clone(),
@@ -213,9 +219,15 @@ impl Server {
         })
     }
 }
+struct Invitation {
+    game: u64,
+    token: String,
+}
+
 struct Worker {
     owner: String,
     guest: String,
+    invitation: Option<Invitation>,
     code: String,
     until: Instant,
     tries: u8,

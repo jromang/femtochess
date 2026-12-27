@@ -43,6 +43,12 @@ In a paired browser, open a local game and choose **Play by keyboard**. Confirm 
 
 While **Keyboard input** is shown, moving the pieces on a connected board has no effect on the game. Set up the position shown on screen, then choose **Return to board** and confirm. If the pieces do not match, correct them and try again. Spectators cannot take control. Keyboard play is unavailable for online games.
 
+### Play someone on the local network
+
+Set up the starting position on the electronic board. In a paired browser choose **Invite a player**, then choose the **guest’s colour**. Send the player link privately to the other player on your local network. Anyone who receives this link can play that colour until you end the invitation. A spectator link remains read-only.
+
+The guest types moves using English algebraic notation or coordinates. Follow the display to play each guest move on the electronic board, then reply on the board. The guest can refresh the tab or reopen the link. To stop the match and invalidate the link, choose **End invitation**. Turning off FemtoChess Web also ends the invitation. An invitation cannot be resumed after a restart.
+
 ## Check the board and download a report
 
 Open **Settings → Diagnostics** in a paired browser. The connection and sensor readings follow the board while the page is open. If a Certabo is learning its pieces, set up the starting position and place any spare queens on d3 and d6. Wait for the instructions to disappear before starting play.

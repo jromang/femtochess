@@ -14,6 +14,8 @@ use crate::movedetect::Correction;
 pub(super) enum Kind {
     /// The player's, against the engine or with it watching.
     Local,
+    /// Two people on the LAN. The device keeps both clocks and validates every move.
+    Browser,
     /// A recorded position analysed without its pieces: the board is not wrong. Once it shows the
     /// position it is followed, and the game is a [`Kind::Local`] one.
     OffBoard,

@@ -11,6 +11,37 @@ use crate::game::GameEnd;
 use crate::session::{Effect, Phase, Session, Settings};
 use shakmaty::Square;
 
+#[test]
+fn browser_plays_one_side_and_waits_for_the_physical_board() {
+    let mut game = super::on_the_board();
+    let effects = game.invite_browser(Color::Black, T(100));
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Search { .. })));
+    assert!(game.browser_turn());
+    let first = mv(game.game().current(), "e2e4");
+    let placed = board_after(&game, "e2e4");
+    game.on_board_lost(T(120));
+    assert!(!game.browser_turn());
+    assert!(game.on_browser_move(first, T(130)).is_empty());
+    game.on_board(&codes(&Board::new()), T(150));
+    game.on_browser_move(first, T(200));
+    assert_eq!(game.phase(), Phase::EngineMoveToPlay(first));
+    assert!(!game.browser_turn());
+    assert!(game.on_browser_move(first, T(210)).is_empty());
+    game.on_board(&codes(&placed), T(220));
+    assert_eq!(game.phase(), Phase::HumanToMove);
+    assert!(game.hint().is_empty());
+    assert!(!game.can_switch_sides());
+    assert!(game.undo(T(230)).is_empty());
+    // Reloading an engine has no bearing on the human opponent's clock.
+    game.on_engine_replaced();
+    let reply = board_after(&game, "e7e5");
+    let effects = game.on_board(&codes(&reply), T(300));
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Search { .. })));
+    assert!(game.browser_turn());
+    assert_eq!(game.game().ply_count(), 2);
+    assert_eq!(game.clock().running(), Some(Color::White));
+}
+
 /// Online, the server's clock runs: the loss is only said.
 #[test]
 fn online_the_clock_runs_while_the_board_is_lost() {

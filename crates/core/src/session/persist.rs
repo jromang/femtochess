@@ -117,15 +117,17 @@ impl Session {
         let playing = self.play.playing();
         let started =
             self.play.game.ply_count() > 0 || self.play.game.positions()[0] != Chess::default();
-        (playing && started && !self.play.remote() && !self.replaying()).then(|| {
-            (
-                self.game_id,
-                self.play.game.ply_count(),
-                self.play.game.moves().last().copied(),
-                self.play.phase,
-                self.settings.mode,
-                self.play.human,
-            )
-        })
+        // An invitation expires with the server. It must never resume against an engine.
+        (playing && started && !self.play.remote() && !self.browser_opponent() && !self.replaying())
+            .then(|| {
+                (
+                    self.game_id,
+                    self.play.game.ply_count(),
+                    self.play.game.moves().last().copied(),
+                    self.play.phase,
+                    self.settings.mode,
+                    self.play.human,
+                )
+            })
     }
 }

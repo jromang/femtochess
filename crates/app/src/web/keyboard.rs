@@ -3,7 +3,7 @@
 use femtochess_core::board::{Orientation, board_from_codes};
 use femtochess_core::commands::Mode;
 use femtochess_core::session::Phase;
-use femtochess_core::shakmaty::{Position, san::SanPlus, uci::UciMove};
+use femtochess_core::shakmaty::{Move, Position, san::SanPlus, uci::UciMove};
 use femtochess_web::Outcome;
 use femtochess_web::api::{Reply, WebError};
 
@@ -23,6 +23,7 @@ impl App {
             && self.ui.puzzle().is_none()
             && self.ui.opening_line().is_none()
             && self.session.interrupted_offer().is_none()
+            && !self.session.browser_opponent()
     }
 
     pub(crate) fn keyboard_active(&self) -> bool {
@@ -73,11 +74,7 @@ impl App {
         Ok(Reply::Done)
     }
 
-    pub(super) fn enter_move(&mut self, notation: &str) -> Outcome {
-        self.is_running()?;
-        if !self.keyboard_active() || self.session.phase() != Phase::HumanToMove {
-            return Err(WebError::NotNow);
-        }
+    pub(super) fn parse_move(&self, notation: &str) -> Result<Move, WebError> {
         let notation = notation.trim();
         if notation.len() > 12 || !notation.is_ascii() {
             return Err(WebError::IllegalMove);
@@ -91,6 +88,15 @@ impl App {
                 .to_move(position)
                 .map_err(|_| WebError::IllegalMove)?,
         };
+        Ok(played)
+    }
+
+    pub(super) fn enter_move(&mut self, notation: &str) -> Outcome {
+        self.is_running()?;
+        if !self.keyboard_active() || self.session.phase() != Phase::HumanToMove {
+            return Err(WebError::NotNow);
+        }
+        let played = self.parse_move(notation)?;
         let now = self.now();
         // A flag fall is decided before a move received in the same tick.
         let effects = self.session.on_tick(now);

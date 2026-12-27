@@ -8,7 +8,14 @@ use crate::App;
 impl App {
     /// The view on the screen.
     pub fn view(&self) -> View {
+        if self.session.browser_opponent() {
+            return ui_model::view(&self.session, &self.ui, &self.invited_name(), self.now());
+        }
         ui_model::view(&self.session, &self.ui, self.opponent(), self.now())
+    }
+
+    pub(crate) fn invited_name(&self) -> String {
+        ui_model::text::guest(self.ui.language())
     }
 
     /// The opponent's name, as the screens and the saved games say it.

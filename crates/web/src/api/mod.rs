@@ -18,8 +18,8 @@ pub use diagnostics::{Diagnostic, LogEntry, LogPage, Severity, Subsystem};
 pub use error::{ErrorBody, WebError};
 pub use game::{Calibration, Phase, Side, State};
 pub use request::{
-    Anchor, Command, CommandRequest, Comparison, Confirmation, Folder, Page, Personal,
-    PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
+    Anchor, Command, CommandRequest, Comparison, Confirmation, Folder, OpponentMove, Page,
+    Personal, PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
 };
 pub use settings::{
     Availability, Choice, ColorChoice, DeviceProfile, Engine, Installed, Offer, PlayerChoice,

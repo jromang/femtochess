@@ -52,10 +52,14 @@ impl App {
         // The player's rating when it is known; a guest has none.
         let (name, rating) = self.ui.signed(finished.id);
         let you = (name.to_string(), rating);
-        let engine = (self.roster.name().to_string(), self.roster.maia_elo());
+        let opponent = if finished.online && !self.session.remote() {
+            (self.invited_name(), None)
+        } else {
+            (self.roster.name().to_string(), self.roster.maia_elo())
+        };
         let ((white, white_elo), (black, black_elo)) = match finished.human {
-            Color::White => (you, engine),
-            Color::Black => (engine, you),
+            Color::White => (you, opponent),
+            Color::Black => (opponent, you),
         };
         let cadence = self.session.settings().cadence;
         let opening = self

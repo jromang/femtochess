@@ -18,7 +18,7 @@ use esp_idf_svc::hal::task::thread::{MallocCap, ThreadSpawnConfiguration};
 pub(crate) use femtochess_board_logic::threads::Driver;
 use femtochess_board_logic::threads::{Build, Core, Memory, Settings};
 use femtochess_platform::{ThreadClass, Threads};
-use log::info;
+use log::{info, warn};
 
 use crate::ffi::heap;
 use crate::ffi::scheduler::{self, Stacks};
@@ -100,6 +100,10 @@ fn placed(settings: &Settings) -> ThreadSpawnConfiguration {
 /// it only has to be one ESP-IDF accepts.
 const CHILD_STACK: usize = 16 * 1024;
 
+/// What the DMA of the drivers needs at the least, in bytes: some 45 KB are left while the board
+/// works (`docs/book/board/memory.md`).
+const DMA_LOW: usize = 16 * 1024;
+
 /// The application's threads, by their class.
 #[derive(Debug)]
 pub(crate) struct AppThreads;
@@ -122,10 +126,16 @@ pub(crate) fn report_live(when: &str) {
         report(when);
     } else {
         let free = heap();
+        let dma = heap::Memory::Dma.free();
+        if dma < DMA_LOW {
+            warn!(
+                "{when}: little internal RAM is left for the DMA: Wi-Fi, the card or the sound may fail"
+            );
+        }
         info!(
             "{when}: internal RAM {} KB free, {} KB of it for the DMA (lowest {} KB), PSRAM {} KB free",
             free.internal / 1024,
-            heap::Memory::Dma.free() / 1024,
+            dma / 1024,
             heap::Memory::Dma.lowest() / 1024,
             free.psram / 1024
         );

@@ -20,11 +20,11 @@ chesscard = [
 ]
 
 # Factory settings. Use a nominal move clock for the game UI.
-arm_default = [
+factory_10s = [
     { option = "default", move = 10 },
 ]
 
-saitek_default = [
+factory_30s = [
     { option = "default", move = 30 },
 ]
 

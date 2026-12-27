@@ -8,7 +8,7 @@ mod eag;
 mod modules;
 
 pub use eag::EAG_040;
-pub use modules::{BERLIN_PRO, GENIUS, MODULE, TOURNAMENT};
+pub use modules::{ALMERIA, BERLIN_PRO, GENIUS, MODULE, TOURNAMENT};
 use std::ops::Range;
 
 /// The machines that have nothing but their fast RAM.

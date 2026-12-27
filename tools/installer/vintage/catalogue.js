@@ -241,7 +241,9 @@ function methodology() {
     <p>${ui.speed}</p>
     <p>${ui.measurements}</p>
     <p>${ui.findings}</p>
-    <p><a href="measurements.csv" download="corep4x-2026-12-23.csv">${ui.raw} (CSV)</a> ·
+    <p>${ui.raw} (CSV)
+    <a href="measurements.csv" download="corep4x-2026-12-23.csv">2026-12-23</a> ·
+    <a href="additional.csv" download="corep4x-2026-12-27.csv">2026-12-27</a> ·
     <a href="${source}/issues/209">#209</a> ·
     <a href="${source}/tree/${data.version}/crates/retro/src">${ui.docs}</a></p>`;
 }

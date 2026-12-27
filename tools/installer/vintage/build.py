@@ -21,12 +21,13 @@ ROOT = HERE.parents[2]
 RESULTS = ROOT / "tools/vintage/rv32/corep4x"
 MOVES = ("b1a3", "g2g4")
 SURVEY = RESULTS / "survey-2026-12-23.csv"
+ADDITIONS = RESULTS / "p4-364-repeat.csv"
 
 
-def benchmarks() -> dict[str, list[float]]:
+def benchmarks(source: Path) -> dict[str, list[float]]:
     """Use a single CoreP4X run for both openings. Keep full precision for sorting."""
     trials = defaultdict(dict)
-    with SURVEY.open(newline="") as stream:
+    with source.open(newline="") as stream:
         for row in csv.DictReader(stream):
             key, move = row["set"], row["played"]
             if move not in MOVES or move in trials[key]:
@@ -97,7 +98,8 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
                     raise ValueError(f"Duplicate history for {key}")
                 history[key] = story
 
-    timings = benchmarks()
+    # Keep the original survey as the reference for machines it already covers.
+    timings = benchmarks(ADDITIONS) | benchmarks(SURVEY)
     profiles = []
     for machine in programs:
         key, archive = machine["set"], machine["archive"]
@@ -130,6 +132,9 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
         profiles.append(profile)
 
     ids = {p["id"] for p in profiles}
+    if tag:
+        # A published installer may predate machines in the development catalogue.
+        history = {key: story for key, story in history.items() if key in ids}
     photos = json.loads((HERE / "photos.json").read_text())
     if not (set(photos) | set(history) | {p["family"] for p in profiles}) <= ids:
         raise ValueError("Unknown machine in catalogue metadata")
@@ -158,6 +163,7 @@ if __name__ == "__main__":
     for asset in ("index.html", "catalogue.js", "style.css"):
         shutil.copyfile(HERE / asset, args.out / asset)
     shutil.copyfile(SURVEY, args.out / "measurements.csv")
+    shutil.copyfile(ADDITIONS, args.out / "additional.csv")
     ui = {key: data.pop(key) for key in ("languages", "messages")}
     (args.out / "messages.js").write_text(
         "export default " + json.dumps(ui, ensure_ascii=False) + ";\n"

@@ -2,6 +2,7 @@
 //! its CPU, and gives them the time (its own cycles) where they need it.
 
 pub mod board;
+pub mod gantry;
 pub mod hd44780;
 pub mod i8255;
 pub mod led_sampler;

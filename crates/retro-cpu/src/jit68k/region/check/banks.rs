@@ -6,7 +6,7 @@ use crate::bus68k::{Bus68k, Pins};
 use crate::jit68k::JitProfile;
 use crate::jit68k::region::Region;
 use crate::jit68k::region::copy_test::NoIo;
-use crate::jit68k::{GENIUS, MODULE, TOURNAMENT};
+use crate::jit68k::{ALMERIA, GENIUS, MODULE, TOURNAMENT};
 use m68k::{Cpu, Model};
 use std::sync::Arc;
 
@@ -115,6 +115,7 @@ fn search(profile: &'static JitProfile, bus: &Bus68k<'_>) -> Arc<Region> {
 /// MOVE.L D0,(A2) / MOVE.L (A2),D1 / unsupported.
 pub(super) fn both_ends_of_every_bank() {
     for (model, base, profile) in [
+        (Model::M68020, 0x4000_0000, &ALMERIA),
         (Model::M68020, 0x4000_0000, &MODULE),
         (Model::M68030, GENIUS_RAM, &GENIUS),
     ] {

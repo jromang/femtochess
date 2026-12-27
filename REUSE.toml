@@ -61,6 +61,7 @@ path = [
     "crates/web/assets/app.js",
     "crates/web/assets/backup.js",
     "crates/web/assets/board.js",
+    "crates/web/assets/chess-teacher.js",
     "crates/web/assets/chess.d.ts",
     "crates/web/assets/club.css",
     "crates/web/assets/club.html",

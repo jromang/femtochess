@@ -150,8 +150,9 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self) -> None:
-        self.assertEqual(len(self.refs), 984)
-        self.assertEqual(len({name for name, _ in self.refs}), 492)
+        catalogue = board.machines(board.MACHINES.read_text(encoding="utf-8"))
+        names = {p["set"] for p in catalogue if p["archive"]}
+        self.assertEqual(set(self.refs), {(s, m) for s in names for m in board.DEFAULT_OPENINGS})
 
     def check_osa_references(self, module: str, count: int, suffixes: Iterable[str]) -> None:
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
@@ -164,6 +165,8 @@ class BoardTest(unittest.TestCase):
         names: Iterable[str],
         suffixes: Iterable[str],
         moves: Sequence[str] = board.DEFAULT_OPENINGS,
+        *,
+        capture_stem: str | None = None,
     ) -> None:
         with (board.HERE / f"{module}.csv").open() as source:
             games = {(r["set"], r["played"]): r for r in csv.DictReader(source)}
@@ -171,7 +174,8 @@ class BoardTest(unittest.TestCase):
         refs = board.references(moves)
         for suffix in suffixes:
             remaining = games.copy()
-            path = board.HERE / "corep4x" / f"p4-229-{module}{suffix}.csv"
+            stem = capture_stem or f"p4-229-{module}"
+            path = board.HERE / "corep4x" / f"{stem}{suffix}.csv"
             with path.open() as capture:
                 for row in csv.DictReader(capture):
                     key = row["set"], row["played"]
@@ -221,6 +225,19 @@ class BoardTest(unittest.TestCase):
         for name in ("feagv7a", "feagv7c"):
             base, fast = replies[name], replies[name + "_oc"]
             self.assertEqual({m for m in base if base[m] != fast[m]}, {"d2d4", "g2g3"})
+
+    def test_almeria_and_motorised_references(self) -> None:
+        profiles = {
+            "alm16a",
+            "alm32",
+            "alm32_oc",
+            "alm32_oc_alt",
+            "grandmas",
+            "fphantom",
+            "cphantom",
+            "emirage",
+        }
+        self.check_captures("additions364", profiles, ("-repeat",), capture_stem="p4-364")
 
     def test_final_chesscard_references(self) -> None:
         profiles = {"fcc20", "fcc36", "fcc10", "fcc15"}

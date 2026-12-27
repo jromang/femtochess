@@ -14,6 +14,7 @@ pub mod cxg;
 pub mod fidelity;
 pub mod gdr;
 pub mod mephisto;
+pub mod motorised;
 pub mod novag;
 pub mod other;
 pub mod saitek;
@@ -108,6 +109,7 @@ static FAMILIES: &[MachineFamily] = families![
     mephisto::mm6::Machine,
     mephisto::modular::Machine,
     mephisto::mondial68k::Machine,
+    motorised::Machine,
     mephisto::mondial::Machine,
     mephisto::montec::Machine,
     mephisto::polgar::Machine,

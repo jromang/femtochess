@@ -2,7 +2,7 @@
 //! machines, the Berlins). `MODELS=van32,berl16` limits the tests to some sets.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{Find, engine_at, game, takeback};
+use crate::support::play::{Find, castle, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
 use femtochess_retro::machines::mephisto::modular::{Machine, Model};
@@ -34,7 +34,9 @@ fn the_24_mhz_berlins_only_share_the_london_archive() {
     }
 }
 
-const MODULES_24: [(Model, Model); 6] = [
+const MODULES_24: [(Model, Model); 8] = [
+    (Model::Alm32, Model::Alm32Oc),
+    (Model::Alm32, Model::Alm32OcAlt),
     (Model::Port32, Model::Port32Oc),
     (Model::Port32a, Model::Port32aOc),
     (Model::Port32b, Model::Port32bOc),
@@ -94,8 +96,8 @@ fn accelerated_module_clocks_tick_once_per_second() {
         position.play_unchecked(mv);
         let reply = machine.answer(&position, &NEVER).expect("book reply");
         assert!(position.is_legal(reply));
-        // Portorose counts down from five minutes. Later modules count up.
-        let (before, after) = if model.set().starts_with("port") {
+        // Almeria and Portorose count down from five minutes. Later modules count up.
+        let (before, after) = if levels(model)[0] == "BLITZ 00" {
             ("S: 59 Z/00:04;59", "S: 59 Z/00:04;51")
         } else {
             ("S1 00;01 00;01", "S1 00;09 00;09")
@@ -128,6 +130,10 @@ fn levels(model: Model) -> &'static [&'static str] {
     match model {
         // The Almeria and Portorose programs: blitz and tournament levels.
         Model::Alm16
+        | Model::Alm16a
+        | Model::Alm32
+        | Model::Alm32Oc
+        | Model::Alm32OcAlt
         | Model::Port32
         | Model::Port32a
         | Model::Port32b
@@ -220,6 +226,10 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [
+        Model::Alm16a,
+        Model::Alm32,
+        Model::Alm32Oc,
+        Model::Alm32OcAlt,
         Model::Van16,
         Model::Port32Oc,
         Model::Lyon32Oc,
@@ -280,6 +290,10 @@ fn the_machines_promotion_is_read() {
 #[ignore = "needs the ROMs"]
 fn the_players_castling_is_followed() {
     for model in [
+        Model::Alm16a,
+        Model::Alm32,
+        Model::Alm32Oc,
+        Model::Alm32OcAlt,
         Model::Van16,
         Model::Port32Oc,
         Model::Lyon32Oc,
@@ -295,26 +309,22 @@ fn the_players_castling_is_followed() {
     ] {
         let set = roms::load(model.set());
         let mut machine = engine_at(&set, levels(model)[0]);
-        let mut position = Chess::default();
-        let mut history = vec![position.clone()];
-        let mut moves = Vec::new();
-        for white in ["g1f3", "g2g3", "f1g2", "e1g1", "d2d3"] {
-            let m = UciMove::from_ascii(white.as_bytes())
-                .ok()
-                .and_then(|u| u.to_move(&position).ok())
-                .unwrap_or_else(|| player_move(&position, 0));
-            moves.push(uci(m));
-            position.play_unchecked(m);
-            history.push(position.clone());
-            let m = machine.find(&position, &history).unwrap_or_else(|| {
-                panic!("{model:?}: the machine's move after {}", moves.join(" "))
-            });
-            moves.push(uci(m));
-            position.play_unchecked(m);
-            history.push(position.clone());
-        }
-        eprintln!("{model:?}: {}", moves.join(" "));
-        assert!(moves.contains(&"e1g1".to_string()), "{model:?}: {moves:?}");
+        castle(machine.as_mut(), model.set());
+    }
+}
+
+/// An interrupt in Almeria's search can overwrite its local frame on BLITZ 01.
+#[test]
+#[ignore = "needs the ROMs"]
+fn almeria_finishes_its_search_on_the_second_level() {
+    for model in [
+        Model::Alm16a,
+        Model::Alm32,
+        Model::Alm32Oc,
+        Model::Alm32OcAlt,
+    ] {
+        let set = roms::load(model.set());
+        game(&mut engine_at(&set, levels(model)[1]), false, 60);
     }
 }
 

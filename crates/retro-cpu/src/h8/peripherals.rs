@@ -32,10 +32,15 @@ fn port(i: usize) -> (u8, u8) {
 impl Cpu {
     pub(super) fn set_irq(&mut self, line: u8, active: bool) {
         let mask = 1 << line;
+        // The H8/325 can select either edge. A rising pin releases
+        // the active-low line. See MAME h8_intc.cpp (e26608f1, Olivier Galibert).
+        let sense = self.io[0x46];
+        let rising = !self.newer && (sense & (sense >> 4) & mask) != 0;
+        let changed = (self.lines & mask != 0) != active;
+        if changed && active != rising && self.io[0x47] & mask != 0 {
+            self.pending |= 1 << (4 + line);
+        }
         if active {
-            if self.lines & mask == 0 && self.io[0x47] & mask != 0 {
-                self.pending |= 1 << (4 + line);
-            }
             self.lines |= mask;
         } else {
             self.lines &= !mask;

@@ -54,6 +54,7 @@ def references(openings: Collection[str] = DEFAULT_OPENINGS) -> dict[Opening, st
         ("elite2325", ""),
         ("elitev9", ""),
         ("chesscard", ""),
+        ("additions364", ""),
     ):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):

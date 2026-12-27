@@ -1,5 +1,6 @@
 //! What the board says of a position, and of the player's progress.
 
+use super::Choice;
 use serde::Serialize;
 
 /// The player's ratings.
@@ -45,7 +46,36 @@ pub struct Exploration {
     /// Who found the lines.
     pub source: &'static str,
     pub depth: u32,
+    pub elapsed_ms: Option<u32>,
+    pub computers: Vec<Choice>,
+    pub max_extra: usize,
+    pub other_engines: Vec<EngineResult>,
     pub lines: Vec<EngineLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct EngineResult {
+    pub computer: Choice,
+    pub search: EngineSearch,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum EngineSearch {
+    Queued,
+    Searching,
+    Unavailable,
+    Complete {
+        depth: u32,
+        elapsed_ms: u32,
+        lines: Vec<EngineLine>,
+    },
 }
 
 /// A move that Maia expects.
@@ -87,9 +117,11 @@ pub struct TreeMove {
 }
 
 /// A line of the engine, or of the tablebases.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct EngineLine {
+    /// White's share of the evaluation bar, when the engine reports a score.
+    pub share: Option<f32>,
     /// In UCI.
     pub moves: Vec<String>,
     /// White's score, as the device writes it.

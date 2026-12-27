@@ -26,8 +26,8 @@ pub use settings::{
     PlayerStatus, Profile, Profiles, Program, Settings, Sound, Talk, Tutor, Updates, Verification,
 };
 pub use study::{
-    Candidate, EloRange, EngineLine, Exploration, Progress, PuzzleProgress, Sample, TreeMove,
-    Verdict,
+    Candidate, EloRange, EngineLine, EngineResult, EngineSearch, Exploration, Progress,
+    PuzzleProgress, Sample, TreeMove, Verdict,
 };
 
 use serde::de::value::{Error as ValueError, MapDeserializer};

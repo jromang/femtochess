@@ -67,6 +67,7 @@ path = [
     "crates/web/assets/club.js",
     "crates/web/assets/connection.js",
     "crates/web/assets/dom.js",
+    "crates/web/assets/engines.css",
     "crates/web/assets/errors.js",
     "crates/web/assets/hash.min.d.ts",
     "crates/web/assets/icon.svg",

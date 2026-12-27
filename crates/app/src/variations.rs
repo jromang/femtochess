@@ -1,11 +1,14 @@
-//! A browser explores one diagram at a time. Only the browser keeps trial moves.
+//! A browser explores one diagram at a time. Only the browser keeps alternative branches.
 //! Neither engine news nor card lookups enter the game's reply or tutor queues.
 use std::sync::PoisonError;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
-use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position};
+use femtochess_core::shakmaty::{CastlingMode, Color, Move, Position};
+use femtochess_core::{
+    game::Game,
+    preferences::{ELO_MAX, ELO_MIN},
+};
 use femtochess_engines::{Analysis, Limits, Line, Score};
 use femtochess_platform::ThreadClass;
 use femtochess_ui_model::{self as ui_model, Command};
@@ -28,6 +31,8 @@ const CANDIDATES: usize = 8;
 const LINES: usize = 3;
 const PLIES: usize = 10;
 
+mod paired;
+
 #[derive(Default)]
 pub(super) struct Explorer {
     revision: u32,
@@ -38,6 +43,7 @@ pub(super) struct Explorer {
     reading: Option<Receiver<Card>>,
     /// The analyst's news of a trial, until it lets go of its end: its search is then over.
     search: Option<Receiver<Info>>,
+    paired: Option<paired::Flight>,
 }
 
 impl Explorer {
@@ -59,7 +65,7 @@ impl Explorer {
                 .moves
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|(mv, p)| (0.0..=1.0).contains(p) && t.position.is_legal(*mv))
+                .filter(|(mv, p)| (0.0..=1.0).contains(p) && t.line.current().is_legal(*mv))
                 .take(CANDIDATES)
                 .collect();
         }
@@ -90,7 +96,7 @@ impl Explorer {
 
     /// The analyst's news of the trial: whether a search still runs, this trial's or the one's
     /// before.
-    fn is_searching(&mut self) -> bool {
+    fn is_searching(&mut self, now: Duration) -> bool {
         let Some(news) = &self.search else {
             return false;
         };
@@ -109,9 +115,9 @@ impl Explorer {
         }
         self.search = None;
         if let Some(t) = &mut self.active
-            && t.stage == Stage::Thinking
+            && let Stage::Thinking(start) = t.stage
         {
-            t.stage = Stage::Done;
+            t.stage = Stage::Measured(now.saturating_sub(start));
         }
         false
     }
@@ -181,8 +187,23 @@ struct Card {
 enum Stage {
     Read,
     Search,
-    Thinking,
+    Thinking(Duration),
+    Measured(Duration),
     Done,
+}
+
+impl Stage {
+    fn finished(self) -> bool {
+        matches!(self, Self::Measured(_) | Self::Done)
+    }
+
+    fn elapsed(self, now: Duration) -> Option<u32> {
+        match self {
+            Self::Thinking(start) => Some(millis(now.saturating_sub(start))),
+            Self::Measured(duration) => Some(millis(duration)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -195,7 +216,8 @@ struct Trial {
     game: u64,
     ply: usize,
     purpose: Purpose,
-    position: Chess,
+    line: Game,
+    others: Vec<api::EngineResult>,
     revision: u32,
     last_poll: Duration,
     stage: Stage,
@@ -224,13 +246,14 @@ impl Trial {
 
     /// What the analyst said, once it has.
     fn verdict(&self) -> Option<Verdict> {
-        if self.stage != Stage::Done {
+        if !self.stage.finished() {
             return None;
         }
         // No principal variation exists after mate, stalemate or a dead position.
-        let turn = self.position.turn();
-        if self.position.is_game_over() {
-            let (score, share) = match (self.position.is_checkmate(), turn) {
+        let position = self.line.current();
+        let turn = position.turn();
+        if position.is_game_over() {
+            let (score, share) = match (position.is_checkmate(), turn) {
                 (true, Color::White) => ("0-1", 0.0),
                 (true, Color::Black) => ("1-0", 1.0),
                 _ => ("½-½", 0.5),
@@ -251,14 +274,25 @@ impl Trial {
     }
 
     fn exploration(&self, app: &App) -> Exploration {
-        let position = &self.position;
+        let position = self.line.current();
         let maia_busy = self.stage == Stage::Read || app.variations.policy.is_some();
         let lines = &self.analysis.lines;
         let has_table = lines
             .first()
             .is_some_and(|l| matches!(l.score, Some(Score::Tablebase { .. })));
         Exploration {
-            busy: self.stage != Stage::Done || maia_busy,
+            busy: !self.stage.finished()
+                || maia_busy
+                || self.others.iter().any(|result| {
+                    matches!(
+                        result.search,
+                        api::EngineSearch::Queued | api::EngineSearch::Searching
+                    )
+                }),
+            computers: app.analysis_computers().collect(),
+            max_extra: paired::MAX_EXTRA,
+            other_engines: self.others.clone(),
+            elapsed_ms: self.stage.elapsed(app.now()),
             opening: app
                 .ui
                 .openings()
@@ -295,19 +329,31 @@ impl Trial {
                 "Gaia"
             },
             depth: self.analysis.depth,
-            lines: lines
-                .iter()
-                .map(|line| EngineLine {
-                    moves: line.moves.iter().take(PLIES).map(uci).collect(),
-                    score: ui_model::eval_text(line.score, position.turn()),
-                    dtz: match line.score {
-                        Some(Score::Tablebase { dtz, .. }) => dtz,
-                        _ => None,
-                    },
-                })
-                .collect(),
+            lines: reported_lines(lines, position.turn()),
         }
     }
+}
+
+fn millis(duration: Duration) -> u32 {
+    u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
+}
+
+fn reported_lines(lines: &[Line], turn: Color) -> Vec<EngineLine> {
+    lines
+        .iter()
+        .take(LINES)
+        .map(|line| EngineLine {
+            moves: line.moves.iter().take(PLIES).map(uci).collect(),
+            score: ui_model::eval_text(line.score, turn),
+            share: line
+                .score
+                .map(|score| ui_model::white_share(Some(score), turn)),
+            dtz: match line.score {
+                Some(Score::Tablebase { dtz, .. }) => dtz,
+                _ => None,
+            },
+        })
+        .collect()
 }
 
 fn uci(m: &Move) -> String {
@@ -362,6 +408,8 @@ impl App {
         &mut self,
         trial: Option<u32>,
         fen: &str,
+        moves: &str,
+        computers: &[String],
         compare: Option<api::Comparison>,
         confirmed: Confirmation,
     ) -> Outcome {
@@ -379,9 +427,10 @@ impl App {
             return Err(WebError::NotOffered);
         }
         let comparison = compare.map(|api::Comparison { elo, band }| Comparison { elo, band });
-        let position = web::diagram(fen)?;
+        let line = web::variation(fen, moves)?;
+        let others = self.choose_analysts(computers)?;
         self.pause_for_web()?;
-        let number = self.start_trial(purpose, position, comparison);
+        let number = self.start_trial(purpose, line, comparison, others);
         Ok(Answer::Explore(number).into())
     }
 
@@ -393,15 +442,21 @@ impl App {
             Some(Purpose::Review) | None => {}
         }
         let position = web::diagram(fen)?;
-        let number = self.start_trial(Purpose::Review, position, None);
+        let number = self.start_trial(
+            Purpose::Review,
+            Game::from_position(position),
+            None,
+            Vec::new(),
+        );
         Ok(Answer::Review(number).into())
     }
 
     fn start_trial(
         &mut self,
         purpose: Purpose,
-        position: Chess,
+        line: Game,
         comparison: Option<Comparison>,
+        others: Vec<api::EngineResult>,
     ) -> u32 {
         self.stop_variation();
         self.variations.revision = self.variations.revision.wrapping_add(1);
@@ -410,7 +465,8 @@ impl App {
             game: self.session.game_id(),
             ply: self.session.game().ply_count(),
             purpose,
-            position,
+            line,
+            others,
             revision,
             last_poll: self.now(),
             stage: Stage::Read,
@@ -469,6 +525,9 @@ impl App {
     }
 
     pub(super) fn stop_variation(&mut self) {
+        if let Some(flight) = &self.variations.paired {
+            flight.cancel();
+        }
         if let Some(trial) = self.variations.active.take() {
             self.roster.cancel(trial.search_id());
         }
@@ -484,10 +543,12 @@ impl App {
             // If contact was lost, a clock must not restart behind the player's back.
             self.stop_variation();
         }
+        self.follow_analysts();
+        let now = self.now();
         let explorer = &mut self.variations;
         explorer.follow_policy();
         // Never queue a second prediction or start the CPU search during inference.
-        if explorer.is_reading() || explorer.is_searching() || explorer.policy.is_some() {
+        if explorer.is_reading() || explorer.is_searching(now) || explorer.policy.is_some() {
             return;
         }
         // An engine beside the opponent takes its memory after it.
@@ -508,7 +569,7 @@ impl App {
             return true;
         };
         t.stage = Stage::Search;
-        if t.purpose == Purpose::Review && t.position.is_game_over() {
+        if t.purpose == Purpose::Review && t.line.current().is_game_over() {
             t.stage = Stage::Done;
             return true;
         }
@@ -522,9 +583,10 @@ impl App {
             .engines()
             .tables
             .clone()
-            .filter(|tb| t.position.board().occupied().count() <= tb.max_pieces());
+            .filter(|tb| t.line.current().board().occupied().count() <= tb.max_pieces());
         if tree.is_some() || tables.is_some() {
-            let (position, comparison, revision) = (t.position.clone(), t.comparison, t.revision);
+            let (position, comparison, revision) =
+                (t.line.current().clone(), t.comparison, t.revision);
             let (tx, rx) = mpsc::sync_channel(1);
             let job = move || {
                 let sample = tree.and_then(|tree| {
@@ -563,16 +625,15 @@ impl App {
             }
         }
         if let Some(c) = t.comparison
-            && !t.position.is_game_over()
+            && !t.line.current().is_game_over()
         {
             let elo = self.ui.preferences().elo;
             if let Some(worker) = self.roster.comparison_maia(elo) {
                 let (tx, rx) = mpsc::channel();
-                let position = t.position.clone();
                 worker.policy(
                     t.search_id(),
-                    position.clone(),
-                    vec![position],
+                    t.line.current().clone(),
+                    t.line.positions().to_vec(),
                     (c.elo, c.elo),
                     tx,
                 );
@@ -596,13 +657,13 @@ impl App {
         };
         t.stage = Stage::Done;
         // Never evict a game's Maia just to inspect a variation.
-        if t.position.is_game_over() || self.roster.analyst_evicts_maia() {
+        if t.line.current().is_game_over() || self.roster.analyst_evicts_maia() {
             return;
         }
         let Some(worker) = self.roster.worker(Role::Analyst, elo) else {
             return;
         };
-        t.stage = Stage::Thinking;
+        t.stage = Stage::Thinking(self.clocks.now());
         let (think, lines) = match t.purpose {
             Purpose::Review => (REVIEW_THINK, 1),
             Purpose::Explore { .. } => (THINK, LINES),
@@ -612,11 +673,10 @@ impl App {
             ..Limits::default()
         };
         let (news, search) = mpsc::channel();
-        let position = t.position.clone();
         worker.analyze_with(
             t.search_id(),
-            position.clone(),
-            vec![position],
+            t.line.current().clone(),
+            t.line.positions().to_vec(),
             limits,
             lines,
             move |mut info| {

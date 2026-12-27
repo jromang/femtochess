@@ -15,6 +15,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from club import club
+from engines import engines
 from keyboard import keyboard_game
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 from speech import announcements
@@ -655,6 +656,7 @@ if __name__ == "__main__":
             puzzle_sessions(browser)
             game_analysis(browser)
             variations(browser)
+            engines(browser)
             personal_openings(browser)
             diagrams(browser)
             updates(browser)

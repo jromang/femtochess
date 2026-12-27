@@ -7,6 +7,7 @@
 //! No test sleeps. Time is a number that [`Device::tick`] moves on, and [`Cast`] waits for what
 //! the engines' threads were asked.
 
+pub(crate) mod bridges;
 mod card;
 mod cast;
 mod device;

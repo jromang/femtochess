@@ -19,6 +19,7 @@ import { sideToMove } from "../position.js";
 import { navigate, showBoard, showTab, underway } from "../router.js";
 import { game, isOwner, store } from "../store.js";
 import { branch, comparisonRows, drawArrows, notation, root } from "../variations.js";
+import { EnginePanels } from "./engines.js";
 import { eloRange, PersonalExplorer } from "./explorer.js";
 import { startReview } from "./replay.js";
 
@@ -62,7 +63,7 @@ class Inquiry {
   pending = null;
 
   /**
-   * @param {() => { fen: string, compare: Comparison | null }} question
+   * @param {() => { fen: string, moves: string, computers: string[], compare: Comparison | null }} question
    * @param {(data: Exploration) => void} show
    */
   constructor(question, show) {
@@ -135,6 +136,8 @@ class Inquiry {
 }
 
 class Variations {
+  /** @type {string | null} */
+  lastReport = null;
   /** @type {string | null} The square a move leaves, or an arrow. */
   pick = null;
   /** @type {string | null} The engine's move. */
@@ -152,9 +155,19 @@ class Variations {
     this.tree = root(fen);
     /** @type {Tried} */
     this.current = this.tree;
+    this.engines = new EnginePanels(
+      () => this.go(this.current),
+      (move) => this.move(move),
+      (move) => {
+        this.best = move;
+        this.overlay();
+      },
+    );
     this.inquiry = new Inquiry(
       () => ({
-        fen: this.current.fen,
+        fen: this.tree.fen,
+        moves: this.history(),
+        computers: this.engines.selected(),
         compare: this.compare ? { elo: this.elo, band: this.band } : null,
       }),
       (data) => this.show(data),
@@ -169,6 +182,14 @@ class Variations {
     this.next = row();
     this.back = button(t("back"), () => this.go(this.current.parent ?? this.tree));
     this.filters = this.makeFilters();
+  }
+
+  history() {
+    const path = [];
+    for (let n = this.current; n.parent; n = n.parent) {
+      if (n.uci) path.unshift(n.uci);
+    }
+    return path.join(" ");
   }
 
   /** @param {boolean} personal */
@@ -209,9 +230,11 @@ class Variations {
           this.filters.hidden = !on;
           this.go(this.current);
         }),
+        this.switch(t("compare-engines"), (on) => this.engines.toggle(on)),
         library.toggle,
       ),
       this.filters,
+      this.engines.choices,
       this.path,
       this.next,
       library.box,
@@ -341,7 +364,9 @@ class Variations {
 
   /** @param {Tried} target */
   go(target) {
+    this.lastReport = null;
     this.current = target;
+    this.engines.reset();
     this.library.update(target.fen);
     this.best = this.pick = null;
     this.paint();
@@ -366,35 +391,24 @@ class Variations {
   show(data) {
     const { fen } = this.current;
     this.library.update(fen, data);
-    const lines = this.lines(data);
-    this.overlay();
+    // Keep keyboard focus on a line when the periodic poll has nothing new.
+    const signature = JSON.stringify(data);
+    if (signature === this.lastReport) return;
+    this.lastReport = signature;
+    const focused = this.report.querySelector(".engine-line input:focus");
+    const lines = this.engines.render(data, fen);
     const { report, best } = this;
     report.replaceChildren(node("strong", joined(t(sideToMove(fen)), data.opening)));
     if (this.compare && !data.gameOver) report.append(...this.comparison(data));
-    if (best) {
-      const depth = data.depth > 0 && `${t("depth")} ${data.depth}`;
-      report.append(node("small", joined(data.source, depth, t("evaluation-for-white"))), lines);
-    }
+    report.append(lines);
+    const active = lines.querySelector("input:checked");
+    if (focused && active instanceof HTMLElement) active.focus({ preventScroll: true });
     if (data.busy) report.append(node("small", t("analysing")));
     else if (!best && (!this.compare || data.gameOver)) {
       const over = new Chess(fen).isGameOver();
       report.append(node("small", t(over ? "game-over" : "no-analysis-available")));
     }
     if (data.moves.length) report.append(...this.played(data));
-  }
-
-  /** The engine's lines, whose first move gets an arrow. @param {Exploration} data */
-  lines({ lines }) {
-    const box = node("div");
-    this.best = null;
-    for (const { moves, score, dtz } of lines) {
-      const san = notation(this.current.fen, moves);
-      if (!san) continue;
-      this.best ??= moves[0];
-      const text = `${score + (dtz == null ? "" : ` · DTZ ${dtz}`)}  ${san}`;
-      box.append(button(text, () => this.move(moves[0])));
-    }
-    return box;
   }
 
   /** The moves of the opening tree's games. @param {Exploration} data */

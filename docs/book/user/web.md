@@ -37,6 +37,14 @@ Use **Tab** to reach the board in the analysis editor. The arrow keys follow the
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+### Compare engines
+
+Open **Explore variations** and pause the game. The analyst can show several lines for one position. Select the circle beside a line to change the arrow and the evaluation bar. Select the moves themselves to explore that continuation. Scores and the white portion of the bar are always from White's perspective.
+
+To compare independent engines, first find and pair the computers in the device settings. Choose **Compare engines** and tick up to three additional computers. The device sends the starting diagram and the moves in the selected branch to those computers on the local network. The choices last for this exploration. The additional engines search in turn with the same four-second budget. Each result shows its depth and elapsed search time. You can continue with the other results if one computer disconnects.
+
+**Compare moves** shows Maia's predictions and results from human games alongside the analyst. Turning off **Compare engines** stops the extra searches. Returning to the game ends the exploration.
+
 ### Play with a keyboard
 
 In a paired browser, open a local game and choose **Play by keyboard**. Confirm to start without an electronic board or take over the current position. Type a move in English algebraic notation (`Nf3`, `O-O`, `e8=Q`) or coordinates (`g1f3`, `e7e8q`) and press Enter. The computer's replies appear automatically. The normal clock runs even while you refresh the page, so pause before taking a break.

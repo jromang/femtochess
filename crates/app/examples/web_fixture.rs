@@ -76,6 +76,10 @@ fn main() {
             card.add_tree();
             real_time(Setup::on(&card).together(true)).play()
         }
+        Some("engines") => {
+            card.add_engines();
+            support::bridges::Bridges::default().play(real_time(Setup::on(&card)))
+        }
         Some("occupancy") => {
             let device = real_time(Setup::on(&card)).start();
             let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);

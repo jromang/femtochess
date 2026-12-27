@@ -117,6 +117,7 @@ impl Ui {
     ) -> Option<SettingsPage> {
         let applied = &mut touch.applied;
         match (command, &page) {
+            (PageCommand::CloseSettings, SettingsPage::Profiles) if self.profile_back() => {}
             (PageCommand::CloseSettings, _) => {
                 if let (SettingsPage::Wifi, WifiState::SettingUp(_)) = (&page, &self.network.wifi) {
                     applied.wifi.push(WifiRequest::Cancel);
@@ -144,6 +145,7 @@ impl Ui {
                     applied.player = self.players.as_ref().and_then(|list| list.at(i));
                 }
             }
+            (PageCommand::Profile(touch), SettingsPage::Profiles) => self.profile_touch(touch),
             (PageCommand::PickProfile(i), SettingsPage::Profiles) => {
                 if !touch.session.remote()
                     && !self.phone_mode()
@@ -175,6 +177,7 @@ impl Ui {
             (
                 PageCommand::Voice(_)
                 | PageCommand::PickProfile(_)
+                | PageCommand::Profile(_)
                 | PageCommand::PickWebTheme(_)
                 | PageCommand::PickPlayer(_)
                 | PageCommand::ChooseSharing(_)
@@ -192,7 +195,7 @@ impl Ui {
         let (prefs, card) = (&self.prefs, &self.card);
         match page {
             SettingsPage::List => View::Settings(list_view(self)),
-            SettingsPage::Profiles => View::Settings(self.profiles_view()),
+            SettingsPage::Profiles => self.profiles_screen(),
             SettingsPage::Players => View::Settings(self.players_view(session)),
             SettingsPage::Sharing => View::Settings(self.sharing_settings()),
             SettingsPage::Languages => View::Settings(languages_view(lang)),

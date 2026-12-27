@@ -21,6 +21,8 @@ export struct SettingsData {
 export global SettingsTouches {
     callback back();
     callback pick-row(int);
+    callback key(int);
+    callback name-action(int);
 }
 
 export component SettingsScreen inherits VerticalLayout {
@@ -57,6 +59,7 @@ export component SettingsScreen inherits VerticalLayout {
                             Text {
                                 text: row.label;
                                 font-size: TextSize.title;
+                                overflow: elide;
                                 color: row.enabled ? Theme.text : Theme.dim;
                             }
                             // No value: the label alone, in the middle of its row.

@@ -102,6 +102,8 @@ const COMMANDS: &[Command] = {
         C::ShareGame,
         C::PickPlayer(0),
         C::PickProfile(0),
+        C::Profile(femtochess_ui_model::ProfileTouch::New),
+        C::Profile(femtochess_ui_model::ProfileTouch::Key(0)),
         C::SaveProfile,
         C::CloseSettings,
         C::OpenLanguages,
@@ -241,6 +243,7 @@ fn screen(view: &View) -> String {
     let kind = name(view);
     let part = match view {
         View::Settings(v) => v.rows.first().map(|row| name(&row.command)),
+        View::ProfileName(v) => v.actions.first().map(|action| name(&action.command)),
         View::Games(v) => Some(name(&v.back)),
         View::Replay(v) => Some(name(&v.back)),
         View::Training(v) => Some(name(&v.back)),
@@ -389,6 +392,7 @@ fn way_back(view: &View) -> Option<Command> {
         }
         View::Seeking(_) => Command::CloseLichess,
         View::Settings(_)
+        | View::ProfileName(_)
         | View::Sound(_)
         | View::Books(_)
         | View::Wifi(_)

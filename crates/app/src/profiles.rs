@@ -12,7 +12,9 @@ use femtochess_core::{
     personal::Problem,
     preferences::{self, CADENCES, ColorChoice, Opponent, TutorLevel},
 };
-use femtochess_ui_model::{HostEvent, MAX_PROFILES, PlayingProfile, ProfileNews};
+use femtochess_ui_model::{
+    HostEvent, MAX_PROFILES, PlayingProfile, ProfileNews, profile_name as name,
+};
 use femtochess_web::Outcome;
 use femtochess_web::api::{DeviceProfile, Engine, Profile, Profiles, Reply, WebError};
 use log::warn;
@@ -46,12 +48,6 @@ enum ProfileError {
     Twice(String),
     #[error("there are {MAX_PROFILES} already")]
     TooMany,
-}
-
-fn name(v: &str) -> Option<String> {
-    let n = v.trim();
-    (!n.is_empty() && n.chars().count() <= 24 && !n.chars().any(char::is_control))
-        .then(|| n.to_owned())
 }
 
 /// The name of a file of the card, or of a ROM set.
@@ -318,13 +314,11 @@ impl App {
     }
 
     pub(super) fn save_touch_profile(&mut self) {
-        if let Some(profile) = self.ui.profile_to_save() {
-            let mut list = self.ui.profiles().to_vec();
-            list.push(profile);
-            if let Err(e) = self.keep_profiles(list) {
-                warn!("the profile is not saved: {e}");
-                self.tell(HostEvent::Profiles(ProfileNews::NotSaved));
-            }
+        if let Some(list) = self.ui.profiles_to_save()
+            && let Err(e) = self.keep_profiles(list)
+        {
+            warn!("the profile is not saved: {e}");
+            self.tell(HostEvent::Profiles(ProfileNews::NotSaved));
         }
     }
 

@@ -68,6 +68,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
         View::Replay(v) => fill(v.as_ref(), |data| d.set_replay(data), ScreenId::Replay),
         View::Training(v) => fill(v, |data| d.set_training(data), ScreenId::Training),
         View::Settings(v) => fill(v, |data| d.set_settings(data), ScreenId::Settings),
+        View::ProfileName(v) => fill(v, |data| d.set_profile_name(data), ScreenId::ProfileName),
         View::Sound(v) => fill(v, |data| d.set_sound(data), ScreenId::Sound),
         View::Books(v) => fill(v, |data| d.set_books(data), ScreenId::Books),
         View::Wifi(v) => fill(v, |data| d.set_wifi(data), ScreenId::Wifi),

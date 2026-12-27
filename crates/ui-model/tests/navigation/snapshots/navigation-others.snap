@@ -1,6 +1,5 @@
 ---
 source: crates/ui-model/tests/navigation/main.rs
-assertion_line: 302
 ---
 home: Home
   → Ai: OpenAi
@@ -9,7 +8,7 @@ home: Home
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -36,7 +35,7 @@ home-notice: Home
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -64,7 +63,7 @@ home-damaged: Home
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -91,7 +90,7 @@ home-damaged-two: Home
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -118,7 +117,7 @@ home-crash: Home
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -145,7 +144,7 @@ home-crash-report: Home
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -172,7 +171,7 @@ home-frozen: Home
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -227,7 +226,7 @@ set-up: SetUp
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -270,7 +269,7 @@ interrupted: Interrupted
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -301,7 +300,7 @@ new-game: NewGame
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -338,7 +337,7 @@ new-game-gaia: NewGame
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -375,7 +374,7 @@ new-game-vintage: NewGame
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -415,7 +414,7 @@ vintage-picker: Vintage · Tabs
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -457,7 +456,7 @@ vintage-makers: Vintage · Tabs
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -496,7 +495,7 @@ clock: Clock
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -536,7 +535,7 @@ clock-custom: Custom
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -574,7 +573,7 @@ game-start: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -611,7 +610,7 @@ game: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -646,7 +645,7 @@ game-thinking: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -680,7 +679,7 @@ game-engine-lost: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -717,7 +716,7 @@ engine-move: EngineMove
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -748,7 +747,7 @@ fix-board: FixBoard
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -784,7 +783,7 @@ game-over: Game · over
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -817,7 +816,7 @@ board-lost: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -851,7 +850,7 @@ tutor-verdict: Tutor
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -886,7 +885,7 @@ setup: Setup
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -919,7 +918,7 @@ setup-wrong: Setup
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -952,7 +951,7 @@ analysis: Analysis
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -985,7 +984,7 @@ analysis-lichess: Analysis
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1018,7 +1017,7 @@ analysis-cloud: Analysis
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1049,7 +1048,7 @@ games: Games · CloseGames
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1086,7 +1085,7 @@ replay: Replay · CloseGames
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1123,7 +1122,7 @@ replay-stepped: Replay · CloseGames
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1159,7 +1158,7 @@ puzzles: Training · ClosePuzzles
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1196,7 +1195,7 @@ puzzles-themes: Games · ClosePuzzles
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1234,7 +1233,7 @@ puzzle: Replay · ClosePuzzles
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1268,7 +1267,7 @@ openings: Training · CloseOpenings
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1305,7 +1304,7 @@ openings-repertoires: Games · CloseOpenings
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1342,7 +1341,7 @@ opening-line: Replay · CloseOpenings
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1373,7 +1372,7 @@ more: Game · menu
   → Analysis [Analyze, Persist]: Analyse
   → Books: OpenBooks, BooksPage(0)
   → FixBoard [Persist, Announce, Announce]: Undo
-  → Game: ResumeInterrupted, ForgetInterrupted, CloseNewGame, Opponent(HumanLike), Opponent(Strong), Opponent(Vintage), Weaker, Stronger, SetElo(1900), OpenVintagePicker, CloseVintagePicker, VintageTab(Recent), VintageTab(Strength), VintageTab(Maker), VintageWeaker, VintageStronger, NextVintageModule, PickVintage(0), PickVintage(9999), OpenVintageVersions(0), OpenVintageMaker(0), Color(Black), OpenClock, CloseClock, ClockMode(1), ClockMode(9), PickClock(1), PickClock(99), OpenCustom, CloseCustom, CustomField(1), CustomAverage(true), CustomDown, CustomUp, UseCustom, Start, CloseSetup, SetupTurn(Black), ToggleCastling(0), ToggleCastling(9), FlipBoard, StartFromSetup, CloseLichess, LichessAction, Seek(0), Seek(99), CancelSeek, AiLevel(99), NextAiTime, StartAi, OfferDraw, Resign, Abort, ClaimVictory, AcceptChallenge, DeclineChallenge, OpenPlayers, OpenSharing, ChooseSharing(Ask), ShareGame, PickPlayer(0), PickProfile(0), SaveProfile, CloseSettings, BooksPage(9), PickBook(1), ToggleWeb, PickWebTheme(1), WebLevel(2, "none"), UseComputer(Some(0)), AllowConnection(0ns), MoveNow, SwitchBack, RatingByHand(false), RatingDown, RatingUp, StartRatingOver, AskWho, CloseWho, WhoPlayed(true), ShowAnalysis, CloseAnalysis, TimeZoneRegion(Asia), PickTimeZone(9999), TimeField(Day), TimeDown, TimeUp, SaveTime, Wake, Home, SetUpPieces, KeepMove, Voice(Back), Voice(Main), Voice(Switch), CheckUpdates, ToggleOffer(0), DownloadUpdate, CancelUpdate, RestartToUpdate, CloseGames, GamesTab(Files), MoreGames, PickGame(0), PickGame(99), StepBack, StepForward, ReplayOnBoard, AnalyseFromHere, TakeOver, ClosePuzzles, OpenThemes, PickTheme(None), PickTheme(Some(0)), PuzzleLevel(2), PuzzleFew(true), NextPuzzle, PuzzleHint, PuzzleSolution, AnalysePuzzle, CloseOpenings, ChooseRepertoire, RepertoireTab(Books), PickRepertoire(0), OpeningSide(Black), OpeningShown(true), NextLine, OpeningHint, OpeningMove, PlayOn
+  → Game: ResumeInterrupted, ForgetInterrupted, CloseNewGame, Opponent(HumanLike), Opponent(Strong), Opponent(Vintage), Weaker, Stronger, SetElo(1900), OpenVintagePicker, CloseVintagePicker, VintageTab(Recent), VintageTab(Strength), VintageTab(Maker), VintageWeaker, VintageStronger, NextVintageModule, PickVintage(0), PickVintage(9999), OpenVintageVersions(0), OpenVintageMaker(0), Color(Black), OpenClock, CloseClock, ClockMode(1), ClockMode(9), PickClock(1), PickClock(99), OpenCustom, CloseCustom, CustomField(1), CustomAverage(true), CustomDown, CustomUp, UseCustom, Start, CloseSetup, SetupTurn(Black), ToggleCastling(0), ToggleCastling(9), FlipBoard, StartFromSetup, CloseLichess, LichessAction, Seek(0), Seek(99), CancelSeek, AiLevel(99), NextAiTime, StartAi, OfferDraw, Resign, Abort, ClaimVictory, AcceptChallenge, DeclineChallenge, OpenPlayers, OpenSharing, ChooseSharing(Ask), ShareGame, PickPlayer(0), PickProfile(0), Profile(New), Profile(Key(0)), SaveProfile, CloseSettings, BooksPage(9), PickBook(1), ToggleWeb, PickWebTheme(1), WebLevel(2, "none"), UseComputer(Some(0)), AllowConnection(0ns), MoveNow, SwitchBack, RatingByHand(false), RatingDown, RatingUp, StartRatingOver, AskWho, CloseWho, WhoPlayed(true), ShowAnalysis, CloseAnalysis, TimeZoneRegion(Asia), PickTimeZone(9999), TimeField(Day), TimeDown, TimeUp, SaveTime, Wake, Home, SetUpPieces, KeepMove, Voice(Back), Voice(Main), Voice(Switch), CheckUpdates, ToggleOffer(0), DownloadUpdate, CancelUpdate, RestartToUpdate, CloseGames, GamesTab(Files), MoreGames, PickGame(0), PickGame(99), StepBack, StepForward, ReplayOnBoard, AnalyseFromHere, TakeOver, ClosePuzzles, OpenThemes, PickTheme(None), PickTheme(Some(0)), PuzzleLevel(2), PuzzleFew(true), NextPuzzle, PuzzleHint, PuzzleSolution, AnalysePuzzle, CloseOpenings, ChooseRepertoire, RepertoireTab(Books), PickRepertoire(0), OpeningSide(Black), OpeningShown(true), NextLine, OpeningHint, OpeningMove, PlayOn
   → Game [Analyze, Persist, preferences]: SetMode(Observe)
   → Game [ComputersCancelPairing]: CancelPairing
   → Game [ComputersFind]: FindComputers
@@ -1391,7 +1390,7 @@ more: Game · menu
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1416,7 +1415,7 @@ observe: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1575,7 +1574,7 @@ lichess-game: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1610,7 +1609,7 @@ lichess-draw-offered: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1675,7 +1674,7 @@ languages: Settings · SetLanguage
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
   → Settings · UseComputer [ComputersFind]: OpenComputers
@@ -1709,7 +1708,7 @@ sound: Sound
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1742,7 +1741,7 @@ books: Books
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1769,7 +1768,111 @@ books: Books
   → stays [WifiSetup]: WifiSetup
   → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), RatingByHand(true), MaiaFollows(true), ToggleGuest, PickTimeZone(3), NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
   → stays [try voice]: SetVoice(Some(0)), TryVoice
-profiles: Settings · SaveProfile
+profile-details: Settings · Profile
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Lichess: OpenLichess, OpenLichessAccount
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenLanguages: OpenSettings
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [Analyze, preferences]: SetMode(Analysis), SetMode(Observe)
+  → stays [Analyze]: Analyse
+  → stays [Announce]: Undo
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [GamesFiles]: OpenGames
+  → stays [Hint]: Hint
+  → stays [Ponder, preferences]: NextMode
+  → stays [RepertoireFiles]: OpenOpenings
+  → stays [Search]: SwitchSides
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), RatingByHand(true), MaiaFollows(true), ToggleGuest, PickTimeZone(3), NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
+profile-edit: Settings · Profile
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Lichess: OpenLichess, OpenLichessAccount
+  → NewGame: PickProfile(0)
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenLanguages: OpenSettings
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [Analyze, preferences]: SetMode(Analysis), SetMode(Observe)
+  → stays [Analyze]: Analyse
+  → stays [Announce]: Undo
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [GamesFiles]: OpenGames
+  → stays [Hint]: Hint
+  → stays [Ponder, preferences]: NextMode
+  → stays [RepertoireFiles]: OpenOpenings
+  → stays [Search]: SwitchSides
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), RatingByHand(true), MaiaFollows(true), ToggleGuest, PickTimeZone(3), NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
+profile-name: ProfileName · CloseSettings
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Lichess: OpenLichess, OpenLichessAccount
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenLanguages: OpenSettings
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · Profile: OpenProfiles
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [Analyze, preferences]: SetMode(Analysis), SetMode(Observe)
+  → stays [Analyze]: Analyse
+  → stays [Announce]: Undo
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [GamesFiles]: OpenGames
+  → stays [Hint]: Hint
+  → stays [Ponder, preferences]: NextMode
+  → stays [RepertoireFiles]: OpenOpenings
+  → stays [Search]: SwitchSides
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), RatingByHand(true), MaiaFollows(true), ToggleGuest, PickTimeZone(3), NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
+profiles: Settings · Profile
   → Ai: OpenAi
   → Books: OpenBooks, BooksPage(0)
   → Lichess: OpenLichess, OpenLichessAccount
@@ -1811,7 +1914,7 @@ tutor: Settings · SetTutor
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetVoice: OpenVoices
   → Settings · UseComputer [ComputersFind]: OpenComputers
@@ -1845,7 +1948,7 @@ wifi: Wifi · WifiSetup
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1877,7 +1980,7 @@ wifi-setup: Wifi · WifiCancel
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1909,7 +2012,7 @@ wifi-failed: Wifi · WifiCancel
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1941,7 +2044,7 @@ web: Wifi · ToggleWeb
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -1975,7 +2078,7 @@ computers: Settings · CancelPairing
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2006,7 +2109,7 @@ date-time: Settings · OpenTimeZones
   → Lichess: OpenLichess, OpenLichessAccount
   → Rating: OpenRating
   → Settings · OpenLanguages: OpenSettings
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2040,7 +2143,7 @@ time-zones: TimeZones
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2073,7 +2176,7 @@ set-time: SetTime
   → Rating: OpenRating
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2107,7 +2210,7 @@ rating: Rating
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2142,7 +2245,7 @@ voice-recorder: Voice
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings, CloseSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2176,7 +2279,7 @@ updates: Updates
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2209,7 +2312,7 @@ updates-available: Updates
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2242,7 +2345,7 @@ updates-downloading: Updates
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -2275,7 +2378,7 @@ updates-ready: Updates
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices

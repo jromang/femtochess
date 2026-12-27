@@ -20,6 +20,13 @@ pub(super) fn connect(d: &DeviceWindow, touches: &Touches) {
 fn lists(d: &DeviceWindow, touches: &Touches) {
     let settings = d.global::<SettingsTouches>();
     settings.on_back(touches.on(Command::CloseSettings));
+    settings.on_key(
+        touches.pick(|i| Some(Command::Profile(femtochess_ui_model::ProfileTouch::Key(i)))),
+    );
+    settings.on_name_action(touches.pick_as_shown(|view, i| match view {
+        View::ProfileName(v) => action(&v.actions, i),
+        _ => None,
+    }));
     settings.on_pick_row(touches.pick_as_shown(|view, i| match view {
         View::Settings(v) => v.rows.get(i).map(|r| r.command),
         _ => None,

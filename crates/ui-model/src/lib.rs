@@ -93,7 +93,7 @@ pub use phone::PhoneView;
 pub use players::{LocalPlayer, LocalPlayers, PlayerId, PlayerStatus, Score as PlayerScore};
 pub use sharing::{ReadError as ShareReadError, ShareMode, ShareNews, ShareSetting};
 pub const LOCAL_SITE: &str = "FemtoChess";
-pub use profiles::{MAX_PROFILES, PlayingProfile};
+pub use profiles::{MAX_PROFILES, PlayingProfile, ProfileNameView, ProfileTouch, profile_name};
 pub use rating::{PlayerRating, RatingSource, RatingView, Told, WhoView, lichess_pool};
 pub use repertoire::{
     BookNews, BookRequest, Opened, RepertoireNews, RepertoireRequest, RepertoireTab,

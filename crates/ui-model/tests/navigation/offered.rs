@@ -199,6 +199,13 @@ fn in_the_settings(view: &View) -> Vec<Command> {
             let rows = v.rows.iter().filter(|row| row.enabled);
             rows.map(|row| row.command).collect()
         }
+        View::ProfileName(v) => {
+            let mut commands = of_actions(&v.actions);
+            commands.extend(row(v.keys.len(), |i| {
+                C::Profile(femtochess_ui_model::ProfileTouch::Key(i))
+            }));
+            commands
+        }
         View::Sound(_) => {
             let levels = [SoundLevel::Off, SoundLevel::Essential, SoundLevel::All];
             let mut commands = levels.map(C::SetSound).to_vec();

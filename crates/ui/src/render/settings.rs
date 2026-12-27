@@ -1,18 +1,31 @@
 //! The settings' screens.
 
 use femtochess_ui_model::{
-    BooksView, RatingView, SettingsView, SoundView, TimeZoneView, UpdatesView, WifiView,
+    BooksView, ProfileNameView, RatingView, SettingsView, SoundView, TimeZoneView, UpdatesView,
+    WifiView,
 };
 
 use super::play::{switch, tile_rows};
 use super::{actions, choice_row, choices, chosen, count, items, kept, list, qr};
 use crate::{
-    BooksData, DeviceWindow, RatedGameData, RatingData, RowData, SettingsData, SoundData,
-    TimeZonesData, UpdateRowData, UpdatesData, WifiData,
+    BooksData, DeviceWindow, ProfileNameData, RatedGameData, RatingData, RowData, SettingsData,
+    SoundData, TimeZonesData, UpdateRowData, UpdatesData, WifiData,
 };
 
 /// The codes' side, in pixels at most.
 const QR: usize = 208;
+
+impl From<&ProfileNameView> for ProfileNameData {
+    fn from(v: &ProfileNameView) -> ProfileNameData {
+        ProfileNameData {
+            title: v.title.as_str().into(),
+            value: v.value.as_str().into(),
+            problem: v.problem.as_deref().unwrap_or_default().into(),
+            keys: list(&v.keys, |key| key.as_str().into()),
+            actions: actions(&v.actions, None),
+        }
+    }
+}
 
 impl From<&SettingsView> for SettingsData {
     fn from(v: &SettingsView) -> SettingsData {

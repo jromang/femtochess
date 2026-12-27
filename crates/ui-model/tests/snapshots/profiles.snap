@@ -9,7 +9,9 @@ Settings(
                 label: "Save as new profile",
                 value: "0 / 12",
                 hint: "",
-                command: SaveProfile,
+                command: Profile(
+                    New,
+                ),
                 enabled: true,
             },
         ],

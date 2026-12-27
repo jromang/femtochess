@@ -30,6 +30,7 @@ pub enum View {
     Seeking(SeekingView),
     Challenge(ChallengeView),
     Settings(SettingsView),
+    ProfileName(crate::ProfileNameView),
     Sound(SoundView),
     Books(BooksView),
     Wifi(WifiView),

@@ -579,19 +579,61 @@ books: Books
   Wi-Fi lost for good: Books → Settings · OpenLanguages → Home
   the sound lost for good: Books → Settings · OpenLanguages → Home
   the game shown to a browser: Game
-profiles: Settings · SaveProfile
-  the pieces at the start: Settings · SaveProfile → Settings · OpenLanguages → Home
-  the board empty, then at the start: Settings · SaveProfile → Settings · OpenLanguages → Home
-  a move from the start: Settings · SaveProfile → Settings · OpenLanguages → Game
-  the board lost: Settings · SaveProfile → Settings · OpenLanguages → Home
+profile-details: Settings · Profile
+  the pieces at the start: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  a move from the start: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Game
+  the board lost: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
   a phone app: PhoneApp
-  a phone app, come and gone: Settings · SaveProfile → Settings · OpenLanguages → Home
-  an hour: Settings · SaveProfile → Settings · OpenLanguages → Home
-  an online game: Settings · SaveProfile → Settings · OpenLanguages → Game
-  signed out of Lichess: Settings · SaveProfile → Settings · OpenLanguages → Home
-  Lichess out of reach: Settings · SaveProfile → Settings · OpenLanguages → Home
-  Wi-Fi lost for good: Settings · SaveProfile → Settings · OpenLanguages → Home
-  the sound lost for good: Settings · SaveProfile → Settings · OpenLanguages → Home
+  a phone app, come and gone: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  an hour: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  an online game: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+profile-edit: Settings · Profile
+  the pieces at the start: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  a move from the start: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Game
+  the board lost: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  an hour: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  an online game: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+profile-name: ProfileName · CloseSettings
+  the pieces at the start: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  the board empty, then at the start: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  a move from the start: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Game
+  the board lost: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  an hour: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  an online game: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Game
+  signed out of Lichess: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  Lichess out of reach: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  the sound lost for good: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+profiles: Settings · Profile
+  the pieces at the start: Settings · Profile → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · Profile → Settings · OpenLanguages → Home
+  a move from the start: Settings · Profile → Settings · OpenLanguages → Game
+  the board lost: Settings · Profile → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · Profile → Settings · OpenLanguages → Home
+  an hour: Settings · Profile → Settings · OpenLanguages → Home
+  an online game: Settings · Profile → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · Profile → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · Profile → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · Profile → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · Profile → Settings · OpenLanguages → Home
   the game shown to a browser: Game
 tutor: Settings · SetTutor
   the pieces at the start: Settings · SetTutor → Settings · OpenLanguages → Home

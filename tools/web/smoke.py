@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from club import club
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 from speech import announcements
 from study_smoke import (
@@ -661,6 +662,7 @@ if __name__ == "__main__":
             personal_transfer(browser)
             transfer(browser)
             announcements(browser)
+            club(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:
                 with fixture() as address:
                     context = browser.new_context(locale=locale)

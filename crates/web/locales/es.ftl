@@ -95,6 +95,14 @@ switch-sides = Cambiar lado
 flip = Girar
 clock = Reloj
 spectator-link = Enlace de espectador
+club = Panel del club
+club-table = Mesa
+club-project = Proyección / OBS
+club-add = Añadir enlace
+club-info = Solo lectura. Un enlace de espectador por mesa. Pulsa Esc o toca la proyección para volver.
+club-invalid = Introduce un enlace de espectador local.
+club-duplicate = Esta mesa ya figura en la lista.
+club-limit = Quita una mesa para añadir otra.
 replay = Reproducir
 replace-game = ¿Sustituir la partida actual?
 

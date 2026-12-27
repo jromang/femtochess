@@ -95,6 +95,14 @@ switch-sides = Switch sides
 flip = Flip
 clock = Clock
 spectator-link = Spectator link
+club = Club dashboard
+club-table = Board
+club-project = Project / OBS
+club-add = Add a link
+club-info = Read-only. Add one spectator link per board. Press Esc or tap the projection to return.
+club-invalid = Enter a local spectator link.
+club-duplicate = This board is already listed.
+club-limit = Remove a board before adding another.
 replay = Replay
 replace-game = Replace the current game?
 

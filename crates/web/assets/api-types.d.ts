@@ -484,7 +484,7 @@ share: number | null,
 best: string | null, };
 
 /** What `GET /api/v1/…` answers. */
-export type Readable = "state" | "settings" | "pgn" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
+export type Readable = "state" | "settings" | "pgn" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
 
 /** What `POST /api/v1/…` takes. */
 export type Writable = "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";

@@ -95,6 +95,14 @@ switch-sides = Cambia lato
 flip = Ruota
 clock = Orologio
 spectator-link = Link spettatore
+club = Pannello del circolo
+club-table = Scacchiera
+club-project = Proiezione / OBS
+club-add = Aggiungi link
+club-info = Sola lettura. Un link spettatore per scacchiera. Premi Esc o tocca la proiezione per tornare.
+club-invalid = Inserisci un link spettatore locale.
+club-duplicate = Scacchiera già presente.
+club-limit = Rimuovi una scacchiera per aggiungerne un’altra.
 replay = Riproduci
 replace-game = Sostituire la partita?
 

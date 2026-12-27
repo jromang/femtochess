@@ -95,6 +95,14 @@ switch-sides = Wissel kleur
 flip = Draaien
 clock = Klok
 spectator-link = Toeschouwerlink
+club = Cluboverzicht
+club-table = Bord
+club-project = Projectie / OBS
+club-add = Link toevoegen
+club-info = Alleen kijken. Voeg per bord een toeschouwerlink toe. Ga terug met Esc of tik op de projectie.
+club-invalid = Voer een lokale toeschouwerlink in.
+club-duplicate = Dit bord staat al in de lijst.
+club-limit = Verwijder een bord om een ander toe te voegen.
 replay = Naspelen
 replace-game = Huidige partij vervangen?
 

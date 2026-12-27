@@ -95,6 +95,14 @@ switch-sides = Changer de camp
 flip = Retourner
 clock = Pendule
 spectator-link = Lien spectateur
+club = Tableau du club
+club-table = Table
+club-project = Projection / OBS
+club-add = Ajouter un lien
+club-info = Lecture seule. Ajoutez un lien spectateur par table. Échap ou un appui sur la projection permet de revenir.
+club-invalid = Saisissez un lien spectateur local.
+club-duplicate = Cette table figure déjà dans la liste.
+club-limit = Retirez une table pour en ajouter une autre.
 replay = Rejouer
 replace-game = Remplacer la partie en cours ?
 

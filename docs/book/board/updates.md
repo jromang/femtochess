@@ -199,9 +199,11 @@ saves the same Markdown as the `forum-announcement` artefact. Manual deployments
 
 **Manual publication (default).** Sign in to the forum, then choose **Publish on the forum** in
 the GitHub Actions run summary. This opens a draft in
-[Announcements](https://femtochess.discourse.group/c/announcements/4). If the text is too long
-for the link, the summary asks you to paste the body from the artefact. Check both downloads
-and make sure the version has no announcement yet, then select **Create Topic**.
+[Announcements](https://femtochess.discourse.group/c/announcements/4). If the full announcement
+is too long for the link, the draft keeps the downloads, installation instructions and a link
+to the full release notes. It also keeps the changelog introduction when it fits. The full
+announcement remains in the artefact. Check both downloads and make sure the version has no
+announcement yet, then select **Create Topic**.
 To generate the same link locally, add `--forum-summary` to the preview command.
 
 **Optional automatic publication.** On a forum with API access, set the

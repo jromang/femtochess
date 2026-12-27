@@ -24,8 +24,13 @@ MAX_COMPOSER_URL = 8000
 @dataclass(frozen=True)
 class Announcement:
     tag: str
-    body: str
+    changes: str
+    footer: str
     downloads: frozenset[str]
+
+    @property
+    def body(self) -> str:
+        return f"{self.changes}\n\n{self.footer}"
 
     @property
     def title(self) -> str:
@@ -49,29 +54,38 @@ def announcement(tag: str, changelog: str) -> Announcement:
     base = f"https://github.com/{REPO}"
     section = changes(changelog, version)
     section = re.sub(r"\(#([0-9]+)\)", rf"([#\1]({base}/issues/\1))", section)
-    body = fill(
+    footer = fill(
         intro,
-        {"changes": section + "\n\n### Downloads", "version": version, "short": tag, "commit": tag},
+        {"changes": "### Downloads", "version": version, "short": tag, "commit": tag},
     )
     prefix = f"{base}/releases/download/{tag}/"
-    packages = re.findall(re.escape(prefix) + r"([\w.-]+\.zip)\)", body)
+    packages = re.findall(re.escape(prefix) + r"([\w.-]+\.zip)\)", footer)
     if len(set(packages)) < 2:
         raise ValueError("Missing desktop downloads in the release notes")
-    body += f"\n[Full release notes]({base}/releases/tag/{tag})\n"
-    body += "\nThank you to everyone who tested this release and shared feedback on the forum!\n"
-    return Announcement(tag, body, frozenset(packages))
+    footer += f"\n[Full release notes]({base}/releases/tag/{tag})\n"
+    footer += "\nThank you to everyone who tested this release and shared feedback on the forum!\n"
+    return Announcement(tag=tag, changes=section, footer=footer, downloads=frozenset(packages))
+
+
+def composer_url(post: Announcement, body: str) -> str:
+    fields = {"category_id": str(CATEGORY), "title": post.title, "body": body}
+    return f"https://{FORUM}/new-topic?" + urlencode(fields, quote_via=quote)
 
 
 def forum_summary(post: Announcement) -> str:
     """Render a review link for the Actions summary without contacting Discourse."""
-    base = f"https://{FORUM}/new-topic?"
-    fields = {"category_id": str(CATEGORY), "title": post.title}
-    url = base + urlencode({**fields, "body": post.body}, quote_via=quote)
+    url = composer_url(post, post.body)
     if len(url) > MAX_COMPOSER_URL:
-        url = base + urlencode(fields, quote_via=quote)
+        # Keep whole introductory paragraphs, including any upgrade instructions.
+        intro = re.split(r"^### ", post.changes, maxsplit=1, flags=re.M)[0].strip()
+        url = composer_url(post, f"{intro}\n\n{post.footer}" if intro else post.footer)
+        if len(url) > MAX_COMPOSER_URL:
+            url = composer_url(post, post.footer)
+        if len(url) > MAX_COMPOSER_URL:
+            raise ValueError("The download instructions alone exceed the forum link limit")
         instructions = (
-            "The announcement is too long for a link. Paste the body of `announcement.md` "
-            "from the `forum-announcement` artefact into the editor."
+            "The editor opens with a shorter announcement linking to the full release notes. "
+            "The full text is in `announcement.md` in the `forum-announcement` artefact."
         )
     else:
         instructions = "The editor opens with the announcement ready for review."

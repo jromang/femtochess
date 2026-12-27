@@ -46,6 +46,15 @@ fn work(effects: Vec<Effect>) -> Vec<Effect> {
         .collect()
 }
 
+/// The id of the game that the engine is to take up.
+fn take_up_id(effects: &[Effect]) -> u64 {
+    let id = effects.iter().find_map(|e| match e {
+        Effect::TakeUp { id, .. } => Some(*id),
+        _ => None,
+    });
+    id.expect("a game to take up")
+}
+
 fn search_id(effects: &[Effect]) -> u64 {
     let ids: Vec<u64> = effects
         .iter()

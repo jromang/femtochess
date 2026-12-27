@@ -6,7 +6,7 @@ use std::time::Duration;
 use femtochess_app::Makers;
 use femtochess_core::commands::Mode;
 use femtochess_core::preferences::{Opponent, Preferences};
-use femtochess_core::session::Phase;
+use femtochess_core::session::{Failure, Phase};
 use femtochess_core::shakmaty::{CastlingMode, Position};
 use femtochess_engines::provisional::Provisional;
 use femtochess_platform::{MemorySecrets, Secrets};
@@ -135,7 +135,10 @@ fn an_engine_out_of_reach_does_not_lose_the_game() {
         panic!("the game's screen");
     };
     let language = device.ui().language();
-    assert_eq!(view.detail, text::engine_lost(language, device.opponent()));
+    assert_eq!(
+        view.detail,
+        text::engine_lost(language, device.opponent(), Failure::NoAnswer)
+    );
     assert!(!view.hurry);
 
     device.pass(Duration::from_secs(4));

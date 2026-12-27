@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use femtochess_app::engine_limits;
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::clock::Cadence;
-use femtochess_core::preferences::{self, Opponent, Preferences};
-use femtochess_core::session::{Effect, Session, Settings};
+use femtochess_core::preferences::{self, Opponent, Preferences, VintageSpeed};
+use femtochess_core::session::{Effect, Phase, Session, Settings};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Position};
 use femtochess_engines::worker::EngineWorker;
@@ -22,7 +22,7 @@ use femtochess_retro::rom;
 use femtochess_test_support::StdThreads;
 use femtochess_ui_model::{Command, View, VintageItem, VintageTab};
 
-use crate::support::{Card, HANG, Setup, locked};
+use crate::support::{Card, Device, HANG, Setup, SharedStore, locked};
 
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
@@ -391,4 +391,54 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
         - ahead.iter().copied().fold(f64::MAX, f64::min);
     assert!(spread < 0.2, "{ahead:?}");
     assert!(((base - left(Color::Black)) - thought).abs() < 0.1);
+}
+
+/// A power cut in the middle of a game against a machine: switched on again, the game goes on, the
+/// machine's clock at rest while it goes back over its moves.
+#[test]
+#[ignore = "needs the ROMs"]
+fn a_game_cut_by_a_power_cut_goes_on() {
+    let card = Card::new("vintage-cut");
+    let set = femtochess_test_support::rom_archive(rom::archive_set("mm5"));
+    card.write("engines/retro/mm5.zip", set);
+    card.prefer(&Preferences {
+        opponent: Opponent::Vintage,
+        vintage: "mm5".into(),
+        vintage_level: preferences::default_vintage_level("mm5"),
+        vintage_speed: VintageSpeed::Fast,
+        ..Preferences::default()
+    });
+    let store = SharedStore::default();
+    let start = || Setup::on(&card).store(&store);
+    let wait = |device: &mut Device, done: fn(&Device) -> bool| {
+        // Long enough for the board to be believed; then the machine's clock waits for the PC.
+        for _ in 0..10 {
+            device.pass(Duration::from_millis(200));
+        }
+        device.until_told(done);
+    };
+    let mut first = start().play();
+    for uci in ["e2e4", "d2d4", "g1f3"] {
+        first.play(uci);
+        wait(&mut first, Device::engine_moved);
+        first.play_engines_move();
+        wait(&mut first, Device::players_turn);
+    }
+    assert_eq!(first.plies(), 6);
+    let position = first.session().game().current().clone();
+    drop(first);
+
+    let mut again = start().start();
+    again.touch(Command::ResumeInterrupted);
+    again.show(position.board());
+    wait(&mut again, Device::players_turn);
+    assert_eq!(again.plies(), 6);
+    let mut after = position.clone();
+    after.play_unchecked(position.legal_moves()[0]);
+    again.show(after.board());
+    again.until_told(|device| device.session().phase() == Phase::EngineThinking);
+    assert!(again.session().taking_up());
+    assert_eq!(again.session().clock().running(), None);
+    again.until_told(|device| !device.session().taking_up());
+    wait(&mut again, Device::engine_moved);
 }

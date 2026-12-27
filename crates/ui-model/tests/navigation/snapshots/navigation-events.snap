@@ -192,6 +192,12 @@ game-thinking: Game
 game-engine-lost: Game
   a phone app: PhoneApp
   an online game: FixBoard
+game-taking-up: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+game-not-taken-up: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
 engine-move: EngineMove
   the pieces at the start: Game
   the board empty, then at the start: Game

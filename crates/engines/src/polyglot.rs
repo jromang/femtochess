@@ -204,6 +204,15 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         self.engine.new_game();
     }
 
+    fn take_up(
+        &mut self,
+        history: &[Chess],
+        side: shakmaty::Color,
+        limits: &Limits,
+    ) -> Result<(), EngineError> {
+        self.engine.take_up(history, side, limits)
+    }
+
     fn idle(&mut self) -> Option<std::time::Duration> {
         self.engine.idle()
     }

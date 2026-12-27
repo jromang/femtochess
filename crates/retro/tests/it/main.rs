@@ -65,6 +65,7 @@ mod novagh8;
 mod polgar;
 mod primo;
 mod prodigy;
+mod resume;
 mod robotadv;
 mod roma2;
 mod sargon;

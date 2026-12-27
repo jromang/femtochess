@@ -388,7 +388,7 @@ fn play_on() {
         let at = t(table.at);
         table.ui.apply(&mut table.s, Command::PlayOn, at).effects
     };
-    assert!(effects.iter().any(|e| matches!(e, Effect::Search { .. })));
+    assert!(effects.iter().any(|e| matches!(e, Effect::TakeUp { .. })));
     assert_eq!(table.s.human(), Color::White);
     assert_eq!(table.s.game().ply_count(), 1);
     assert!(matches!(table.view(), View::Game(_)));

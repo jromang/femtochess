@@ -10,6 +10,10 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 - The CoreP4X's screen no longer flashes blue while an update installs. The update that brings this
   still shows it once: the version that is replaced does the installing (#259).
+- A game against a vintage machine goes on after a power cut. The machine, switched on again, first
+  goes back over the game, its clock at rest; it used to say that it did not answer, for ever. A few
+  machines do not find one of their moves again: the screen then says so, and another opponent can
+  finish the game (#337).
 
 ## [0.3.0] - 2026-12-27
 

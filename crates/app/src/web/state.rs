@@ -95,7 +95,7 @@ impl App {
         let s = &self.session;
         state.keyboard = self.keyboard_available().then(|| self.keyboard_active());
         state.switch_sides = Some(self.ui.switches_sides() && s.can_switch_sides());
-        state.move_now = Some(self.ui.moves_now() && s.phase() == Phase::EngineThinking);
+        state.move_now = Some(self.ui.moves_now() && s.can_move_now());
         state.connected = Some(self.board.occupancy().is_some() || !s.board_lost());
         if matches!(self.board.status(), femtochess_ui_model::LinkStatus::Connected(id)
             if id == femtochess_eboard_proto::certabo::LEARNING)

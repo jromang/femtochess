@@ -425,6 +425,12 @@ impl App {
                     history,
                     limits,
                 } => self.search(id, position, history, limits),
+                Effect::TakeUp {
+                    id,
+                    history,
+                    engine,
+                    limits,
+                } => self.opponent_takes_up(id, history, engine, limits),
                 Effect::MoveNow => self.hurry_opponent(),
                 Effect::CancelSearch => self.cancel_search(),
                 Effect::Analyze {

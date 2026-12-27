@@ -5,7 +5,7 @@ use std::time::Duration;
 use shakmaty::{Color, Move, Position};
 
 use super::play::Work;
-use super::{Announcement, ClockLimits, Effect, Link, Phase, SearchLimits, Session};
+use super::{Announcement, ClockLimits, Effect, Failure, Link, Phase, SearchLimits, Session};
 use crate::clock::Cadence;
 use crate::commands::Mode;
 use crate::game::GameEnd;
@@ -47,22 +47,53 @@ impl Session {
         self.flush(effects)
     }
 
-    /// The engine failed over the search `id` (the computer it runs on does not answer), which
-    /// is no resignation: the game waits, its clock stopped, until [`Session::ask_again`].
-    /// Whether it does: not for a search the session no longer waits for.
-    pub fn on_engine_failed(&mut self, id: u64, now: Duration) -> bool {
-        if self.play.work != Work::Search(id) {
+    /// The engine has taken up the game ([`Effect::TakeUp`]): its move is asked for, and its clock
+    /// starts.
+    pub fn on_game_taken_up(&mut self, id: u64, now: Duration) -> Vec<Effect> {
+        if self.play.work != Work::TakeUp(id) {
+            return Vec::new();
+        }
+        self.play.followed = true;
+        let effects = self.continue_play(now);
+        self.flush(effects)
+    }
+
+    /// The engine goes through a game that it did not play so far, before it thinks over its move.
+    pub fn taking_up(&self) -> bool {
+        matches!(self.play.work, Work::TakeUp(_))
+    }
+
+    /// Another engine plays from now on, or the same at another level: it has not played the game
+    /// so far. The one before is no longer waited for; the caller asks this one, with
+    /// [`Session::ask_again`], if the game waits.
+    pub fn on_engine_replaced(&mut self) {
+        self.play.followed = self.play.game.ply_count() == 0;
+    }
+
+    /// The engine failed over the search `id`, or over the game that it was to take up, which is
+    /// no resignation: the game waits, its clock stopped, until [`Session::ask_again`]. Whether
+    /// it does: not for a request the session no longer waits for.
+    pub fn on_engine_failed(&mut self, id: u64, why: Failure, now: Duration) -> bool {
+        if ![Work::Search(id), Work::TakeUp(id)].contains(&self.play.work) {
             return false;
         }
         self.play.clock.stop(now);
         self.play.paused = None;
-        self.play.work = Work::Failed;
+        self.play.work = Work::Failed(why);
         true
     }
 
     /// The game waits for an engine that failed.
     pub fn engine_lost(&self) -> bool {
-        self.play.work == Work::Failed
+        self.engine_failure().is_some()
+    }
+
+    /// Why it waits for it.
+    pub fn engine_failure(&self) -> Option<Failure> {
+        match self.play.work {
+            Work::Failed(why) => Some(why),
+            _ => None,
+        }
     }
 
     /// Asks the engine that failed for its move again.
@@ -147,9 +178,14 @@ impl Session {
         !self.watching() || self.settings.mode == Mode::Observe
     }
 
+    /// The engine thinks over its move, and may be hurried.
+    pub fn can_move_now(&self) -> bool {
+        matches!(self.play.work, Work::Search(_))
+    }
+
     /// The engine plays now, with what it found so far. Not online.
     pub fn move_now(&mut self) -> Vec<Effect> {
-        if matches!(self.play.work, Work::Search(_)) {
+        if self.can_move_now() {
             self.play.aids.moved_now = true;
             vec![Effect::MoveNow]
         } else {
@@ -208,8 +244,8 @@ impl Session {
     /// Whatever the engine does, it stops, and its answer no longer counts.
     pub(super) fn stop_engine(&mut self) -> Vec<Effect> {
         match std::mem::replace(&mut self.play.work, Work::Idle) {
-            Work::Idle | Work::Failed => Vec::new(),
-            Work::Search(_) | Work::Ponder => vec![Effect::CancelSearch],
+            Work::Idle | Work::Failed(_) => Vec::new(),
+            Work::Search(_) | Work::TakeUp(_) | Work::Ponder => vec![Effect::CancelSearch],
             Work::Analysis(_) => vec![Effect::StopAnalysis],
         }
     }

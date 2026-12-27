@@ -4,47 +4,17 @@
 //! While the player thinks, the live machine thinks too; the other one is switched off.
 
 use crate::support::roms;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use crate::support::wall::Fake;
+use std::sync::Arc;
 use std::time::Duration;
 
 use femtochess_engines::{Engine, Limits};
-use femtochess_retro::follow::{REAL_TIME, Time};
+use femtochess_retro::follow::{REAL_TIME, Time as _};
 use femtochess_retro::machines::mephisto::mm2 as mephisto;
 use femtochess_retro::machines::saitek::stratos;
 use femtochess_retro::opponent::Opponent;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
-
-/// A wall clock that moves only when told: a wait takes no time, the clock jumps to its end.
-#[derive(Debug, Default)]
-struct Fake {
-    now: Mutex<f64>,
-}
-
-impl Fake {
-    fn lock(&self) -> MutexGuard<'_, f64> {
-        self.now.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn advance(&self, seconds: f64) {
-        *self.lock() += seconds;
-    }
-}
-
-impl Time for Fake {
-    fn now(&self) -> f64 {
-        *self.lock()
-    }
-
-    fn wait_until(&self, until: f64, stop: &dyn Fn() -> bool) -> bool {
-        if stop() {
-            return false;
-        }
-        let mut now = self.lock();
-        *now = now.max(until);
-        true
-    }
-}
 
 /// The machines' level: five seconds a move.
 const MOVETIME: Duration = Duration::from_secs(5);

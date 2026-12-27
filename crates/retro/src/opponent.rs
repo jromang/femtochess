@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use femtochess_engines::{Engine, EngineError, Limits, SearchResult, StopFlag};
 use log::{info, warn};
-use shakmaty::{Chess, Move, Position, Square};
+use shakmaty::{Chess, Color, Move, Position, Square};
 
-use crate::follow::{FollowError, Follower, Halt, Hands, Time, longest};
+use crate::follow::{FollowError, Follower, Halt, Hands, Time, longest, take_up};
 use crate::models::Catalogued;
 use crate::rom::VerifiedSet;
 
@@ -109,16 +109,7 @@ impl<M: Program> Opponent<M> {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<Move, FollowError> {
-        let (fresh, awake, level) = (&mut self.fresh, &mut self.awake, &self.level);
-        let switched_on = || {
-            if !*awake {
-                fresh.wake(stop)?;
-                *awake = true;
-            }
-            let mut machine = fresh.clone();
-            machine.begin(level.clone(), stop)?;
-            Ok(machine)
-        };
+        let switched_on = switched_on(&mut self.fresh, &mut self.awake, &self.level, stop);
         let found = self
             .follower
             .find(switched_on, position, history, longest, stop)?;
@@ -127,6 +118,33 @@ impl<M: Program> Opponent<M> {
         } else {
             Err(FollowError::Misread)
         }
+    }
+}
+
+/// What gives `fresh`, a machine woken once, at the start of a game at `level`.
+fn switched_on<'a, M: Program>(
+    fresh: &'a mut M,
+    awake: &'a mut bool,
+    level: &'a M::Level,
+    stop: &'a dyn Fn() -> bool,
+) -> impl FnOnce() -> Result<M, Halt> + 'a {
+    move || {
+        if !*awake {
+            fresh.wake(stop)?;
+            *awake = true;
+        }
+        let mut machine = fresh.clone();
+        machine.begin(level.clone(), stop)?;
+        Ok(machine)
+    }
+}
+
+/// The failure as the game is told it.
+fn failure(why: FollowError) -> EngineError {
+    if why.is_for_good() {
+        EngineError::other_game(why)
+    } else {
+        EngineError::no_search(why)
     }
 }
 
@@ -158,6 +176,23 @@ impl<M: Program> Engine for Opponent<M> {
         self.follower.clear();
     }
 
+    fn take_up(
+        &mut self,
+        history: &[Chess],
+        side: Color,
+        limits: &Limits,
+    ) -> Result<(), EngineError> {
+        let stop = || limits.stop.is_stopped();
+        let Some(position) = history.last() else {
+            return Ok(());
+        };
+        let longest = take_up::longest(limits, position);
+        let switched_on = switched_on(&mut self.fresh, &mut self.awake, &self.level, &stop);
+        self.follower
+            .take_up(switched_on, history, side, longest, &stop)
+            .map_err(failure)
+    }
+
     fn idle(&mut self) -> Option<Duration> {
         self.follower.idle()
     }
@@ -167,7 +202,7 @@ impl<M: Program> Engine for Opponent<M> {
     }
 
     fn failure(&self) -> Option<EngineError> {
-        self.failed.map(EngineError::no_search)
+        self.failed.map(failure)
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
@@ -288,13 +323,14 @@ mod tests {
     }
 
     /// A game that the machine cannot be given: from elsewhere, or with a move of its side that it
-    /// did not choose (a game taken up again after a power cut).
+    /// does not find.
     #[test]
     fn a_game_that_cannot_be_followed_is_a_failure() {
         let mut game = vec![Chess::default()];
         for _ in 0..2 {
             let mut next = game[game.len() - 1].clone();
-            next.play_unchecked(next.legal_moves()[0]);
+            let moves = next.legal_moves();
+            next.play_unchecked(moves[moves.len() - 1]);
             game.push(next);
         }
         for (history, why) in [
@@ -303,7 +339,7 @@ mod tests {
         ] {
             let (found, failure) = asked(Ends(None), history);
             assert_eq!(found, None);
-            let Some(EngineError::NoSearch(cause)) = failure else {
+            let Some(EngineError::OtherGame(cause)) = failure else {
                 panic!("{why}: no failure");
             };
             assert_eq!(cause.downcast_ref(), Some(&why));

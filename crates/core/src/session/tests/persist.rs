@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use shakmaty::{Board, Color, Position};
 
-use super::{T, board_after, codes, kept_game, mv, persisted, search_id, work};
-use crate::session::{Effect, Note, Phase, Session, Settings};
+use super::{T, board_after, codes, kept_game, mv, persisted, search_id, take_up_id, work};
+use crate::session::{Effect, Failure, Note, Phase, Session, Settings};
 use shakmaty::Square;
 
 /// The game is kept after each move, the engine's chosen move with it, and no longer once
@@ -71,9 +71,56 @@ fn an_interrupted_game_on_the_board_is_taken_up() {
     assert_eq!(persisted(&effects), [Some(2)]);
     assert!(s.interrupted_offer().is_none());
 
-    // It goes on: White's move, the engine's search.
+    // It goes on: White's move, the engine's search once it has taken up the game.
     let effects = s.on_board(&codes(&board_after(&s, "g1f3")), T(2_000));
+    let id = take_up_id(&effects);
+    assert!(search_id(&s.on_game_taken_up(id, T(2_000))) > 0);
+}
+
+/// The engine did not play the game kept: it goes through it from the player's turn on, and is on
+/// its clock only once it can think over its own move.
+#[test]
+fn the_engine_takes_up_the_game_before_its_clock_runs() {
+    let kept = kept_game();
+    let positions = kept.game.positions().to_vec();
+    let mut s = Session::new(Settings::default());
+    s.offer_interrupted(kept);
+    let effects = s.resume_interrupted(T(100));
+    let early = take_up_id(&effects);
+    let Some(Effect::TakeUp {
+        history, engine, ..
+    }) = effects.iter().find(|e| matches!(e, Effect::TakeUp { .. }))
+    else {
+        panic!("no game to take up: {effects:?}")
+    };
+    assert_eq!((history, *engine), (&positions, Color::Black));
+    assert!(!s.taking_up(), "the player's turn: nobody waits for it");
+    s.on_board(&codes(&s.expected_board()), T(200));
+    assert!(s.on_game_taken_up(early, T(300)).is_empty());
+
+    let effects = s.on_board(&codes(&board_after(&s, "g1f3")), T(2_000));
+    let id = take_up_id(&effects);
+    assert!(s.taking_up());
+    assert_eq!(s.phase(), Phase::EngineThinking);
+    assert_eq!(s.clock().running(), None);
+    assert!(s.move_now().is_empty(), "nothing to hurry");
+    assert!(
+        s.on_game_taken_up(early, T(3_000)).is_empty(),
+        "a stale one"
+    );
+
+    let effects = s.on_game_taken_up(id, T(90_000));
     assert!(search_id(&effects) > 0);
+    assert_eq!(s.clock().running(), Some(Color::Black));
+    assert!(!s.taking_up());
+
+    // Another engine, or another level, did not play it either.
+    s.on_engine_replaced();
+    s.on_engine_failed(search_id(&effects), Failure::NoAnswer, T(91_000));
+    let id = take_up_id(&s.ask_again(T(92_000)));
+    assert!(s.on_engine_failed(id, Failure::OtherGame, T(93_000)));
+    assert_eq!(s.engine_failure(), Some(Failure::OtherGame));
+    assert_eq!(s.clock().running(), None);
 }
 
 /// The engine's move still to be made, already made on the board when it is switched on:

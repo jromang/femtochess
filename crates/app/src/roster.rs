@@ -175,6 +175,16 @@ impl EngineRoster {
         self.spec.kind == Opponent::Strong
     }
 
+    /// A vintage machine is the opponent.
+    pub(crate) fn plays_vintage(&self) -> bool {
+        self.spec.kind == Opponent::Vintage
+    }
+
+    /// Who plays, as the preferences chose it.
+    pub(crate) fn spec(&self) -> &OpponentSpec {
+        &self.spec
+    }
+
     pub(crate) fn set_together(&mut self, together: bool) {
         self.together = together;
     }
@@ -459,7 +469,7 @@ impl EngineRoster {
 
     /// The time of a machine, switched on during the player's turn or not.
     pub(crate) fn set_vintage_speed(&mut self, speed: VintageSpeed) {
-        if self.spec.kind != Opponent::Vintage {
+        if !self.plays_vintage() {
             return;
         }
         let speed = match self.pace {

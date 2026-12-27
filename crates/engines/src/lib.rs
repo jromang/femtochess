@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use shakmaty::{Chess, Move};
+use shakmaty::{Chess, Color, Move};
 
 pub mod polyglot;
 pub mod provisional;
@@ -125,6 +125,9 @@ pub enum EngineError {
     /// It could not search, on this device.
     #[error("no search: {0}")]
     NoSearch(#[source] Cause),
+    /// It cannot go on with this game, which it did not play from the start.
+    #[error("another game: {0}")]
+    OtherGame(#[source] Cause),
 }
 
 impl EngineError {
@@ -134,6 +137,10 @@ impl EngineError {
 
     pub fn no_search(cause: impl Into<Box<dyn Error + Send + Sync>>) -> EngineError {
         EngineError::NoSearch(cause.into().into())
+    }
+
+    pub fn other_game(cause: impl Into<Box<dyn Error + Send + Sync>>) -> EngineError {
+        EngineError::OtherGame(cause.into().into())
     }
 }
 
@@ -147,6 +154,19 @@ pub trait Engine: Send {
 
     /// Forgets anything kept from the previous game.
     fn new_game(&mut self) {}
+
+    /// Takes up the game `history`, with `side` its own, that it did not play so far: a vintage
+    /// machine has to go through it, which may take minutes. The limits are the game's. What it
+    /// did is kept when their stop ends it. By default there is nothing to do: an engine that
+    /// searches a position needs no more.
+    fn take_up(
+        &mut self,
+        _history: &[Chess],
+        _side: Color,
+        _limits: &Limits,
+    ) -> Result<(), EngineError> {
+        Ok(())
+    }
 
     /// Works for a moment while no search runs (a vintage machine switched on during the
     /// player's turn, as the original is); how long until it wants to again, or `None` when it
@@ -239,6 +259,15 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn new_game(&mut self) {
         (**self).new_game();
+    }
+
+    fn take_up(
+        &mut self,
+        history: &[Chess],
+        side: Color,
+        limits: &Limits,
+    ) -> Result<(), EngineError> {
+        (**self).take_up(history, side, limits)
     }
 
     fn idle(&mut self) -> Option<Duration> {

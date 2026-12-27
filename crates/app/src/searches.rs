@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use femtochess_core::preferences::{Preferences, TutorLevel};
-use femtochess_core::session::SearchLimits;
-use femtochess_core::shakmaty::Chess;
+use femtochess_core::session::{Failure, SearchLimits};
+use femtochess_core::shakmaty::{Chess, Color};
 use femtochess_engines::Limits;
 use femtochess_ui_model::{EngineNews, HostEvent};
 use log::info;
@@ -31,6 +31,7 @@ impl App {
         let new_computer = self.follow_computer(prefs);
         let plays = self.roster.engines().plays(prefs.opponent);
         let wanted = OpponentSpec::of(prefs, plays);
+        let before = self.roster.spec().clone();
         let unanswered = self.roster.play(
             wanted,
             new_computer,
@@ -42,12 +43,16 @@ impl App {
         self.apply_maia();
         // Replaced while the game waited for its move (the computer it ran on is gone): the new
         // one is asked.
+        let now = self.now();
         if let Some(RequestId::Session(id)) = unanswered {
-            let now = self.now();
-            if self.session.on_engine_failed(id, now) {
-                let effects = self.session.ask_again(now);
-                self.run(effects);
-            }
+            self.session.on_engine_failed(id, Failure::NoAnswer, now);
+        }
+        if *self.roster.spec() != before {
+            self.session.on_engine_replaced();
+        }
+        if unanswered.is_some() || *self.roster.spec() != before {
+            let effects = self.session.ask_again(now);
+            self.run(effects);
         }
     }
 
@@ -118,7 +123,7 @@ impl App {
         let Some(engine) = self.roster.opponent(maia) else {
             // No thread for it now: the game waits, and it is tried again.
             let now = self.now();
-            if self.session.on_engine_failed(id, now) {
+            if self.session.on_engine_failed(id, Failure::NoAnswer, now) {
                 self.answers.failed(now);
             }
             return;
@@ -129,6 +134,31 @@ impl App {
         } else {
             engine.search(request, position, history, limits);
         }
+    }
+
+    /// The opponent takes up a game that it did not play so far. A vintage machine goes through
+    /// it; the others need no more than the position they search.
+    pub(super) fn opponent_takes_up(
+        &mut self,
+        id: u64,
+        history: Vec<Chess>,
+        engine: Color,
+        limits: SearchLimits,
+    ) {
+        let now = self.now();
+        if self.roster.plays_vintage() {
+            self.answers.hurry(now);
+            let maia = self.maia_settings();
+            if let Some(machine) = self.roster.opponent(maia) {
+                let request = RequestId::Session(id);
+                machine.take_up(request, history, engine, engine_limits(limits));
+            } else if self.session.on_engine_failed(id, Failure::NoAnswer, now) {
+                self.answers.failed(now);
+            }
+            return;
+        }
+        let effects = self.session.on_game_taken_up(id, now);
+        self.run(effects);
     }
 
     /// The opponent is to play now: what it found so far.

@@ -19,7 +19,8 @@ select the side to move and set castling rights on the touchscreen.
   found. **Switch sides**, in the game's **…** menu, gives it your side of the position and
   you the other. The pieces stay where they are and each colour keeps its clock. Vintage
   machines do both with their own keys, when they have them.
-- **Interrupted games** can resume after a power cut. If a board disconnects during
+- **Interrupted games** can resume after a power cut. A vintage machine first goes back over
+  the game, which may take a few minutes; its clock waits. If a board disconnects during
   local play, the clock pauses. The screen shows which pieces need putting back.
   Games are saved as PGN on the microSD card, with opening names and ECO codes.
 - **Between games** the display doubles as a clock. Choose the time zone, how soon

@@ -302,6 +302,14 @@ export class Page {
     return field;
   }
 
+  /** Select a player-named option even when its value is an internal index. */
+  async selectLabel(name, label) {
+    const field = this.field(name);
+    const option = [...field.options].find((item) => item.textContent === label);
+    assert.ok(option, `no option “${label}” for ${name}`);
+    await this.fill(field, option.value);
+  }
+
   async fill(name, value, within) {
     const field = typeof name === "string" ? this.field(name, within) : name;
     if (field.type === "checkbox") field.checked = value;

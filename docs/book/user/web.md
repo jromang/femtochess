@@ -48,6 +48,8 @@ Open **Settings → Updates** in a paired browser. The panel shows the installed
 3. Select **Download** and confirm the size. The device downloads to the SD card. The panel shows the current file, progress and any error. You can cancel during the transfer or retry a failed download once the connection is back. Closing the panel leaves the transfer running.
 4. Select **Open on device** to display the update screen. Confirm the restart on the touchscreen to install the firmware or start using the new content. The browser has no install or restart command.
 
+After a check, **Installed** lists the managed items that the signed release recognises on the card. Choose **Verify** beside an item to compare its files with that release. A missing file or a mismatch adds a repair to the proposed update. Check the entire proposal before choosing **Download**. Verification alone does not change the card. If the device cannot read a file, check the card before retrying. Your personal files are outside the inventory.
+
 ## Choose who plays
 
 Open **Settings → Local players** in the paired browser to add or rename a player. Choose a name here

@@ -319,7 +319,7 @@ impl App {
             Question::Programs { offset } => Answer::Programs(self.web_programs(offset)),
             Question::Updates { page, language } => {
                 self.has_board()?;
-                Answer::Updates(Box::new(self.web_updates(page, &language)))
+                Answer::Updates(Box::new(self.web_updates(page, &language)?))
             }
         };
         Ok(answer.into())
@@ -394,6 +394,7 @@ impl App {
 
             Asked::OpenUpdates { revision } => self.open_updates(revision),
             Asked::CheckUpdates { revision } => self.update(revision, Command::CheckUpdates),
+            Asked::VerifyItem { revision, id } => return self.verify_item(revision, id),
             Asked::DownloadUpdate { revision } => self.update(revision, Command::DownloadUpdate),
             Asked::CancelUpdate { revision } => self.update(revision, Command::CancelUpdate),
             Asked::ChooseOffer {

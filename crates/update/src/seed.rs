@@ -70,7 +70,11 @@ fn sha256_of(files: &dyn Files, path: &str, size: u64) -> Option<String> {
     })
 }
 
-fn read_sha256(files: &dyn Files, path: &str, size: u64) -> std::io::Result<Option<String>> {
+pub(crate) fn read_sha256(
+    files: &dyn Files,
+    path: &str,
+    size: u64,
+) -> std::io::Result<Option<String>> {
     let mut file = files.open(path)?;
     // Another size: another file, not read.
     if file.seek(SeekFrom::End(0))? != size {

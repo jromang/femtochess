@@ -102,6 +102,8 @@ fn declarations() -> String {
         .add::<Program>()
         .add::<Availability>()
         .add::<Updates>()
+        .add::<super::super::Installed>()
+        .add::<super::super::Verification>()
         .add::<Offer>();
     all.add::<Progress>()
         .add::<PuzzleProgress>()

@@ -234,6 +234,7 @@ pub struct Updates {
     pub page: usize,
     pub pages: usize,
     pub rows: Vec<Offer>,
+    pub installed: Vec<Installed>,
     /// Whether the offers may be ticked now.
     pub choose: bool,
     /// Whether the device may open its own page now.
@@ -253,4 +254,24 @@ pub struct Offer {
     /// Its number, when it may be ticked.
     pub offer: Option<usize>,
     pub selected: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Installed {
+    pub id: String,
+    pub title: String,
+    pub size: u64,
+    pub status: Verification,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Verification {
+    Unchecked,
+    Matches,
+    Repair,
+    Unreadable,
 }

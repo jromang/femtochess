@@ -22,8 +22,8 @@ pub use request::{
     PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
 };
 pub use settings::{
-    Availability, Choice, ColorChoice, DeviceProfile, Engine, Offer, PlayerChoice, PlayerStatus,
-    Profile, Profiles, Program, Settings, Sound, Talk, Tutor, Updates,
+    Availability, Choice, ColorChoice, DeviceProfile, Engine, Installed, Offer, PlayerChoice,
+    PlayerStatus, Profile, Profiles, Program, Settings, Sound, Talk, Tutor, Updates, Verification,
 };
 pub use study::{
     Candidate, EloRange, EngineLine, Exploration, Progress, PuzzleProgress, Sample, TreeMove,

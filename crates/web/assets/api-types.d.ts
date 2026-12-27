@@ -39,7 +39,7 @@ export type Command = { "selectPlayer": { current: string, key: string, } } | { 
 /**
  * The profile it takes the place of.
  */
-replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
+replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
 
 /**
  * Trains a repertoire of the card on the board.
@@ -357,7 +357,7 @@ progress: number | null, checking: boolean,
 /**
  * Whether an update waits for the restart that the player confirms on the device.
  */
-ready: boolean, page: number, pages: number, rows: Array<Offer>,
+ready: boolean, page: number, pages: number, rows: Array<Offer>, installed: Array<Installed>,
 /**
  * Whether the offers may be ticked now.
  */
@@ -370,6 +370,10 @@ open: boolean,
  * What the buttons say, for those that may be used now.
  */
 check: string | null, download: string | null, cancel: string | null, };
+
+export type Installed = { id: string, title: string, size: number, status: Verification, };
+
+export type Verification = "unchecked" | "matches" | "repair" | "unreadable";
 
 /**
  * A line of the updates' list.

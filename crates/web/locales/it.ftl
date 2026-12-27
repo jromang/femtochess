@@ -306,6 +306,11 @@ rom-incomplete = ROM incomplete o danneggiate
 rom-missing = ROM mancanti
 
 installed = Installati
+verify-item = Verifica
+item-unchecked = Non verificato
+item-verified = Verificato
+item-repair = Riparazione inclusa nell’aggiornamento proposto
+item-unreadable = Impossibile leggere il file
 favourites = Preferiti
 share-cid = Inviare CID e percorso a gateway.pinata.cloud?
 rom-link-help = Per verificare il CID o usare WebTorrent usa il programma HTTPS e importa qui lo ZIP delle ROM.

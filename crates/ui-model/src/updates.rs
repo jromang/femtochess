@@ -363,7 +363,7 @@ impl Ui {
     /// Mark queued work immediately, before the worker reports its first event.
     pub(crate) fn update_requested(&mut self, request: &Request) {
         let state = match request {
-            Request::Check => State::Checking,
+            Request::Check | Request::Verify { .. } => State::Checking,
             Request::Download { .. } => State::Downloading {
                 done: 0,
                 total: self.updates.bytes(),

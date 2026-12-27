@@ -421,6 +421,26 @@ def lichess_import(browser: Browser) -> None:
             page.close()
 
 
+def inventory(browser: Browser) -> None:
+    """Check a signed item on a narrow phone, without starting a download."""
+    with fixture("inventory") as address:
+        page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 740})
+        page.set_default_timeout(12000)
+        dialog = page.locator("dialog")
+        try:
+            page.goto(address)
+            page.get_by_role("button", name="Réglages", exact=True).first.click()
+            page.get_by_role("button", name="Mises à jour", exact=True).first.click()
+            dialog.get_by_role("button", name="Vérifier", exact=True).click()
+            expect(dialog).to_contain_text("Non vérifié")
+            dialog.get_by_role("button", name=re.compile("Vérifier · ")).click()
+            expect(dialog).to_contain_text("Conforme")
+            expect(dialog.get_by_role("button", name=re.compile("^Télécharger"))).to_have_count(0)
+            assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+        finally:
+            page.close()
+
+
 def updates(browser: Browser) -> None:
     """Use a signed local release, shared choices and an explicit device handoff."""
     with fixture("updates") as address:
@@ -635,6 +655,7 @@ if __name__ == "__main__":
             personal_openings(browser)
             diagrams(browser)
             updates(browser)
+            inventory(browser)
             playing_profiles(browser)
             personal_transfer(browser)
             transfer(browser)

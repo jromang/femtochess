@@ -65,6 +65,63 @@ fn failed(failure: UpdateFailure) -> impl Fn(&UpdateState) -> bool {
 }
 
 #[test]
+fn checking_an_installed_item_proposes_a_signed_repair_without_overwriting_user_files() {
+    use femtochess_web::api::Verification;
+    let card = Card::new("web-verify");
+    let releases = Releases::publish();
+    let firmware = FakeUpdate::of("0.2.0");
+    let path = "books/notes.txt";
+    let extra = "books/personal.bin";
+    card.write(path, NOTES);
+    card.write(extra, b"private");
+    let mut device = connected(updater(&card, &releases, &firmware), &releases);
+    let current = |state: &UpdateState| matches!(state, UpdateState::UpToDate { .. });
+    let verify = |revision| Asked::VerifyItem {
+        revision,
+        id: "notes".into(),
+    };
+    assert_eq!(change(&mut device, check), Ok(Reply::Done));
+    device.until_update(current);
+    let list = status(&mut device).installed;
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].size, NOTES.len() as u64);
+    assert_eq!(list[0].status, Verification::Unchecked);
+    assert_eq!(
+        change(&mut device, |revision| Asked::VerifyItem {
+            revision,
+            id: extra.into()
+        }),
+        Err(WebError::NotOffered)
+    );
+    assert_eq!(change(&mut device, verify), Ok(Reply::Done));
+    device.until_update(current);
+    assert_eq!(
+        status(&mut device).installed[0].status,
+        Verification::Matches
+    );
+    let mut damaged = NOTES.to_vec();
+    damaged.reverse();
+    card.write(path, &damaged);
+    let before = releases.asked();
+    let revision = device.ui().update_revision();
+    assert_eq!(device.order(verify(revision)), Ok(Reply::Done));
+    assert_eq!(device.order(verify(revision)), Err(WebError::StaleUpdate));
+    device.until_update(available);
+    assert_eq!(
+        status(&mut device).installed[0].status,
+        Verification::Repair
+    );
+    assert_eq!(releases.asked(), before);
+    assert_eq!(card.files()[path], damaged);
+    assert_eq!(change(&mut device, download), Ok(Reply::Done));
+    device.until_update(|state| *state == UpdateState::Ready { firmware: false });
+    let files = card.files();
+    assert_eq!(files[path], NOTES);
+    assert_eq!(files[extra], b"private");
+    assert!(!files.contains_key("update/femtochess.bin"));
+}
+
+#[test]
 fn web_updates_share_the_selection_and_stop_before_restart() {
     let card = Card::new("web-update");
     let releases = Releases::publish();

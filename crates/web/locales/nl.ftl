@@ -306,6 +306,11 @@ rom-incomplete = Onvolledige of beschadigde ROM-set
 rom-missing = ROM-set ontbreekt
 
 installed = Geïnstalleerd
+verify-item = Controleren
+item-unchecked = Niet gecontroleerd
+item-verified = Gecontroleerd
+item-repair = Herstel opgenomen in de voorgestelde update
+item-unreadable = Bestand niet leesbaar
 favourites = Favorieten
 share-cid = CID en pad delen met gateway.pinata.cloud?
 rom-link-help = Gebruik voor CID-controle of WebTorrent het HTTPS-installatieprogramma en importeer de ROM-zip hier.

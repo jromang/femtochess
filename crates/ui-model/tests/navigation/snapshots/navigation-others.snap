@@ -713,7 +713,7 @@ game-taking-up: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -747,7 +747,7 @@ game-not-taken-up: Game
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices

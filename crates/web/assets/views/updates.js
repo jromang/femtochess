@@ -120,6 +120,7 @@ class UpdateDialog {
     this.drawn = key;
     this.content.replaceChildren(
       ...(data.rows.length ? [this.offers(data)] : []),
+      ...(data.installed.length ? [this.inventory(data)] : []),
       ...(data.pages > 1 ? [this.pager(data)] : []),
       ...(data.ready && data.open ? [node("p", t("confirm-restart"))] : []),
       this.controls(data),
@@ -150,6 +151,28 @@ class UpdateDialog {
       return wrap("label", "", box, name);
     });
     return wrap("div", "update-list", ...lines);
+  }
+
+  /** @param {Updates} data */
+  inventory({ installed, revision, choose }) {
+    const labels = {
+      unchecked: t("item-unchecked"),
+      matches: t("item-verified"),
+      repair: t("item-repair"),
+      unreadable: t("item-unreadable"),
+    };
+    const lines = installed.map(({ id, title, size, status }) => {
+      const verify = button(
+        t("verify-item"),
+        () => this.change({ verifyItem: { revision, id } }),
+        "quiet",
+      );
+      verify.disabled = !choose;
+      verify.setAttribute("aria-label", `${t("verify-item")} · ${title}`);
+      const detail = `${(size / 1048576).toFixed(2)} MiB · ${labels[status]}`;
+      return row(wrap("span", "", node("strong", title), node("small", detail)), verify);
+    });
+    return wrap("div", "update-list", node("h3", t("installed")), ...lines);
   }
 
   /** @param {Updates} data */

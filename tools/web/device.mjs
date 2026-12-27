@@ -151,6 +151,7 @@ export class Device {
     network: "http://127.0.0.1:8647/",
   };
   updates = {
+    installed: [],
     revision: 4,
     version: "0.1.0",
     enabled: true,

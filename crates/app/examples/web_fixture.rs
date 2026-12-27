@@ -15,6 +15,7 @@
 //! - `variation`: Maia and Gaia (stand-ins), and an opening tree;
 //! - `occupancy`: an e-board that knows where pieces stand, not which;
 //! - `updates`: release 0.2.0 to download.
+//! - `inventory`: an installed item from the current signed test release.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -73,9 +74,15 @@ fn main() {
             device.show(&Board::new());
             device
         }
-        Some("updates") => {
+        Some(scenario @ ("updates" | "inventory")) => {
             let releases = Releases::publish();
-            let mut setup = updating(&card, &releases, &FakeUpdate::of("0.1.0"));
+            let running = if scenario == "inventory" {
+                card.write("books/notes.txt", support::NOTES);
+                "0.2.0"
+            } else {
+                "0.1.0"
+            };
+            let mut setup = updating(&card, &releases, &FakeUpdate::of(running));
             setup.config.updates.automatic = false;
             connected(real_time(setup), &releases)
         }

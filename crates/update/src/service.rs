@@ -5,6 +5,10 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
 
+mod inventory;
+pub use inventory::{Installed, Verification};
+use inventory::{Inventory, Repairs};
+
 use femtochess_platform::{Files, Http, ThreadClass, Threads};
 use femtochess_sdpack::{CARD_RECORD, CardRecord, Changes, File, Manifest, Running, changes};
 use log::{info, warn};
@@ -20,6 +24,8 @@ pub(crate) const MARGIN: u64 = 1 << 20;
 pub enum Request {
     /// Look for a release: its manifest, checked against the card's record.
     Check,
+    /// Check only a signed release's files belonging to this installed item.
+    Verify { id: String },
     /// Download what the last check found, with these items it offered (their ids).
     Download { accepted: Vec<String> },
     /// Stop the download: the card stays as it was.
@@ -166,6 +172,7 @@ impl Failure {
 /// The screen's side.
 #[derive(Debug)]
 pub struct Service {
+    inventory: Inventory,
     inbox: Sender<Request>,
     states: Receiver<State>,
 }
@@ -183,7 +190,9 @@ impl Service {
     ) -> Service {
         let (inbox, input) = mpsc::channel();
         let (out, states) = mpsc::channel();
+        let inventory = Inventory::default();
         let worker = Worker {
+            inventory: inventory.clone(),
             http,
             files,
             source,
@@ -196,7 +205,11 @@ impl Service {
         if let Err(e) = threads.spawn(ThreadClass::Update, Box::new(move || worker.run())) {
             warn!("updates: no thread: {e}");
         }
-        Service { inbox, states }
+        Service {
+            inventory,
+            inbox,
+            states,
+        }
     }
 
     /// False if the worker could not start or has stopped.
@@ -218,6 +231,7 @@ impl Service {
 /// A release found: its manifest's exact bytes, its signature, and the card's record to compare
 /// it with.
 struct Found {
+    repairs: Repairs,
     release: Version,
     json: Vec<u8>,
     signature: Vec<u8>,
@@ -236,6 +250,7 @@ struct Plan<'m> {
 }
 
 pub(crate) struct Worker {
+    inventory: Inventory,
     http: Arc<dyn Http>,
     pub(crate) files: Box<dyn Files>,
     source: Source,
@@ -252,6 +267,7 @@ impl Worker {
         while let Ok(request) = self.input.recv() {
             match request {
                 Request::Check => self.check(),
+                Request::Verify { id } => self.verify(&id),
                 Request::Download { accepted } => self.download(&accepted),
                 Request::Cancel => {}
             }
@@ -275,9 +291,12 @@ impl Worker {
     }
 
     fn check(&mut self) {
+        self.inventory.clear();
+        self.found = None;
         self.send(State::Checking);
         let state = match self.release() {
             Ok(found) => {
+                self.inventory.publish(&found);
                 let state = match self.plan(&found, &[]) {
                     Ok(plan) => available(&found, &plan),
                     Err(failure) => State::Failed(failure),
@@ -340,6 +359,7 @@ impl Worker {
             Err(_) => self.seed(&json, &manifest),
         };
         Ok(Found {
+            repairs: Repairs::default(),
             release,
             json,
             signature,
@@ -411,6 +431,7 @@ impl Worker {
             .flat_map(|item| &item.files)
             .filter(|file| {
                 changes.download.iter().any(|d| std::ptr::eq(*d, *file))
+                    || found.repairs.needs(&file.path)
                     || !self.files.exists(&file.path)
             })
             .collect();
@@ -452,6 +473,7 @@ impl Worker {
                 info!("updates: downloaded and in place (firmware: {firmware})");
                 // The card changed: it is checked again from its new record.
                 self.seeded = None;
+                self.inventory.clear();
                 self.send(State::Ready { firmware });
             }
             Err(Stop::Cancelled) => {

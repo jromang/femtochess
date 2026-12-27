@@ -172,6 +172,10 @@ pub enum Command {
     CheckUpdates {
         revision: u32,
     },
+    VerifyItem {
+        revision: u32,
+        id: String,
+    },
     DownloadUpdate {
         revision: u32,
     },

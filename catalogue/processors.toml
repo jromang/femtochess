@@ -11,7 +11,7 @@ native = ["turochamp"]
     "const36a", "constq", "corona", "coronaa", "coronab", "coronax", "csc",
     "csce", "cscet", "csss", "fexcel", "fexcel12", "fexcel12a", "fexcela",
     "fexceld", "fexcelp", "fexcelpa", "fexcelv", "fscc9", "fscc9b", "fscc9c",
-    "fscc9ps", "gms30", "gms40", "granits", "hmss", "intchess", "microchess",
+    "fscc9ps", "gms30", "gms40", "grandmas", "granits", "hmss", "intchess", "microchess",
     "morphy", "prodigy", "prschess", "sandy", "sargon25", "sargon35", "schess",
     "simultano", "simultanoa", "ssensor4", "sstar28k", "ssystem3", "ssystem4", "steinitz",
     "stratos", "stratosa", "strong", "super9cc", "supercon", "tking", "tkinga",
@@ -20,7 +20,7 @@ native = ["turochamp"]
 "65C02" = [
     "academy", "academyd", "academyg", "academyga", "academygb", "academytt", "bup",
     "bup25", "bupa", "bupb", "bupp", "cexpert", "cfortea", "cfortea1",
-    "cforteb", "cforteb1", "chesster", "chesstera", "fcc10", "fcc15", "fcc20",
+    "cforteb", "cforteb1", "chesster", "chesstera", "cphantom", "fphantom", "fcc10", "fcc15", "fcc20",
     "fcc36", "feag", "feag2100", "feag2100a", "feagpriv", "feas", "feasbu",
     "feasbua", "feasgla", "feasglaa", "feasglab", "feasx", "feleg", "felega",
     "felega1", "felega2", "felega3", "fpres", "fpresa", "fpresb", "fpresbu",
@@ -59,7 +59,7 @@ native = ["turochamp"]
     "cmpchess", "cmpchess2", "cncchess", "cp2000", "exechess", "nmicro", "tchess",
 ]
 "H8/300" = [
-    "centurion", "chessac", "cougar", "diamond", "diamond2", "egrandmas", "emerclp",
+    "centurion", "chessac", "cougar", "diamond", "diamond2", "egrandmas", "emerclp", "emirage",
     "gk2000", "gk2000a", "gk2100", "igor", "ivant", "ivanto", "kblitz",
     "kblitza", "kblitzx", "kblitzxa", "kchal", "kchala", "mm6", "obsidian",
     "osa_bforce", "prisma", "regency", "sapphire", "sapphire2", "schachak", "slegend",
@@ -84,7 +84,8 @@ native = ["turochamp"]
     "granada", "sjunior", "sroyal", "supra",
 ]
 "M68000" = [
-    "alm16", "amsterd", "amsterdg", "berl16", "berl16_oc", "berl16a", "berl16a_oc",
+    "alm16", "alm16a", "alm32", "alm32_oc", "alm32_oc_alt",
+    "amsterd", "amsterdg", "berl16", "berl16_oc", "berl16a", "berl16a_oc",
     "berl16l", "berl16l_oc", "berl32t8p", "berlinp", "berlinpl", "dallas16", "dallas16g",
     "dallas32", "dallas32a", "diablo68", "diablo68a", "diablo68b", "diablo68c", "excal",
     "excaltm", "fdes2000d", "fdes2100d", "fdes2100da", "fdes2265", "fdes2265a", "fdes2325",

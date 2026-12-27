@@ -3,13 +3,24 @@
 use super::{HashBank, JitProfile, Rom};
 
 /// The 32 bit modules.
-pub static MODULE: JitProfile = JitProfile {
+const MODULE_RAM: JitProfile = JitProfile {
     ram: 0x10_0000,
     window: 0xe4000..0xec000,
     search: 0x2000,
     resume: Some(0x1000),
     rom_pages: false,
     ..JitProfile::FAST_RAM
+};
+
+pub static MODULE: JitProfile = MODULE_RAM;
+
+/// Almeria's move generator starts in the page before Portorose's.
+/// The search spends much of its time in the first two pages after it.
+pub static ALMERIA: JitProfile = JitProfile {
+    window: 0xe3000..0xeb000,
+    search: 0x1000,
+    resume: Some(0x600),
+    ..MODULE_RAM
 };
 
 pub static BERLIN_PRO: JitProfile = JitProfile {

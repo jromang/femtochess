@@ -115,6 +115,26 @@ fn interrupt_wakes_sleep_and_rte_restores_stack() {
     assert_eq!((c.pc, c.r[7], c.ccr), (6, 0xff80, 0));
 }
 #[test]
+fn the_325_can_latch_the_release_of_an_encoder_line() {
+    // SP, rising-edge IRQ1, enable IRQ1, clear I and sleep. The handler
+    // writes to internal RAM so its effect is visible on the public bus.
+    let words: [u16; 20] = [
+        12, 0, 0, 0, 0, 32, 0x7907, 0xff80, 0xf822, 0x38c6, 0xf802, 0x38c7, 0x067f, 0x0180, 0x40fe,
+        0, 0xf8ab, 0x6a88, 0xff00, 0x40fe,
+    ];
+    let rom: Vec<_> = words.into_iter().flat_map(u16::to_be_bytes).collect();
+    let mut core = Core::new(Part::H83256, &rom, 10_000_000, Empty);
+    core.run_until(100).expect("the program sleeps");
+    core.set_irq(1, true);
+    core.run_until(200)
+        .expect("asserting the pin leaves it asleep");
+    assert!(!core.ram().contains(&0xab));
+    core.set_irq(1, false);
+    core.run_until(300).expect("the interrupt handler runs");
+    assert!(core.ram().contains(&0xab));
+}
+
+#[test]
 fn counters_wrap_and_signal_on_each_family() {
     for (part, frt, t8) in [(Part::H8325, 9, 12), (Part::H83214, 20, 23)] {
         let mut c = Cpu::new(part, &[0, 0]);

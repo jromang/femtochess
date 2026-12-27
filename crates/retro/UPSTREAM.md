@@ -34,6 +34,7 @@ header, and gets its line here. Our files are named from `crates/` on.
 | `retro-cpu/src/t11/` | `devices/cpu/t11/t11.cpp` edbffa754e, `t11ops.hxx` 8f9b0e3517, `t11table.hxx` edbffa754e | Aaron Giles |
 | `retro-cpu/src/z80/` | `devices/cpu/z80/z80.cpp` 2b4bd12bbc, `z80.lst` 47d7645d81 | Juergen Buchmueller, Andrei I. Holub |
 | `retro-cpu/src/h8/` | `devices/cpu/h8/h8.cpp` acdfcf74a2, `h8.lst` c45ff20be5, `h8325.cpp` df8be62800, `h83217.cpp` 49de3de4b0 | Olivier Galibert, hap |
+| `retro-cpu/src/h8/peripherals.rs` | `devices/cpu/h8/h8_intc.cpp` e26608f19f | Olivier Galibert |
 | `retro-cpu/src/h8s/` | `devices/cpu/h8/h8.cpp` acdfcf74a2, `h8.lst` c45ff20be5, `h8s2000.cpp` 3bb9487dfc, `h8s2319.cpp` 49de3de4b0 | Olivier Galibert, hap |
 | `retro-cpu/src/hmcs40/` | `devices/cpu/hmcs40/hmcs40.cpp` b1181f8602, `hmcs40op.cpp` 9ca21b386b | hap |
 | `retro-cpu/src/hmcs400/` | `devices/cpu/hmcs400/hmcs400.cpp` b76d72b20c, `hmcs400op.cpp` 10a4b1a6ce | hap |
@@ -89,6 +90,7 @@ reads it 12 bytes ahead in register-specified shifts, which MAME's source leaves
 | Rust file | MAME files and revisions | Copyright holders |
 |---|---|---|
 | `retro-devices/src/board.rs` | `devices/machine/sensorboard.cpp` 04d2fb8cd4 | hap |
+| `retro-devices/src/gantry.rs` | `devices/machine/gmboard.cpp` e26608f19f | hap |
 | `retro-devices/src/hd44780.rs` | `devices/video/hd44780.cpp` f1d3b05aac | Sandro Ronco |
 | `retro-devices/src/i8255.rs` | `devices/machine/i8255.cpp` eeb9e57858 | Curt Coder |
 | `retro-devices/src/leds.rs`, `retro-devices/src/steady_leds.rs` | `devices/video/pwm.cpp` 04d2fb8cd4 | hap |
@@ -171,6 +173,8 @@ is built differently. The arm of `robotadv.rs` is adapted from the simulation in
 | `retro/src/machines/mephisto/mondial68k.rs` | `mame/hegenerglaser/mondial68k.cpp` f4f6f34f2a | Sandro Ronco, hap |
 | `retro/src/machines/mephisto/montec.rs` | `mame/hegenerglaser/montec.cpp` f4f6f34f2a, `mboard.cpp` f4f6f34f2a | Sandro Ronco, hap |
 | `retro/src/machines/novag/nmicro.rs` | `mame/novag/micro.cpp` bdc96c8ea5 | hap |
+| `retro/src/machines/motorised/drive65.rs` | `mame/miltonbradley/grandmaster.cpp` e26608f19f, `mame/fidelity/phantom.cpp` e26608f19f | hap, Sandro Ronco |
+| `retro/src/machines/motorised/mirage.rs` | `mame/excalibur/mirage.cpp` e26608f19f | hap |
 | `retro/src/machines/novag/constellation.rs` | `mame/novag/const.cpp` 6e5d00aba2 | hap |
 | `retro/src/machines/novag/novag6301.rs` | `mame/novag/constjr.cpp` 5f4e3730d9, `accord.cpp` 6d7a895423, `mentor16.cpp` f4f6f34f2a | hap |
 | `retro/src/machines/novag/novagh8.rs` | `mame/novag/diamond.cpp` 774a180df2, `sapphire.cpp` 3872a4f548, `emerclp.cpp` 774a180df2, `zircon2.cpp` f4f6f34f2a | hap |

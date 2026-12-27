@@ -17,7 +17,7 @@ pub(crate) use region::classic::Frame;
 pub use region::classic::check_classic;
 mod rv32;
 mod translate;
-pub use profile::{BERLIN_PRO, EAG_040, FAST_RAM, GENIUS, JitProfile, MODULE, TOURNAMENT};
+pub use profile::{ALMERIA, BERLIN_PRO, EAG_040, FAST_RAM, GENIUS, JitProfile, MODULE, TOURNAMENT};
 pub(crate) use profile::{Recorded, Rom};
 
 use crate::bus68k::{self, Bus68k};

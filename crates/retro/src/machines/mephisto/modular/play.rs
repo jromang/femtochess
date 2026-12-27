@@ -37,6 +37,10 @@ impl Model {
     fn first_level(self) -> &'static str {
         match self {
             Model::Alm16
+            | Model::Alm16a
+            | Model::Alm32
+            | Model::Alm32Oc
+            | Model::Alm32OcAlt
             | Model::Port32
             | Model::Port32a
             | Model::Port32b

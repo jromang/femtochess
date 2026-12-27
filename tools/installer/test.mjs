@@ -379,6 +379,7 @@ test("original and modified programs with identical chip names install separatel
   const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
   for (const [set, variant] of [
     ["cncchess2", "cncchess2x"], ["cc1", "cc1x"],
+    ["alm32", "alm32_oc"], ["alm32", "alm32_oc_alt"], ["alm32_oc", "alm32_oc_alt"],
     ["port32", "port32_oc"], ["port32a", "port32a_oc"], ["port32b", "port32b_oc"],
     ["lyon32", "lyon32_oc"], ["van32", "van32_oc"], ["lond32", "lond32_oc"],
   ]) {

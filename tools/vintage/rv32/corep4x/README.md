@@ -1,5 +1,9 @@
 # Physical CoreP4X measurements
 
+The [Almeria and motorised board measurements](additions364.md) compare
+the first two replies from each of eight additional programs, with the
+original Almeria and Portorose as controls.
+
 The [Fidelity V11 and Tasc R40 comparison](v11-r40.md) covers the
 256 KiB default and the 68040 search layout. The [V11 side exit
 measurements](../../../../docs/measurements/vintage-rv32/corep4x/v11-live.md), [indexed board scans](../../../../docs/measurements/vintage-rv32/corep4x/v11-loops.md),

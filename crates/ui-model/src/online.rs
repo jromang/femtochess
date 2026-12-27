@@ -203,6 +203,7 @@ impl Ui {
                 }
             }
             Event::ChallengeGone(id) => self.lichess.challenges.retain(|c| c.id != id),
+            Event::Shared { id, result } => self.share_result(id, result),
             Event::Analysis { id, help } => self.on_lichess_help(session, id, help),
             // Maia's opponent rating may change with them.
             Event::Ratings(ratings) => {

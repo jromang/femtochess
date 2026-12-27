@@ -13,6 +13,7 @@ mod profiles;
 mod recovery;
 mod roster;
 mod screens;
+mod sharing;
 mod sound;
 mod support;
 mod tutor;

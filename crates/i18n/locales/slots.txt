@@ -24,6 +24,18 @@ alone 404 × 32 semibold × 1 · The title bar, beside its back button
     challenge computer-engine playing-profiles repertoire set-up-title puzzle-theme local-player
 alone 300 × 24 regular × 1 · The local player on the settings page
     player-active player-loading player-locked temporary-guest
+alone 404 × 32 semibold × 1 · Sending a game
+    share-title
+alone 280 × 24 regular × 1 · Sharing choices
+    share-ask share-always share-moves
+alone 440 × 20 regular × 1 · Sharing choice detail
+    share-includes
+alone 132 × 24 regular × 1 · Replay action
+    share-send
+alone 448 × 32 semibold × 3 · Confirmation
+    share-enable share-confirm share-sending share-sent
+alone 448 × 24 regular × 4 · Consent and failures
+    share-warning share-invalid share-unavailable share-not-saved
 alone 404 × 32 semibold × 1 · The title bar
     set-up-position lichess-ai voice-agreement voice-you voice-reviewing voice-asked voice-paused
 alone 288 × 32 semibold × 1 · The sounds' title, beside Try

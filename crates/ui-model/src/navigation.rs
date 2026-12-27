@@ -203,6 +203,7 @@ impl Ui {
             OpenCommand::OpenSetTime => Some(self.set_time_page()),
             OpenCommand::OpenProfiles => self.profiles_page(),
             OpenCommand::OpenPlayers => self.players.as_ref().map(|_| SettingsPage::Players),
+            OpenCommand::OpenSharing => self.share_row().map(|_| SettingsPage::Sharing),
             OpenCommand::OpenBooks => self.books_page(),
             OpenCommand::BooksPage(page) => self.books_page_at(page),
             OpenCommand::OpenComputers => Some(self.computers_page(touch)),

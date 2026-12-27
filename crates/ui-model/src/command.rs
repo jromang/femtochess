@@ -100,6 +100,7 @@ commands! {
         OpenSettings,
         OpenProfiles,
         OpenPlayers,
+        OpenSharing needs Wifi,
         /// The languages of the screens.
         OpenLanguages,
         OpenSoundSettings needs AudioOut,
@@ -295,6 +296,7 @@ commands! {
         CloseSettings,
         PickProfile(profile: usize),
         PickPlayer(player: usize),
+        ChooseSharing(mode: crate::ShareMode),
         /// A book of the page shown.
         PickBook(book: usize),
         TimeZoneRegion(region: Region),
@@ -384,6 +386,7 @@ commands! {
         MoreGames,
         /// A row of the list, by its place.
         PickGame(row: usize),
+        ShareGame needs Wifi,
         /// The previous move of the game on the screen, and the next one.
         StepBack,
         StepForward,

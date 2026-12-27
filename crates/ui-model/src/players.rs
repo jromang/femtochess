@@ -109,6 +109,11 @@ impl Ui {
             .players
             .as_ref()
             .map_or(LocalPlayer::FIRST, |p| p.active);
+        if old != players.active
+            || self.players.as_ref().and_then(|list| list.name(old)) != players.name(players.active)
+        {
+            self.sharing.clear_player();
+        }
         if old != players.active {
             players.scores.resize(players.names.len(), Score::default());
             if self.players.is_some()
@@ -130,6 +135,7 @@ impl Ui {
 
     pub fn can_select_player(&self, session: &Session) -> bool {
         self.can_restore(session)
+            && !self.sharing.visible()
             && self.stack.games.is_none()
             && !session.replaying()
             && !session.remote()

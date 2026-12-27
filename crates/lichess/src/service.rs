@@ -50,6 +50,10 @@ pub enum Request {
     ClaimVictory(String),
     AcceptChallenge(String),
     DeclineChallenge(String),
+    Share {
+        id: crate::share::RequestId,
+        submission: crate::share::Submission,
+    },
     /// Lichess's help to the analysis of a position: the answer carries `id`.
     Analyse {
         id: u64,
@@ -163,6 +167,10 @@ pub enum Event {
     },
     /// The account's ratings, once signed in.
     Ratings(crate::Ratings),
+    Shared {
+        id: crate::share::RequestId,
+        result: Result<crate::share::Link, Failure>,
+    },
 }
 
 /// The screen's side.
@@ -509,6 +517,14 @@ impl Worker {
                 self.say(Event::ChallengeGone(id));
             }
             // On its own thread: a few requests, which must not hold up a game's stream.
+            Request::Share { id, submission } => {
+                let result =
+                    submission.send(&self.client, self.user_id.as_deref(), self.token.as_deref());
+                if matches!(result, Err(Failure::Expired)) {
+                    self.failed(&Error::Unauthorized);
+                }
+                self.say(Event::Shared { id, result });
+            }
             Request::Analyse { id, ask } => {
                 let (client, token, out) =
                     (self.client.clone(), self.token.clone(), self.out.clone());

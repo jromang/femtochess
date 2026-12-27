@@ -35,8 +35,15 @@ pub(crate) struct Lichess(Arc<Mutex<Streams>>);
 
 #[derive(Debug, Default)]
 struct Streams {
+    imports: usize,
     game: Option<Sender<&'static str>>,
     others: Vec<Sender<&'static str>>,
+}
+
+impl Lichess {
+    pub(crate) fn imports(&self) -> usize {
+        locked(&self.0).imports
+    }
 }
 
 impl Streams {
@@ -54,6 +61,10 @@ impl Http for Lichess {
         let whole = |text: &'static str| Box::new(Cursor::new(text)) as Box<dyn Read + Send>;
         let done = || whole(r#"{"ok":true}"#);
         let (status, body) = match path {
+            "/api/import" => {
+                streams.imports += 1;
+                (200, whole(r#"{"id":"aBCd12Ef"}"#))
+            }
             "/api/account" => (200, whole(ACCOUNT)),
             "/api/challenge/ai" => (201, whole(r#"{"id":"g1"}"#)),
             "/api/stream/event" => {

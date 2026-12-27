@@ -66,6 +66,7 @@ pub enum HostEvent {
     Web(WebNews),
     Profiles(ProfileNews),
     Players(crate::LocalPlayers),
+    Sharing(crate::ShareNews),
     /// The answer to [`HostEffect::Games`].
     Games(GamesNews),
     /// The answer to [`HostEffect::Repertoire`].
@@ -212,6 +213,7 @@ pub enum ProfileNews {
 #[derive(Clone, Debug)]
 pub enum HostEffect {
     SelectPlayer(crate::LocalPlayer),
+    KeepSharing(crate::ShareSetting),
     /// The next start is the voice recorder's (a restart follows).
     VoiceRecorder,
     /// The board asked to be switched off or restarted.
@@ -275,6 +277,7 @@ impl From<Applied> for Vec<HostEffect> {
         effects.extend(flag(applied.puzzles_changed, HostEffect::KeepPuzzles));
         effects.extend(applied.games.map(HostEffect::Games));
         effects.extend(applied.player.map(HostEffect::SelectPlayer));
+        effects.extend(applied.sharing.map(HostEffect::KeepSharing));
         effects.extend(applied.repertoire.map(HostEffect::Repertoire));
         effects.extend(flag(applied.repertoires_changed, HostEffect::KeepOpenings));
         effects.extend(flag(applied.estimate_changed, HostEffect::KeepRating));
@@ -360,18 +363,12 @@ impl Ui {
                 self.on_web(news);
                 Applied::default()
             }
+            HostEvent::Sharing(news) => self.share_news(news, session),
             HostEvent::Players(players) => {
                 self.set_players(players);
                 Applied::default()
             }
-            HostEvent::Profiles(ProfileNews::Kept(profiles)) => {
-                self.set_profiles(profiles);
-                Applied::default()
-            }
-            HostEvent::Profiles(ProfileNews::NotSaved) => {
-                self.profile_save_failed();
-                Applied::default()
-            }
+            HostEvent::Profiles(news) => self.profile_news(news),
             HostEvent::Games(news) => Applied {
                 games: self.on_games(news),
                 ..Applied::default()
@@ -388,6 +385,14 @@ impl Ui {
             },
         };
         applied.into()
+    }
+
+    fn profile_news(&mut self, news: ProfileNews) -> Applied {
+        match news {
+            ProfileNews::Kept(profiles) => self.set_profiles(profiles),
+            ProfileNews::NotSaved => self.profile_save_failed(),
+        }
+        Applied::default()
     }
 
     /// A game may have begun: Maia plays it at the player's level, when it follows it.

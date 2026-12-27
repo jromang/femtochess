@@ -25,6 +25,7 @@ femtochess-tutor.workspace = true
 femtochess-update.workspace = true
 femtochess-wifi.workspace = true
 qrcodegen.workspace = true
+serde.workspace = true
 serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]

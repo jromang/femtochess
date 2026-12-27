@@ -8,6 +8,19 @@
 
 A preview is limited to 2 MiB and 128 entries, with up to 256 KiB per game including separators. If a study is too large, paste the link to a single chapter. For private or unavailable studies, use **Games → Import** with a PGN you have exported yourself. After a rate limit, wait at least one minute before trying again. The browser does not retry automatically.
 
+## Send a finished game to Lichess from the device
+
+Select your local player, sign in to Lichess on the board and open **Settings → Send to Lichess**.
+The default is **Never**. **Ask after the game** shows the players, result and account for confirmation.
+**Always** requires confirmation once and applies to that local player and account on this device.
+Use **Never** to stop automatic uploads. Guests, unfinished games and online games are excluded.
+
+For a single upload, open a completed local game in **Games** on the device and choose **Send**.
+Review the account before confirming. The PGN includes names, ratings and tutor annotations.
+Anyone with the link can read the game. Use the back arrow to cancel before sending.
+After a successful upload, scan the QR code or open the displayed link. If the connection drops,
+check your Lichess imports before trying again.
+
 ## Edit an opening repertoire
 
 1. Open **Games** and change **Collection** to **Repertoire**. Choose **New repertoire** and enter a title, or **Import** a PGN file, including an exported Lichess study. Use **Edit repertoire** on a chapter to open the whole file.

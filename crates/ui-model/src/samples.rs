@@ -309,6 +309,7 @@ fn card_games(request: GamesRequest) -> GamesNews {
         several,
     };
     match request {
+        GamesRequest::Share(_) => GamesNews::Share(Ok(GAME.into())),
         GamesRequest::Files => GamesNews::Files {
             played: (0..7).map(|i| format!("games/{i}.pgn")).collect(),
             others: vec!["games/club.pgn".into()],

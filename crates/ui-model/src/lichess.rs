@@ -106,6 +106,15 @@ impl Ui {
     }
 
     pub(crate) fn lichess_command(&mut self, command: LichessCommand, touch: &mut Touch<'_>) {
+        if self.sharing.visible()
+            && matches!(
+                command,
+                LichessCommand::CloseLichess | LichessCommand::LichessAction
+            )
+        {
+            self.share_touch(command == LichessCommand::LichessAction, touch);
+            return;
+        }
         let session = &*touch.session;
         let applied = &mut touch.applied;
         match command {

@@ -546,6 +546,11 @@ impl App {
         let effects = self.session.on_tick(self.now());
         self.run(effects);
         self.tell(HostEvent::Tick);
+        if self.ui.needs_broadcast(&self.session) {
+            self.tell(HostEvent::Sharing(femtochess_ui_model::ShareNews::Publish(
+                self.broadcast_pgn(),
+            )));
+        }
         self.tutor_tick();
         self.light_board();
         self.sound.tick();

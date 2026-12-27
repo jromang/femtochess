@@ -153,6 +153,87 @@ function commands(s) {
   return controls;
 }
 
+/** @param {State} state */
+function broadcast(state) {
+  const status = state.broadcast;
+  if (!status) return;
+  const anchor = { id: state.id, ply: state.ply, fen: state.fen };
+  if (status === "available") {
+    panel.append(
+      button(t("broadcast-live"), () => {
+        const event = input(t("event"));
+        const round = input(t("round"));
+        const delay = input(t("broadcast-delay"), 0);
+        delay.type = "number";
+        delay.min = "0";
+        delay.max = "3600";
+        const start = button(
+          t("broadcast-request"),
+          async () => {
+            await command(
+              {
+                prepareBroadcast: {
+                  title: event.value.trim(),
+                  round: round.value.trim(),
+                  delaySeconds: delay.valueAsNumber,
+                },
+              },
+              anchor,
+            );
+            $("modal").close();
+          },
+          "",
+        );
+        const validate = () => {
+          start.disabled =
+            ![event, round].every((field) => {
+              const length = Array.from(field.value.trim()).length;
+              return length >= 3 && length <= 80;
+            }) ||
+            !delay.value ||
+            !delay.validity.valid;
+        };
+        for (const field of [event, round, delay]) field.oninput = validate;
+        validate();
+        modal(
+          title(t("broadcast-live")),
+          node("p", t("broadcast-warning")),
+          row(
+            button(t("broadcast-scope"), async () => {
+              await command("authoriseBroadcast", anchor);
+              $("modal").close();
+            }),
+          ),
+          row(event, round),
+          row(t("broadcast-delay"), delay),
+          row(start),
+        );
+      }),
+    );
+    return;
+  }
+  if (typeof status === "object") {
+    const link = node("a", t("broadcast-live"));
+    link.href = status.live;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    panel.append(row(link));
+  } else {
+    const message =
+      status === "failed"
+        ? "broadcast-failed"
+        : status === "starting"
+          ? "broadcast-starting"
+          : "confirm-on-device";
+    panel.append(node("strong", t(message)));
+  }
+  panel.append(
+    button(t(status === "failed" ? "close" : "broadcast-stop"), () =>
+      command("stopBroadcast", anchor),
+    ),
+  );
+}
+
 async function showSpectatorLink() {
   const key = await spectatorToken();
   const link = input(t("spectator-link"), `${location.origin}/#watch=${key}`);
@@ -188,6 +269,7 @@ async function live() {
   const key = JSON.stringify([
     s.id,
     s.keyboard,
+    s.broadcast,
     s.fen,
     s.expected,
     s.actual,
@@ -209,6 +291,7 @@ async function live() {
   moveSource(s);
   const controls = commands(s);
   panel.append(controls);
+  broadcast(s);
   for (const line of s.lines || []) panel.append(node("p", line));
   const pgn = await readPgn();
   if (drawn !== drawing || store.tab !== "Play") return;

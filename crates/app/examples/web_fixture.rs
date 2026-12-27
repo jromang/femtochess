@@ -71,6 +71,11 @@ fn main() {
             lines = Some(standard_input());
             real_time(Setup::on(&card)).play()
         }
+        Some("broadcast") => {
+            lines = Some(standard_input());
+            card.add_engines();
+            support::Lichess::default().signed_in(real_time(Setup::on(&card)))
+        }
         Some("variation") => {
             card.add_engines();
             card.add_tree();
@@ -104,7 +109,11 @@ fn main() {
     let start = Instant::now();
     while start.elapsed() < SERVES {
         if let Some(line) = lines.as_ref().and_then(|lines| lines.try_recv().ok()) {
-            follow(&device, line.trim());
+            match line.trim() {
+                "confirm" => device.touch(Command::LichessAction),
+                "dismiss" => device.touch(Command::CloseLichess),
+                input => follow(&device, input),
+            }
         }
         device.tick();
         std::thread::sleep(TICK);

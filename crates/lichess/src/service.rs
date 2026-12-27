@@ -27,6 +27,7 @@ pub enum Request {
     /// Sign in from a phone: the board's pages in the phone's language, else in the device's,
     /// given.
     SignIn(Language),
+    SignInBroadcast(Language),
     CancelSignIn,
     SignOut,
     /// Keep the account's event stream open (the lobby is on screen), or let it close.
@@ -50,6 +51,7 @@ pub enum Request {
     ClaimVictory(String),
     AcceptChallenge(String),
     DeclineChallenge(String),
+    Broadcast(crate::broadcast::Submission),
     Share {
         id: crate::share::RequestId,
         submission: crate::share::Submission,
@@ -167,6 +169,7 @@ pub enum Event {
     },
     /// The account's ratings, once signed in.
     Ratings(crate::Ratings),
+    Broadcast(crate::broadcast::Response),
     Shared {
         id: crate::share::RequestId,
         result: Result<crate::share::Link, Failure>,
@@ -461,7 +464,8 @@ impl Worker {
 
     fn handle(&mut self, request: Request) {
         match request {
-            Request::SignIn(language) => self.start_sign_in(language),
+            Request::SignIn(language) => self.start_sign_in(language, false),
+            Request::SignInBroadcast(language) => self.start_sign_in(language, true),
             Request::CancelSignIn => {
                 if self.sign_in.take().is_some() {
                     self.say(Event::Account(Account::SignedOut));
@@ -517,6 +521,17 @@ impl Worker {
                 self.say(Event::ChallengeGone(id));
             }
             // On its own thread: a few requests, which must not hold up a game's stream.
+            Request::Broadcast(submission) => {
+                let result =
+                    submission.send(&self.client, self.user_id.as_deref(), self.token.as_deref());
+                if matches!(result, Err(Failure::Expired)) {
+                    self.failed(&Error::Unauthorized);
+                }
+                self.say(Event::Broadcast(crate::broadcast::Response {
+                    id: submission.id,
+                    result,
+                }));
+            }
             Request::Share { id, submission } => {
                 let result =
                     submission.send(&self.client, self.user_id.as_deref(), self.token.as_deref());
@@ -557,8 +572,8 @@ impl Worker {
         }
     }
 
-    fn start_sign_in(&mut self, language: Language) {
-        if self.sign_in.is_some() || self.check_saved() {
+    fn start_sign_in(&mut self, language: Language, broadcast: bool) {
+        if self.sign_in.is_some() || !broadcast && self.check_saved() {
             return;
         }
         let Some(ip) = self
@@ -572,6 +587,11 @@ impl Worker {
         };
         match SignIn::start(ip, self.port, language) {
             Ok(sign_in) => {
+                let sign_in = if broadcast {
+                    sign_in.for_broadcast()
+                } else {
+                    sign_in
+                };
                 info!(
                     "Lichess: scan the code on the screen, or open {}",
                     sign_in.address()

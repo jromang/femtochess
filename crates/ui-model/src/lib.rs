@@ -91,6 +91,7 @@ pub use new_game::NewGameView;
 pub use online::{AiView, ChallengeView, LichessView, LobbyView, OnlineTags, SeekingView, Tile};
 pub use phone::PhoneView;
 pub use players::{LocalPlayer, LocalPlayers, PlayerId, PlayerStatus, Score as PlayerScore};
+pub use sharing::BroadcastStatus;
 pub use sharing::{ReadError as ShareReadError, ShareMode, ShareNews, ShareSetting};
 pub const LOCAL_SITE: &str = "FemtoChess";
 pub use profiles::{MAX_PROFILES, PlayingProfile, ProfileNameView, ProfileTouch, profile_name};

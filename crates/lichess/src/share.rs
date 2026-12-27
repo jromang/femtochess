@@ -25,6 +25,25 @@ impl Link {
     }
 }
 
+pub(crate) fn checked_id(id: &str) -> Result<(), Failure> {
+    if id.len() == 8 && id.bytes().all(|c| c.is_ascii_alphanumeric()) {
+        Ok(())
+    } else {
+        Err(Failure::Unexpected)
+    }
+}
+
+pub(crate) fn authorised<'a>(
+    account: &str,
+    user_id: Option<&str>,
+    token: Option<&'a str>,
+) -> Result<&'a str, Failure> {
+    if !user_id.is_some_and(|id| !id.is_empty() && id.eq_ignore_ascii_case(account)) {
+        return Err(Failure::Denied);
+    }
+    token.filter(|t| !t.is_empty()).ok_or(Failure::Denied)
+}
+
 impl Submission {
     pub(crate) fn send(
         &self,
@@ -32,12 +51,7 @@ impl Submission {
         user_id: Option<&str>,
         token: Option<&str>,
     ) -> Result<Link, Failure> {
-        let Some(token) = token.filter(|t| !t.is_empty()) else {
-            return Err(Failure::Denied);
-        };
-        if !user_id.is_some_and(|id| !id.is_empty() && id.eq_ignore_ascii_case(&self.account)) {
-            return Err(Failure::Denied);
-        }
+        let token = authorised(&self.account, user_id, token)?;
         #[derive(serde::Deserialize)]
         struct Imported {
             id: String,
@@ -47,9 +61,7 @@ impl Submission {
             .ask_json(Call::post(token, "/api/import", &body))
             .map_err(|error| Failure::from(&error))?;
         // Never put an arbitrary URL from a response on the QR screen.
-        if game.id.len() != 8 || !game.id.bytes().all(|c| c.is_ascii_alphanumeric()) {
-            return Err(Failure::Unexpected);
-        }
+        checked_id(&game.id)?;
         Ok(Link(format!("{HOST}/{}", game.id)))
     }
 }

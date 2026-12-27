@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from broadcast import broadcast
 from club import club
 from keyboard import keyboard_game
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
@@ -663,6 +664,7 @@ if __name__ == "__main__":
             personal_transfer(browser)
             transfer(browser)
             keyboard_game(browser)
+            broadcast(browser)
             announcements(browser)
             club(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:

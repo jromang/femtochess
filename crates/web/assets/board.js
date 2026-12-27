@@ -8,7 +8,7 @@ import { drawArrows } from "./variations.js";
 /** @import { Correction } from "./position.js" */
 /** @import { Arrow } from "./variations.js" */
 
-const pieces = "KQRBNPkqrbnp";
+export const pieces = "KQRBNPkqrbnp";
 
 /** @param {number} seconds */
 export const clockText = (seconds) =>
@@ -64,7 +64,7 @@ function keyboard(target, cell, i) {
  * thumbnails, the editor's palette and the exported pictures all use it.
  * @param {string} piece
  */
-function tile(piece) {
+export function tile(piece) {
   const i = pieces.indexOf(piece);
   return /** @type {const} */ ([i % 6, Math.floor(i / 6)]);
 }
@@ -81,10 +81,14 @@ export function figure(piece) {
  * Draws a position, from the side at the bottom of the page.
  * @param {string} fen
  * @param {((square: string) => unknown) | null} [click] Makes the squares buttons.
- * @param {{ changes?: Correction[] | null, marked?: (string | null)[], target?: HTMLElement }} [options]
+ * @param {{ changes?: Correction[] | null, marked?: (string | null)[], target?: HTMLElement, reversed?: boolean }} [options]
  *   The squares to put right, those that stand out, and where to draw.
  */
-export function draw(fen, click, { changes, marked = [], target = board } = {}) {
+export function draw(
+  fen,
+  click,
+  { changes, marked = [], target = board, reversed = store.reversed } = {},
+) {
   const position = squares(fen);
   const active = target.querySelector(".square:focus");
   const resume = active ?? target.querySelector('[tabindex="0"]');
@@ -95,7 +99,7 @@ export function draw(fen, click, { changes, marked = [], target = board } = {}) 
     target.setAttribute("aria-label", t("chessboard"));
   }
   for (let i = 0; i < 64; i++) {
-    const j = store.reversed ? 63 - i : i,
+    const j = reversed ? 63 - i : i,
       x = j % 8,
       y = Math.floor(j / 8),
       name = "abcdefgh"[x] + (8 - y),

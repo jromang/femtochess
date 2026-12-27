@@ -60,6 +60,8 @@ fn declarations() -> String {
     all.add::<Question>()
         .add::<super::super::Calibration>()
         .add::<super::super::Broadcast>()
+        .add::<super::super::EngineSearch>()
+        .add::<super::super::EngineResult>()
         .add::<CommandRequest>()
         .add::<Anchor>()
         .add::<Confirmation>()

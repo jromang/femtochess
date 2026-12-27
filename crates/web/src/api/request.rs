@@ -212,6 +212,12 @@ pub enum Command {
     Explore {
         trial: Option<u32>,
         fen: String,
+        /// Moves from the root diagram, in UCI.
+        #[serde(default)]
+        moves: String,
+        /// Additional paired computers explicitly chosen for this trial.
+        #[serde(default)]
+        computers: Vec<String>,
         compare: Option<Comparison>,
         confirmed: Confirmation,
     },

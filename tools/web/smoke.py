@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 
 from broadcast import broadcast
 from club import club
+from engines import engines
 from keyboard import keyboard_game
 from opponent import opponent
 from photograph import photograph
@@ -660,6 +661,7 @@ if __name__ == "__main__":
             game_analysis(browser)
             teaching(browser)
             variations(browser)
+            engines(browser)
             personal_openings(browser)
             diagrams(browser)
             photograph(browser)

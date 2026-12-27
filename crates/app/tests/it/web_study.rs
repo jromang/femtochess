@@ -18,6 +18,8 @@ use femtochess_web::{Job, Outcome};
 use crate::support::Cast;
 use crate::support::{Card, Device, Setup, TreeGame};
 
+mod paired;
+
 /// A device with Maia, Gaia beside it and an opening tree, a game ready.
 fn study(card: &Card) -> Device {
     card.add_engines();
@@ -219,6 +221,8 @@ fn explore(trial: Option<u32>, fen: &str, compare: Option<Comparison>, paused: b
     Asked::Explore {
         trial,
         fen: fen.into(),
+        moves: String::new(),
+        computers: Vec::new(),
         compare,
         confirmed: Confirmation { paused },
     }

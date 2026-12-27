@@ -74,6 +74,15 @@ fn legal(fen: &str) -> Option<Chess> {
 /// The game that a line leads to. Replaying it preserves castling, repetition and the moves'
 /// history; without one, a diagram starts a fresh game.
 fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
+    let game = variation(fen, moves)?;
+    if game.end().is_some() {
+        return Err(WebError::GameOver);
+    }
+    Ok(game)
+}
+
+/// Analysis may end on mate or stalemate, unlike a position for play.
+pub(super) fn variation(fen: &str, moves: &str) -> Result<Game, WebError> {
     let mut game = Game::from_position(diagram(fen)?);
     for uci in moves.split_ascii_whitespace() {
         let m = uci
@@ -85,9 +94,6 @@ fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
         if !game.play(m) {
             return Err(WebError::InvalidMoves);
         }
-    }
-    if game.end().is_some() {
-        return Err(WebError::GameOver);
     }
     Ok(game)
 }
@@ -439,9 +445,11 @@ impl App {
             Asked::Explore {
                 trial,
                 fen,
+                moves,
+                computers,
                 compare,
                 confirmed,
-            } => return self.explore(trial, &fen, compare, confirmed),
+            } => return self.explore(trial, &fen, &moves, &computers, compare, confirmed),
             Asked::ExploreStatus { trial } => return self.exploration(trial),
             Asked::Review { trial, fen } => return self.review(trial, &fen),
             Asked::ReviewStatus { trial } => return self.verdict(trial),

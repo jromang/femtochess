@@ -389,6 +389,10 @@ export class Device {
           sampleBusy: false,
           depth: 0,
           source: "Gaia",
+          computers: [],
+          maxExtra: 3,
+          otherEngines: [],
+          elapsedMs: null,
           ...this.explored(fen, compare),
         };
       }

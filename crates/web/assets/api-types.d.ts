@@ -10,6 +10,10 @@ export type Calibration = "certabo";
 
 export type Broadcast = "available" | "confirm" | "starting" | { "live": string } | "failed";
 
+export type EngineSearch = { "state": "queued" } | { "state": "searching" } | { "state": "unavailable" } | { "state": "complete", depth: number, elapsedMs: number, lines: Array<EngineLine>, };
+
+export type EngineResult = { computer: Choice, search: EngineSearch, };
+
 /**
  * A command, and the game it is for.
  */
@@ -41,7 +45,15 @@ export type Command = { "invite": { white: boolean, } } | "endInvitation" | { "s
 /**
  * The profile it takes the place of.
  */
-replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
+replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string,
+/**
+ * Moves from the root diagram, in UCI.
+ */
+moves: string,
+/**
+ * Additional paired computers explicitly chosen for this trial.
+ */
+computers: Array<string>, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
 
 /**
  * Trains a repertoire of the card on the board.
@@ -158,11 +170,11 @@ human: Side, online: boolean, guest: boolean,
 /**
  * Omitted for spectators and for activities that do not accept local moves.
  */
-keyboard?: boolean, broadcast?: Broadcast,
+keyboard?: boolean,
 /**
  * Whose input the invitation accepts. Omitted from games without an invited player.
  */
-invited?: boolean,
+invited?: boolean, broadcast?: Broadcast,
 /**
  * Local library and revision, visible to the paired browser only.
  */
@@ -428,7 +440,7 @@ sample: Sample | null, sampleBusy: boolean, moves: Array<TreeMove>,
 /**
  * Who found the lines.
  */
-source: string, depth: number, lines: Array<EngineLine>, };
+source: string, depth: number, elapsedMs: number | null, computers: Array<Choice>, maxExtra: number, otherEngines: Array<EngineResult>, lines: Array<EngineLine>, };
 
 /**
  * A move that Maia expects.
@@ -463,6 +475,10 @@ rating: number | null, };
  * A line of the engine, or of the tablebases.
  */
 export type EngineLine = {
+/**
+ * White's share of the evaluation bar, when the engine reports a score.
+ */
+share: number | null,
 /**
  * In UCI.
  */

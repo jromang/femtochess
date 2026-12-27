@@ -98,14 +98,32 @@ def test_summary_opens_a_complete_draft_offline(
     }
 
 
-def test_long_encoded_body_leaves_the_editor_empty_for_the_artefact() -> None:
-    changelog = CHANGELOG.replace("Report", "♟" * 1000)
+@pytest.mark.parametrize(
+    ("intro", "keep_intro"),
+    [
+        pytest.param("**♟**\n\n[Bridge](https://example.org/bridge)", True, id="short"),
+        pytest.param("", False, id="absent"),
+        pytest.param("♟" * 1000, False, id="oversized"),
+    ],
+)
+def test_long_encoded_body_keeps_a_publishable_draft(intro: str, keep_intro: bool) -> None:
+    changelog = CHANGELOG.replace("- [Report]", f"{intro}\n\n### Fixed\n\n- [Report]")
+    changelog = changelog.replace("Report", "♞" * 1000)
     post = announce.announcement(TAG, changelog)
     summary = announce.forum_summary(post)
-    assert composer_fields(summary) == {
-        "category_id": [str(announce.CATEGORY)],
-        "title": [post.title],
-    }
+    fields = composer_fields(summary)
+    assert fields["category_id"] == [str(announce.CATEGORY)]
+    assert fields["title"] == [post.title]
+    [body] = fields["body"]
+    assert "♞" in post.body and "♞" not in body
+    if keep_intro:
+        assert body.startswith(intro)
+    else:
+        assert "♟" not in body
+    for name in post.downloads:
+        assert f"/download/{TAG}/{name}" in body
+    assert "https://jromang.github.io/femtochess/" in body
+    assert f"https://github.com/{announce.REPO}/releases/tag/{TAG}" in body
     assert "forum-announcement" in summary
 
 

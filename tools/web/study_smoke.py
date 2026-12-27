@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from playwright.sync_api import Browser, Locator, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 from web_fixture import fixture
 
 
@@ -17,7 +17,7 @@ def repertoire(browser: Browser) -> None:
             lambda dialog: dialog.accept("Blancs") if dialog.type == "prompt" else dialog.accept(),
         )
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e, seen=errors: seen.append(str(e)))
         panel = page.locator("#panel")
 
         def click(text: str) -> None:
@@ -37,10 +37,10 @@ def repertoire(browser: Browser) -> None:
             click("Modifier le répertoire")
             click("Réponses manquantes · 1")
             expect(panel.locator("textarea")).to_have_value("Sicilienne")
-            page.locator('[aria-label="g1 N"]').click()
-            page.locator('[aria-label="f3  "]').click()
+            page.locator('[data-square="g1"][data-piece="N"]').click()
+            page.locator('[data-square="f3"][data-piece=" "]').click()
             panel.locator("textarea").fill("Développer le cavalier")
-            click("◀")
+            panel.locator("button").filter(has_text=re.compile("^◀$")).first.click()
             click("Définir comme ligne principale")
             expect(panel).to_contain_text("Réponses manquantes · 0")
             assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -65,11 +65,11 @@ def repertoire(browser: Browser) -> None:
             assert "Française" in pgn and "Sicilienne" in pgn and "1... e5" in pgn
             click("Retour")
             click("Nouveau répertoire")
-            page.locator('[aria-label="d2 P"]').click()
-            page.locator('[aria-label="d4  "]').click()
+            page.locator('[data-square="d2"][data-piece="P"]').click()
+            page.locator('[data-square="d4"][data-piece=" "]').click()
             panel.locator("select").last.select_option("black")
-            page.locator('[aria-label="d7 p"]').click()
-            page.locator('[aria-label="d5  "]').click()
+            page.locator('[data-square="d7"][data-piece="p"]').click()
+            page.locator('[data-square="d5"][data-piece=" "]').click()
             click("Enregistrer")
             expect(panel.get_by_role("button", name="Échiquier physique")).to_be_enabled()
             click("Échiquier physique")
@@ -83,7 +83,7 @@ def statistics(browser: Browser) -> None:
     with fixture("progress") as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 810})
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e, seen=errors: seen.append(str(e)))
         page.set_default_timeout(12000)
 
         def click(name: str) -> None:
@@ -146,7 +146,7 @@ def puzzle_sessions(browser: Browser) -> None:
         page.set_default_timeout(12000)
         page.on("dialog", lambda d: d.accept("R") if d.type == "prompt" else d.accept())
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e, seen=errors: seen.append(str(e)))
         panel = page.locator("#panel")
         library = page.locator("#page")
         dialog = page.locator("dialog")
@@ -239,7 +239,7 @@ def practice(browser: Browser) -> None:
     with fixture("practice") as (address, moves):
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 800})
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e, seen=errors: seen.append(str(e)))
         page.on(
             "dialog",
             lambda dialog: dialog.accept("Léo") if dialog.type == "prompt" else dialog.accept(),
@@ -264,8 +264,8 @@ def practice(browser: Browser) -> None:
             expect(page.locator("article")).to_have_count(1)
             click("Commencer")
             expect(panel).not_to_contain_text("d4")
-            page.locator('[aria-label="e2 P"]').click()
-            page.locator('[aria-label="e4  "]').click()
+            page.locator('[data-square="e2"][data-piece="P"]').click()
+            page.locator('[data-square="e4"][data-piece=" "]').click()
             expect(panel).to_contain_text("Réessayer")
             click("Voir la solution")
             expect(panel).to_contain_text("d4")
@@ -312,11 +312,11 @@ def game_analysis(browser: Browser) -> None:
                 locale="en-US" if engine else "fr-FR", viewport={"width": 390, "height": 844}
             )
             errors = []
-            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("pageerror", lambda e, seen=errors: seen.append(str(e)))
             page.set_default_timeout(12000)
             panel = page.locator("#panel")
 
-            def click(name: str) -> None:
+            def click(name: str, page: Page = page) -> None:
                 page.get_by_role("button", name=name, exact=True).first.click()
 
             try:
@@ -330,7 +330,7 @@ def game_analysis(browser: Browser) -> None:
                 if not engine:
                     expect(panel).to_contain_text("Analyse indisponible")
                     expect(panel.locator("canvas")).to_be_hidden()
-                    click("▶")
+                    panel.locator("button").filter(has_text=re.compile("^▶$")).first.click()
                     expect(panel).to_contain_text("First note")
                     assert not errors, errors
                     continue
@@ -344,7 +344,7 @@ def game_analysis(browser: Browser) -> None:
                 expect(panel).to_contain_text("Turning points")
                 panel.locator(".turns button").first.click()
                 expect(chart).to_have_attribute("aria-valuenow", "3")
-                expect(page.locator('[aria-label="g4 P"]')).to_be_visible()
+                expect(page.locator('[data-square="g4"][data-piece="P"]')).to_be_visible()
                 assert page.evaluate("document.body.scrollWidth <= innerWidth")
                 if folder := os.environ.get("WEB_SCREENSHOTS"):
                     expect(page.locator("#notice")).to_be_hidden()
@@ -363,12 +363,12 @@ def game_analysis(browser: Browser) -> None:
                 expect(page.locator("article")).to_have_count(1)
                 page.locator("article").get_by_role("button", name="Train", exact=True).click()
                 # Before g4, after f3 e5.
-                expect(page.locator('[aria-label="g2 P"]')).to_be_visible()
-                expect(page.locator('[aria-label="f3 P"]')).to_be_visible()
-                expect(page.locator('[aria-label="e5 p"]')).to_be_visible()
+                expect(page.locator('[data-square="g2"][data-piece="P"]')).to_be_visible()
+                expect(page.locator('[data-square="f3"][data-piece="P"]')).to_be_visible()
+                expect(page.locator('[data-square="e5"][data-piece="p"]')).to_be_visible()
                 click("Play")
                 expect(panel).to_contain_text("Pause")
-                expect(page.locator('[aria-label="f2 P"]')).to_be_visible()
+                expect(page.locator('[data-square="f2"][data-piece="P"]')).to_be_visible()
                 assert not errors, errors
             finally:
                 page.close()
@@ -380,7 +380,7 @@ def personal_openings(browser: Browser) -> None:
         page.set_default_timeout(12000)
         page.on("dialog", lambda dialog: dialog.accept())
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e, seen=errors: seen.append(str(e)))
         page.goto(address)
         panel = page.locator("#panel")
         box = panel.locator(".personal")
@@ -457,7 +457,7 @@ def variations(browser: Browser) -> None:
         page.set_default_timeout(12000)
         page.on("dialog", lambda dialog: dialog.accept())
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e, seen=errors: seen.append(str(e)))
         page.goto(address)
         panel = page.locator("#panel")
 
@@ -531,7 +531,7 @@ def variations(browser: Browser) -> None:
             assert original == pgn()
             button("Return to game").click()
             expect(button("Pause")).to_be_visible()
-            expect(page.locator('[aria-label="e2 P"]')).to_be_visible()
+            expect(page.locator('[data-square="e2"][data-piece="P"]')).to_be_visible()
             assert original == pgn()
             button("Pause").click()
             expect(button("Resume")).to_be_visible()
@@ -552,14 +552,14 @@ def diagrams(browser: Browser) -> None:
             page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
             page.set_default_timeout(12000)
             errors = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("pageerror", lambda error, seen=errors: seen.append(str(error)))
             panel = page.locator("#panel")
             fen = page.get_by_placeholder("FEN")
 
-            def button(name: str) -> Locator:
+            def button(name: str, panel: Locator = panel) -> Locator:
                 return panel.get_by_role("button", name=name, exact=True)
 
-            def square(name: str) -> Locator:
+            def square(name: str, page: Page = page) -> Locator:
                 return page.locator(f'#board [aria-label^="{name} "]')
 
             try:
@@ -576,9 +576,9 @@ def diagrams(browser: Browser) -> None:
                     button("Clear board").click()
                     expect(panel.locator(".palette .piece")).to_have_count(12)
                     square("e1").click()
-                    button("Black k").click()
+                    panel.locator(".palette button").nth(6).click()
                     square("e8").click()
-                    button("White P").click()
+                    panel.locator(".palette button").nth(5).click()
                     square("e2").click()
                     expect(fen).to_have_value("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")
                     expect(panel.get_by_label("K", exact=True)).to_be_disabled()
@@ -589,10 +589,10 @@ def diagrams(browser: Browser) -> None:
                     fen.fill("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1")
                     button("Import").click()
                     expect(panel.get_by_role("alert")).to_have_text("Invalid position")
-                    expect(square("e2")).to_have_attribute("aria-label", "e2 P")
+                    expect(square("e2")).to_have_attribute("data-piece", "P")
                     fen.fill("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 2")
                     button("Import").click()
-                    expect(square("d5")).to_have_attribute("aria-label", "d5 p")
+                    expect(square("d5")).to_have_attribute("data-piece", "p")
                     panel.locator("summary").click()
                     panel.get_by_label("En passant").select_option("d6")
                     expect(fen).to_have_value(re.compile(" w - d6 0 2$"))
@@ -604,15 +604,13 @@ def diagrams(browser: Browser) -> None:
                     assert page.evaluate("navigator.clipboard.readText()") == fen.input_value()
                     fen.fill(start)
                     button("Import").click()
-                    expect(square("d2")).to_have_attribute("aria-label", "d2 P")
+                    expect(square("d2")).to_have_attribute("data-piece", "P")
                 expect(panel.locator("details")).not_to_have_attribute("open", "")
                 square("e2").click()
                 square("e4").click()
                 expect(fen).to_have_value(re.compile(" b KQkq e3 0 1$"))
                 button("Flip").click()
-                expect(page.locator("#board > :first-child")).to_have_attribute(
-                    "aria-label", "h1 R"
-                )
+                expect(page.locator("#board > :first-child")).to_have_attribute("data-piece", "R")
                 page.once("dialog", lambda prompt: prompt.accept())
                 button("Guide placement").click()
                 expect(button("Resume")).to_be_visible()

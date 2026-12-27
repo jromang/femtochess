@@ -3,6 +3,7 @@ import {
   button,
   choose,
   download,
+  iconButton,
   input,
   node,
   notice,
@@ -125,7 +126,7 @@ const audio = (p) =>
       p.talk,
       (talk) => ({ setTalk: { talk } }),
     ),
-    button("▶", () => command("tryVoice")),
+    iconButton("▶", t("test-voice"), () => command("tryVoice")),
   );
 
 /** @param {Settings} p */

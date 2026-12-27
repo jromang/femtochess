@@ -6,6 +6,7 @@ import {
   checkbox,
   choose,
   download,
+  iconButton,
   input,
   joined,
   modal,
@@ -367,7 +368,7 @@ class Library extends Shelf {
         button("PGN", () => download(name, gameText(item))),
         ...tree,
         button(t("edit"), () => this.edit(item)),
-        button("★", () => {
+        iconButton("★", t("toggle-favourite"), () => {
           tag.value = tag.value.includes("★") ? tag.value.replace("★", "") : `★ ${tag.value}`;
           keepTag();
         }),

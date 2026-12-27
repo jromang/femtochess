@@ -13,6 +13,8 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 
 ## Play and study
 
+Use **Tab** to reach the board in the analysis editor. The arrow keys follow the orientation on screen. **Home** and **End** jump to the first and last squares. Use **Enter** or **Space** to select a square, then move to the destination and select it. Press **Tab** again to leave the board. The live board is read-only. **Escape** closes a dialogue or the full-screen clock.
+
 - **Play** follows the physical board. The clock display uses the device's remaining time and interpolates between live updates. Tap either clock to leave full-screen mode. **Spectator link** opens a read-only board and clock. During online play, the companion hides the controls, replay and analysis.
 - **New game** prepares your opponent, side, level, clock, tutor, voice and opening book. You can save the combination as a playing profile. Check the physical board after taking back a move or resuming play.
 - **Games** reads files from `games/`. Search player names, results, openings, dates and local tags. Use **White** and **Black** to filter by the player on either side or both. **Download** exports the ticked games that match the filters. If none of the matches are ticked, it exports all matches across pages. **Main line** exports the played moves without comments or variations. Replay follows the main line. Header edits, stars and tags stay in browser storage for this address. Edited headers are used for search and export. The source PGN stays on the card. Use **Collection** to browse, replay and export files from `repertoires/`.

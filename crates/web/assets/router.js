@@ -53,8 +53,12 @@ export const underway = {
 /** @param {View} name */
 export function showTab(name) {
   store.tab = name;
-  for (const b of $("nav").children)
-    b.classList.toggle("active", b.textContent === t(titles[name]));
+  for (const b of $("nav").children) {
+    const active = b.textContent === t(titles[name]);
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
 }
 
 /** Shows the board and its panel, for a view that has no clocks. */

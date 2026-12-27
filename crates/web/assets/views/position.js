@@ -1,7 +1,19 @@
 import { ask, command } from "../api.js";
-import { askPromotion, correctionText, diagram, draw, figure } from "../board.js";
+import { askPromotion, correctionText, diagram, draw, figure, pieceLabel } from "../board.js";
 import { Chess } from "../chess.js";
-import { button, checkbox, choose, input, node, notice, panel, row, title, wrap } from "../dom.js";
+import {
+  button,
+  checkbox,
+  choose,
+  iconButton,
+  input,
+  node,
+  notice,
+  panel,
+  row,
+  title,
+  wrap,
+} from "../dom.js";
 import { t } from "../locale.js";
 import { castlingOptions, corrections, enPassantOptions, fullFen, paint } from "../position.js";
 import { navigate, showBoard, underway } from "../router.js";
@@ -326,10 +338,7 @@ class PositionEditor {
   /** The pieces to place, and what a FEN says besides them. */
   palette() {
     const box = wrap("details", "", node("summary", t("setup")));
-    for (const [side, group] of /** @type {const} */ ([
-      ["white", "KQRBNP"],
-      ["black", "kqrbnp"],
-    ])) {
+    for (const group of ["KQRBNP", "kqrbnp"]) {
       const pieces = Array.from(group, (piece) => {
         const choice = button(
           "",
@@ -337,7 +346,7 @@ class PositionEditor {
           piece === this.brush ? "" : "quiet",
         );
         choice.append(figure(piece));
-        choice.setAttribute("aria-label", `${t(side)} ${piece}`);
+        choice.setAttribute("aria-label", pieceLabel(piece));
         choice.setAttribute("aria-pressed", String(piece === this.brush));
         return choice;
       });
@@ -345,9 +354,14 @@ class PositionEditor {
     }
     box.append(
       row(
-        button("×", () => this.choosePiece(" "), this.brush === " " ? "" : "quiet"),
+        iconButton(
+          "×",
+          t("empty-square"),
+          () => this.choosePiece(" "),
+          this.brush === " " ? "" : "quiet",
+        ),
         button(t("clear-board"), () => this.edit(EMPTY, "K")),
-        button("↺", () => this.edit(new Chess().fen(), " ")),
+        iconButton("↺", t("starting-position"), () => this.edit(new Chess().fen(), " ")),
         button(t("play"), () => this.checked(editPosition), ""),
       ),
       ...this.fields(),

@@ -75,7 +75,7 @@ def smoke(page: Page, url: str) -> None:
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         assert page.locator("#board .piece").evaluate_all("""pieces => pieces.every(piece => {
             const square = piece.parentElement;
-            const i = "KQRBNPkqrbnp".indexOf(square.ariaLabel.slice(-1));
+            const i = "KQRBNPkqrbnp".indexOf(square.dataset.piece);
             const css = getComputedStyle(piece);
             return piece.offsetWidth === square.offsetWidth && piece.offsetWidth > 0 &&
                 piece.offsetHeight === square.offsetHeight &&
@@ -128,7 +128,7 @@ def smoke(page: Page, url: str) -> None:
     )
     page.locator("dialog button").first.click()
     expect(page.locator("article")).to_contain_text("Alice")
-    click("★")
+    page.locator("button").filter(has_text="★").first.click()
     page.get_by_placeholder("Search").fill("★")
     expect(page.locator("article")).to_have_count(1)
     page.get_by_label("Select", exact=True).check()
@@ -142,7 +142,7 @@ def smoke(page: Page, url: str) -> None:
     expect(page.locator("dialog")).to_contain_text("Alice")
     click("Close")
     click("Replay")
-    click("▶")
+    page.locator("#panel button").filter(has_text=re.compile("^▶$")).first.click()
     page.locator("#panel").get_by_role("button", name="Analyse", exact=True).click()
     expect(page.locator('[placeholder="FEN"]')).to_have_value(re.compile(".*4P3.* b .*"))
     with page.expect_download() as image:
@@ -150,8 +150,8 @@ def smoke(page: Page, url: str) -> None:
     assert image.value.path().read_bytes().startswith(b"\x89PNG")
     click("Train")
     page.locator("article button").first.click()
-    page.locator('[aria-label="d2 P"]').click()
-    page.locator('[aria-label="d4  "]').click()
+    page.locator('[data-square="d2"][data-piece="P"]').click()
+    page.locator('[data-square="d4"][data-piece=" "]').click()
     expect(page.locator("#panel")).to_contain_text("Correct")
     click("Settings")
     expect(page.locator("main")).to_contain_text("Diagnostics")
@@ -184,7 +184,7 @@ def smoke(page: Page, url: str) -> None:
     expect(page.locator("#notice")).not_to_have_text("Invalid file or request")
     click("Games")
     click("Replay")
-    click("▶")
+    page.locator("#panel button").filter(has_text=re.compile("^▶$")).first.click()
     page.once("dialog", lambda dialog: dialog.accept())
     click("Play from here")
     expect(page.locator("#panel .moves")).to_contain_text("e4")

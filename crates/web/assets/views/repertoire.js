@@ -6,6 +6,7 @@ import {
   button,
   choose,
   download,
+  iconButton,
   joined,
   node,
   notice,
@@ -305,7 +306,7 @@ class StudyEditor {
     return wrap(
       "div",
       "row repertoire-path",
-      button("|◀", () => this.show(root)),
+      iconButton("|◀", t("start"), () => this.show(root)),
       ...steps,
     );
   }
@@ -353,7 +354,7 @@ class StudyEditor {
     if (parent) {
       const { children } = parent;
       const at = children.indexOf(/** @type {Move} */ (current));
-      actions.append(button("◀", () => this.show(parent)));
+      actions.append(iconButton("◀", t("previous-move"), () => this.show(parent)));
       if (at > 0)
         actions.append(
           button(t("make-main-line"), () => {

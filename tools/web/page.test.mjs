@@ -397,7 +397,7 @@ test("a game is replayed with its notes, and played again from a position", asyn
   assert.match(page.text("#panel"), /0 \/ 3/);
   await page.click("▶");
   page.says("#panel", "1 / 3", "Better: d4");
-  assert.ok(page.$('#board [aria-label="e4 P"]'));
+  assert.ok(page.$('#board [data-square="e4"][data-piece="P"]'));
   await page.click("{end}");
   assert.match(page.text("#panel"), /3 \/ 3/);
   await page.click("{play-from-here}");
@@ -562,9 +562,9 @@ test("a diagram is edited, checked by the board and played", async (t) => {
   assert.equal(page.field("FEN").value, START);
   await page.click("{clear-board}");
   await page.square("e1");
-  await page.click("{black} k");
+  await page.click("{black}, {piece-king}");
   await page.square("e8");
-  await page.click("{white} P");
+  await page.click("{white}, {piece-pawn}");
   await page.square("e2");
   assert.equal(page.field("FEN").value, "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
   await page.click("{take-back}");

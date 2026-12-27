@@ -251,10 +251,14 @@ class Library extends Shelf {
   /** @type {Record<string, Record<string, string>>} And how it corrects their headers. */
   headers = stored("headers");
   plain = checkbox(t("main-line"));
+  white = input(t("white"));
+  black = input(t("black"));
 
   /** @param {Folder} folder */
   constructor(folder) {
     super("Games", folder, t("search"));
+    this.white.oninput = this.search.oninput;
+    this.black.oninput = this.search.oninput;
   }
 
   tools() {
@@ -275,6 +279,7 @@ class Library extends Shelf {
           },
         ).label,
         this.search,
+        ...(studies ? [] : [this.white, this.black]),
         button(t("import"), importer, ""),
         button("Lichess", lichessImporter),
         studies
@@ -295,7 +300,14 @@ class Library extends Shelf {
   }
   filtered() {
     const words = this.search.value.toLocaleLowerCase();
-    return this.entries.filter((item) => item.words.includes(words));
+    const white = this.white.value.trim().toLocaleLowerCase();
+    const black = this.black.value.trim().toLocaleLowerCase();
+    return this.entries.filter(
+      ({ h, words: index }) =>
+        index.includes(words) &&
+        (!white || h.White?.toLocaleLowerCase().includes(white)) &&
+        (!black || h.Black?.toLocaleLowerCase().includes(black)),
+    );
   }
   /** @type {Shelf<Entry>["add"]} */
   add(name, part, raw) {
@@ -391,11 +403,10 @@ class Library extends Shelf {
   async exportGames() {
     const { selected, plain } = this;
     if (this.busy) return notice(t("try-again"));
-    if (!selected.size) await this.load(true);
+    const checked = this.filtered().filter((item) => selected.has(item.id));
+    if (!checked.length) await this.load(true);
     if (!this.isCurrent()) return;
-    const items = selected.size
-      ? this.entries.filter((item) => selected.has(item.id))
-      : this.filtered();
+    const items = checked.length ? checked : this.filtered();
     if (items.length)
       download("FemtoChess.pgn", items.map((item) => gameText(item, plain.checked)).join("\n\n"));
   }

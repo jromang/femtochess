@@ -6,6 +6,11 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Fixed
+
+- The CoreP4X's screen no longer flashes blue while an update installs. The update that brings this
+  still shows it once: the version that is replaced does the installing (#259).
+
 ## [0.3.0] - 2026-12-27
 
 **FemtoChess Web answers again on the CoreP4X, where 0.2.9 closed every connection. Long sessions

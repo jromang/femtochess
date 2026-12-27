@@ -120,7 +120,9 @@ reasons in full, with ESP-IDF's sources):
   The flash driver's own timeouts end a wait the flash never ends.
 - **The screen**: ESP-IDF's DPI driver restarts the panel's DMA from its interrupt at each frame's
   end, so with the interrupts off the flasher restarts it itself, as that interrupt would, on the
-  frame buffer shown (a link list item of its own), between blocks and in the driver's waits. The
+  frame buffer shown (a link list item of its own). It has 5 ms after each frame to do so, or the
+  panel turns blue: it looks at the DMA in the driver's wait for a command (`poll_cmd_done`,
+  replaced), in the console's and between two parts of the hash (#259). The
   progress bar is copied into that frame from the same screen drawn with the bar full, then
   written back from the cache.
 - **The end**: the partition read back and hashed (SHA-256 in software, in IRAM); the same as the
@@ -259,8 +261,8 @@ with the first release, once it is published:
    and the internal RAM's lowest mark;
 4. Restart to install, on the console: the install mode's lines, then `flasher: pass 1: written
    in N ms, read back and checked in M ms: SHA-256 equal` and `installed in T ms`: **the write
-   time** (about a minute expected; esp-emu writes at once) and the panel's frames while it
-   writes (the bar must move);
+   time** (38 s on 27 December 2026, and 3 s to check; esp-emu writes at once) and the panel's
+   frames while it writes: some 62 a second, 2,535 in 41 s (the bar must move, without blue);
 5. 0.2.0 starts, Home says "Updated to FemtoChess 0.2.0", the console `updates: firmware 0.2.0
    confirmed` after 30 s, Settings › Updates "0.2.0 · up to date";
 6. the times and marks written here.

@@ -17,6 +17,8 @@ idf_component_register(
         esp_hw_support
         esp_hal_wdt
         esp_hal_dma
+        esp_hal_mspi
+        esp_hal_systimer
         esp_hal_usb
         esp_timer
         esp_rom

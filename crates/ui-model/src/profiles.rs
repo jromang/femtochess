@@ -9,6 +9,10 @@ use femtochess_core::clock::Cadence;
 
 pub const MAX_PROFILES: usize = 12;
 
+mod editor;
+use editor::Editor;
+pub use editor::{ProfileNameView, ProfileTouch, profile_name};
+
 /// Only game choices travel with a profile. No device or account settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayingProfile {
@@ -28,6 +32,7 @@ pub struct PlayingProfile {
 /// The playing profiles of the card.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Profiles {
+    editor: Editor,
     pub(crate) kept: Vec<PlayingProfile>,
     /// The last one could not be saved.
     pub(crate) failed: bool,
@@ -40,6 +45,7 @@ impl Ui {
             return None;
         }
         self.profiles.failed = false;
+        self.profiles.editor = Editor::List;
         Some(SettingsPage::Profiles)
     }
 
@@ -49,6 +55,8 @@ impl Ui {
 
     pub(crate) fn set_profiles(&mut self, profiles: Vec<PlayingProfile>) {
         self.profiles.kept = profiles;
+        // A pending touch from a form must not create another profile after a browser write.
+        self.profiles.editor = Editor::Refreshed;
         self.profiles.failed = false;
     }
 
@@ -172,20 +180,13 @@ impl Ui {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let engine = match p.opponent {
-                    Opponent::Strong => text::strong(lang),
-                    Opponent::HumanLike => format!("Maia {}", p.elo),
-                    Opponent::Vintage => {
-                        format!("{} · {}", text::vintage_name(&p.vintage), p.level)
-                    }
-                };
+                let engine = editor::engine(lang, p);
                 let mut row = SettingsRow::new(
                     &p.name,
                     format!("{engine} · {}", text::cadence(lang, &p.cadence)),
-                    Command::PickProfile(i),
+                    Command::Profile(ProfileTouch::Open(i)),
                 );
                 if let Some(missing) = self.profile_missing(p) {
-                    row.enabled = false;
                     row.value = format!("{} · {missing}", text::profile_missing(lang));
                 }
                 row
@@ -194,7 +195,7 @@ impl Ui {
         let mut save = SettingsRow::new(
             text::profile_save(lang),
             format!("{} / {MAX_PROFILES}", rows.len()),
-            Command::SaveProfile,
+            Command::Profile(ProfileTouch::New),
         );
         save.enabled = self.profile_to_save().is_some();
         if self.profiles.failed {

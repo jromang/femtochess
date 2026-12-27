@@ -30,6 +30,7 @@ import { GamesData, GamesScreen } from "screens/games.slint";
 import { ReplayData, ReplayScreen } from "screens/replay.slint";
 import { TrainingData, TrainingScreen } from "screens/training.slint";
 import { SettingsData, SettingsScreen } from "screens/settings.slint";
+import { ProfileNameData, ProfileNameScreen } from "screens/profile-name.slint";
 import { SoundData, SoundScreen } from "screens/sound.slint";
 import { BooksData, BooksScreen } from "screens/books.slint";
 import { WifiData, WifiScreen } from "screens/wifi.slint";
@@ -89,6 +90,7 @@ export component DeviceWindow inherits Window {
     in property <ReplayData> replay;
     in property <TrainingData> training;
     in property <SettingsData> settings;
+    in property <ProfileNameData> profile-name;
     in property <SoundData> sound;
     in property <BooksData> books;
     in property <WifiData> wifi;
@@ -189,6 +191,9 @@ export component DeviceWindow inherits Window {
     }
     if root.screen == ScreenId.settings: SettingsScreen {
         settings: root.settings;
+    }
+    if root.screen == ScreenId.profile-name: ProfileNameScreen {
+        data: root.profile-name;
     }
     if root.screen == ScreenId.sound: SoundScreen {
         sound: root.sound;

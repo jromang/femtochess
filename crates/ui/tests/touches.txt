@@ -381,9 +381,56 @@ books
     PickBook(0): 27
     PickBook(1): 27
     PickBook(2): 27
+profile-details
+    CloseSettings: 9
+    PickProfile(0): 80
+    Profile(Duplicate): 60
+    Profile(Edit): 100
+    Profile(Rename): 60
+profile-edit
+    CloseSettings: 9
+    Profile(Clock): 60
+    Profile(Colour): 60
+    Profile(Level): 80
+    Profile(Opponent): 60
+    Profile(Tutor): 80
+profile-name
+    CloseSettings: 49
+    Profile(Key(0)): 4
+    Profile(Key(1)): 4
+    Profile(Key(10)): 4
+    Profile(Key(11)): 4
+    Profile(Key(12)): 4
+    Profile(Key(13)): 4
+    Profile(Key(14)): 4
+    Profile(Key(15)): 4
+    Profile(Key(16)): 4
+    Profile(Key(17)): 4
+    Profile(Key(18)): 4
+    Profile(Key(19)): 4
+    Profile(Key(2)): 4
+    Profile(Key(20)): 6
+    Profile(Key(21)): 6
+    Profile(Key(22)): 6
+    Profile(Key(23)): 6
+    Profile(Key(24)): 6
+    Profile(Key(25)): 6
+    Profile(Key(26)): 6
+    Profile(Key(27)): 18
+    Profile(Key(28)): 12
+    Profile(Key(29)): 20
+    Profile(Key(3)): 4
+    Profile(Key(30)): 8
+    Profile(Key(4)): 4
+    Profile(Key(5)): 4
+    Profile(Key(6)): 4
+    Profile(Key(7)): 4
+    Profile(Key(8)): 4
+    Profile(Key(9)): 4
+    SaveProfile: 40
 profiles
     CloseSettings: 9
-    SaveProfile: 60
+    Profile(New): 60
 tutor
     CloseSettings: 9
     SetTutor(Mistakes): 80

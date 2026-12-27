@@ -1,0 +1,57 @@
+import { Theme, TextSize, Space } from "../theme.slint";
+import { ActionData } from "../types.slint";
+import { SegmentButton } from "../components/buttons.slint";
+import { ActionBar, TitleBar } from "../components/bars.slint";
+import { SettingsTouches } from "settings.slint";
+
+export struct ProfileNameData {
+    title: string,
+    value: string,
+    problem: string,
+    keys: [string],
+    actions: [ActionData],
+}
+
+export component ProfileNameScreen inherits VerticalLayout {
+    in property <ProfileNameData> data;
+    TitleBar {
+        title: root.data.title;
+        back => { SettingsTouches.back(); }
+    }
+    VerticalLayout {
+        height: 72px;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        Text {
+            text: root.data.value + "|";
+            color: Theme.text;
+            vertical-alignment: center;
+            font-size: TextSize.title;
+            horizontal-alignment: self.preferred-width > self.width ? right : left;
+            overflow: clip;
+        }
+        if root.data.problem != "": Text {
+            text: root.data.problem;
+            font-size: TextSize.body;
+            color: Theme.blue;
+            overflow: elide;
+        }
+    }
+    grid := Rectangle {
+        vertical-stretch: 1;
+        property <length> cell: self.width / 10;
+        property <length> line: self.height / 4;
+        for key[i] in root.data.keys: SegmentButton {
+            x: (i < 28 ? Math.mod(i, 10) : i == 28 ? 0 : i == 29 ? 3 : 8) * grid.cell + 2px;
+            y: (i < 28 ? Math.floor(i / 10) : 3) * grid.line + 2px;
+            width: (i < 27 ? 1 : i < 29 ? 3 : i == 29 ? 5 : 2) * grid.cell - 4px;
+            height: grid.line - 4px;
+            text: key;
+            clicked => { SettingsTouches.key(i); }
+        }
+    }
+    ActionBar {
+        actions: root.data.actions;
+        picked(i) => { SettingsTouches.name-action(i); }
+    }
+}

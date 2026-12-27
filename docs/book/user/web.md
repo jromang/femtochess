@@ -62,7 +62,8 @@ In **Play → New game**, set up a game or tap a saved name to load it. Check th
 
 - **Save** keeps a profile in this browser. **Save on device** makes it available on the touchscreen and to any browser paired later. The card holds up to 12 profiles. Use a unique name of up to 24 characters.
 - To edit or rename a profile, select it, change the controls, then save to the same place. To keep the original and make another version, use **Duplicate** and enter a different name. **Delete** asks for confirmation.
-- On the touchscreen, open **Settings → Playing profiles**. Tap a profile to review the next game, or **Save as new profile** to keep the current setup under a numbered name. You can rename it in the browser. The card stores profiles in `config/profiles.json`.
+- On the touchscreen, open **Settings → Playing profiles**. Choose **Save as new profile** and enter a name. Tap an existing profile to edit its settings, rename it or duplicate it. Tap a setting to cycle through the available choices. **Save** keeps your changes on the card in `config/profiles.json`. Back cancels the edit.
+- **Use this profile** opens the next game for review. The game in progress stays intact until you choose **Start**. If a voice, book or engine is missing, edit the profile to choose a replacement.
 - A missing engine, ROM, module, book or voice is marked **Unavailable**. Restore the asset or choose a replacement in the browser. A vintage machine with timed levels uses its own clock.
 - To move a profile between the device and the browser, select it and save to the other location. The library ZIP includes the browser copies. To carry a device profile in that ZIP, save a browser copy before exporting.
 

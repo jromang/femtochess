@@ -1,0 +1,71 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Settings(
+    SettingsView {
+        title: "B90",
+        rows: [
+            SettingsRow {
+                label: "Opponent",
+                value: "Maia 1500",
+                hint: "",
+                command: Profile(
+                    Opponent,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Level",
+                value: "1500",
+                hint: "",
+                command: Profile(
+                    Level,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Clock",
+                value: "15+10",
+                hint: "",
+                command: Profile(
+                    Clock,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Colour",
+                value: "White",
+                hint: "",
+                command: Profile(
+                    Colour,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Tutor",
+                value: "Off",
+                hint: "",
+                command: Profile(
+                    Tutor,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Opening book",
+                value: "Varied",
+                hint: "",
+                command: Profile(
+                    Book,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Save",
+                value: "",
+                hint: "",
+                command: SaveProfile,
+                enabled: true,
+            },
+        ],
+    },
+)

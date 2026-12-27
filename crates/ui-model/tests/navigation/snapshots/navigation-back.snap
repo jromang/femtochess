@@ -57,7 +57,10 @@ settings: Settings · OpenLanguages → Home
 languages: Settings · SetLanguage → Settings · OpenLanguages → Home
 sound: Sound → Settings · OpenLanguages → Home
 books: Books → Settings · OpenLanguages → Home
-profiles: Settings · SaveProfile → Settings · OpenLanguages → Home
+profile-details: Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+profile-edit: Settings · Profile → Settings · Profile → Settings · Profile → Settings · OpenLanguages → Home
+profile-name: ProfileName · CloseSettings → Settings · Profile → Settings · OpenLanguages → Home
+profiles: Settings · Profile → Settings · OpenLanguages → Home
 tutor: Settings · SetTutor → Settings · OpenLanguages → Home
 wifi: Wifi · WifiSetup → Settings · OpenLanguages → Home
 wifi-setup: Wifi · WifiCancel → Settings · OpenLanguages → Home

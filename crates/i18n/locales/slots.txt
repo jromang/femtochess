@@ -355,6 +355,15 @@ alone 427 × 24 regular × 1 · Under it
     time-format-* clock-at-rest-after never voice-summary updates-not-checked updates-checking
     updates-up-to-date updates-downloading updates-ready updates-ready-files updates-failed
     profile-missing profile-failed kept-unused no-book
+alone 404 × 32 semibold × 1 · Playing profiles
+    profile-edit profile-rename profile-copy profile-use profile-engine profile-module profile-auto
+    profile-colour profile-taken
+alone 200 × 24 semibold × 1 · Store the profile
+    profile-keep
+alone 132 × 21 regular × 1 · Profile keyboard
+    profile-erase profile-letters profile-digits profile-space
+alone 88 × 21 regular × 1 · Profile keyboard letter case
+    profile-shift
 joined 427 × 24 regular · Under it, in two parts
     essential no-voice
     tutor-level-mistakes tutor-row-no-room

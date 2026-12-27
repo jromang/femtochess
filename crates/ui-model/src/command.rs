@@ -295,6 +295,7 @@ commands! {
         /// Back from a settings screen.
         CloseSettings,
         PickProfile(profile: usize),
+        Profile(touch: crate::ProfileTouch),
         PickPlayer(player: usize),
         ChooseSharing(mode: crate::ShareMode),
         PickWebTheme(index: usize),

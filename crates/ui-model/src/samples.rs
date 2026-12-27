@@ -800,7 +800,16 @@ const ONLINE: [Sample; 9] = [
     }),
 ];
 
-const SETTINGS: [Sample; 20] = [
+fn profile_details(lang: Language) -> Table {
+    let mut table = at(lang, [Command::OpenSettings, Command::OpenProfiles]);
+    let mut draft = table.ui.current_profile();
+    draft.name = "B90".into();
+    table.tell(HostEvent::Profiles(crate::ProfileNews::Kept(vec![draft])));
+    table.run(Command::Profile(crate::ProfileTouch::Open(0)));
+    table
+}
+
+const SETTINGS: [Sample; 23] = [
     ("settings", |l| at(l, [Command::OpenSettings])),
     ("languages", |l| {
         at(l, [Command::OpenSettings, Command::OpenLanguages])
@@ -810,6 +819,23 @@ const SETTINGS: [Sample; 20] = [
     }),
     ("books", |l| {
         at(l, [Command::OpenSettings, Command::OpenBooks])
+    }),
+    ("profile-details", profile_details),
+    ("profile-edit", |l| {
+        let mut table = profile_details(l);
+        table.run(Command::Profile(crate::ProfileTouch::Edit));
+        table
+    }),
+    ("profile-name", |l| {
+        at(
+            l,
+            [
+                Command::OpenSettings,
+                Command::OpenProfiles,
+                Command::Profile(crate::ProfileTouch::New),
+                Command::Profile(crate::ProfileTouch::Key(0)),
+            ],
+        )
     }),
     ("profiles", |l| {
         at(l, [Command::OpenSettings, Command::OpenProfiles])

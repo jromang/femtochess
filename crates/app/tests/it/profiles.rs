@@ -1,12 +1,102 @@
 //! The playing profiles, shared by the screen and the browser.
 
 use femtochess_core::preferences::{ColorChoice, TutorLevel};
-use femtochess_ui_model::Command;
+use femtochess_ui_model::{Command, ProfileTouch, View};
 use femtochess_web::api::{
     ColorChoice as Side, Command as Asked, Engine, Profile, Reply, Tutor, WebError,
 };
 
 use crate::support::{Card, Setup};
+
+#[test]
+fn touchscreen_edits_round_trip_to_the_browser_without_starting_a_game() {
+    use ProfileTouch as T;
+    let card = Card::new("touch-profiles");
+    let mut device = Setup::without_board(&card).start();
+    let before = device.ui().preferences().clone();
+    let game = device.session().game_id();
+    device.touch(Command::OpenSettings);
+    device.touch(Command::OpenProfiles);
+    let press = Command::Profile;
+    device.touch(press(T::New));
+    device.touch(Command::SaveProfile);
+    assert!(device.ui().profiles().is_empty());
+    device.touch(press(T::Key(0)));
+    let View::ProfileName(name) = device.view() else {
+        panic!("the profile keyboard")
+    };
+    assert_eq!(name.value.chars().count(), 1);
+    device.touch(Command::SaveProfile);
+    let original = device.settings().profiles.items[0].clone();
+    assert_eq!(original.name, name.value);
+    device.touch(press(T::Open(0)));
+    device.touch(press(T::Duplicate));
+    device.touch(Command::SaveProfile);
+    assert_eq!(device.ui().profiles().len(), 1);
+    device.touch(press(T::Key(28)));
+    device.touch(press(T::Key(1)));
+    device.touch(Command::SaveProfile);
+    let copy = device.settings().profiles.items[1].clone();
+    assert_eq!(copy.name, format!("{}2", original.name));
+    assert_eq!(copy.profile, original.profile);
+    device.touch(press(T::Open(1)));
+    device.touch(press(T::Edit));
+    device.touch(press(T::Tutor));
+    device.touch(Command::CloseSettings);
+    assert_eq!(device.settings().profiles.items[1].profile, copy.profile);
+    device.touch(press(T::Edit));
+    for field in [T::Tutor, T::Colour, T::Clock, T::Level] {
+        device.touch(press(field));
+    }
+    device.touch(Command::SaveProfile);
+    device.touch(press(T::Open(1)));
+    device.touch(press(T::Rename));
+    device.touch(press(T::Key(27)));
+    device.touch(press(T::Key(2)));
+    device.touch(Command::SaveProfile);
+    let items = device.settings().profiles.items;
+    assert_eq!(items[0], original);
+    let edited = &items[1];
+    assert_ne!(edited.name, copy.name);
+    assert_ne!(edited.profile.clock, copy.profile.clock);
+    assert_ne!(edited.profile.tutor, copy.profile.tutor);
+    assert_ne!(edited.profile.color, copy.profile.color);
+    assert_ne!(edited.profile.elo, copy.profile.elo);
+    assert_eq!(device.session().game_id(), game);
+    assert_eq!(device.ui().preferences(), &before);
+    drop(device);
+    let mut again = Setup::without_board(&card).start();
+    assert_eq!(again.settings().profiles.items, items);
+    again.touch(Command::OpenSettings);
+    again.touch(Command::OpenProfiles);
+    again.touch(press(T::Open(1)));
+    again.touch(Command::PickProfile(1));
+    assert_eq!(again.ui().current_profile().elo, edited.profile.elo);
+    assert_eq!(again.ui().preferences(), &before);
+}
+
+#[test]
+fn a_browser_write_invalidates_the_touchscreen_draft() {
+    let card = Card::new("web-profile-conflict");
+    let mut device = Setup::without_board(&card).start();
+    device.touch(Command::OpenSettings);
+    device.touch(Command::OpenProfiles);
+    device.touch(Command::SaveProfile);
+    device.touch(Command::Profile(ProfileTouch::Open(0)));
+    device.touch(Command::Profile(ProfileTouch::Rename));
+    device.touch(Command::Profile(ProfileTouch::Key(2)));
+    let item = &device.settings().profiles.items[0];
+    let rename = Asked::SaveProfile {
+        revision: 1,
+        name: "B90".to_string(),
+        replaces: Some(item.name.clone()),
+        profile: Box::new(item.profile.clone()),
+    };
+    assert_eq!(device.order(rename), Ok(Reply::Done));
+    device.touch(Command::SaveProfile);
+    assert_eq!(device.ui().profiles().len(), 1);
+    assert_eq!(device.ui().profiles()[0].name, "B90");
+}
 
 #[test]
 fn shared_profiles_survive_restart_and_only_start_replaces_play() {

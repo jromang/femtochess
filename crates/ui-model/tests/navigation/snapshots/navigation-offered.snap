@@ -1,6 +1,5 @@
 ---
 source: crates/ui-model/tests/navigation/main.rs
-assertion_line: 297
 ---
 home: Home
   → Games · CloseGames [GamesFiles]: OpenGames
@@ -242,7 +241,7 @@ settings: Settings · OpenLanguages
   → Lichess: OpenLichessAccount
   → Rating: OpenRating
   → Settings · OpenTimeZones: OpenDateTime
-  → Settings · SaveProfile: OpenProfiles
+  → Settings · Profile: OpenProfiles
   → Settings · SetLanguage: OpenLanguages
   → Settings · SetTutor: OpenTutor
   → Settings · SetVoice: OpenVoices
@@ -264,7 +263,13 @@ sound: Sound
 books: Books
   → Settings · OpenLanguages: CloseSettings
   → Settings · OpenLanguages [preferences]: PickBook(1)
-profiles: Settings · SaveProfile
+profile-details: Settings · Profile
+  → NewGame: PickProfile(0)
+profile-edit: Settings · Profile
+profile-name: ProfileName · CloseSettings
+  → Settings · Profile: CloseSettings
+profiles: Settings · Profile
+  → ProfileName · CloseSettings: Profile(New)
   → Settings · OpenLanguages: CloseSettings
 tutor: Settings · SetTutor
   → Settings · OpenLanguages: CloseSettings

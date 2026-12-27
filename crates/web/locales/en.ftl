@@ -324,3 +324,16 @@ restore-keeps = Existing files and browser edits are kept.
 invalid-backup = This ZIP is not a FemtoChess backup
 invalid-record = These settings or results cannot be read
 invalid-rom = These chips are not those of this ROM
+
+player-locked = Finish the activity first
+temporary-guest = No games saved
+player-active = Active
+player-loading = Loading…
+local-players = Local players
+rename-player = Rename
+select-player = Select a player on the device or here.
+guest-temporary = Guest games and progress are not saved.
+player-changed = The active player has changed. Try again.
+invalid-player-name = Choose a different name of up to 32 characters.
+visitor-no-library = A temporary guest has no saved library.
+player-failed = Could not load or save the player.

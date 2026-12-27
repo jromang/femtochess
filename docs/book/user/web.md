@@ -31,6 +31,22 @@ Open **Settings → Updates** in a paired browser. The panel shows the installed
 3. Select **Download** and confirm the size. The device downloads to the SD card. The panel shows the current file, progress and any error. You can cancel during the transfer or retry a failed download once the connection is back. Closing the panel leaves the transfer running.
 4. Select **Open on device** to display the update screen. Confirm the restart on the touchscreen to install the firmware or start using the new content. The browser has no install or restart command.
 
+## Choose who plays
+
+Open **Settings → Local players** in the paired browser to add or rename a player. Choose a name here
+or on the device under **Settings → Local player**. Both screens follow the same choice. Finish the
+game or exercise first. Close the library on the device and save edits in the browser before switching.
+
+The first player keeps the existing games, rating, repertoire and progress. Up to 16 players can
+share a card. Renaming a player keeps their files and the original PGN headers. The device remembers
+the last regular player. **Guest** starts a temporary session without saving games or progress. The
+game menu can still correct who played an already saved game.
+
+Each library has its own backup. Select the destination player before restoring. Device settings,
+engine setups on the card, ROMs and the Lichess account are shared. Browser notes, training scores
+and exercises stay in that browser, separated by player. The first player keeps the previous browser
+data. Anyone with access to the device or paired browser can switch players.
+
 ## Use a playing profile
 
 In **Play → New game**, set up a game or tap a saved name to load it. Check the opponent, colour and clock. **Start** commits the choices. Close the dialog to return to the current game without applying them.

@@ -21,6 +21,28 @@ pub(crate) struct Reading {
 }
 
 impl Reading {
+    /// Settings stay at the card root when a player's library has its own folder.
+    pub(crate) fn records(
+        &self,
+        store: Box<dyn femtochess_platform::Store>,
+        scripted: bool,
+        card: bool,
+    ) -> Records {
+        if !card {
+            info!("no SD card: nothing is saved");
+        }
+        Records::new(
+            self.files.clone(),
+            store,
+            crate::records::Keeps::of(scripted),
+            card,
+        )
+    }
+
+    pub(crate) fn use_files(&mut self, files: FolderFiles) {
+        self.files = files;
+    }
+
     pub(crate) fn new(files: FolderFiles, scripted: bool) -> Reading {
         Reading {
             files,

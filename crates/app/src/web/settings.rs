@@ -91,6 +91,10 @@ impl App {
             book: p.book.clone().filter(|b| books.position(b).is_some()),
             books: choices(books.iter().map(|b| (b.file.as_str(), b.name.as_str()))),
             profiles: self.web_profiles(),
+            players: self.player_choices(),
+            player: self.player_tag(),
+            player_limit: crate::players::LIMIT,
+            player_status: self.player_status(),
             updates: self.ui.update_summary(),
         }
     }

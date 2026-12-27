@@ -12,9 +12,10 @@ use ts_rs::{Config, TS};
 use crate::api::{
     Anchor, Answer, Candidate, Choice, ColorChoice, Command, CommandRequest, Comparison,
     Confirmation, DeviceProfile, EloRange, Engine, EngineLine, ErrorBody, Exploration, Folder, Key,
-    Offer, Page, Personal, PersonalKind, Phase, Profile, Profiles, Program, Progress,
-    PuzzleProgress, Question, Read, Record, Rom, Sample, Settings, Side, Sound, State, Talk,
-    TrainedSide, Training, TreeMove, Tutor, Updates, Upload, Uploaded, Verdict, WebError,
+    Offer, Page, Personal, PersonalKind, Phase, PlayerChoice, PlayerStatus, Profile, Profiles,
+    Program, Progress, PuzzleProgress, Question, Read, Record, Rom, Sample, Settings, Side, Sound,
+    State, Talk, TrainedSide, Training, TreeMove, Tutor, Updates, Upload, Uploaded, Verdict,
+    WebError,
 };
 
 const HEADER: &str = "\
@@ -35,7 +36,9 @@ impl Declarations {
             self.text.push_str(&docs);
         }
         let declaration = T::decl(&self.config);
-        writeln!(self.text, "export {declaration}").expect("a text should take more");
+        for line in format!("export {declaration}").lines() {
+            writeln!(self.text, "{}", line.trim_end()).expect("a text should take more");
+        }
         self
     }
 
@@ -86,6 +89,8 @@ fn declarations() -> String {
         .add::<Talk>()
         .add::<Choice>()
         .add::<Profiles>()
+        .add::<PlayerStatus>()
+        .add::<PlayerChoice>()
         .add::<Profile>()
         .add::<DeviceProfile>()
         .add::<Program>()

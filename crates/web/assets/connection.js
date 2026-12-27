@@ -1,6 +1,6 @@
 import { liveSocket, pairWith, setToken } from "./api.js";
 import { $, button, run } from "./dom.js";
-import { t } from "./locale.js";
+import { playerName, t } from "./locale.js";
 import { navigate, titles, underway } from "./router.js";
 import { store } from "./store.js";
 
@@ -53,22 +53,40 @@ export function connect(key) {
 
 /** @param {State} state */
 async function receive(state) {
+  if (state.player && store.library && state.player !== store.library) {
+    // Discard pending edits, imports and practice callbacks together. They must keep the
+    // old library token until this document goes away.
+    sessionStorage.setItem("playerChanged", "yes");
+    location.reload();
+    return;
+  }
+  if (state.player) store.library = state.player;
   const previous = store.state;
   const returns = !previous || tries > 0;
   tries = 0;
   $("pair").hidden = true;
   $("status").className = "live";
-  $("status").textContent = t("connected");
+  $("status").textContent =
+    state.playerName && state.playerName !== "Player"
+      ? playerName(state.playerName)
+      : t("connected");
   store.state = state;
   store.receivedAt = performance.now();
   if (returns || state.online !== previous.online || state.guest !== previous.guest) {
-    const offered = state.guest || state.online ? all.slice(0, 1) : all;
+    const offered =
+      state.guest || state.online
+        ? all.slice(0, 1)
+        : state.player?.startsWith("guest.")
+          ? all.filter((tab) => tab !== "Games" && tab !== "Train")
+          : all;
     $("nav").hidden = false;
     $("nav").replaceChildren(
       ...offered.map((name) => button(t(titles[name]), () => navigate(name), "nav")),
     );
     $("modal").close();
-    await navigate("Play");
+    const changed = sessionStorage.getItem("playerChanged");
+    sessionStorage.removeItem("playerChanged");
+    await navigate(changed ? "Settings" : "Play");
   }
   await underway.refresh?.();
 }

@@ -61,6 +61,7 @@ impl App {
     /// Does one thing: the card's answer, for a request to the card.
     fn carry_out_one(&mut self, effect: HostEffect) -> Option<HostEvent> {
         match effect {
+            HostEffect::SelectPlayer(player) => self.pick_player(player),
             HostEffect::VoiceRecorder => {
                 if let Err(e) = self.records.ask_next_start(VOICE_KEY) {
                     warn!("the voice recorder not asked for: {e}");
@@ -99,12 +100,21 @@ impl App {
             HostEffect::KeepPuzzles => self.save_puzzles(),
             // The card's games, a few files at a time.
             HostEffect::Games(request) if self.records.has_card() => {
-                let news = games::answer(self.records.files_mut(), request);
+                let news = games::answer(self.records.personal()?, request);
                 return Some(HostEvent::Games(news));
             }
             // Their openings: a file is read whole.
             HostEffect::Repertoire(request) if self.records.has_card() => {
-                let files = self.records.files_mut();
+                let files = if matches!(
+                    &request,
+                    femtochess_ui_model::RepertoireRequest::Open(
+                        femtochess_core::repertoire::Source::Book(_)
+                    )
+                ) {
+                    self.records.files_mut()
+                } else {
+                    self.records.personal()?
+                };
                 let news = repertoires::answer(files, &mut self.card.training, request);
                 return Some(HostEvent::Repertoire(news));
             }

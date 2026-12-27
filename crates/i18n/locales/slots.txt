@@ -21,7 +21,10 @@ alone 390 × 21 regular × 1 · Starting: before "25/25"
 
 alone 404 × 32 semibold × 1 · The title bar, beside its back button
     settings language date-and-time time-zone set-the-time updates opening-book wifi custom-clock
-    challenge computer-engine playing-profiles repertoire set-up-title puzzle-theme
+    challenge computer-engine playing-profiles repertoire set-up-title puzzle-theme local-player
+alone 300 × 24 regular × 1 · The local player on the settings page
+    player-active player-loading player-locked temporary-guest
+alone 404 × 32 semibold × 1 · The title bar
     set-up-position lichess-ai voice-agreement voice-you voice-reviewing voice-asked voice-paused
 alone 288 × 32 semibold × 1 · The sounds' title, beside Try
     sound-and-voice

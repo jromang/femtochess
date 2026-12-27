@@ -38,6 +38,7 @@ mod kept;
 mod makers;
 mod news;
 mod phone;
+mod players;
 mod profiles;
 mod records;
 mod repertoires;
@@ -267,6 +268,7 @@ pub struct App {
     tutor: tutor::Runner,
     /// The player's files on the card, and the store.
     records: Records,
+    player_change: Option<players::Pending>,
     card: card::OpenFiles,
     clocks: Clocks,
     threads: Arc<dyn Threads>,
@@ -521,6 +523,7 @@ impl App {
     /// Feeds everything that arrived since the last tick, then lets time pass: the wall clock's
     /// time for the screens, the clock at rest when it is due.
     pub fn tick(&mut self) {
+        self.poll_player();
         self.show_time();
         self.follow_board();
         self.follow_engines();

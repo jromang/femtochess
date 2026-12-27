@@ -160,10 +160,16 @@ impl Ui {
             // Closed by any touch.
             GameCommand::CloseMore | GameCommand::CloseWho => {}
             GameCommand::WhoPlayed(guest) => {
+                if self.visitor() {
+                    return;
+                }
                 applied.estimate_changed = self.rating.who_played(guest);
                 applied.save_again = applied.estimate_changed;
             }
             GameCommand::ToggleGuest => {
+                if self.visitor() {
+                    return;
+                }
                 self.rating.set_guest(!self.rating.guest());
                 // Maia's opponent rating changes.
                 applied.preferences_changed = true;

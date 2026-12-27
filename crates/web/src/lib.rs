@@ -42,6 +42,9 @@ const TRIES: u8 = 6;
 /// What the server asks the application, which alone owns the game.
 #[derive(Debug)]
 pub enum Job {
+    PlayerFiles {
+        current: Option<String>,
+    },
     /// The game, as the paired browser or a spectator may see it.
     State {
         spectator: bool,
@@ -56,6 +59,7 @@ pub enum Job {
     },
     /// The repertoire was read from the card, and is the version that the player sees.
     Train {
+        current: Option<String>,
         training: Training,
         tree: Tree,
     },
@@ -66,7 +70,10 @@ pub enum Job {
     /// The ROM of this set is on the card.
     RomInstalled(String),
     /// A record that was checked, to take its place on the card.
-    Restore(StagedRecord),
+    Restore {
+        current: Option<String>,
+        staged: StagedRecord,
+    },
 }
 
 /// What the application answers.

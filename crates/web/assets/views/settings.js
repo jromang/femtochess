@@ -1,6 +1,18 @@
 import { command, settings } from "../api.js";
-import { button, choose, download, node, notice, page, row, wrap } from "../dom.js";
-import { languages, t } from "../locale.js";
+import {
+  button,
+  choose,
+  download,
+  input,
+  node,
+  notice,
+  page,
+  quiet,
+  row,
+  run,
+  wrap,
+} from "../dom.js";
+import { languages, playerName, t } from "../locale.js";
 import { navigate } from "../router.js";
 import { game, store } from "../store.js";
 import { backups } from "./backup.js";
@@ -127,7 +139,7 @@ function system(p) {
       ...(p.wifi ? [shortcut("Wi-Fi", "openWifi")] : []),
       ...(p.lichess ? [shortcut("Lichess", "openLichess")] : []),
       ...(p.computers ? [shortcut("UCI", "openComputers")] : []),
-      button(t("backup"), backups),
+      ...(p.player?.startsWith("guest.") ? [] : [button(t("backup"), backups)]),
       button(t("updates"), () => updateDialog(updates)),
     ),
   );
@@ -151,10 +163,82 @@ function diagnostics({ version, card, free, audio, engines, lights }) {
   );
 }
 
+/** @param {Settings} p @param {string} current */
+function players(p, current) {
+  const active = p.players.find((choice) => choice.id === current.split(".")[0]);
+  const list = node("div", "", "player-list");
+  const actions = row();
+  const info = node("p", active ? t("select-player") : t("guest-temporary"));
+  const locked = !["ready", "failed"].includes(p.playerStatus);
+  if (p.playerStatus === "loading") info.textContent = t("player-loading");
+  if (p.playerStatus === "locked") info.textContent = t("player-locked");
+  if (p.playerStatus === "failed" || p.playerStatus === "damaged")
+    info.textContent = t("player-failed");
+  const box = group(t("local-players"), list, actions, info);
+  /** @param {Command} change */
+  async function submit(change) {
+    await command(change);
+    for (const control of box.querySelectorAll("button,input"))
+      control.setAttribute("disabled", "");
+    info.textContent = t("player-loading");
+  }
+  for (const choice of [...p.players, { id: "guest", name: "Guest", elo: null, games: 0 }]) {
+    const selected = choice.id === (active?.id ?? "guest");
+    const pick = button(
+      "",
+      () => submit({ selectPlayer: { current, key: choice.id } }),
+      quiet(selected),
+    );
+    pick.setAttribute("aria-pressed", String(selected));
+    const name = playerName(choice.name);
+    const avatar = node("i", choice.id === "guest" ? "?" : Array.from(name)[0].toUpperCase());
+    avatar.setAttribute("aria-hidden", "true");
+    const label = node("span", name);
+    if (choice.elo !== null)
+      label.append(node("small", `${choice.elo} · ${t("rated-games")} ${choice.games}`));
+    else if (choice.id === "guest") label.append(node("small", t("temporary-guest")));
+    else if (selected) label.append(node("small", t("player-active")));
+    pick.append(avatar, label);
+    pick.disabled = locked || selected;
+    list.append(pick);
+  }
+  /** @param {boolean} rename */
+  function edit(rename) {
+    const field = input(t("player"), rename && active ? playerName(active.name) : "");
+    field.required = true;
+    field.maxLength = 32;
+    field.setAttribute("aria-label", t("player"));
+    const form = node("form");
+    const save = node("button", t("save"));
+    save.type = "submit";
+    form.append(
+      field,
+      row(
+        save,
+        button(t("back"), () => navigate("Settings")),
+      ),
+    );
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const data = { current, name: field.value };
+      run(() => submit(rename ? { renamePlayer: data } : { addPlayer: data }));
+    };
+    actions.replaceChildren(form);
+    field.select();
+  }
+  const add = button(t("new-player"), () => edit(false), "");
+  add.disabled = locked || p.players.length >= p.playerLimit;
+  const rename = button(t("rename-player"), () => edit(true));
+  rename.disabled = locked || !active;
+  actions.append(add, rename);
+  return box;
+}
+
 /** The board's settings. */
 export async function preferences() {
   const p = await settings();
   if (store.tab !== "Settings") return;
   const groups = [general(p), playing(p), ...(p.audio ? [audio(p)] : []), system(p)];
+  if (p.player) groups.unshift(players(p, p.player));
   page.append(wrap("div", "grid", ...groups, diagnostics(p)));
 }

@@ -60,6 +60,13 @@ pub struct State {
     pub human: Side,
     pub online: bool,
     pub guest: bool,
+    /// Local library and revision, visible to the paired browser only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub player: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub player_name: Option<String>,
     /// As in a PGN: `*` while the game lasts.
     pub result: &'static str,
     /// The squares of the last move: from, which a dropped piece does not have, and to.

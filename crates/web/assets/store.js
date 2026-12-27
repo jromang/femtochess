@@ -5,6 +5,8 @@ import { Refusal } from "./errors.js";
 
 /** What the views share, for as long as the page is open. */
 export const store = {
+  /** @type {string | null} Last library seen, also while reconnecting. */
+  library: null,
   /** @type {State | null} What the board last said, once it has said something. */
   state: null,
   /** @type {number | null} When it said so, on the page's own clock. */
@@ -26,6 +28,15 @@ export function game() {
 /** Whether this browser may command the board: not a spectator, nor during an online game. */
 export const isOwner = () => !!store.state && !store.state.online && !store.state.guest;
 
+/** Revisions expire outstanding requests. A player's storage key survives a rename. */
+export const localPlayer = () => store.library?.split(".")[0] ?? "p1";
+
+/** @param {string} name */
+function storageKey(name) {
+  const player = localPlayer();
+  return player === "p1" ? `femto.${name}` : `femto.local.${player}.${name}`;
+}
+
 /**
  * What this browser keeps under a name, or an empty object. It may come from another version, or
  * have been edited: check what matters.
@@ -33,7 +44,8 @@ export const isOwner = () => !!store.state && !store.state.online && !store.stat
  * @returns {any}
  */
 export function stored(name) {
-  const text = localStorage.getItem(`femto.${name}`);
+  if (localPlayer() === "guest") return {};
+  const text = localStorage.getItem(storageKey(name));
   if (!text) return {};
   try {
     return JSON.parse(text) || {};
@@ -48,5 +60,5 @@ export function stored(name) {
  * @param {unknown} value
  */
 export function save(name, value) {
-  localStorage.setItem(`femto.${name}`, JSON.stringify(value));
+  if (localPlayer() !== "guest") localStorage.setItem(storageKey(name), JSON.stringify(value));
 }

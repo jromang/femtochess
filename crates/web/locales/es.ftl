@@ -324,3 +324,16 @@ restore-keeps = Se conservan los archivos y cambios locales existentes.
 invalid-backup = Este ZIP no es una copia de seguridad de FemtoChess
 invalid-record = No se pueden leer estos ajustes o resultados
 invalid-rom = Estos chips no son los de esta ROM
+
+player-locked = Termina la actividad
+temporary-guest = Sin guardar
+player-active = Activo
+player-loading = Cargando…
+local-players = Jugadores locales
+rename-player = Cambiar nombre
+select-player = Elige un jugador aquí o en el dispositivo.
+guest-temporary = Las partidas y los progresos del invitado no se guardan.
+player-changed = Ha cambiado el jugador activo. Inténtalo de nuevo.
+invalid-player-name = Elige otro nombre de hasta 32 caracteres.
+visitor-no-library = El invitado temporal no tiene una biblioteca guardada.
+player-failed = No se pudo cargar o guardar el jugador.

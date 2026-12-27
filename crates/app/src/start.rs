@@ -87,9 +87,6 @@ impl App {
         let events = parts.board.filter(|_| capabilities.eboard);
         let board = BoardIo::new(events, parts.board_requests, config.link_status.clone());
         let mut services = Services::new(parts.network, parts.secrets, Remembers::of(scripted));
-        if !capabilities.card {
-            info!("no SD card: nothing is saved");
-        }
         let lang = forced
             .language
             .unwrap_or_else(|| ui_model::language_of(&prefs));
@@ -119,7 +116,8 @@ impl App {
         describe(&mut screens, &capabilities, &roster, &config.overrides);
         let (utc, source) = (parts.clock.now(), parts.clock.source());
         screens.tell(HostEvent::Time { utc, source });
-        let card = furnish(&mut screens, &files, &mut player_files);
+        let mut records = player_files.records(parts.store, scripted, capabilities.card);
+        let card = furnish(&mut screens, &mut records, &mut player_files);
         screens.tell(HostEvent::Found(Found::Voices(told(&voices))));
         // The language forced for this run, the voice following it.
         if let Some(language) = config.overrides.language {
@@ -134,7 +132,6 @@ impl App {
         progress(BootStage::Openings, lang);
         screens.tell(HostEvent::Found(Found::Openings(names.wait(&files))));
 
-        let records = Records::new(files, parts.store, Keeps::of(scripted), capabilities.card);
         let mut updates = UpdateFlow::new(parts.update, config.updates, &records, &mut screens);
         if capabilities.wifi {
             services.start(&mut updates, &threads, records.files());
@@ -149,6 +146,7 @@ impl App {
             phone,
             sound,
             records,
+            player_change: None,
             card,
             clocks: Clocks::ready(parts.clock, parts.uptime),
             services,
@@ -361,7 +359,9 @@ fn describe(
 
 /// The opening tree, the puzzles and the books of the card, and the player's progress: the files
 /// that stay open.
-fn furnish(screens: &mut Screens, files: &FolderFiles, player_files: &mut Reading) -> OpenFiles {
+fn furnish(screens: &mut Screens, records: &mut Records, player_files: &mut Reading) -> OpenFiles {
+    crate::players::start(records, screens, player_files);
+    let files = records.files();
     // The opening tree, for the analysis: what players do in each position.
     let tree = card::opening_tree(files);
     if let Some(tree) = &tree {
@@ -385,6 +385,7 @@ fn furnish(screens: &mut Screens, files: &FolderFiles, player_files: &mut Readin
     if let Some(openings) = player_files.read(repertoire::PATH, repertoire::Progress::from_toml) {
         screens.tell(HostEvent::Restored(Restored::Openings(openings)));
     }
+    player_files.use_files(files.clone());
     let books = card::whole(files, books::INI)
         .map(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)))
         .unwrap_or_default();

@@ -20,8 +20,8 @@ pub use request::{
     PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
 };
 pub use settings::{
-    Choice, ColorChoice, DeviceProfile, Engine, Offer, Profile, Profiles, Program, Settings, Sound,
-    Talk, Tutor, Updates,
+    Choice, ColorChoice, DeviceProfile, Engine, Offer, PlayerChoice, PlayerStatus, Profile,
+    Profiles, Program, Settings, Sound, Talk, Tutor, Updates,
 };
 pub use study::{
     Candidate, EloRange, EngineLine, Exploration, Progress, PuzzleProgress, Sample, TreeMove,
@@ -67,6 +67,9 @@ impl Answer {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Reply {
+    /// Only for the worker. The original player's tree is the card itself.
+    #[serde(skip)]
+    Directory(Option<String>),
     /// It is done, and there is nothing to say.
     Done,
     State(Box<State>),

@@ -174,6 +174,9 @@ impl Ui {
                 return;
             }
             OpenCommand::OpenGames => {
+                if self.visitor() {
+                    return;
+                }
                 self.stack.games = Some(Library::default());
                 touch.applied.games = Some(GamesRequest::Files);
                 return;
@@ -181,7 +184,9 @@ impl Ui {
             OpenCommand::OpenPuzzles => return self.open_puzzles(),
             OpenCommand::OpenOpenings => {
                 self.stack.openings = Some(Study::default());
-                touch.applied.repertoire = Some(RepertoireRequest::Files);
+                if !self.visitor() {
+                    touch.applied.repertoire = Some(RepertoireRequest::Files);
+                }
                 return;
             }
             OpenCommand::OpenSettings => Some(SettingsPage::List),
@@ -197,6 +202,7 @@ impl Ui {
             OpenCommand::OpenUpdates => Some(SettingsPage::Updates),
             OpenCommand::OpenSetTime => Some(self.set_time_page()),
             OpenCommand::OpenProfiles => self.profiles_page(),
+            OpenCommand::OpenPlayers => self.players.as_ref().map(|_| SettingsPage::Players),
             OpenCommand::OpenBooks => self.books_page(),
             OpenCommand::BooksPage(page) => self.books_page_at(page),
             OpenCommand::OpenComputers => Some(self.computers_page(touch)),

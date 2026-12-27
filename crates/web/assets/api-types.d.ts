@@ -24,7 +24,7 @@ export type Confirmation = { paused: boolean, };
 /**
  * The rating at which the moves of a position are compared.
  */
-export type Comparison = { elo: number, 
+export type Comparison = { elo: number,
 /**
  * Whether the games counted are only those of players near this rating.
  */
@@ -33,7 +33,7 @@ band: boolean, };
 /**
  * What the player does from the page.
  */
-export type Command = "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string, 
+export type Command = { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
 /**
  * The profile it takes the place of.
  */
@@ -42,7 +42,7 @@ replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: 
 /**
  * Trains a repertoire of the card on the board.
  */
-export type Training = { game: Anchor, name: string, 
+export type Training = { game: Anchor, name: string,
 /**
  * The file's SHA-256, in hexadecimal: the version that the player sees.
  */
@@ -67,7 +67,7 @@ export type ErrorBody = { code: WebError, };
 /**
  * Why a request is refused. The page has a message for each (`assets/errors.js`).
  */
-export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "gameOver" | "staleTrial" | "staleProfiles" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
+export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "gameOver" | "staleTrial" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
 
 /**
  * The player's files: a collection, never a path.
@@ -121,47 +121,51 @@ export type Key = { token: string, };
  * a spectator's link: the fields that a spectator reads keep their names and meanings. The
  * others are left out for a spectator.
  */
-export type State = { id: number, ply: number, fen: string, 
+export type State = { id: number, ply: number, fen: string,
 /**
  * Milliseconds left, White's then Black's.
  */
-clock: [number, number], 
+clock: [number, number],
 /**
  * Whose clock runs.
  */
-running: Side | null, timed: boolean, phase: Phase, paused: boolean, opening: string | null, 
+running: Side | null, timed: boolean, phase: Phase, paused: boolean, opening: string | null,
 /**
  * The last move, in SAN.
  */
-last: string | null, opponent: string, 
+last: string | null, opponent: string,
 /**
  * The player's side.
  */
-human: Side, online: boolean, guest: boolean, 
+human: Side, online: boolean, guest: boolean,
+/**
+ * Local library and revision, visible to the paired browser only.
+ */
+player?: string, playerName?: string,
 /**
  * As in a PGN: `*` while the game lasts.
  */
-result: string, 
+result: string,
 /**
  * The squares of the last move: from, which a dropped piece does not have, and to.
  */
-highlight?: [string | null, string], switchSides?: boolean, moveNow?: boolean, connected?: boolean, 
+highlight?: [string | null, string], switchSides?: boolean, moveNow?: boolean, connected?: boolean,
 /**
  * The placement that the board reads, when it recognises the pieces.
  */
-actual?: string, 
+actual?: string,
 /**
  * 64 digits from a8 to h1, when the board only tells which squares are taken.
  */
-occupied?: string, 
+occupied?: string,
 /**
  * The placement that the board should show.
  */
-expected?: string, 
+expected?: string,
 /**
  * The engine's move that the player has yet to play on the board, in SAN.
  */
-pending?: string, 
+pending?: string,
 /**
  * The engine's lines. None during an online game.
  */
@@ -180,39 +184,39 @@ export type Phase = "waiting" | "turn" | "thinking" | "move" | "end";
 /**
  * The device: what it has, and how it is set.
  */
-export type Settings = { version: string, 
+export type Settings = { version: string,
 /**
  * Where the page is served.
  */
-network: string | null, 
+network: string | null,
 /**
  * Whether the board's LEDs may be tried now.
  */
-lights: boolean, wifi: boolean, lichess: boolean, 
+lights: boolean, wifi: boolean, lichess: boolean,
 /**
  * Whether it may use a computer's engine.
  */
-computers: boolean, audio: boolean, card: boolean, 
+computers: boolean, audio: boolean, card: boolean,
 /**
  * Bytes free on the card.
  */
-free: number | null, language: string, zone: string, zones: Array<string>, 
+free: number | null, language: string, zone: string, zones: Array<string>,
 /**
  * Minutes before the clock shows on a board at rest, and before the screen goes off.
  */
-clockAtRest: number | null, screenOff: number | null, sound: Sound, talk: Talk, voice: string | null, voices: Array<Choice>, 
+clockAtRest: number | null, screenOff: number | null, sound: Sound, talk: Talk, voice: string | null, voices: Array<Choice>,
 /**
  * Whether the human-like opponent takes a player's time to think.
  */
-humanTime: boolean, 
+humanTime: boolean,
 /**
  * How a vintage machine's time goes.
  */
-speed: string, engine: Engine, engines: Array<Engine>, elo: number, color: ColorChoice, tutor: Tutor, vintage: string, level: number, module: string, 
+speed: string, engine: Engine, engines: Array<Engine>, elo: number, color: ColorChoice, tutor: Tutor, vintage: string, level: number, module: string,
 /**
  * The vintage programs that the player prefers.
  */
-favourites: Array<string>, clock: string, clocks: Array<Choice>, book: string | null, books: Array<Choice>, profiles: Profiles, 
+favourites: Array<string>, clock: string, clocks: Array<Choice>, book: string | null, books: Array<Choice>, profiles: Profiles, players: Array<PlayerChoice>, player: string | null, playerLimit: number, playerStatus: PlayerStatus,
 /**
  * How the updates stand, in a line.
  */
@@ -248,29 +252,33 @@ export type Choice = { id: string, name: string, };
 /**
  * The device's profiles.
  */
-export type Profiles = { 
+export type Profiles = {
 /**
  * Of the list, for the commands that change it: none when the device keeps no profile.
  */
-revision: number | null, 
+revision: number | null,
 /**
  * How many the device keeps.
  */
 limit: number, items: Array<DeviceProfile>, };
 
+export type PlayerStatus = "ready" | "locked" | "loading" | "failed" | "damaged";
+
+export type PlayerChoice = { id: string, name: string, elo: number | null, games: number, };
+
 /**
  * How to play: a game to start, or a profile. The browsers keep theirs in this form, and in their
  * backups: a change of it must still read what they kept.
  */
-export type Profile = { engine: Engine, color: ColorChoice, elo: number, 
+export type Profile = { engine: Engine, color: ColorChoice, elo: number,
 /**
  * The vintage program, its level counted from 1, and its cartridge: a set, `auto` or `none`.
  */
-vintage: string, level: number, module: string, clock: string, 
+vintage: string, level: number, module: string, clock: string,
 /**
  * Empty: no voice.
  */
-voicePack: string, 
+voicePack: string,
 /**
  * Empty: no book.
  */
@@ -279,19 +287,19 @@ bookFile: string, tutor: Tutor, };
 /**
  * A profile of the device.
  */
-export type DeviceProfile = { name: string, 
+export type DeviceProfile = { name: string,
 /**
  * What it needs that is not there.
  */
-missing: string | null, engine: Engine, color: ColorChoice, elo: number, 
+missing: string | null, engine: Engine, color: ColorChoice, elo: number,
 /**
  * The vintage program, its level counted from 1, and its cartridge: a set, `auto` or `none`.
  */
-vintage: string, level: number, module: string, clock: string, 
+vintage: string, level: number, module: string, clock: string,
 /**
  * Empty: no voice.
  */
-voicePack: string, 
+voicePack: string,
 /**
  * Empty: no book.
  */
@@ -300,11 +308,11 @@ bookFile: string, tutor: Tutor, };
 /**
  * A vintage program.
  */
-export type Program = { id: string, 
+export type Program = { id: string,
 /**
  * The set of the ROM archive that it needs.
  */
-archive: string, name: string, maker: string, author: string, year: number, elo: number | null, installed: boolean, 
+archive: string, name: string, maker: string, author: string, year: number, elo: number | null, installed: boolean,
 /**
  * The cartridges on the card that it takes.
  */
@@ -313,31 +321,31 @@ modules: Array<string>, };
 /**
  * The updates, as the device's screen shows them.
  */
-export type Updates = { 
+export type Updates = {
 /**
  * Of what is shown, for the commands that act on it.
  */
-revision: number, version: string, 
+revision: number, version: string,
 /**
  * Whether the device can look for updates.
  */
-enabled: boolean, headline: string, text: string, problem: boolean, 
+enabled: boolean, headline: string, text: string, problem: boolean,
 /**
  * Of the download, from 0 to 1.
  */
-progress: number | null, checking: boolean, 
+progress: number | null, checking: boolean,
 /**
  * Whether an update waits for the restart that the player confirms on the device.
  */
-ready: boolean, page: number, pages: number, rows: Array<Offer>, 
+ready: boolean, page: number, pages: number, rows: Array<Offer>,
 /**
  * Whether the offers may be ticked now.
  */
-choose: boolean, 
+choose: boolean,
 /**
  * Whether the device may open its own page now.
  */
-open: boolean, 
+open: boolean,
 /**
  * What the buttons say, for those that may be used now.
  */
@@ -346,7 +354,7 @@ check: string | null, download: string | null, cancel: string | null, };
 /**
  * A line of the updates' list.
  */
-export type Offer = { label: string, value: string, 
+export type Offer = { label: string, value: string,
 /**
  * Its number, when it may be ticked.
  */
@@ -355,15 +363,15 @@ offer: number | null, selected: boolean | null, };
 /**
  * The player's ratings.
  */
-export type Progress = { elo: number | null, 
+export type Progress = { elo: number | null,
 /**
  * How many games count in it.
  */
-games: number, provisional: boolean, 
+games: number, provisional: boolean,
 /**
  * The rating after each of the last games, the latest last.
  */
-history: Array<number>, 
+history: Array<number>,
 /**
  * None without the puzzles on the card.
  */
@@ -374,15 +382,15 @@ export type PuzzleProgress = { elo: number, solved: number, failed: number, stre
 /**
  * What the board knows of an explored position. Each source comes when it is ready.
  */
-export type Exploration = { busy: boolean, opening: string | null, gameOver: boolean, 
+export type Exploration = { busy: boolean, opening: string | null, gameOver: boolean,
 /**
  * The rating of the comparison, if one was asked for.
  */
-elo: number | null, maia: Array<Candidate>, maiaBusy: boolean, 
+elo: number | null, maia: Array<Candidate>, maiaBusy: boolean,
 /**
  * The games counted in `moves`: none without an opening tree.
  */
-sample: Sample | null, sampleBusy: boolean, moves: Array<TreeMove>, 
+sample: Sample | null, sampleBusy: boolean, moves: Array<TreeMove>,
 /**
  * Who found the lines.
  */
@@ -396,13 +404,13 @@ export type Candidate = { uci: string, probability: number, };
 /**
  * The games of the opening tree that were counted.
  */
-export type Sample = { source: string, 
+export type Sample = { source: string,
 /**
  * The players' ratings: none when all count.
  */
 range: EloRange | null, games: number, };
 
-export type EloRange = { from: number, 
+export type EloRange = { from: number,
 /**
  * None: and above.
  */
@@ -411,7 +419,7 @@ to: number | null, };
 /**
  * A move of the opening tree, with its results from the point of view of the side to move.
  */
-export type TreeMove = { uci: string, wins: number, draws: number, losses: number, 
+export type TreeMove = { uci: string, wins: number, draws: number, losses: number,
 /**
  * The mean rating of those who played it.
  */
@@ -420,15 +428,15 @@ rating: number | null, };
 /**
  * A line of the engine, or of the tablebases.
  */
-export type EngineLine = { 
+export type EngineLine = {
 /**
  * In UCI.
  */
-moves: Array<string>, 
+moves: Array<string>,
 /**
  * White's score, as the device writes it.
  */
-score: string, 
+score: string,
 /**
  * The distance to a capture or a pawn's move, from the tablebases.
  */
@@ -437,15 +445,15 @@ dtz: number | null, };
 /**
  * What the analyst says of a replayed position.
  */
-export type Verdict = { 
+export type Verdict = {
 /**
  * White's score, as the device writes it; the result once the game is over.
  */
-score: string, 
+score: string,
 /**
  * White's chances, from 0 to 1: none without an evaluation.
  */
-share: number | null, 
+share: number | null,
 /**
  * The best move, in UCI.
  */

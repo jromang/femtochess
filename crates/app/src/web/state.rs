@@ -48,6 +48,18 @@ impl App {
             human: side(s.human()),
             online: s.remote(),
             guest: spectator,
+            player_name: if spectator || s.remote() {
+                None
+            } else {
+                self.ui
+                    .local_players()
+                    .map(|list| list.name(list.active).unwrap_or("Guest").to_owned())
+            },
+            player: if spectator || s.remote() {
+                None
+            } else {
+                self.player_tag()
+            },
             result: match s.phase() {
                 Phase::Over(end) => pgn::result(Some(end)),
                 _ => "*",

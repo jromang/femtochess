@@ -6,8 +6,10 @@ use femtochess_core::interrupted;
 use femtochess_core::preferences::{self, Preferences};
 use femtochess_core::puzzle;
 use femtochess_core::repertoire;
+use femtochess_core::shakmaty::Color;
 use femtochess_platform::Store;
-use femtochess_ui_model::Command;
+use femtochess_ui_model::{Command, View};
+use femtochess_web::api::{Answer, Question};
 
 use crate::support::{Card, Device, Setup, SharedStore};
 
@@ -15,6 +17,56 @@ use crate::support::{Card, Device, Setup, SharedStore};
 fn told(device: &Device) -> String {
     let notice = device.ui().notice(device.now());
     notice.unwrap_or_default().to_string()
+}
+
+/// A card without a player list must give the first player the same history on every boot.
+/// Use the single-player files as written, independently of the current serialisers.
+#[test]
+fn the_device_and_web_keep_single_player_history_across_two_starts() {
+    let card = Card::new("single-player");
+    card.add_puzzle();
+    card.write(
+        "config/rating.toml",
+        "rating = 1486.0\ndeviation = 65.0\nvolatility = 0.06\ngames = 42\n",
+    );
+    card.write(
+        "config/puzzles.toml",
+        "solved = 12\nfailed = 3\nstreak = 4\n",
+    );
+    card.write(
+        "config/repertoires.toml",
+        "[files.\"Bird.pgn\"]\nlines = 2\nknown = 1\n",
+    );
+    card.write("repertoires/Bird.pgn", "1. f4 e5 *\n\n1. f4 d5 *\n");
+    card.write(
+        "games/old.pgn",
+        "[White \"Player\"]\n[Black \"Maia\"]\n\n1. e4 e5 *\n",
+    );
+    let original = card.files();
+    for _ in 0..2 {
+        let mut device = Setup::on(&card).play();
+        let Ok(Answer::Progress(progress)) = device.ask(Question::Progress) else {
+            panic!("the owner should receive the player's progress")
+        };
+        assert_eq!((progress.elo, progress.games), (Some(1486), 42));
+        let puzzles = progress.puzzles.expect("the card contains puzzles");
+        assert_eq!((puzzles.solved, puzzles.failed, puzzles.streak), (12, 3, 4));
+        assert_eq!(device.ui().estimate().elo(), progress.elo);
+        assert_eq!(
+            device.ui().repertoires().of_file("Bird.pgn"),
+            Some((Color::White, 1, 2))
+        );
+        device.touch(Command::OpenGames);
+        let View::Games(list) = device.view() else {
+            panic!("the games list should open")
+        };
+        assert_eq!(list.items.len(), 1);
+        device.close();
+        let saved = card.files();
+        for (path, data) in &original {
+            assert_eq!(saved.get(path), Some(data), "{path}");
+        }
+    }
 }
 
 /// The settings' other values apply. The damaged file stays until the settings change, and is told

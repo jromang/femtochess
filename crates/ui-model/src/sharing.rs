@@ -5,6 +5,9 @@ use femtochess_core::{record::Record, session::Session};
 use femtochess_lichess::share::{Link, RequestId, Submission};
 use serde::{Deserialize, Serialize};
 
+mod live;
+pub use live::BroadcastStatus;
+
 use crate::{
     Account, Applied, Command, Failure, Language, LichessView, OnlineRequest, PlayerStatus, Qr,
     SettingsRow, SettingsView, Ui, navigation::Touch, rating::GUEST, text,
@@ -43,6 +46,14 @@ pub enum ReadError {
 
 #[derive(Debug)]
 pub enum ShareNews {
+    AuthoriseBroadcast,
+    PrepareBroadcast {
+        title: String,
+        round: String,
+        delay_seconds: u16,
+    },
+    Publish(String),
+    StopBroadcast,
     Preference(ShareSetting),
     NotSaved,
     Finished(String),
@@ -50,6 +61,12 @@ pub enum ShareNews {
 
 #[derive(Clone, Debug, Default)]
 enum Dialog {
+    Authorise,
+    Broadcast(live::Plan),
+    BroadcastLink {
+        address: String,
+        qr: Option<Qr>,
+    },
     #[default]
     Closed,
     Enable(ShareSetting),
@@ -69,6 +86,7 @@ enum Dialog {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sharing {
+    live: live::Stage,
     preference: Option<ShareSetting>,
     dialog: Dialog,
     next: RequestId,
@@ -76,6 +94,7 @@ pub(crate) struct Sharing {
 
 impl Sharing {
     pub(crate) fn clear_player(&mut self) {
+        self.stop_broadcast();
         self.preference = None;
         self.dialog = Dialog::Closed;
     }
@@ -214,6 +233,16 @@ impl Ui {
     pub(crate) fn share_news(&mut self, news: ShareNews, session: &Session) -> Applied {
         let mut applied = Applied::default();
         match news {
+            ShareNews::StopBroadcast => self.sharing.stop_broadcast(),
+            ShareNews::AuthoriseBroadcast => self.sharing.dialog = Dialog::Authorise,
+            ShareNews::PrepareBroadcast {
+                title,
+                round,
+                delay_seconds,
+            } => {
+                self.offer_broadcast(session, title, round, delay_seconds);
+            }
+            ShareNews::Publish(pgn) => self.publish(session, pgn, &mut applied),
             ShareNews::Preference(choice) => self.sharing.preference = Some(choice),
             ShareNews::NotSaved => self.sharing.dialog = Dialog::NotSaved,
             ShareNews::Finished(pgn) => {
@@ -260,6 +289,17 @@ impl Ui {
         }
         let identity = self.share_identity();
         match dialog {
+            Dialog::Authorise => {
+                self.stack.lichess = Some(crate::online::LichessPage::Account);
+                touch
+                    .applied
+                    .online
+                    .push(OnlineRequest::SignInBroadcast(self.language()));
+            }
+            Dialog::Broadcast(plan) => {
+                self.start_broadcast(plan, touch.session, &mut touch.applied);
+            }
+            Dialog::BroadcastLink { .. } => self.sharing.stop_broadcast(),
             Dialog::Enable(choice) if identity == Some((&choice.player, &choice.account)) => {
                 touch.applied.sharing = Some(choice);
             }
@@ -290,6 +330,22 @@ impl Ui {
             action: None,
         };
         match &self.sharing.dialog {
+            Dialog::Authorise => {
+                view.headline = lang.text("broadcast-sign-in");
+                view.text = lang.text("broadcast-scope");
+                view.action = Some(text::sign_in(lang));
+            }
+            Dialog::Broadcast(plan) => {
+                view.headline = lang.text("broadcast-live");
+                view.text = plan.summary(lang);
+                view.action = Some(lang.text("broadcast-start"));
+            }
+            Dialog::BroadcastLink { address, qr } => {
+                view.headline = lang.text("broadcast-live");
+                view.address.clone_from(address);
+                view.qr.clone_from(qr);
+                view.action = Some(lang.text("broadcast-stop"));
+            }
             Dialog::Closed => return None,
             Dialog::Enable(choice) => {
                 view.headline = lang.text("share-enable");

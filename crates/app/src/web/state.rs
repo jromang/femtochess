@@ -55,6 +55,7 @@ impl App {
             guest: spectator,
             invited: s.browser_opponent().then(|| s.browser_turn()),
             keyboard: None,
+            broadcast: None,
             player_name: if spectator || s.remote() {
                 None
             } else {
@@ -99,6 +100,16 @@ impl App {
     fn add_players_state(&self, state: &mut State) {
         let s = &self.session;
         state.keyboard = self.keyboard_available().then(|| self.keyboard_active());
+        state.broadcast = self.ui.broadcast_status(s).map(|status| {
+            use femtochess_ui_model::BroadcastStatus;
+            match status {
+                BroadcastStatus::Available => api::Broadcast::Available,
+                BroadcastStatus::Confirm => api::Broadcast::Confirm,
+                BroadcastStatus::Starting => api::Broadcast::Starting,
+                BroadcastStatus::Live(url) => api::Broadcast::Live(url),
+                BroadcastStatus::Failed => api::Broadcast::Failed,
+            }
+        });
         state.switch_sides = Some(self.ui.switches_sides() && s.can_switch_sides());
         state.move_now = Some(self.ui.moves_now() && s.can_move_now());
         state.connected = Some(self.board.occupancy().is_some() || !s.board_lost());

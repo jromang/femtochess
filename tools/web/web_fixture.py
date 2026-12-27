@@ -38,7 +38,7 @@ def binary() -> str:
 @contextmanager
 def fixture(scenario: str | None = None) -> Generator[Any]:
     """The address of a device in this scenario, with its board's input in "practice"."""
-    practice = scenario == "practice"
+    practice = scenario in ("practice", "broadcast")
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), str(Path(temp) / "card"), *([scenario] if scenario else [])],

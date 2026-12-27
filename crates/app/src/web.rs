@@ -18,6 +18,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
 use femtochess_core::{board::Orientation, commands::Mode, repertoire};
 use femtochess_retro::{cartridge, rom};
+use femtochess_ui_model::{BroadcastStatus, ShareNews};
 use femtochess_ui_model::{Command, Found, HostEvent, Restored, WebNews, text};
 use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError};
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
@@ -97,6 +98,7 @@ impl App {
         if self.web.server.take().is_some() {
             self.stop_keyboard();
             self.stop_invitation();
+            self.tell(HostEvent::Sharing(ShareNews::StopBroadcast));
             self.stop_variation();
             self.tell(HostEvent::Web(WebNews::Closed));
             return;
@@ -182,11 +184,18 @@ impl App {
             }
             Job::Ask(question) => self.web_answer(question),
             Job::Command { game, command } => {
-                self.may_command(&game)?;
-                if self.session.browser_opponent()
-                    && !matches!(*command, api::Command::EndInvitation)
-                {
-                    return Err(WebError::NotNow);
+                // A move or a disconnected board must never prevent revoking consent.
+                if matches!(*command, api::Command::StopBroadcast) {
+                    if game.id != self.session.game_id() {
+                        return Err(WebError::StaleGame);
+                    }
+                } else {
+                    self.may_command(&game)?;
+                    if self.session.browser_opponent()
+                        && !matches!(*command, api::Command::EndInvitation)
+                    {
+                        return Err(WebError::NotNow);
+                    }
                 }
                 self.web_command(*command)
             }
@@ -341,6 +350,13 @@ impl App {
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
         let touch = match command {
+            Asked::AuthoriseBroadcast => return self.broadcast(ShareNews::AuthoriseBroadcast),
+            Asked::PrepareBroadcast {
+                title,
+                round,
+                delay_seconds,
+            } => return self.prepare_broadcast(title, round, delay_seconds),
+            Asked::StopBroadcast => return self.broadcast(ShareNews::StopBroadcast),
             Asked::UseKeyboard => return self.use_keyboard(),
             Asked::Invite { white } => return self.invite_player(white),
             Asked::EndInvitation => return self.end_invitation(),
@@ -443,6 +459,27 @@ impl App {
         } else {
             Ok(())
         }
+    }
+
+    fn prepare_broadcast(&mut self, title: String, round: String, delay_seconds: u16) -> Outcome {
+        if !femtochess_lichess::broadcast::valid_plan(&title, &round, delay_seconds) {
+            return Err(WebError::InvalidBroadcast);
+        }
+        self.broadcast(ShareNews::PrepareBroadcast {
+            title,
+            round,
+            delay_seconds,
+        })
+    }
+
+    fn broadcast(&mut self, news: ShareNews) -> Outcome {
+        if !matches!(news, ShareNews::StopBroadcast)
+            && self.ui.broadcast_status(&self.session) != Some(BroadcastStatus::Available)
+        {
+            return Err(WebError::BoardBusy);
+        }
+        self.tell(HostEvent::Sharing(news));
+        Ok(Reply::Done)
     }
 
     fn switch_sides(&self) -> Result<Command, WebError> {

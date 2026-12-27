@@ -10,6 +10,8 @@ const LANGUAGES = ["en", "fr", "de", "nl", "es", "it"];
 const DEVICE = [
   "all",
   "black",
+  "broadcast-live",
+  "broadcast-stop",
   "castling",
   "close",
   "depth",

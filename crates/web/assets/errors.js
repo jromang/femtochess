@@ -42,6 +42,7 @@ export const refusals = {
   staleProfiles: "profiles-changed",
   stalePlayer: "player-changed",
   invalidPlayerName: "invalid-player-name",
+  invalidBroadcast: "invalid-broadcast",
   tooManyPlayers: "player-limit-reached",
   temporaryGuest: "visitor-no-library",
   invalidProfileName: "invalid-profile-name",

@@ -82,6 +82,13 @@ pub enum Command {
         name: String,
     },
     // ---- The game ----
+    AuthoriseBroadcast,
+    PrepareBroadcast {
+        title: String,
+        round: String,
+        delay_seconds: u16,
+    },
+    StopBroadcast,
     UseKeyboard,
     UseBoard,
     EnterMove {

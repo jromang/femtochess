@@ -24,6 +24,13 @@ const LONGEST_LINE: usize = 64 * 1024;
 const ANSWER_SILENCE: Duration = Duration::from_secs(20);
 const ANSWER_TIME: Duration = Duration::from_secs(60);
 
+#[derive(Clone, Copy)]
+pub(crate) enum Body<'a> {
+    Empty,
+    Form(&'a str),
+    Pgn(&'a str),
+}
+
 /// A request to Lichess.
 #[derive(Clone, Copy)]
 pub(crate) struct Call<'a> {
@@ -32,8 +39,7 @@ pub(crate) struct Call<'a> {
     /// On lichess.org, from its `/`; on another server, the query (`?fen=…`).
     pub path: &'a str,
     pub token: Option<&'a str>,
-    /// The form a POST carries.
-    pub form: &'a str,
+    pub body: Body<'a>,
 }
 
 impl<'a> Call<'a> {
@@ -44,7 +50,7 @@ impl<'a> Call<'a> {
             method: Method::Get,
             path,
             token: Some(token),
-            form: "",
+            body: Body::Empty,
         }
     }
 
@@ -52,7 +58,7 @@ impl<'a> Call<'a> {
     pub(crate) fn post(token: &'a str, path: &'a str, form: &'a str) -> Call<'a> {
         Call {
             method: Method::Post,
-            form,
+            body: Body::Form(form),
             ..Call::get(token, path)
         }
     }
@@ -117,14 +123,22 @@ impl Client {
         if let Some(auth) = auth.as_deref() {
             headers.push(("Authorization", auth));
         }
-        if call.method == Method::Post {
-            headers.push(("Content-Type", "application/x-www-form-urlencoded"));
-        }
+        let body = match call.body {
+            Body::Empty => &[][..],
+            Body::Form(form) => {
+                headers.push(("Content-Type", "application/x-www-form-urlencoded"));
+                form.as_bytes()
+            }
+            Body::Pgn(pgn) => {
+                headers.push(("Content-Type", "text/plain; charset=utf-8"));
+                pgn.as_bytes()
+            }
+        };
         let response = self.http.send(&HttpRequest {
             method: call.method,
             url: &url,
             headers: &headers,
-            body: call.form.as_bytes(),
+            body,
             silence: Some(silence),
         })?;
         if response.status == 429 {

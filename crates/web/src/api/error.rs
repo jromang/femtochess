@@ -21,6 +21,8 @@ pub enum WebError {
     // ---- What goes on with the board ----
     #[error("an online game is played")]
     OnlineGame,
+    #[error("the broadcast name, round name or delay is invalid")]
+    InvalidBroadcast,
     #[error("a phone app uses the board")]
     PhoneInUse,
     #[error("the device asks whether to go on with an interrupted game")]
@@ -124,6 +126,7 @@ impl WebError {
             WebError::AccessEnded | WebError::WrongPin => "403 Forbidden",
             WebError::NotUnderstood
             | WebError::InvalidPosition
+            | WebError::InvalidBroadcast
             | WebError::InvalidMoves
             | WebError::InvalidProfileName
             | WebError::InvalidPlayerName

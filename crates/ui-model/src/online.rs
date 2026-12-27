@@ -176,6 +176,7 @@ impl Ui {
         let mut applied = Applied::default();
         match event {
             Event::Account(account) => {
+                self.sharing.stop_broadcast();
                 let signed_in = matches!(account, Account::SignedIn { .. });
                 let was_signed_in = matches!(self.lichess.account, Account::SignedIn { .. });
                 if signed_in && !was_signed_in && self.stack.lichess == Some(LichessPage::Account) {
@@ -204,6 +205,7 @@ impl Ui {
             }
             Event::ChallengeGone(id) => self.lichess.challenges.retain(|c| c.id != id),
             Event::Shared { id, result } => self.share_result(id, result),
+            Event::Broadcast(response) => self.broadcast_result(session, response),
             Event::Analysis { id, help } => self.on_lichess_help(session, id, help),
             // Maia's opponent rating may change with them.
             Event::Ratings(ratings) => {

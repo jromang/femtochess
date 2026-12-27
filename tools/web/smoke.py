@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from broadcast import broadcast
 from club import club
 from keyboard import keyboard_game
 from opponent import opponent
@@ -669,6 +670,7 @@ if __name__ == "__main__":
             transfer(browser)
             keyboard_game(browser)
             opponent(browser)
+            broadcast(browser)
             announcements(browser)
             club(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:

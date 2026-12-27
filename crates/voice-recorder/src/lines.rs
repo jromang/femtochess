@@ -1,10 +1,9 @@
 //! What is read: the page's lines, in its order (`session.js`, `script`).
 
 use femtochess_i18n::Language;
+use femtochess_voice_commands::LINES;
 use serde_json::Value;
 
-/// The guides' lines in every language (`tools/voice-commands/guides.py` writes them).
-const LINES: &str = include_str!("../../../tools/installer/voice/lines.json");
 /// The lists of moves, one of which is read.
 pub const LISTS: [&str; 4] = ["A", "B", "C", "D"];
 

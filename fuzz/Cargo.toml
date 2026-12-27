@@ -86,6 +86,7 @@ femtochess-sdpack = { path = "../crates/sdpack" }
 femtochess-tablebase = { path = "../crates/tablebase" }
 femtochess-test-support = { path = "../crates/test-support" }
 femtochess-update = { path = "../crates/update" }
+femtochess-voice-commands = { path = "../crates/voice-commands" }
 femtochess-voice-recorder = { path = "../crates/voice-recorder" }
 femtochess-web = { path = "../crates/web" }
 femtochess-wifi = { path = "../crates/wifi" }
@@ -211,6 +212,13 @@ bench = false
 [[bin]]
 name = "tablebases"
 path = "targets/tablebases.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "voice_network"
+path = "targets/voice_network.rs"
 test = false
 doc = false
 bench = false

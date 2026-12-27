@@ -12,6 +12,8 @@
 
     uv run train.py VOICES LANGUAGE MODEL.pt [--epochs N]     # trains
     uv run train.py VOICES LANGUAGE MODEL.pt --test ZIP…      # what it understands of real people
+    uv run train.py VOICES LANGUAGE MODEL.pt --sounds FOLDER  # phrases for the device's code to hear
+    uv run train.py VOICES LANGUAGE MODEL.pt --export FILE    # the device's file (crates/voice-commands)
 
 What was heard of the sounds is kept beside MODEL.pt, for the next time.
 
@@ -34,7 +36,7 @@ import sys
 import time
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
 # Threads that wait for each other by turning round are twenty times slower on a busy PC.
@@ -262,9 +264,9 @@ def pieces(talk: list[np.ndarray], size: int = 300) -> list[np.ndarray]:
     return [t[i : i + size] for t in talk for i in range(0, max(1, len(t) - size // 2), size)]
 
 
-def positions(words: Words, count: int = 400, seed: int = 1) -> Where:
-    """Positions of games played at random: for each phrase, some where it is a legal move."""
-    chance, where = random.Random(seed), defaultdict(list)
+def random_boards(count: int = 400, seed: int = 1) -> Iterator[chess.Board]:
+    """The positions of games played at random."""
+    chance = random.Random(seed)
     for _ in range(count):
         board = chess.Board()
         for _ in range(chance.randint(4, 90)):
@@ -274,6 +276,13 @@ def positions(words: Words, count: int = 400, seed: int = 1) -> Where:
             # Captures are what a real game has more of than a random one.
             taking = [m for m in moves if board.is_capture(m)]
             board.push(chance.choice(taking if taking and chance.random() < 0.3 else moves))
+        yield board
+
+
+def positions(words: Words) -> Where:
+    """For each phrase, some positions where it is a legal move."""
+    where = defaultdict(list)
+    for board in random_boards():
         possible = {}
         for move in board.legal_moves:
             for way in words.ways(board, move):
@@ -402,16 +411,52 @@ def alarms(net: Net, words: Words, talk: list[np.ndarray]) -> None:
     )
 
 
-def rounded(net: Net, sounds: Sequence[np.ndarray]) -> tuple[Net, int]:
-    """The network as the board would hold it: weights of 8 bits, a scale a channel, and what
-    passes between the layers in 8 bits, a scale a layer, set on some sounds."""
-    small = copy.deepcopy(net).eval()
-    for block in small.blocks:
+def fused(net: Net) -> Net:
+    """The network with its normalisations inside its layers, as it is once trained."""
+    net = copy.deepcopy(net).eval()
+    for block in net.blocks:
         block.along = fuse_conv_bn_eval(block.along, as_2d(block.norms[0]))
         block.across = fuse_conv_bn_eval(block.across, block.norms[1])
         block.norms = nn.ModuleList([nn.Identity(), nn.Identity()])
-    small.first = fuse_conv_bn_eval(small.first, small.norm)
-    small.norm = nn.Identity()
+    net.first = fuse_conv_bn_eval(net.first, net.norm)
+    net.norm = nn.Identity()
+    return net
+
+
+def export(net: Net, language: str, words: Words, path: Path) -> None:
+    """The file that crates/voice-commands reads (network.rs): the products in 8 bits, a scale an
+    output, and the little that is left in 32."""
+
+    def text(word: str) -> bytes:
+        return bytes([len(word.encode())]) + word.encode()
+
+    def numbers(x: torch.Tensor) -> bytes:
+        return x.detach().numpy().astype("<f4").tobytes()
+
+    def product(layer: nn.Module) -> bytes:
+        # A row an output: for each moment heard, its bands.
+        weight = layer.weight.detach().transpose(1, 2).flatten(1)
+        scale = weight.abs().amax(1).clamp(min=1e-8) / 127
+        small = (weight / scale[:, None]).round().numpy().astype(np.int8)
+        return numbers(scale) + numbers(layer.bias) + small.tobytes()
+
+    net = fused(net)
+    out = [b"FVC1", text(language), bytes([len(words.names)]), *map(text, words.names)]
+    out.append(net.first.out_channels.to_bytes(2, "little") + bytes([len(net.blocks)]))
+    out.append(bytes(block.along.dilation[1] for block in net.blocks))
+    out.append(product(net.first))
+    for block in net.blocks:
+        out.append(numbers(block.along.weight[:, 0, 0].T) + numbers(block.along.bias))
+        out.append(product(block.across))
+    out.append(product(net.last))
+    path.write_bytes(b"".join(out))
+    print(f"{path}: {path.stat().st_size / 1024:.0f} KB")
+
+
+def rounded(net: Net, sounds: Sequence[np.ndarray]) -> tuple[Net, int]:
+    """The network as the board would hold it: weights of 8 bits, a scale a channel, and what
+    passes between the layers in 8 bits, a scale a layer, set on some sounds."""
+    small = fused(net)
     layers = [m for m in small.modules() if isinstance(m, (nn.Conv1d, nn.Conv2d))]
     size = 0
     for layer in layers:
@@ -448,8 +493,9 @@ def as_2d(norm: nn.BatchNorm1d) -> nn.BatchNorm2d:
     return flat.eval()
 
 
-def person(path: Path, words: Words) -> list[tuple[str, np.ndarray]]:
-    """The phrases of a recording of the page: (text, bands), without its long text and silence."""
+def person(path: Path, words: Words) -> list[tuple[str, np.ndarray, int]]:
+    """The phrases of a recording of the page: (text, sound, rate), without its long text and
+    silence."""
     sounds, _ = check.files(path)
     with zipfile.ZipFile(path) as z:
         session = json.loads(z.read(next(n for n in z.namelist() if n.endswith("session.json"))))
@@ -459,8 +505,59 @@ def person(path: Path, words: Words) -> list[tuple[str, np.ndarray]]:
         text = texts.get(name)
         if text and all(w in words.index for w in words.split(text)):
             rate, samples = read(data)
-            kept.append((text, hear(samples[:, 0], rate)))
+            kept.append((text, samples[:, 0], rate))
     return kept
+
+
+def write_sounds(options: argparse.Namespace, words: Words, kept: list[str]) -> None:
+    """What crates/voice-commands/examples/measure.rs hears: phrases never trained on, each move
+    with a position where it is legal, and talk that is not for the board."""
+    folder, chance = options.sounds, random.Random(4)
+    folder.mkdir(parents=True)
+    boards = defaultdict(list)
+    for board in random_boards():
+        for move in board.legal_moves:
+            for way in words.ways(board, move):
+                boards[tuple(words.tokens(way))].append(board.fen())
+    everywhere = [fen for fens in boards.values() for fen in fens[:2]]
+    radio = {words.index[r.lower()] for r in words.radio}
+    lines = []
+
+    def add(kind: str, sound: np.ndarray, rate: int, fen: str, text: str) -> None:
+        if rate != RATE:
+            size = round(len(sound) * RATE / rate)
+            sound = np.fft.irfft(np.fft.rfft(sound)[: size // 2 + 1], size) * size / len(sound)
+        name = f"{len(lines)}.pcm"
+        np.round(np.clip(sound, -1, 1) * 32767).astype("<i2").tofile(folder / name)
+        lines.append("\t".join((kind, name, fen, text)))
+
+    def add_phrase(who: str, text: str, sound: np.ndarray, rate: int) -> None:
+        tokens = tuple(words.tokens(text))
+        if tokens in boards:
+            kind = "radio" if radio & set(tokens) else "letters"
+            add(f"{who} {kind}", sound, rate, chance.choice(boards[tokens]), text)
+        elif text in words.lines["commands"][:2] + words.lines["commands"][5:]:
+            add(f"{who} orders", sound, rate, chance.choice(everywhere), text)
+
+    google = options.voices / "google"
+    for line in (google / "sources.jsonl").read_text().splitlines():
+        source = json.loads(line)
+        if source["file"].startswith(options.language + "/") and source["voice"] in kept:
+            add_phrase(
+                "synthetic",
+                source["text"],
+                *soundfile.read(google / source["file"], dtype="float32"),
+            )
+    for recording in options.test or []:
+        for text, sound, rate in person(recording, words):
+            add_phrase("real", text, sound, rate)
+    talk = sorted((options.voices / f"open/talk/{options.language}-test").glob("*.flac"))
+    for path in chance.sample(talk, min(300, len(talk))):
+        sound, rate = soundfile.read(path, dtype="float32")
+        # As long as a phrase for the board is.
+        add("talk", sound[: 3 * rate], rate, chance.choice(everywhere), "-")
+    (folder / "phrases.tsv").write_text("\n".join(lines) + "\n")
+    print(f"{folder}: {len(lines)} phrases")
 
 
 def train(options: argparse.Namespace, words: Words) -> None:
@@ -555,17 +652,26 @@ def main() -> None:
     parser.add_argument("model", type=Path)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--int8", action="store_true", help="test it as the board would hold it")
+    parser.add_argument("--export", type=Path, help="write the device's file")
+    parser.add_argument("--sounds", type=Path, help="write phrases for the device's code to hear")
     parser.add_argument("--talk", action="store_true", help="count the false alarms")
     parser.add_argument("--threads", type=int, default=3)
     parser.add_argument("--test", nargs="+", type=Path)
     options = parser.parse_args()
     torch.set_num_threads(options.threads)
     words = Words(options.language)
-    if not (options.test or options.talk or options.int8):
+    parts = (options.test, options.talk, options.int8, options.export, options.sounds)
+    if not any(parts):
         return train(options, words)
     saved = torch.load(options.model, weights_only=True)
     net = Net(len(words.names))
     net.load_state_dict(saved["net"])
+    if options.export:
+        export(net, options.language, words, options.export)
+    if options.sounds:
+        return write_sounds(options, words, saved["kept"])
+    if not any(parts[:3]):
+        return
     where = positions(words)
     if options.int8:
         google = load_google(options.voices, options.language, options.model.parent)
@@ -581,7 +687,7 @@ def main() -> None:
             net, words, load_talk(options.voices, options.language, "test", options.model.parent)
         )
     for path in options.test or []:
-        phrases = person(path, words)
+        phrases = [(text, hear(sound, rate)) for text, sound, rate in person(path, words)]
         print(
             path.name,
             judge(

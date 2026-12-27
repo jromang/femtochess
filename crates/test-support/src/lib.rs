@@ -6,7 +6,7 @@
 //!   it, `cargo xtask test --data` runs its tests.
 //! - **ROMs**, which nobody may hand out: `cargo xtask test --full` runs their tests too.
 //!
-//! What needs no real data has made-up files: [`maia_weights`]. [`position`] reads a FEN.
+//! What needs no real data has made-up files: [`maia_weights`], [`Speech`]. [`position`] reads a FEN.
 
 use std::path::{Path, PathBuf};
 
@@ -17,10 +17,12 @@ pub mod esp_image;
 pub use logs::warnings;
 pub use maia::maia_weights;
 pub use threads::{NoRoomFor, StdThreads};
+pub use voice::Speech;
 
 mod logs;
 mod maia;
 mod threads;
+mod voice;
 
 /// The position that `fen` describes.
 ///

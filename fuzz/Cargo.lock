@@ -295,6 +295,7 @@ dependencies = [
  "femtochess-tablebase",
  "femtochess-test-support",
  "femtochess-update",
+ "femtochess-voice-commands",
  "femtochess-voice-recorder",
  "femtochess-web",
  "femtochess-wifi",
@@ -497,6 +498,7 @@ dependencies = [
  "femtochess-update",
  "femtochess-wifi",
  "qrcodegen",
+ "serde",
 ]
 
 [[package]]
@@ -510,6 +512,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-voice-commands"
+version = "0.3.0"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-i18n",
+ "femtochess-nn",
+ "serde",
+ "serde_json",
+ "shakmaty",
+ "thiserror",
+]
+
+[[package]]
 name = "femtochess-voice-recorder"
 version = "0.3.0"
 dependencies = [
@@ -518,6 +533,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-i18n",
  "femtochess-ui-model",
+ "femtochess-voice-commands",
  "log",
  "serde_json",
 ]
@@ -535,6 +551,7 @@ dependencies = [
  "flate2",
  "form_urlencoded",
  "log",
+ "qrcodegen",
  "serde",
  "serde_json",
  "sha2",

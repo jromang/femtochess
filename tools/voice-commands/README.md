@@ -76,3 +76,13 @@ uv run tools/voice-commands/train.py VOICES fr MODEL.pt --int8 --talk --test fr-
   for the board, some to train, others to count the false alarms).
 - **The test** plays positions at random and asks which of the legal moves and commands was said.
   `--int8` tests the model as the board would hold it, in 8 bits.
+
+The device understands with its own code, `crates/voice-commands`. This writes its file, which goes
+to the card, and measures that code on phrases never trained on: what it understands at once, what
+it asks about, what it takes for a command in ordinary talk.
+
+```sh
+uv run tools/voice-commands/train.py VOICES fr MODEL.pt --export fr.bin
+uv run tools/voice-commands/train.py VOICES fr MODEL.pt --sounds FOLDER --test fr-nickname-A.zip
+cargo run --release -p femtochess-voice-commands --example measure -- fr fr.bin FOLDER
+```

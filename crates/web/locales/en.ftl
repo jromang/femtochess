@@ -314,6 +314,18 @@ download-failed = This file could not be downloaded
 ## Settings and updates
 
 sound = Sound
+speech-phone = On this phone
+speech-enable = Announce moves
+speech-volume = Volume
+speech-preview = Play a sample
+speech-local = Only this tab uses the local voice. Board sound stays independent.
+speech-unavailable = No local English voice. Use the board speaker.
+speech-failed = Playback failed. Enable announcements again or use the board speaker.
+say-short = castles short
+say-long = castles long
+say-takes = takes
+say-mate = checkmate
+say-check = check
 essential = Essential
 diagnostics = Diagnostics
 open-on-device = Open on device

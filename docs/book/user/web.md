@@ -19,6 +19,8 @@ To forget a network, sign out, switch engine or remove a pairing, confirm on the
 
 ## Play and study
 
+To hear local moves through headphones, open **Settings → On this phone**. Try **Play a sample**, set the volume and enable **Announce moves**. This tab uses an installed voice in the browser’s language. Remote voices are excluded. The device speaker keeps its own settings, so you can turn it down separately. A new tab, a reload or an online game requires enabling speech again.
+
 Use **Tab** to reach the board in the analysis editor. The arrow keys follow the orientation on screen. **Home** and **End** jump to the first and last squares. Use **Enter** or **Space** to select a square, then move to the destination and select it. Press **Tab** again to leave the board. The live board is read-only. **Escape** closes a dialogue or the full-screen clock.
 
 - **Play** follows the physical board. The clock display uses the device's remaining time and interpolates between live updates. Tap either clock to leave full-screen mode. **Spectator link** opens a read-only board and clock. During online play, the companion hides the controls, replay and analysis.

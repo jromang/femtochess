@@ -314,6 +314,18 @@ download-failed = Dit bestand kon niet worden gedownload
 ## Settings and updates
 
 sound = Geluid
+speech-phone = Op deze telefoon
+speech-enable = Zetten uitspreken
+speech-volume = Volume
+speech-preview = Voorbeeld beluisteren
+speech-local = Alleen dit tabblad gebruikt de lokale stem. Het bordgeluid blijft onafhankelijk.
+speech-unavailable = Geen lokale Nederlandse stem. Gebruik de luidspreker van het bord.
+speech-failed = Afspelen mislukt. Schakel de aankondigingen opnieuw in of gebruik de luidspreker van het bord.
+say-short = korte rokade
+say-long = lange rokade
+say-takes = slaat
+say-mate = schaakmat
+say-check = schaak
 essential = Essentieel
 diagnostics = Diagnose
 open-on-device = Op apparaat openen

@@ -15,6 +15,7 @@ import {
 } from "../dom.js";
 import { languages, playerName, t } from "../locale.js";
 import { navigate } from "../router.js";
+import { phoneAudio } from "../speech.js";
 import { game, store } from "../store.js";
 import { backups } from "./backup.js";
 import { updateDialog } from "./updates.js";
@@ -278,7 +279,7 @@ function players(p, current) {
 export async function preferences() {
   const p = await settings();
   if (store.tab !== "Settings") return;
-  const groups = [general(p), playing(p), ...(p.audio ? [audio(p)] : []), system(p)];
+  const groups = [general(p), playing(p), ...(p.audio ? [audio(p)] : []), phoneAudio(), system(p)];
   if (p.player) groups.unshift(players(p, p.player));
   page.append(wrap("div", "grid", ...groups, diagnostics(p)));
 }

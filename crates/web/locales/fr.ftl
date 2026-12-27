@@ -314,6 +314,18 @@ download-failed = Ce fichier n’a pas pu être téléchargé
 ## Settings and updates
 
 sound = Son
+speech-phone = Sur ce téléphone
+speech-enable = Annoncer les coups
+speech-volume = Volume
+speech-preview = Écouter un exemple
+speech-local = La voix reste locale à cet onglet. Le son de l’échiquier reste indépendant.
+speech-unavailable = Aucune voix locale en français. Utilisez le son de l’échiquier.
+speech-failed = Lecture impossible. Réactivez les annonces ou utilisez le son de l’échiquier.
+say-short = petit roque
+say-long = grand roque
+say-takes = prend
+say-mate = échec et mat
+say-check = échec
 essential = Essentiel
 diagnostics = Diagnostic
 open-on-device = Ouvrir sur l’appareil

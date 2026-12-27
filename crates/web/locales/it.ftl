@@ -314,6 +314,18 @@ download-failed = Impossibile scaricare questo file
 ## Settings and updates
 
 sound = Suono
+speech-phone = Su questo telefono
+speech-enable = Annuncia le mosse
+speech-volume = Volume
+speech-preview = Ascolta un esempio
+speech-local = La voce locale è attiva solo in questa scheda. L’audio della scacchiera resta indipendente.
+speech-unavailable = Nessuna voce italiana locale. Usa l’audio della scacchiera.
+speech-failed = Riproduzione non riuscita. Riattiva gli annunci o usa l’audio della scacchiera.
+say-short = arrocco corto
+say-long = arrocco lungo
+say-takes = prende
+say-mate = scacco matto
+say-check = scacco
 essential = Essenziale
 diagnostics = Diagnostica
 open-on-device = Apri sul dispositivo

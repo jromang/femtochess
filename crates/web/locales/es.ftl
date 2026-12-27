@@ -314,6 +314,18 @@ download-failed = No se pudo descargar este archivo
 ## Settings and updates
 
 sound = Sonido
+speech-phone = En este teléfono
+speech-enable = Anunciar jugadas
+speech-volume = Volumen
+speech-preview = Escuchar un ejemplo
+speech-local = Solo esta pestaña usa la voz local. El sonido del tablero es independiente.
+speech-unavailable = No hay voz local en español. Usa el altavoz del tablero.
+speech-failed = Error de reproducción. Vuelve a activar los anuncios o usa el altavoz del tablero.
+say-short = enroque corto
+say-long = enroque largo
+say-takes = captura
+say-mate = jaque mate
+say-check = jaque
 essential = Esencial
 diagnostics = Diagnóstico
 open-on-device = Abrir en el dispositivo

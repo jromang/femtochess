@@ -6,6 +6,14 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-27
+
+**FemtoChess Web answers again on the CoreP4X, where 0.2.9 closed every connection. Long sessions
+with the tutor, Gaia and the voice no longer run out of memory, and the card is read without errors.**
+
+If you lend the board an engine from a computer, update `femtochess-bridge` too, and pair them once
+more.
+
 ### Added
 
 - After a crash, the CoreP4X says so on Home and keeps a report on the card, `logs/crash.txt`, to send
@@ -310,7 +318,8 @@ The first release on GitHub. Earlier development builds need a one-time USB inst
 - The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
 - 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
 
-[Unreleased]: https://github.com/jromang/femtochess/compare/v0.2.9...main
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.2.10...main
+[0.2.10]: https://github.com/jromang/femtochess/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/jromang/femtochess/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/jromang/femtochess/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/jromang/femtochess/compare/v0.2.6...v0.2.7

@@ -286,6 +286,7 @@ errors-per-game = Errori segnalati per partita
 annotated-games = Partite annotate
 
 ## The vintage collection
+loading-programs = Caricamento dei computer scacchistici…
 
 installed = Installati
 favourites = Preferiti

@@ -381,6 +381,13 @@ dialog label,
 article label {
   margin-bottom: 0.75rem;
 }
+article label {
+  grid-template-columns: minmax(0, 1fr);
+}
+article label select {
+  min-width: 0;
+  width: 100%;
+}
 .update-list {
   border-block: 1px solid var(--border);
   padding-block: 0.6rem;

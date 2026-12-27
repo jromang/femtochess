@@ -134,6 +134,7 @@ export default {
   "lichess-unreachable": "Cannot reach Lichess",
   "live": "Live",
   "live-game": "Live game",
+  "loading-programs": "Loading chess computers…",
   "maia-elo": "Maia Elo",
   "main-line": "Main line",
   "make-main-line": "Make main line",

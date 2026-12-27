@@ -134,6 +134,7 @@ export default {
   "lichess-unreachable": "Lichess non raggiungibile",
   "live": "Diretta",
   "live-game": "Partita in corso",
+  "loading-programs": "Caricamento dei computer scacchistici…",
   "maia-elo": "Elo di Maia",
   "main-line": "Linea principale",
   "make-main-line": "Rendi linea principale",

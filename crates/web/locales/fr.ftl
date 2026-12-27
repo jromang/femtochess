@@ -286,6 +286,7 @@ errors-per-game = Erreurs signalées par partie
 annotated-games = Parties annotées
 
 ## The vintage collection
+loading-programs = Chargement des ordinateurs d’échecs…
 
 installed = Installés
 favourites = Favoris

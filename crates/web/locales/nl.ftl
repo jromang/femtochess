@@ -286,6 +286,7 @@ errors-per-game = Gemarkeerde fouten per partij
 annotated-games = Geannoteerde partijen
 
 ## The vintage collection
+loading-programs = Schaakcomputers laden…
 
 installed = Geïnstalleerd
 favourites = Favorieten

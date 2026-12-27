@@ -8,7 +8,20 @@ import { setup } from "./setup.js";
 
 /** The vintage chess computers, and the ROMs to add. */
 export async function vintage() {
+  const pending = node("p", t("loading-programs"), "muted");
+  pending.setAttribute("role", "status");
+  page.append(pending);
+  try {
+    await collection(pending);
+  } finally {
+    pending.remove();
+  }
+}
+
+/** @param {HTMLElement} pending */
+async function collection(pending) {
   let { favourites } = await settings();
+  if (!pending.isConnected) return;
   /** @type {Program[]} */
   let machines = [];
   const search = input(t("search")),
@@ -61,10 +74,12 @@ export async function vintage() {
     return setup({ machine: installed[Math.floor(Math.random() * installed.length)].id });
   }
   search.oninput = render;
-  page.append(
-    row(search, label, button(t("import"), romImporter, ""), button(t("random"), playAny)),
-    list,
-  );
+  const random = button(t("random"), playAny);
+  random.disabled = true;
+  pending.before(row(search, label, button(t("import"), romImporter, ""), random));
+  pending.after(list);
   machines = await catalogue();
+  if (!pending.isConnected) return;
+  random.disabled = false;
   render();
 }

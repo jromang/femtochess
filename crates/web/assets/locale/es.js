@@ -134,6 +134,7 @@ export default {
   "lichess-unreachable": "No se puede conectar a Lichess",
   "live": "En vivo",
   "live-game": "Partida en vivo",
+  "loading-programs": "Cargando equipos de ajedrez…",
   "maia-elo": "Elo de Maia",
   "main-line": "Línea principal",
   "make-main-line": "Hacer línea principal",

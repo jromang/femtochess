@@ -286,6 +286,7 @@ errors-per-game = Markierte Fehler pro Partie
 annotated-games = Kommentierte Partien
 
 ## The vintage collection
+loading-programs = Schachcomputer werden geladen…
 
 installed = Installiert
 favourites = Favoriten

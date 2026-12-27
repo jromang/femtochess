@@ -286,6 +286,7 @@ errors-per-game = Marked errors per game
 annotated-games = Annotated games
 
 ## The vintage collection
+loading-programs = Loading chess computers…
 
 installed = Installed
 favourites = Favourites

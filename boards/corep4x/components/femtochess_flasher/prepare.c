@@ -112,7 +112,7 @@ static bool off_flash(const void *fn)
 }
 
 /* The SPI1 host's driver copied for the flasher, its two functions that ESP-IDF leaves in the
- * flash replaced (flasher.c's header); then every function of that copy, and those of the chip's
+ * flash replaced, and its wait for a command (flasher.c's header); then every function of that copy, and those of the chip's
  * driver, checked to run from IRAM or ROM, and their tables to be in internal RAM. False, said in
  * the log, when one does not. */
 static bool flash_drivers_off_flash(fc_flasher_t *f)
@@ -126,6 +126,7 @@ static bool flash_drivers_off_flash(fc_flasher_t *f)
     f->host_driver = *chip->host->driver;
     f->host_driver.supports_direct_read = fc_flasher_direct;
     f->host_driver.supports_direct_write = fc_flasher_direct;
+    f->host_driver.poll_cmd_done = fc_flasher_poll_cmd_done;
     bool all = true;
     const void *const *host = (const void *const *)&f->host_driver;
     for (size_t i = 0; i < sizeof(f->host_driver) / sizeof(void *); i++) {

@@ -75,9 +75,13 @@
  *   its frame buffer in PSRAM with the DW-GDMA, one block a frame, which its interrupt starts again
  *   at each frame's end (`mipi_dsi_dma_trans_done_cb`). With the interrupts off, the panel would
  *   get no frame after the one under way. So the flasher restarts that channel itself, as the
- *   interrupt would, on the frame buffer shown, with a link list item of its own: whenever it finds
- *   it idle, between blocks and in the flash driver's waits (its `delay_us` hook, every 1 to 20 µs
- *   while the flash is busy). The DMA reads the PSRAM over AXI, not through the CPU's cache. The
+ *   interrupt would, on the frame buffer shown, with a link list item of its own, whenever it finds
+ *   it idle. It must look often: past the 5 ms of a frame's vertical blanking the DSI bridge has
+ *   nothing to send, and the panel turns blue. Most of the time goes in the flash's erases and
+ *   writes, where the SPI1 controller itself waits for the chip: the command ends once the chip is
+ *   idle, 90 ms later for a block's erase, and the driver's `delay_us` hook is not called (esp-emu
+ *   does call it). So the wait for a command, the host driver's `poll_cmd_done`, is the
+ *   flasher's, and looks at the DMA at each turn. The console's wait and the hash do too. The DMA reads the PSRAM over AXI, not through the CPU's cache. The
  *   progress bar is copied into that frame buffer from the same screen drawn with a full bar,
  *   between blocks (the cache on), and written back from the cache for the DMA to see.
  *
@@ -99,10 +103,14 @@
 #include "esp_flash.h"
 #include "esp_flash_chips/esp_flash_types.h"
 #include "esp_private/esp_cache_private.h"
+#include "esp_private/systimer.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "hal/cache_hal.h"
 #include "hal/dw_gdma_ll.h"
+#include "hal/spi_flash_hal.h"
+#include "hal/spimem_flash_ll.h"
+#include "hal/systimer_ll.h"
 #include "hal/usb_serial_jtag_ll.h"
 #include "hal/wdt_hal.h"
 #include "riscv/rv_utils.h"
@@ -113,9 +121,18 @@
 /* The progress bar's line on the console: at most so many lines while writing. */
 #define FC_LOG_EVERY 16
 
+/* What is hashed between two looks at the panel's DMA. */
+#define FC_HASH_PART 1024
+
+/* The flasher at work, for the functions that are not given it: from the point of no return. */
+static DRAM_ATTR fc_flasher_t *s_running;
+
+static IRAM_ATTR void keep_panel(fc_flasher_t *f);
+
 /* ------------------------------------------------------------------------------------------- */
 /* The console: the USB-Serial/JTAG port's FIFO, written directly (its driver's interrupt no
- * longer runs). A host that does not read it loses the lines, after a bounded wait. */
+ * longer runs). A host that does not read it loses the lines, after a bounded wait, the panel kept
+ * meanwhile. */
 
 static DRAM_ATTR char s_line[120];
 
@@ -133,6 +150,7 @@ static IRAM_ATTR void console_write(const char *text, uint32_t len)
             }
         }
         esp_rom_delay_us(5);
+        keep_panel(s_running);
         idle++;
     }
     usb_serial_jtag_ll_txfifo_flush();
@@ -460,8 +478,10 @@ static IRAM_ATTR bool check_image(fc_flasher_t *f)
             say(DRAM_STR("block # NOT read back (error #)"), n, (uint32_t)err, 0);
             return false;
         }
-        sha256_add(&s_sha, f->buffer, len);
-        keep_panel(f);
+        for (uint32_t at = 0; at < len; at += FC_HASH_PART) {
+            sha256_add(&s_sha, f->buffer + at, len - at < FC_HASH_PART ? len - at : FC_HASH_PART);
+            keep_panel(f);
+        }
     }
     return sha256_is(&s_sha, job->sha256);
 }
@@ -479,10 +499,23 @@ bool IRAM_ATTR fc_flasher_direct(spi_flash_host_inst_t *host, const void *p)
     return true;
 }
 
+void IRAM_ATTR fc_flasher_poll_cmd_done(spi_flash_host_inst_t *host)
+{
+    const spi_mem_dev_t *dev = (const spi_mem_dev_t *)((const spi_flash_hal_context_t *)host)->spi;
+    while (!spimem_flash_ll_cmd_is_done(dev)) {
+        keep_panel(s_running);
+    }
+}
+
 void IRAM_ATTR fc_flasher_run(fc_flasher_t *f)
 {
     /* The point of no return. */
     rv_utils_intr_global_disable();
+    s_running = f;
+    /* esp_timer's counter stops with either core: not with the one stalled below. */
+    for (uint32_t cpu = 0; cpu < 2; cpu++) {
+        systimer_ll_counter_can_stall_by_cpu(&SYSTIMER, SYSTIMER_COUNTER_ESPTIMER, cpu, false);
+    }
     esp_cpu_stall(esp_cpu_get_core_id() == 0 ? 1 : 0);
     esp_cpu_branch_prediction_disable();
     take_watchdogs();
@@ -508,7 +541,11 @@ void IRAM_ATTR fc_flasher_run(fc_flasher_t *f)
     say(good ? DRAM_STR("installed in # ms (# frames sent to the panel); restarting")
              : DRAM_STR("NOT installed after a second pass, # ms (# frames); restarting all the same"),
         ms_since(start), f->frames_kept, 0);
-    esp_rom_delay_us(20000);
+    /* The console's last line out. */
+    for (int ms = 0; ms < 20; ms++) {
+        esp_rom_delay_us(1000);
+        keep_panel(f);
+    }
     esp_rom_software_reset_system();
     while (true) {
     }

@@ -1,6 +1,6 @@
 import { draw, moveList } from "../board.js";
 import { Chess } from "../chess.js";
-import { button, download, joined, node, panel, row, title } from "../dom.js";
+import { button, download, iconButton, joined, node, panel, row, title } from "../dom.js";
 import { t } from "../locale.js";
 import { parserText } from "../pgn.js";
 import { navigate, showBoard, underway, views } from "../router.js";
@@ -30,16 +30,12 @@ export function startReview(pgn, start = 0) {
 
   /** @param {number} ply */
   function steps(ply) {
-    const first = button("|◀", () => go(0)),
-      last = button("▶|", () => go(moves.length));
-    first.setAttribute("aria-label", t("start"));
-    last.setAttribute("aria-label", t("end"));
     return row(
-      first,
-      button("◀", () => go(Math.max(0, ply - 1))),
+      iconButton("|◀", t("start"), () => go(0)),
+      iconButton("◀", t("previous-move"), () => go(Math.max(0, ply - 1))),
       node("span", `${ply} / ${moves.length}`),
-      button("▶", () => go(Math.min(moves.length, ply + 1))),
-      last,
+      iconButton("▶", t("next-move"), () => go(Math.min(moves.length, ply + 1))),
+      iconButton("▶|", t("end"), () => go(moves.length)),
     );
   }
 

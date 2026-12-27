@@ -76,6 +76,19 @@ export function button(text, action, cls = "quiet") {
   return el;
 }
 
+/**
+ * @param {string} symbol
+ * @param {string} label
+ * @param {() => unknown} action
+ * @param {string} [cls]
+ */
+export function iconButton(symbol, label, action, cls) {
+  const control = button(symbol, action, cls);
+  control.setAttribute("aria-label", label);
+  control.title = label;
+  return control;
+}
+
 /** @param {string} text */
 export const title = (text) => node("h2", text);
 
@@ -156,6 +169,8 @@ export async function run(action) {
 /** @param {(Node | string)[]} kids */
 export function modal(...kids) {
   sheet.replaceChildren(...kids);
+  const heading = sheet.querySelector("h2");
+  if (heading) heading.id = "sheet-title";
   $("modal").showModal();
 }
 

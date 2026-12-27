@@ -2,6 +2,13 @@
 ### page's modules from them, with those it takes from the device's own texts (crates/i18n).
 
 ## Words used on many views
+previous-move = Previous move
+next-move = Next move
+toggle-favourite = Toggle favourite
+test-voice = Test voice
+starting-position = Starting position
+chessboard = Chessboard
+empty-square = Empty square
 
 back = Back
 next = Next

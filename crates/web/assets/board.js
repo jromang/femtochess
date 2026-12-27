@@ -1,4 +1,5 @@
 import { board, button, download, node, quiet, run } from "./dom.js";
+import { t } from "./locale.js";
 import { squares } from "./position.js";
 import { store } from "./store.js";
 import { drawArrows } from "./variations.js";
@@ -8,6 +9,51 @@ import { drawArrows } from "./variations.js";
 /** @import { Arrow } from "./variations.js" */
 
 const pieces = "KQRBNPkqrbnp";
+
+/** @param {string} piece */
+export function pieceLabel(piece) {
+  const names = /** @type {const} */ ([
+    "piece-king",
+    "piece-queen",
+    "piece-rook",
+    "piece-bishop",
+    "piece-knight",
+    "piece-pawn",
+  ]);
+  const index = pieces.indexOf(piece);
+  if (index < 0) return t("empty-square");
+  return `${t(index < names.length ? "white" : "black")}, ${t(names[index % names.length])}`;
+}
+
+/**
+ * Keep the whole board one Tab stop. Arrows follow the displayed orientation.
+ * @param {HTMLElement} target
+ * @param {HTMLElement} cell
+ * @param {number} i
+ */
+function keyboard(target, cell, i) {
+  cell.onfocus = () => {
+    const previous = target.querySelector('[tabindex="0"]');
+    if (previous instanceof HTMLElement) previous.tabIndex = -1;
+    cell.tabIndex = 0;
+  };
+  cell.onkeydown = (event) => {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const destinations = {
+      ArrowLeft: i % 8 ? i - 1 : i,
+      ArrowRight: i % 8 === 7 ? i : i + 1,
+      ArrowUp: Math.max(i - 8, i % 8),
+      ArrowDown: Math.min(i + 8, 56 + (i % 8)),
+      Home: 0,
+      End: 63,
+    };
+    if (!Object.hasOwn(destinations, event.key)) return;
+    event.preventDefault();
+    const next =
+      target.children[destinations[/** @type {keyof typeof destinations} */ (event.key)]];
+    if (next instanceof HTMLElement) next.focus();
+  };
+}
 
 /**
  * Where a piece is on pieces.svg, two rows of six (Cburnett's figures): the live board, the
@@ -36,7 +82,14 @@ export function figure(piece) {
  */
 export function draw(fen, click, { changes, marked = [], target = board } = {}) {
   const position = squares(fen);
+  const active = target.querySelector(".square:focus");
+  const resume = active ?? target.querySelector('[tabindex="0"]');
+  const cursor = resume?.getAttribute("data-square");
   target.replaceChildren();
+  if (target === board) {
+    target.setAttribute("role", "group");
+    target.setAttribute("aria-label", t("chessboard"));
+  }
   for (let i = 0; i < 64; i++) {
     const j = store.reversed ? 63 - i : i,
       x = j % 8,
@@ -48,11 +101,19 @@ export function draw(fen, click, { changes, marked = [], target = board } = {}) 
     el.classList.toggle("dark", Boolean((x + y) % 2));
     el.classList.toggle("changed", !!changes?.some((c) => c.square === name));
     el.classList.toggle("selected", marked.includes(name));
-    el.setAttribute("aria-label", `${name} ${piece}`);
-    if (click) el.onclick = () => run(() => click(name));
+    el.dataset.square = name;
+    el.dataset.piece = piece;
+    el.setAttribute("aria-label", `${name} ${pieceLabel(piece)}`);
+    if (click) {
+      el.tabIndex = (cursor ? name === cursor : i === 0) ? 0 : -1;
+      el.setAttribute("aria-pressed", String(marked.includes(name)));
+      keyboard(target, el, i);
+      el.onclick = () => run(() => click(name));
+    } else el.setAttribute("role", "img");
     if (i % 8 === 0) el.append(node("small", name[1]));
     if (i > 55) el.append(node("small", name[0], "file"));
     target.append(el);
+    if (click && active && name === cursor) el.focus({ preventScroll: true });
   }
 }
 

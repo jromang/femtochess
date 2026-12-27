@@ -95,6 +95,14 @@ switch-sides = Seite wechseln
 flip = Drehen
 clock = Uhr
 spectator-link = Zuschauerlink
+club = Vereinsübersicht
+club-table = Brett
+club-project = Projektion / OBS
+club-add = Link hinzufügen
+club-info = Nur zum Zuschauen. Je Brett einen Zuschauerlink hinzufügen. Mit Esc oder Tippen zurück.
+club-invalid = Lokalen Zuschauerlink eingeben.
+club-duplicate = Dieses Brett ist bereits gelistet.
+club-limit = Vor dem Hinzufügen ein Brett entfernen.
 replay = Nachspielen
 replace-game = Aktuelle Partie ersetzen?
 

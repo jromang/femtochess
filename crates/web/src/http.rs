@@ -40,15 +40,28 @@ impl Content {
 /// An answer's head: the browser guesses no type and runs our own scripts alone. `more` says among
 /// others what the browser may keep.
 pub(crate) fn head(status: &str, mime: &str, length: u64, more: &[(&str, &str)]) -> Vec<u8> {
+    headers(status, mime, length, more, None)
+}
+
+pub(crate) fn headers(
+    status: &str,
+    mime: &str,
+    length: u64,
+    more: &[(&str, &str)],
+    asset: Option<&str>,
+) -> Vec<u8> {
+    let connections = match asset {
+        Some("/club.html") => "ws:",
+        _ => "https:",
+    };
+    let policy = format!(
+        "default-src 'self'; connect-src 'self' {connections}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+    );
     let mut headers = vec![
         ("Content-Type", mime),
         ("X-Content-Type-Options", "nosniff"),
         ("Referrer-Policy", "no-referrer"),
-        (
-            "Content-Security-Policy",
-            "default-src 'self'; connect-src 'self' https:; frame-ancestors 'none'; \
-             object-src 'none'; base-uri 'none'",
-        ),
+        ("Content-Security-Policy", policy.as_str()),
     ];
     headers.extend(more);
     femtochess_http_server::head(status, &headers, length).into_bytes()

@@ -10,6 +10,10 @@ import { drawArrows } from "./variations.js";
 
 const pieces = "KQRBNPkqrbnp";
 
+/** @param {number} seconds */
+export const clockText = (seconds) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
 /** @param {string} piece */
 export function pieceLabel(piece) {
   const names = /** @type {const} */ ([

@@ -238,6 +238,11 @@ export class Device {
         return bytes(this.#folder(folder).get(name));
       case "guest":
         return json({ token: GUEST });
+      case "guest-qr":
+        return json([
+          [true, false],
+          [false, true],
+        ]);
       case "pgn":
         return json(this.pgn);
       case "settings":

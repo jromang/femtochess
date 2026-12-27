@@ -316,7 +316,7 @@ impl Worker {
             let (head, body) = asset.answer(h.get("if-none-match"));
             return self.connections.send(s, head, body);
         }
-        if h.method == "GET" && h.path == "/api/v1/live" {
+        if h.method == "GET" && matches!(h.path, "/api/v1/live" | "/api/v1/club") {
             return self.follow(&h, s);
         }
         let bearer = h.get("authorization").strip_prefix("Bearer ");
@@ -360,7 +360,7 @@ impl Worker {
         let guest = same(token, &self.guest);
         let key = h.get("sec-websocket-key");
         if self.clients.len() >= 4
-            || (!guest && !same(token, &self.owner))
+            || (!guest && (h.path == "/api/v1/club" || !same(token, &self.owner)))
             || h.get("origin").is_empty()
             || !h.get("upgrade").eq_ignore_ascii_case("websocket")
             || key.len() != 24
@@ -400,7 +400,27 @@ fn is_ours(h: &Head<'_>, local: io::Result<SocketAddr>) -> bool {
     let named = host == local.to_string()
         || host == format!("femtochess.local:{port}")
         || (local.ip().is_loopback() && host == format!("localhost:{port}"));
-    named && (origin.is_empty() || origin == format!("http://{host}"))
+    named
+        && (origin.is_empty()
+            || origin == format!("http://{host}")
+            || (h.method == "GET" && h.path == "/api/v1/club" && club_origin(origin)))
+}
+
+/// Only the spectator-only socket can be opened by a dashboard on another local board.
+fn club_origin(origin: &str) -> bool {
+    let Some(address) = origin.strip_prefix("http://") else {
+        return false;
+    };
+    if let Some(port) = address.strip_prefix("femtochess.local:") {
+        return port.parse::<u16>().is_ok_and(|value| value != 0);
+    }
+    let Ok(address) = address.parse::<SocketAddr>() else {
+        return false;
+    };
+    match address.ip() {
+        IpAddr::V4(ip) => ip.is_private() || ip.is_link_local() || ip.is_loopback(),
+        IpAddr::V6(ip) => ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_loopback(),
+    }
 }
 
 #[cfg(test)]
@@ -567,11 +587,11 @@ mod tests {
     #[test]
     fn live_updates_need_a_token_and_an_origin() {
         let (_server, addr, token) = paired_server();
-        let open = |token: &str, origin: &str, version: &str| {
+        let socket = |path: &str, token: &str, origin: &str, version: &str| {
             let mut s = TcpStream::connect(&addr).expect("connect");
             write!(
                 s,
-                "GET /api/v1/live HTTP/1.1\r\nHost: {addr}\r\n{origin}Upgrade: websocket\r\n\
+                "GET /api/v1/{path} HTTP/1.1\r\nHost: {addr}\r\n{origin}Upgrade: websocket\r\n\
                  Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
                  Sec-WebSocket-Version: {version}\r\nSec-WebSocket-Protocol: {token}\r\n\r\n"
             )
@@ -580,11 +600,30 @@ mod tests {
             s.read_exact(&mut start).expect("answer");
             String::from_utf8_lossy(&start).into_owned()
         };
+        let open =
+            |token: &str, origin: &str, version: &str| socket("live", token, origin, version);
         let origin = format!("Origin: http://{addr}\r\n");
         assert_eq!(open(&token, &origin, "13"), "HTTP/1.1 101");
         assert_eq!(open(&token, "", "13"), "HTTP/1.1 403");
         assert_eq!(open("another", &origin, "13"), "HTTP/1.1 403");
         assert_eq!(open(&token, &origin, "8"), "HTTP/1.1 403");
+        let guest = http(
+            &addr,
+            &format!("GET /api/v1/guest HTTP/1.1\r\nAuthorization: Bearer {token}"),
+            "",
+        );
+        let data: Value =
+            serde_json::from_str(guest.split_once("\r\n\r\n").expect("body").1).expect("key");
+        let guest = data["token"].as_str().expect("a spectator link");
+        let club = "Origin: http://192.168.10.2:8647\r\n";
+        assert_eq!(open(guest, club, "13"), "HTTP/1.1 403");
+        assert_eq!(socket("club", &token, club, "13"), "HTTP/1.1 403");
+        assert_eq!(socket("club", &token, &origin, "13"), "HTTP/1.1 403");
+        assert_eq!(
+            socket("club", guest, "Origin: http://example.net:8647\r\n", "13"),
+            "HTTP/1.1 403"
+        );
+        assert_eq!(socket("club", guest, club, "13"), "HTTP/1.1 101");
     }
 
     /// Every answer has the same protection, a file of the card's included.

@@ -64,6 +64,18 @@ pub(crate) const ROUTES: &[Route] = &[
     }),
     get("settings", |worker, _| worker.tell(Job::Settings)),
     get("pgn", |worker, _| worker.tell(Job::Pgn)),
+    get("guest-qr", |worker, call| {
+        use qrcodegen::{QrCode, QrCodeEcc};
+        let link = format!("http://{}/#watch={}", call.head.get("host"), worker.guest);
+        let qr = QrCode::encode_text(&link, QrCodeEcc::Medium).map_err(|error| {
+            log::warn!("spectator code unavailable: {error}");
+            WebError::NoAnswer
+        })?;
+        let matrix: Vec<Vec<bool>> = (0..qr.size())
+            .map(|y| (0..qr.size()).map(|x| qr.get_module(x, y)).collect())
+            .collect();
+        Content::json(&matrix)
+    }),
     get("guest", |worker, _| {
         let token = worker.guest.clone();
         Content::json(&Key { token })

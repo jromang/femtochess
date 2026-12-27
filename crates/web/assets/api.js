@@ -152,6 +152,14 @@ export async function spectatorToken() {
 /** @param {string} key */
 export const liveSocket = (key) => new WebSocket(`ws://${location.host}/api/v1/live`, key);
 
+/** @returns {Promise<boolean[][]>} */
+export async function spectatorQr() {
+  return (await read("guest-qr")).json();
+}
+
+/** @param {string} host @param {string} key */
+export const clubSocket = (host, key) => new WebSocket(`ws://${host}/api/v1/club`, key);
+
 /** @type {Promise<Api.Program[]> | null} */
 let programs = null;
 

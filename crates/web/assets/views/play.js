@@ -1,5 +1,5 @@
-import { command, pgn as readPgn, spectatorToken } from "../api.js";
-import { correctionText, draw, moveList } from "../board.js";
+import { command, pgn as readPgn, spectatorQr, spectatorToken } from "../api.js";
+import { clockText, correctionText, draw, moveList } from "../board.js";
 import { Chess } from "../chess.js";
 import { $, button, download, input, joined, modal, node, panel, row, title } from "../dom.js";
 import { t } from "../locale.js";
@@ -43,9 +43,7 @@ function clock() {
     const seconds = Math.max(0, Math.ceil((left - elapsed) / 1000));
     el.classList.toggle("running", running);
     el.classList.toggle("urgent", state.timed && running && seconds <= 10);
-    time.textContent = state.timed
-      ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-      : "—";
+    time.textContent = state.timed ? clockText(seconds) : "—";
     name.textContent = joined(
       t(i ? "black" : "white"),
       i !== state.human && !state.online && state.opponent,
@@ -111,10 +109,32 @@ function commands(s) {
 }
 
 async function showSpectatorLink() {
-  const link = input(t("spectator-link"), `${location.origin}/#watch=${await spectatorToken()}`);
+  const key = await spectatorToken();
+  const link = input(t("spectator-link"), `${location.origin}/#watch=${key}`);
   link.readOnly = true;
-  modal(title(t("spectator-link")), link);
+  const club = node("a", t("club"));
+  club.href = `/club.html#watch=${key}`;
+  club.target = "_blank";
+  club.rel = "noopener noreferrer";
+  const canvas = node("canvas");
+  canvas.setAttribute("aria-label", t("spectator-link"));
+  canvas.hidden = true;
+  modal(title(t("spectator-link")), link, row(club), row(canvas));
   link.select();
+  const matrix = await spectatorQr();
+  const scale = 5;
+  canvas.width = canvas.height = (matrix.length + 8) * scale;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000";
+  for (const [y, line] of matrix.entries()) {
+    for (const [x, dark] of line.entries()) {
+      if (dark) ctx.fillRect((x + 4) * scale, (y + 4) * scale, scale, scale);
+    }
+  }
+  canvas.hidden = false;
 }
 
 async function live() {

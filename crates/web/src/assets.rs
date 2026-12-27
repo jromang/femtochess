@@ -39,7 +39,13 @@ impl Asset {
             ("Content-Encoding", "gzip"),
         ];
         // The length is the whole file's in both answers (RFC 9110, 8.6).
-        let head = crate::http::head(status, self.mime, self.body.len() as u64, &more);
+        let head = crate::http::headers(
+            status,
+            self.mime,
+            self.body.len() as u64,
+            &more,
+            Some(self.path),
+        );
         (head, body)
     }
 }

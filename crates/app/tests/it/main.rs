@@ -21,6 +21,7 @@ mod updates;
 mod vintage;
 mod voice_commands;
 mod web;
+mod web_duel;
 mod web_keyboard;
 mod web_opponent;
 mod web_study;

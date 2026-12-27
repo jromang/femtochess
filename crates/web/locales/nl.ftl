@@ -63,6 +63,17 @@ games = Partijen
 analyse = Analyse
 train = Trainen
 vintage = Vintage
+duel = Vintage-toernooi
+duel-guest = Alleen de bedenktijd telt. Als gast verlies je je voortgang bij het verlaten.
+duel-points = Punten
+duel-openings = Voer maximaal drie openingen in, één per regel in Engelse algebraïsche notatie. Laat leeg om vanaf het diagram te spelen. Elke opening wordt met verwisselde kleuren herhaald. De vergelijking gebruikt de eerste regel.
+duel-clock = Alleen de bedenktijd telt. Bij het verlaten wordt de match gepauzeerd. De voortgang blijft in deze browser voor deze speler bewaard.
+duel-flag = Tijdoverschrijding
+duel-resigns = Opgave
+duel-limit = Remise bij de zetlimiet
+vintage-failure = Een Vintage-engine kon geen legale zet berekenen. Er is geen punt toegekend.
+duel-discard = Het toernooi en de opgeslagen partijen verwijderen?
+duel-changed = Een ander tabblad heeft dit toernooi gewijzigd. Open het opnieuw.
 results = Resultaten
 
 ## Pairing and the connection

@@ -63,6 +63,17 @@ games = Partien
 analyse = Analyse
 train = Training
 vintage = Vintage
+duel = Vintage-Turnier
+duel-guest = Nur die Bedenkzeit zählt. Gäste verlieren beim Verlassen ihren Spielstand.
+duel-points = Punkte
+duel-openings = Bis zu drei Eröffnungen in englischer algebraischer Notation, eine pro Zeile. Leer lassen, um vom Diagramm aus zu spielen. Jede Eröffnung wird mit vertauschten Farben wiederholt. Der Vergleich nutzt die erste Zeile.
+duel-clock = Nur die Bedenkzeit zählt. Beim Verlassen pausiert der Wettkampf. Der Spielstand bleibt für diesen Spieler in diesem Browser gespeichert.
+duel-flag = Zeitüberschreitung
+duel-resigns = Aufgabe
+duel-limit = Remis am Zuglimit
+vintage-failure = Ein Vintage-Programm konnte keinen legalen Zug berechnen. Kein Punkt vergeben.
+duel-discard = Turnier und gespeicherte Partien löschen?
+duel-changed = Ein anderer Tab hat dieses Turnier geändert. Bitte erneut öffnen.
 results = Ergebnisse
 
 ## Pairing and the connection

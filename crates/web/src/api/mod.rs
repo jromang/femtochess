@@ -20,6 +20,7 @@ pub use game::{Broadcast, Calibration, Phase, Side, State};
 pub use request::{
     Anchor, Command, CommandRequest, Comparison, Confirmation, Folder, OpponentMove, Page,
     Personal, PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
+    VintageMachine, VintageTurn,
 };
 pub use settings::{
     Availability, Choice, ColorChoice, DeviceProfile, Engine, Installed, Offer, PlayerChoice,
@@ -37,12 +38,23 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 /// them holds.
 const DEPTH: usize = 4;
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct VintageReply {
+    /// A legal UCI move or a resignation. Search failures have their own error.
+    pub best: Option<String>,
+    pub elapsed_ms: u32,
+}
+
 /// The answer to a [`Question`] or a [`Command`], under the name of what was asked, so that the
 /// page's types find it. A command that is not here answers nothing.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Answer {
+    VintageTurn(u32),
+    VintageStatus(Option<VintageReply>),
     Diagnostics(LogPage),
     /// Whether the position is legal.
     IsLegal(bool),

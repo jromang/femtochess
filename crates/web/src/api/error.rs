@@ -66,6 +66,8 @@ pub enum WebError {
     GameOver,
     #[error("the trial has ended, or another took its place")]
     StaleTrial,
+    #[error("vintage search failed")]
+    VintageFailure,
 
     // ---- Profiles ----
     #[error("the profiles have changed since the page was drawn")]

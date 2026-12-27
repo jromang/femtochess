@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import "./chess-teacher.test.mjs";
+import "./duel.test.mjs";
 import { Chess } from "../../crates/web/assets/chess.js";
 import { sha256 } from "../../crates/web/assets/hash.min.js";
 import {

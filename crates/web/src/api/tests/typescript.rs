@@ -76,6 +76,9 @@ fn declarations() -> String {
         .add::<super::super::LogPage>()
         .add::<Answer>()
         .add::<ErrorBody>()
+        .add::<crate::api::VintageMachine>()
+        .add::<crate::api::VintageTurn>()
+        .add::<crate::api::VintageReply>()
         .add::<WebError>();
     all.add::<Folder>()
         .add::<Page>()

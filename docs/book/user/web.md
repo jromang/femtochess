@@ -37,6 +37,28 @@ Use **Tab** to reach the board in the analysis editor. The arrow keys follow the
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+### Run a Vintage tournament
+
+On the development version, open **Vintage → Vintage tournament** in your paired browser.
+Finish any game or analysis on the device first. The match uses the built-in MicroChess 1976
+(Super Blitz, unthrottled) and Turochamp 1948. You need no ROMs or physical pieces.
+
+1. Keep the starting position or paste a six-field FEN. Enter up to three lines of English
+   algebraic moves, without move numbers, such as `e4 e5 Nf3 Nc6 Bc4`. Each line starts from
+   the same diagram. Clear the box to play from that diagram without an opening.
+2. **Compare moves** asks both programs to play the same side after the first line. It shows
+   the two replies and the time each program spent thinking.
+3. Pick **1+0**, **3+2** or **5+3** (minutes per side plus seconds per move) and choose **Start**.
+   The programs play each line twice, swapping colours. Only search time counts. A program
+   that runs out of time loses before the increment is added. Repetition, the fifty-move
+   rule and the limit of 256 half-moves can end a game in a draw.
+4. Choose **Pause** or leave the page. Return to the same address in the same browser and
+   player account, open the tournament and choose **Resume**. The browser saves each completed
+   turn. If the connection drops during a search, that turn is calculated again. Guests lose
+   the match on leaving. Clearing browser data also removes the match.
+5. **PGN** downloads the games with colours, round numbers, time control and results, including
+   any unfinished game. Download before choosing **Discard** to start a new tournament.
+
 ### Compare engines
 
 Open **Explore variations** and pause the game. The analyst can show several lines for one position. Select the circle beside a line to change the arrow and the evaluation bar. Select the moves themselves to explore that continuation. Scores and the white portion of the bar are always from White's perspective.

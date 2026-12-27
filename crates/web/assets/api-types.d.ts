@@ -45,7 +45,7 @@ export type Command = { "invite": { white: boolean, } } | "endInvitation" | { "s
 /**
  * The profile it takes the place of.
  */
-replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string,
+replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "vintageTurn": VintageTurn } | { "vintageStatus": { ticket: number, } } | { "explore": { trial: number | null, fen: string,
 /**
  * Moves from the root diagram, in UCI.
  */
@@ -86,7 +86,7 @@ export type LogPage = { entries: Array<LogEntry>, warnings: Array<LogEntry>, bef
  * The answer to a [`Question`] or a [`Command`], under the name of what was asked, so that the
  * page's types find it. A command that is not here answers nothing.
  */
-export type Answer = { "diagnostics": LogPage } | { "isLegal": boolean } | { "levels": Array<string> } | { "programs": Array<Program> } | { "progress": Progress } | { "updates": Updates } | { "explore": number } | { "exploreStatus": Exploration } | { "review": number } | { "reviewStatus": Verdict | null };
+export type Answer = { "vintageTurn": number } | { "vintageStatus": VintageReply | null } | { "diagnostics": LogPage } | { "isLegal": boolean } | { "levels": Array<string> } | { "programs": Array<Program> } | { "progress": Progress } | { "updates": Updates } | { "explore": number } | { "exploreStatus": Exploration } | { "review": number } | { "reviewStatus": Verdict | null };
 
 /**
  * The body of a refusal.
@@ -94,9 +94,26 @@ export type Answer = { "diagnostics": LogPage } | { "isLegal": boolean } | { "le
 export type ErrorBody = { code: WebError, };
 
 /**
+ * Only the pair measured together, independent of the installed ROMs.
+ */
+export type VintageMachine = "microchess" | "turochamp";
+
+export type VintageTurn = { machine: VintageMachine, fen: string, moves: string,
+/**
+ * How much of the line was supplied before the machines took over.
+ */
+openingPlies: number, };
+
+export type VintageReply = {
+/**
+ * A legal UCI move or a resignation. Search failures have their own error.
+ */
+best: string | null, elapsedMs: number, };
+
+/**
  * Why a request is refused. The page has a message for each (`assets/errors.js`).
  */
-export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "invalidBroadcast" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "gameOver" | "staleTrial" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
+export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "invalidBroadcast" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "gameOver" | "staleTrial" | "vintageFailure" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
 
 /**
  * The player's files: a collection, never a path.

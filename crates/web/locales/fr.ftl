@@ -63,6 +63,17 @@ games = Parties
 analyse = Analyser
 train = Entraînement
 vintage = Vintage
+duel = Tournoi Vintage
+duel-guest = Seul le temps de réflexion compte. En mode invité, quitter efface la progression.
+duel-points = Points
+duel-openings = Saisissez jusqu’à trois ouvertures, une par ligne en notation algébrique anglaise. Laissez vide pour partir du diagramme. Chaque ouverture se joue deux fois en inversant les couleurs. La comparaison utilise la première ligne.
+duel-clock = Seul le temps de réflexion compte. Quitter met le match en pause. La progression reste dans ce navigateur pour ce joueur.
+duel-flag = Temps écoulé
+duel-resigns = Abandon
+duel-limit = Nulle à la limite de coups
+vintage-failure = Un moteur Vintage n’a pas pu calculer de coup légal. Aucun point attribué.
+duel-discard = Supprimer le tournoi et ses parties enregistrées ?
+duel-changed = Un autre onglet a modifié ce tournoi. Rouvrez-le.
 results = Résultats
 
 ## Pairing and the connection

@@ -63,6 +63,17 @@ games = Games
 analyse = Analyse
 train = Train
 vintage = Vintage
+duel = Vintage tournament
+duel-guest = Only thinking time counts. Guest progress is lost when you leave.
+duel-points = Points
+duel-openings = Enter up to three openings, one per line in English algebraic notation. Leave blank to play from the diagram. Each opening is played twice with colours reversed. Compare moves uses the first line.
+duel-clock = Only thinking time counts. Leaving pauses the match. Progress stays in this browser for this player.
+duel-flag = Time forfeit
+duel-resigns = Resignation
+duel-limit = Draw at the move limit
+vintage-failure = A vintage engine could not calculate a legal reply. No point was awarded.
+duel-discard = Discard the tournament and its saved games?
+duel-changed = Another tab changed this tournament. Open it again.
 results = Results
 
 ## Pairing and the connection

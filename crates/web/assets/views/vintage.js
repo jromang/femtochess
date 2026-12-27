@@ -1,6 +1,8 @@
 import { catalogue, command, playable, settings } from "../api.js";
 import { button, choose, input, joined, node, page, row, wrap } from "../dom.js";
+import { pair } from "../duel.js";
 import { locale, t } from "../locale.js";
+import { tournament } from "./duel.js";
 import { romImporter } from "./roms.js";
 import { setup } from "./setup.js";
 
@@ -97,6 +99,8 @@ async function collection(pending) {
   pending.after(list);
   machines = await catalogue();
   if (!pending.isConnected) return;
+  if (pair.every((id) => machines.some((m) => m.id === id && m.availability === "builtIn")))
+    pending.before(button(t("duel"), () => tournament(machines)));
   const processors = new Set(machines.flatMap((m) => (m.processor ? [m.processor] : [])));
   for (const name of [...processors].sort()) cpu.select.add(new Option(name, name));
   render();

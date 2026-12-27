@@ -352,6 +352,25 @@ dialog {
   text-align: center;
   color: var(--text-light);
 }
+.duel-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.duel-layout .mini-board {
+  width: min(100%, 360px);
+}
+.duel-layout :is(input, textarea) {
+  width: 100%;
+}
+.duel-layout small {
+  display: block;
+}
+.duel-state {
+  margin-bottom: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
 .mini-board {
   width: min(100%, 220px);
   margin: 0 auto 0.8rem;

@@ -1,6 +1,7 @@
 //! What a browser asks through FemtoChess Web's server, done by the same commands as the
 //! touchscreen's.
 
+mod duel;
 mod keyboard;
 mod opponent;
 mod settings;
@@ -31,6 +32,7 @@ const LONGEST_LINE: usize = 512;
 
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
+    duel: duel::Service,
     input: keyboard::Input,
     server: Option<Server>,
     /// Where it listens: 0, any free port.
@@ -43,6 +45,7 @@ pub(super) struct Companion {
 impl Companion {
     pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
+            duel: duel::Service::default(),
             input: keyboard::Input::Board,
             server: None,
             port: port.unwrap_or(femtochess_web::PORT),
@@ -106,6 +109,7 @@ impl App {
             self.stop_invitation();
             self.tell(HostEvent::Sharing(ShareNews::StopBroadcast));
             self.stop_variation();
+            self.web.duel.stop();
             self.tell(HostEvent::Web(WebNews::Closed));
             return;
         }
@@ -146,6 +150,7 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
+        self.poll_duel();
         self.follow_keyboard();
         let Some(server) = self.web.server.as_ref() else {
             return;
@@ -356,6 +361,8 @@ impl App {
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
         let touch = match command {
+            Asked::VintageTurn(turn) => return self.vintage_turn(turn),
+            Asked::VintageStatus { ticket } => return self.vintage_status(ticket),
             Asked::AuthoriseBroadcast => return self.broadcast(ShareNews::AuthoriseBroadcast),
             Asked::PrepareBroadcast {
                 title,

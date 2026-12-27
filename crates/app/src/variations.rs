@@ -47,6 +47,10 @@ pub(super) struct Explorer {
 }
 
 impl Explorer {
+    pub(super) fn active(&self) -> bool {
+        self.active.is_some()
+    }
+
     /// Maia's answer about the trial, once it has come.
     fn follow_policy(&mut self) {
         let Some(news) = &self.policy else {
@@ -334,7 +338,7 @@ impl Trial {
     }
 }
 
-fn millis(duration: Duration) -> u32 {
+pub(super) fn millis(duration: Duration) -> u32 {
     u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
 }
 

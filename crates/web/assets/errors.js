@@ -39,6 +39,7 @@ export const refusals = {
   invalidMoves: "invalid-moves",
   gameOver: "game-over",
   staleTrial: "analysis-ended",
+  vintageFailure: "vintage-failure",
   staleProfiles: "profiles-changed",
   stalePlayer: "player-changed",
   invalidPlayerName: "invalid-player-name",

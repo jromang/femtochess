@@ -63,6 +63,17 @@ games = Partidas
 analyse = Análisis
 train = Entrenamiento
 vintage = Vintage
+duel = Torneo Vintage
+duel-guest = Solo cuenta el tiempo de reflexión. El progreso del invitado se pierde al salir.
+duel-points = Puntos
+duel-openings = Introduce hasta tres aperturas, una por línea en notación algebraica inglesa. Deja el campo vacío para jugar desde el diagrama. Cada apertura se repite con colores invertidos. La comparación usa la primera línea.
+duel-clock = Solo cuenta el tiempo de reflexión. Al salir se pausa el encuentro. El progreso se guarda en este navegador para este jugador.
+duel-flag = Derrota por tiempo
+duel-resigns = Abandono
+duel-limit = Tablas por límite de jugadas
+vintage-failure = Un motor Vintage no pudo calcular una respuesta legal. No se asignaron puntos.
+duel-discard = ¿Eliminar el torneo y sus partidas guardadas?
+duel-changed = Otra pestaña ha cambiado este torneo. Ábrelo de nuevo.
 results = Resultados
 
 ## Pairing and the connection

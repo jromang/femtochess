@@ -8,6 +8,26 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{Profile, Sound, Talk, Tutor};
 
+/// Only the pair measured together, independent of the installed ROMs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum VintageMachine {
+    Microchess,
+    Turochamp,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct VintageTurn {
+    pub machine: VintageMachine,
+    pub fen: String,
+    pub moves: String,
+    /// How much of the line was supplied before the machines took over.
+    pub opening_plies: u16,
+}
+
 /// What the board is asked whatever the game, and changes nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -208,6 +228,10 @@ pub enum Command {
     },
 
     // ---- Trials: one position at a time, each under a number ----
+    VintageTurn(VintageTurn),
+    VintageStatus {
+        ticket: u32,
+    },
     /// Looks at a position while the game is paused, in place of the trial before.
     Explore {
         trial: Option<u32>,

@@ -356,6 +356,18 @@ dialog {
   width: min(100%, 220px);
   margin: 0 auto 0.8rem;
 }
+.photo-preview {
+  display: block;
+  width: min(100%, 400px);
+  margin: 0 auto;
+  cursor: crosshair;
+}
+.mini-board.photo-result {
+  width: min(100%, 360px);
+}
+.photo-result .selected {
+  box-shadow: inset 0 0 0 3px #da7500;
+}
 .puzzle-card {
   min-width: 0;
   text-align: center;

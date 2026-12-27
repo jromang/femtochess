@@ -76,6 +76,7 @@ path = [
     "crates/web/assets/pgn.js",
     "crates/web/assets/position.js",
     "crates/web/assets/puzzles.js",
+    "crates/web/assets/recognition.js",
     "crates/web/assets/repertoire.js",
     "crates/web/assets/review.js",
     "crates/web/assets/roms.d.ts",

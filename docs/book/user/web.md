@@ -43,6 +43,12 @@ In a paired browser, open a local game and choose **Play by keyboard**. Confirm 
 
 While **Keyboard input** is shown, moving the pieces on a connected board has no effect on the game. Set up the position shown on screen, then choose **Return to board** and confirm. If the pieces do not match, correct them and try again. Spectators cannot take control. Keyboard play is unavailable for online games.
 
+### Import a photographed diagram
+
+Choose **Analyse → Import a diagram** and select a JPEG or PNG of a printed chess diagram. Use a straight, well-lit view. If the image has margins, mark the four board corners clockwise from the top left. Choose **Preview**. The browser compares the diagram with the built-in piece shapes. The photo stays on your phone or computer.
+
+Check every square, especially those marked in orange. Different fonts, shadows and grid lines can cause mistakes. If Black is at the bottom, choose **Flip** to change the coordinates. Select a square, pick the right piece or an empty square and confirm. **Open editor** creates an editable position with White to move and no assumed castling or en passant rights. Check these settings before using the position. The import itself does not change the live game.
+
 ## Check the board and download a report
 
 Open **Settings → Diagnostics** in a paired browser. The connection and sensor readings follow the board while the page is open. If a Certabo is learning its pieces, set up the starting position and place any spare queens on d3 and d6. Wait for the instructions to disappear before starting play.

@@ -18,6 +18,7 @@ import { t } from "../locale.js";
 import { castlingOptions, corrections, enPassantOptions, fullFen, paint } from "../position.js";
 import { navigate, showBoard, underway } from "../router.js";
 import { game as live, store } from "../store.js";
+import { photograph } from "./photograph.js";
 import { puzzleEditor } from "./puzzles.js";
 import { sendPosition } from "./setup.js";
 import { exploreVariations } from "./variations.js";
@@ -137,6 +138,7 @@ class PositionEditor {
             this.fen,
             this.error,
             this.tools(),
+            button(t("photo-import"), () => photograph((fen) => this.edit(fen, " "))),
             this.setup,
             row(this.read, this.compare, this.resume),
             this.sensor,

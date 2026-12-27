@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 
 from club import club
 from keyboard import keyboard_game
+from photograph import photograph
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 from speech import announcements
 from study_smoke import (
@@ -657,6 +658,7 @@ if __name__ == "__main__":
             variations(browser)
             personal_openings(browser)
             diagrams(browser)
+            photograph(browser)
             updates(browser)
             inventory(browser)
             playing_profiles(browser)

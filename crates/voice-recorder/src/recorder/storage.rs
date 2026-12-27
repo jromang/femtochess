@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 use femtochess_bounded::read_whole;
 use femtochess_i18n::Language;
+use femtochess_voice_commands::resample;
 use log::warn;
 use serde_json::{Value, json};
 
 use super::Config;
 use crate::lines::{Kind, LISTS, Line, Script, slug};
-use crate::sound::{LONGEST_FILE, RATE, flac, resample, unflac};
+use crate::sound::{LONGEST_FILE, RATE, flac, unflac};
 use crate::zip::{OVERHEAD, Zip};
 
 /// The forum takes 10 MB a file.

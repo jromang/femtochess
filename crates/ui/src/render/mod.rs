@@ -13,7 +13,7 @@ mod voice;
 use std::rc::Rc;
 
 use femtochess_ui_model::{
-    Action, Choice, RowSide, TrainingChoice, View, VintageItem, VintageRow, VintageScreen,
+    Action, Choice, Command, RowSide, TrainingChoice, View, VintageItem, VintageRow, VintageScreen,
 };
 use slint::{Model as _, ModelRc, SharedString, VecModel};
 
@@ -78,6 +78,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
         }
         View::TimeZones(v) => fill(v, |data| d.set_time_zones(data), ScreenId::TimeZones),
         View::Rating(v) => fill(v, |data| d.set_rating(data), ScreenId::Rating),
+        View::Sayings(v) => fill(v, |data| d.set_sayings(data), ScreenId::Sayings),
         View::Voice(v) => {
             voice::show(d, v);
             ScreenId::Voice
@@ -140,18 +141,22 @@ impl From<&TrainingChoice> for ChoiceRowData {
 
 /// A bar's buttons, `main` the place of the one in blue.
 fn actions(actions: &[Action], main: Option<usize>) -> ModelRc<ActionData> {
-    labels(actions.iter().map(|action| action.label.as_str()), main)
+    let buttons = actions.iter().enumerate().map(|(i, action)| ActionData {
+        label: action.label.as_str().into(),
+        main: main == Some(i),
+        grave: action.command == Command::SureOfIt,
+    });
+    ModelRc::from(Rc::new(VecModel::from_iter(buttons)))
 }
 
+/// The same, of buttons that are known by their places alone.
 fn labels<'a>(labels: impl Iterator<Item = &'a str>, main: Option<usize>) -> ModelRc<ActionData> {
-    let buttons: Vec<ActionData> = labels
-        .enumerate()
-        .map(|(i, label)| ActionData {
-            label: label.into(),
-            main: main == Some(i),
-        })
-        .collect();
-    ModelRc::from(Rc::new(VecModel::from(buttons)))
+    let buttons = labels.enumerate().map(|(i, label)| ActionData {
+        label: label.into(),
+        main: main == Some(i),
+        grave: false,
+    });
+    ModelRc::from(Rc::new(VecModel::from_iter(buttons)))
 }
 
 /// The name of the tab chosen.

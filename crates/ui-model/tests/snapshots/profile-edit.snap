@@ -13,6 +13,7 @@ Settings(
                     Opponent,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Level",
@@ -22,6 +23,7 @@ Settings(
                     Level,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Clock",
@@ -31,6 +33,7 @@ Settings(
                     Clock,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Colour",
@@ -40,6 +43,7 @@ Settings(
                     Colour,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Tutor",
@@ -49,6 +53,7 @@ Settings(
                     Tutor,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Opening book",
@@ -58,6 +63,7 @@ Settings(
                     Book,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Save",
@@ -65,6 +71,7 @@ Settings(
                 hint: "",
                 command: SaveProfile,
                 enabled: true,
+                kind: Plain,
             },
         ],
     },

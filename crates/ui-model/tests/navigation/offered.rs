@@ -3,7 +3,8 @@
 use femtochess_core::preferences::{ColorChoice, Opponent, SoundLevel, Speak};
 use femtochess_core::shakmaty::Color;
 use femtochess_ui_model::{
-    Action, Command, Region, RowSide, TimeField, View, VintageItem, VintageTab, VoiceTouch,
+    Action, Command, Region, RowSide, TalkView, TimeField, View, VintageItem, VintageTab,
+    VoiceTouch,
 };
 
 const COLORS: [ColorChoice; 3] = [ColorChoice::White, ColorChoice::Random, ColorChoice::Black];
@@ -51,6 +52,15 @@ fn on_the_game(view: &View) -> Option<Vec<Command>> {
             }
             if v.rating.as_ref().is_some_and(|told| told.open) {
                 commands.push(C::AskWho);
+            }
+            if matches!(
+                v.talk,
+                TalkView::Button | TalkView::Offer(_) | TalkView::Missed { .. }
+            ) {
+                commands.push(C::Speak);
+            }
+            if matches!(v.talk, TalkView::Which { .. }) {
+                commands.extend(row(2, C::PickSaid));
             }
             if v.who.is_some() {
                 commands = vec![C::WhoPlayed(false), C::WhoPlayed(true), C::CloseWho];

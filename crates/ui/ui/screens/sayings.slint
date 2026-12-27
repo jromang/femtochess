@@ -1,0 +1,47 @@
+// Settings › Voice commands › What to say.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { TitleBar } from "../components/bars.slint";
+import { SettingsTouches } from "settings.slint";
+
+/// A heading, and what goes under it.
+export struct SayingData {
+    heading: string,
+    text: string,
+}
+
+export struct SayingsData {
+    title: string,
+    sayings: [SayingData],
+}
+
+export component SayingsScreen inherits VerticalLayout {
+    in property <SayingsData> sayings;
+    TitleBar {
+        title: root.sayings.title;
+        back => {
+            SettingsTouches.back();
+        }
+    }
+    VerticalLayout {
+        vertical-stretch: 1;
+        alignment: space-between;
+        padding-left: Space.wide;
+        padding-right: Space.wide;
+        padding-top: Space.small;
+        padding-bottom: Space.medium;
+        for saying in root.sayings.sayings: VerticalLayout {
+            Text {
+                text: saying.heading;
+                font-size: TextSize.body;
+                color: Theme.blue;
+            }
+            Text {
+                text: saying.text;
+                font-size: TextSize.body;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

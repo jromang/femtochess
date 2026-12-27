@@ -831,6 +831,39 @@ month-short-october = okt
 month-short-november = nov
 month-short-december = dec
 
+## The voice commands: what the player says, at a touch of the microphone, and their settings
+
+voice-commands = Spraakopdrachten
+voice-commands-not-yet = Nog niet in deze taal
+touch-to-speak = Tikken en spreken
+touch-to-speak-about = De microfoon luistert na elke tik
+after-femto = Na ‘Femto’
+always-listening = Luistert altijd
+later = Later
+voice-commands-off = Uit
+voice-commands-off-about = De microfoon blijft uit
+what-to-say = Wat u kunt zeggen
+say-a-move = Een zet
+say-letters = De letters, zekerder
+say-a-question = Een vraag
+say-an-order = Een opdracht
+touch-and-speak = Tikken en spreken
+listening = Ik luister
+may-say = ‘{ $one }’, ‘{ $two }’, ‘{ $three }’…
+not-understood = Niet begrepen
+try-radio = Probeer ‘{ $phrase }’, met de radiowoorden
+which-move = { $first } of { $second }?
+neither-move = Geen van beide
+said-words = ‘{ $phrase }’
+not-what-i-said = Nee, dat niet
+resign-sure = De partij opgeven?
+resign-yes = Ja, opgeven
+draw-sure = Remise?
+draw-yes = Ja, remise
+yes-or-no = Zeg ‘{ $yes }’ of ‘{ $no }’
+time-left = U hebt nog { $clock }
+queens = Uw dame: { $yours } · de andere: { $theirs }
+
 ## Settings › Lend your voice, and the voice recorder's screens
 
 voice-title = Uw stem uitlenen

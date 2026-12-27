@@ -33,7 +33,7 @@ type Failure = Box<dyn std::error::Error>;
 type Inputs = Vec<(&'static str, Vec<u8>)>;
 
 fn main() -> Result<(), Failure> {
-    let seeds: [(&str, Inputs); 17] = [
+    let seeds: [(&str, Inputs); 18] = [
         ("opening_tree", vec![("tree", opening_tree()?)]),
         ("puzzles", vec![("puzzles", puzzles()?)]),
         ("polyglot_book", vec![("book", book()?)]),
@@ -49,6 +49,7 @@ fn main() -> Result<(), Failure> {
         ("request_head", heads()),
         ("lichess_stream", texts(&LICHESS)),
         ("engine_lines", texts(&ENGINE)),
+        ("voice_network", vec![("two_words", network())]),
         ("voice_pack", vec![("voice", voice()?)]),
         ("voice_recording", vec![("tone", recording())]),
     ];
@@ -460,6 +461,11 @@ fn setup() -> Inputs {
 fn recording() -> Vec<u8> {
     let tone: Vec<f32> = (0..1600).map(|n| 0.3 * (n as f32 * 0.1).sin()).collect();
     femtochess_voice_recorder::sound::flac(&tone)
+}
+
+fn network() -> Vec<u8> {
+    let words = ["king", "queen"].map(str::to_string);
+    femtochess_test_support::Speech::new("en", words).network()
 }
 
 /// A quarter of a second of a tone, as two clips.

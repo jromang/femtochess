@@ -517,6 +517,52 @@ updates-downloading
 updates-ready
     CloseSettings: 9
     RestartToUpdate: 80
+spoken-turn
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Speak: 180
+    Undo: 16
+spoken-listening
+    StopSpeaking: 80
+spoken-heard
+    NotWhatISaid: 80
+spoken-which
+    PickSaid(0): 45
+    PickSaid(1): 45
+    StopSpeaking: 80
+spoken-which-piece
+    PickSaid(0): 45
+    PickSaid(1): 45
+    StopSpeaking: 80
+spoken-missed
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Speak: 180
+    Undo: 16
+spoken-resign
+    StopSpeaking: 36
+    SureOfIt: 44
+spoken-queens
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Speak: 180
+    Undo: 16
+spoken-with-a-board
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Speak: 9
+    Undo: 16
+spoken-settings
+    CloseSettings: 9
+    OpenWhatToSay: 80
+    SetVoiceCommands(Off): 60
+    SetVoiceCommands(Touch): 60
+spoken-what-to-say
+    CloseSettings: 9
 home-no-board
     Analyse: 40
     OpenGames: 36

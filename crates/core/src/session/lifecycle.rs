@@ -247,6 +247,15 @@ impl Session {
 
     /// Takes back to the human's previous turn; the board must then be set back. Not online.
     pub fn undo(&mut self, now: Duration) -> Vec<Effect> {
+        self.undo_with(true, now)
+    }
+
+    /// The same for a player who moves without an e-board: there are no pieces to set back.
+    pub fn undo_without_board(&mut self, now: Duration) -> Vec<Effect> {
+        self.undo_with(false, now)
+    }
+
+    fn undo_with(&mut self, board: bool, now: Duration) -> Vec<Effect> {
         if self.play.remote() || self.browser_opponent() {
             return Vec::new();
         }
@@ -262,7 +271,41 @@ impl Session {
         // Before the game goes on: a replay says its next move once the board is right.
         self.play.sync = true;
         let mut effects = self.take_back(plies, now);
+        if !board {
+            self.show(self.expected_board());
+        }
         effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
+    /// Takes back the player's move that the opponent has not answered: they said another one, and
+    /// were misheard. No help to them, unlike [`Session::undo`].
+    pub fn unhear(&mut self, now: Duration) -> Vec<Effect> {
+        if self.play.phase != Phase::EngineThinking || self.play.remote() {
+            return Vec::new();
+        }
+        let aids = self.play.aids;
+        let effects = self.undo_without_board(now);
+        self.play.aids = aids;
+        effects
+    }
+
+    /// The player gives up a local game.
+    pub fn resign(&mut self, now: Duration) -> Vec<Effect> {
+        self.end_by_player(Some(!self.play.human), now)
+    }
+
+    /// The player has the local game drawn, as with the two kings in the centre of an e-board.
+    pub fn agree_draw(&mut self, now: Duration) -> Vec<Effect> {
+        self.end_by_player(None, now)
+    }
+
+    fn end_by_player(&mut self, winner: Option<Color>, now: Duration) -> Vec<Effect> {
+        let local = !self.play.remote() && !self.replaying() && !self.watching();
+        if !local || self.pending.is_some() || !self.play.playing() {
+            return Vec::new();
+        }
+        let effects = self.declare(winner, now);
         self.flush(effects)
     }
 

@@ -18,15 +18,11 @@ use femtochess_ui_model::{Command, Language, Power, View};
 use femtochess_voice_recorder::{Config, Recorder};
 use log::{info, warn};
 
-use crate::audio::{Codec, Microphones, RATE, Speaker};
+use crate::audio::{Codec, GAIN, Microphones, RATE, Speaker, voice};
 use crate::board::Board;
 use crate::display::Display;
 use crate::interface::{Interface, Program};
 use crate::{Error, SD, tasks};
-
-/// The microphones' gain, in dB: about the factory firmware's (27 to 33). A voice at 40 cm is
-/// then some 40 dB over the room, with 7 dB to spare at its loudest (measured, #104).
-const GAIN: f32 = 30.0;
 
 /// Whether this start is the recorder's: asked for once, so that a power cut, or anything that
 /// goes wrong, starts the application again.
@@ -62,8 +58,7 @@ impl Program for Recording {
         for block in self.microphones.blocks.try_iter() {
             // What a recording heard again sounds like is not a voice.
             if !self.mixer.busy() {
-                // MIC2, a little quieter than MIC1 (2 dB, measured).
-                let voice: Vec<f32> = block.iter().map(|f| f[1] as f32 / 2f32.powi(31)).collect();
+                let voice: Vec<f32> = block.iter().map(voice).collect();
                 now.sound(&voice, self.started.elapsed());
             }
         }
@@ -102,7 +97,7 @@ pub(crate) fn run(
     language: Language,
 ) -> Result<Power, Error> {
     let bus = board.i2c().ok_or("no I2C bus")?;
-    let microphones = Microphones::start(&codec, bus, GAIN)?;
+    let microphones = Microphones::start(bus)?;
     let mut speaker = Speaker::start(codec, board.amplifier())?;
     let (mixer, playback) = mixer();
     speaker.play(Box::new(playback));

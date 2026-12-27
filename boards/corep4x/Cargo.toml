@@ -147,6 +147,7 @@ femtochess-ui-model = { path = "../../crates/ui-model" }
 # Where the releases come from (#58).
 femtochess-update = { path = "../../crates/update" }
 # "Lend your voice" (src/recorder.rs, #104).
+femtochess-voice-commands = { path = "../../crates/voice-commands" }
 femtochess-voice-recorder = { path = "../../crates/voice-recorder" }
 # The emulator's check of it alone: the application has its own.
 femtochess-web = { path = "../../crates/web", optional = true }
@@ -170,6 +171,10 @@ opt-level = 3
 
 # Gaia's search is its strength: speed over size there too.
 [profile.release.package.gaiachess]
+opt-level = 3
+
+# The player waits for the phrase understood.
+[profile.release.package.femtochess-voice-commands]
 opt-level = 3
 
 # The vintage CPU dispatch loops run millions of times per second.

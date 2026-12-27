@@ -1,6 +1,5 @@
 //! A paired browser can supply moves for one local game. A returning board is observed
 //! until its pieces agree with that game and the player explicitly hands control back.
-use femtochess_core::board::{Orientation, board_from_codes};
 use femtochess_core::commands::Mode;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Move, Position, san::SanPlus, uci::UciMove};
@@ -58,11 +57,7 @@ impl App {
             .pieces()
             .copied()
             .ok_or(WebError::BoardDisconnected)?;
-        let orientation = match reading {
-            Reading::Physical => self.session.orientation(),
-            Reading::Logical => Orientation::WhiteBottom,
-        };
-        if board_from_codes(&codes, orientation) != self.session.expected_board() {
+        if self.seen(&codes, reading) != self.session.expected_board() {
             return Err(WebError::BoardMismatch);
         }
         self.web.input = Input::Board;

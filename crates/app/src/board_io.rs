@@ -4,11 +4,12 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
+use femtochess_core::board::{Orientation, board_from_codes};
 use femtochess_core::eboard::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::movedetect::Correction;
 use femtochess_core::session::{Phase, Session};
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position, Square};
+use femtochess_core::shakmaty::{Board, CastlingMode, Chess, Color, Move, Position, Square};
 use femtochess_eboard_proto::{Field, PieceCode};
 use femtochess_ui_model::{HostEvent, LinkStatus};
 use log::{info, warn};
@@ -224,9 +225,12 @@ impl App {
                 BoardEvent::LogicalPieces(codes) => {
                     self.follow_pieces(&codes, Reading::Logical);
                 }
-                BoardEvent::Connected { trademark } => self.board.connected(trademark),
+                BoardEvent::Connected { trademark } => {
+                    self.board.connected(trademark);
+                    self.tell(HostEvent::BoardLink(true));
+                }
                 BoardEvent::Draw => {
-                    if self.keyboard_active() {
+                    if self.without_board() {
                         continue;
                     }
                     info!("board: draw declared");
@@ -236,7 +240,8 @@ impl App {
                 BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
                     self.board.lost(why, self.capabilities.eboard);
-                    if self.keyboard_active() {
+                    self.tell(HostEvent::BoardLink(false));
+                    if self.without_board() {
                         continue;
                     }
                     let effects = self.session.on_board_lost(self.now());
@@ -255,6 +260,14 @@ impl App {
         if self.keyboard_active() {
             return;
         }
+        // The pieces take the game up from the player's voice once they stand as it is.
+        if self.ui.led_by_voice(&self.session) {
+            let seen = self.seen(codes, reading);
+            if &seen != self.session.game().current().board() {
+                return;
+            }
+            self.tell(HostEvent::BoardAgrees);
+        }
         if self.ui.phone_mode()
             && let Some(phone) = self.phone.as_mut()
         {
@@ -269,12 +282,26 @@ impl App {
         self.run(effects);
     }
 
+    /// The pieces, as the game's sides face them.
+    pub(crate) fn seen(&self, codes: &[PieceCode; 64], reading: Reading) -> Board {
+        let orientation = match reading {
+            Reading::Physical => self.session.orientation(),
+            Reading::Logical => Orientation::WhiteBottom,
+        };
+        board_from_codes(codes, orientation)
+    }
+
+    /// The game goes on without the e-board: a browser's keyboard, or the player's voice, leads it.
+    fn without_board(&self) -> bool {
+        self.keyboard_active() || self.ui.led_by_voice(&self.session)
+    }
+
     /// The fields the board's lights should show, in the board's numbering, as PicoChess lights
     /// them: what a phone app asks (the Pegasus emulation's lights); else the squares to correct
     /// on a board shown wrong; else the engine's move to play; else the hint; a puzzle's, or an
     /// opening's line's, while one is on the board. None otherwise.
     pub fn board_lights(&self) -> Vec<Field> {
-        if self.keyboard_active() {
+        if self.without_board() {
             return Vec::new();
         }
         let squares: Vec<Square> = if let Some(phone) = self.ui.lit_by_phone() {
@@ -312,7 +339,7 @@ impl App {
             return;
         }
         self.board.light(self.board_lights());
-        if !self.keyboard_active() {
+        if !self.without_board() {
             self.board.ask_move(&self.session);
         }
     }

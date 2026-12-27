@@ -19,10 +19,10 @@ use femtochess_platform::{Capabilities, Recovery, TimeSource};
 use femtochess_puzzles::Puzzle;
 
 use crate::{
-    Applied, BookNews, BookRequest, CardVoice, Command, ComputerEvent, ComputerRequest, GamesNews,
-    GamesRequest, Language, LichessEvent, OnlineRequest, PlayingProfile, Power, RepertoireNews,
-    RepertoireRequest, TreeNews, TreeRequest, Ui, UpdateRequest, UpdateState, VintageModule,
-    WifiRequest, WifiState, tutor,
+    Aloud, Applied, BookNews, BookRequest, CardVoice, Command, ComputerEvent, ComputerRequest,
+    GamesNews, GamesRequest, Language, LichessEvent, Listening, OnlineRequest, PlayingProfile,
+    Power, RepertoireNews, RepertoireRequest, TreeNews, TreeRequest, Ui, UpdateRequest,
+    UpdateState, VintageModule, VoiceNews, WifiRequest, WifiState, tutor,
 };
 
 /// What happened, for the screens.
@@ -62,6 +62,12 @@ pub enum HostEvent {
     Engine(EngineNews),
     Network(NetworkNews),
     Update(UpdateNews),
+    /// Whether an e-board answers.
+    BoardLink(bool),
+    /// The e-board shows the game that the player's voice led ([`Ui::led_by_voice`]).
+    BoardAgrees,
+    /// The answers to [`HostEffect::Listen`].
+    Voice(VoiceNews),
     Phone(PhoneNews),
     Web(WebNews),
     Profiles(ProfileNews),
@@ -82,6 +88,8 @@ pub enum HostEvent {
 /// What the card and the build give the screens to choose from.
 #[derive(Debug)]
 pub enum Found {
+    /// The languages whose voice commands are on the card, by their codes.
+    VoiceCommands(Vec<String>),
     /// The opening books, as `books.ini` lists them.
     Books(Books),
     /// The voices, by their packs' names: the settings offer the language's.
@@ -253,6 +261,10 @@ pub enum HostEffect {
     KeepRating,
     /// Who played the game over changed: save it again.
     SaveAgain,
+    /// For the microphones: the answers are [`HostEvent::Voice`].
+    Listen(Listening),
+    /// Say with the voice what the player asked for.
+    SayAloud(Aloud),
     /// Say the tutor's verdict with the voice.
     Say(tutor::Said),
 }
@@ -266,6 +278,8 @@ impl From<Applied> for Vec<HostEffect> {
         effects.extend(applied.set_clock.map(HostEffect::SetClock));
         effects.extend(flag(applied.preferences_changed, HostEffect::Preferences));
         effects.extend(applied.effects.into_iter().map(HostEffect::Session));
+        effects.extend(applied.listening.map(HostEffect::Listen));
+        effects.extend(applied.aloud.map(HostEffect::SayAloud));
         effects.extend(applied.tree.map(HostEffect::ReadTree));
         effects.extend(applied.book.map(HostEffect::ReadBook));
         effects.extend(applied.puzzle.map(HostEffect::PickPuzzle));
@@ -356,6 +370,15 @@ impl Ui {
                 self.on_update_news(news, now);
                 Applied::default()
             }
+            HostEvent::BoardLink(there) => {
+                self.board_link(there);
+                Applied::default()
+            }
+            HostEvent::BoardAgrees => {
+                self.board_leads();
+                Applied::default()
+            }
+            HostEvent::Voice(news) => self.on_voice(session, news, now),
             HostEvent::Phone(news) => Applied {
                 effects: self.on_phone(session, news, now),
                 ..Applied::default()
@@ -412,6 +435,7 @@ impl Ui {
         applied.puzzles_changed = puzzles_changed;
         applied.tree = self.tutor_follow(session, now);
         let mut effects: Vec<HostEffect> = applied.into();
+        effects.extend(Vec::from(self.voice_follow(session, now)));
         effects.extend(self.tutor.take_said().into_iter().map(HostEffect::Say));
         self.rest(session, now);
         effects
@@ -419,6 +443,7 @@ impl Ui {
 
     pub(crate) fn found(&mut self, found: Found) {
         match found {
+            Found::VoiceCommands(languages) => self.spoken.set_languages(languages),
             Found::Books(books) => self.card.books = books,
             Found::Voices(voices) => self.card.voices = voices,
             Found::Vintages(vintages) => self.card.vintages = vintages,

@@ -34,6 +34,7 @@ mod clocks;
 pub mod diagnostics;
 mod engines;
 mod games;
+mod hearing;
 mod journal;
 mod kept;
 mod makers;
@@ -72,12 +73,12 @@ use std::time::Duration;
 use femtochess_audio::Level;
 use femtochess_core::eboard::{BoardEvent, BoardRequest};
 use femtochess_core::game::GameEnd;
-use femtochess_core::preferences;
+use femtochess_core::preferences::{self, Speak};
 use femtochess_core::session::{Effect, Session};
 use femtochess_lichess::service::Service as Lichess;
 use femtochess_platform::{
-    AudioOut, BleUart, Capabilities, Http, LocalNetwork, Part, Recovery, Secrets, Store, Threads,
-    Update, Uptime, WallClock, Wifi,
+    AudioOut, BleUart, Capabilities, Http, LocalNetwork, Microphone, Part, Recovery, Secrets,
+    Store, Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{Command, HostEvent, LinkStatus, Power, Ui};
@@ -88,6 +89,7 @@ use board_io::BoardIo;
 use clocks::Clocks;
 pub use engines::engine_limits;
 pub use femtochess_storage::{FolderFiles, FreeSpace, Storage};
+use hearing::Hearing;
 use journal::log_announcement;
 pub use makers::{EngineBuildError, MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
@@ -213,6 +215,8 @@ pub struct Parts {
     /// What the application asks of the e-board through its reader: the fields its lights show.
     pub board_requests: Option<Sender<BoardRequest>>,
     pub speaker: Option<OpenSpeaker>,
+    /// What hears the player's voice commands.
+    pub microphone: Option<Box<dyn Microphone>>,
     /// The Bluetooth LE peripheral for the Pegasus emulation, when it is on.
     pub phone: Option<Box<dyn BleUart>>,
     pub network: Option<Network>,
@@ -275,6 +279,7 @@ pub struct App {
     clocks: Clocks,
     threads: Arc<dyn Threads>,
     sound: Sound,
+    hearing: Hearing,
     board: BoardIo,
     /// The Pegasus emulation, when it is on.
     phone: Option<Phone>,
@@ -468,7 +473,12 @@ impl App {
                 Effect::Persist(kept) => self.records.persist(kept.as_ref()),
                 Effect::Announce(announcement) => {
                     log_announcement(&announcement);
-                    let speak = self.ui.preferences().speak;
+                    // Without an e-board, the player hears what was understood of them.
+                    let speak = if self.ui.led_by_voice(&self.session) {
+                        Speak::Both
+                    } else {
+                        self.ui.preferences().speak
+                    };
                     self.sound.announce(&announcement, speak);
                 }
             }
@@ -534,6 +544,7 @@ impl App {
         self.poll_player();
         self.show_time();
         self.follow_board();
+        self.hear();
         self.follow_engines();
         self.serve_phone();
         self.poll_web();

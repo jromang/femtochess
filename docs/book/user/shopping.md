@@ -13,7 +13,7 @@ You'll also need a **FAT32 or exFAT microSD card** and a reader, a **USB-C data 
 for installation and power, and the USB cable for your chessboard. My DGT board uses
 a USB-A to Mini-USB cable. The [CoreP4X](https://docs.m5stack.com/en/core/CoreP4X) also has a
 3.7 V battery input (MX1.25-2P).
-The speaker handles move announcements. Voice commands through the microphones are planned.
+The speaker handles move announcements. The microphones hear the voice commands.
 
 ## Why this particular board?
 

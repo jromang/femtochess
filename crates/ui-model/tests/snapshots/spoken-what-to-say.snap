@@ -1,0 +1,26 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Sayings(
+    SayingsView {
+        title: "What you can say",
+        sayings: [
+            (
+                "A move",
+                "knight f3 · Delta 4 · castles kingside",
+            ),
+            (
+                "The letters, safer",
+                "Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel",
+            ),
+            (
+                "A question",
+                "repeat · where is the queen? · how much time do I have?",
+            ),
+            (
+                "An order",
+                "hint · take back · draw · move now · I resign",
+            ),
+        ],
+    },
+)

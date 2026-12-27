@@ -101,6 +101,11 @@ impl Player {
         self.mixer.free_played();
     }
 
+    /// Stops at once what is queued and sounding.
+    pub fn hush(&mut self) {
+        self.mixer.clear();
+    }
+
     /// Plays `cue` at once over the sentence being said, else after what is queued.
     pub fn cue(&mut self, cue: Cue) {
         if let Some(samples) = self.cues.get(&cue) {

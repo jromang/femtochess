@@ -1,6 +1,6 @@
-//! The files that the releases 0.2.0 to 0.2.9 wrote (`released/`, made by their own code) are read
+//! The files that the releases 0.2.0 to 0.3.1 wrote (`released/`, made by their own code) are read
 //! with the same meaning. Each is named after the first release that wrote it so; the next one of
-//! its kind, or 0.2.9, is where it ends.
+//! its kind, or 0.3.1, is where it ends.
 
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use femtochess_core::interrupted::Interrupted;
 use femtochess_core::personal::Problem;
 use femtochess_core::preferences::{
     ColorChoice, Opponent, Preferences, SoundLevel, Speak, TimeFormat, TutorLevel, VintageSpeed,
-    WebTheme,
+    VoiceCommands, WebTheme,
 };
 use femtochess_core::session::Aids;
 use femtochess_core::{puzzle, repertoire};
@@ -76,6 +76,7 @@ fn chosen() -> Preferences {
         sound: SoundLevel::All,
         voice: Some("fr-siwis".into()),
         speak: Speak::Both,
+        voice_commands: VoiceCommands::Off,
         language: "fr".into(),
         web_theme: WebTheme::default(),
         book: Some("performance.bin".into()),
@@ -102,15 +103,20 @@ fn settings_are_read() {
         released!("settings-default-0.2.1"),
         released!("settings-default-0.2.2"),
         released!("settings-default-0.2.6"),
+        released!("settings-default-0.3.1"),
     ] {
         assert_eq!(settings(text), default);
     }
 
     // What a release did not know yet has its default.
+    let of_0_2_6 = Preferences {
+        voice_commands: default.voice_commands,
+        ..chosen()
+    };
     let of_0_2_2 = Preferences {
         maia_follows: None,
         custom_times: [None; 5],
-        ..chosen()
+        ..of_0_2_6.clone()
     };
     let of_0_2_1 = Preferences {
         vintage_module: "auto".into(),
@@ -123,7 +129,8 @@ fn settings_are_read() {
     assert_eq!(settings(released!("settings-0.2.0")), of_0_2_0);
     assert_eq!(settings(released!("settings-0.2.1")), of_0_2_1);
     assert_eq!(settings(released!("settings-0.2.2")), of_0_2_2);
-    assert_eq!(settings(released!("settings-0.2.6")), chosen());
+    assert_eq!(settings(released!("settings-0.2.6")), of_0_2_6);
+    assert_eq!(settings(released!("settings-0.3.1")), chosen());
 
     let escaped = Preferences {
         book: Some(r#"My "best" book.bin"#.into()),
@@ -131,6 +138,7 @@ fn settings_are_read() {
         ..default
     };
     assert_eq!(settings(released!("settings-escaped-0.2.9")), escaped);
+    assert_eq!(settings(released!("settings-escaped-0.3.1")), escaped);
 }
 
 /// The player's rating after three games.
@@ -289,14 +297,14 @@ fn interrupted_games_are_read() {
     same_game(&interrupted(released!("interrupted-set-up-0.2.0")), &set_up);
 }
 
-/// What is written is, to the byte, what 0.2.9 wrote: it is read by the releases, and passes from
+/// What is written is, to the byte, what 0.3.1 writes: it is read by the releases, and passes from
 /// one device to another through FemtoChess Web whichever has the newer release.
 #[test]
 fn the_files_written_are_those_of_the_last_release() {
-    assert_eq!(chosen().to_toml(), released!("settings-0.2.6"));
+    assert_eq!(chosen().to_toml(), released!("settings-0.3.1"));
     let default = Preferences::default();
-    assert_eq!(default.to_toml(), released!("settings-default-0.2.6"));
-    let escaped = released!("settings-escaped-0.2.9");
+    assert_eq!(default.to_toml(), released!("settings-default-0.3.1"));
+    let escaped = released!("settings-escaped-0.3.1");
     assert_eq!(settings(escaped).to_toml(), escaped);
     assert_eq!(rated().to_toml(), released!("rating-0.2.6"));
     assert_eq!(Estimate::default().to_toml(), released!("rating-new-0.2.6"));

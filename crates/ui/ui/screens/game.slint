@@ -3,6 +3,7 @@
 import { Theme, TextSize, Space } from "../theme.slint";
 import { ActionData } from "../types.slint";
 import { ActionBar, Rule } from "../components/bars.slint";
+import { TalkButton, TalkCorner, TalkData, TalkKind, TalkPanel, TalkTouches } from "talk.slint";
 
 export struct PlayerData {
     name: string,
@@ -38,6 +39,10 @@ export component GameScreen inherits VerticalLayout {
     in property <string> opponent-clock;
     in property <string> your-clock;
     in property <[ActionData]> actions;
+    in property <TalkData> talk;
+    in property <float> talk-level;
+    // The move, or what the voice commands have to say in its place.
+    property <bool> talks: root.talk.kind != TalkKind.absent && root.talk.kind != TalkKind.button && root.talk.kind != TalkKind.offer;
     Rectangle {
         height: 80px;
         HorizontalLayout {
@@ -72,41 +77,60 @@ export component GameScreen inherits VerticalLayout {
             y: parent.height - self.height;
         }
     }
-    VerticalLayout {
+    Rectangle {
         height: 215px;
-        alignment: center;
-        spacing: Space.close;
-        // Who played the last move: a long name (a vintage machine's) elided, as the news
-        // below.
-        HorizontalLayout {
-            padding-left: Space.large;
-            padding-right: Space.large;
-            Text {
-                text: root.game.caption;
-                font-size: TextSize.body;
-                color: Theme.muted;
-                horizontal-alignment: center;
-                overflow: elide;
+        // Touched anywhere, the move's place listens.
+        if root.talk.kind == TalkKind.offer: TouchArea {
+            clicked => {
+                TalkTouches.speak();
             }
         }
-        Text {
-            text: root.game.headline;
-            font-family: Theme.mono;
-            font-size: TextSize.move;
-            font-weight: 700;
-            color: Theme.text;
-            horizontal-alignment: center;
-        }
-        HorizontalLayout {
-            padding-left: Space.large;
-            padding-right: Space.large;
-            Text {
-                text: root.game.detail;
-                font-size: TextSize.body;
-                color: root.game.over ? Theme.amber : Theme.muted;
-                horizontal-alignment: center;
-                overflow: elide;
+        if !root.talks: VerticalLayout {
+            alignment: center;
+            spacing: Space.close;
+            // Who played the last move: a long name (a vintage machine's) elided, as the news
+            // below.
+            HorizontalLayout {
+                padding-left: Space.large;
+                padding-right: Space.large;
+                Text {
+                    text: root.game.caption;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
             }
+            Text {
+                text: root.game.headline;
+                font-family: Theme.mono;
+                font-size: root.talk.kind == TalkKind.offer ? TextSize.mark : TextSize.move;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            if root.talk.kind == TalkKind.offer: TalkButton {
+                label: root.talk.label;
+            }
+            if root.talk.kind != TalkKind.offer: HorizontalLayout {
+                padding-left: Space.large;
+                padding-right: Space.large;
+                Text {
+                    text: root.game.detail;
+                    font-size: TextSize.body;
+                    color: root.game.over ? Theme.amber : Theme.muted;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        if root.talk.kind == TalkKind.button: TalkCorner {
+            x: parent.width - self.width;
+            y: 0;
+        }
+        if root.talks: TalkPanel {
+            talk: root.talk;
+            level: root.talk-level;
         }
     }
     Rectangle {

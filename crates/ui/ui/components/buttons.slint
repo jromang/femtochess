@@ -162,6 +162,8 @@ export component BarButton inherits Rectangle {
     property <length> finger: root.dots ? 64px : 90px;
     // The one that matters now, in blue.
     in property <bool> main;
+    // What it does is not undone.
+    in property <bool> grave;
     min-width: max(root.finger, label.min-width + 2 * root.margin);
     preferred-width: max(root.finger, label.preferred-width + 2 * root.margin);
     background: touch.pressed ? Theme.surface-pressed : (root.main ? Theme.chosen : Theme.surface);
@@ -185,8 +187,8 @@ export component BarButton inherits Rectangle {
         text: root.dots ? "" : root.text;
         font-family: Theme.sans;
         font-size: TextSize.body;
-        font-weight: root.main ? 600 : 400;
-        color: root.main ? Theme.blue-text : Theme.text;
+        font-weight: root.main || root.grave ? 600 : 400;
+        color: root.main ? Theme.blue-text : (root.grave ? Theme.coral : Theme.text);
         horizontal-alignment: center;
         vertical-alignment: center;
         wrap: word-wrap;

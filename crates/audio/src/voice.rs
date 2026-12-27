@@ -124,6 +124,13 @@ pub fn move_clips(before: &Chess, m: Move) -> Vec<String> {
         .collect()
 }
 
+/// The clips of a piece and where it stands: "Queen d1". A pawn has no name of its own.
+pub fn piece_clips(role: Role, on: Square) -> Vec<String> {
+    let name = (role != Role::Pawn).then(|| format!("piece.{}", role.upper_char()));
+    let place = format!("{}.end", square(on));
+    name.into_iter().chain([place]).collect()
+}
+
 /// The clips of a game's end: "Black resigns. White wins.", "Stalemate.", "Draw."; nothing for
 /// an aborted game.
 pub fn end_clips(end: GameEnd) -> Vec<String> {

@@ -1,0 +1,66 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Settings(
+    SettingsView {
+        title: "Voice commands",
+        rows: [
+            SettingsRow {
+                label: "Touch to speak",
+                value: "It listens at each touch",
+                hint: "",
+                command: SetVoiceCommands(
+                    Touch,
+                ),
+                enabled: true,
+                kind: Choice(
+                    true,
+                ),
+            },
+            SettingsRow {
+                label: "After \"Femto\"",
+                value: "Later",
+                hint: "",
+                command: SetVoiceCommands(
+                    Touch,
+                ),
+                enabled: false,
+                kind: Choice(
+                    false,
+                ),
+            },
+            SettingsRow {
+                label: "Always listening",
+                value: "Later",
+                hint: "",
+                command: SetVoiceCommands(
+                    Touch,
+                ),
+                enabled: false,
+                kind: Choice(
+                    false,
+                ),
+            },
+            SettingsRow {
+                label: "Off",
+                value: "The microphone stays off",
+                hint: "",
+                command: SetVoiceCommands(
+                    Off,
+                ),
+                enabled: true,
+                kind: Choice(
+                    false,
+                ),
+            },
+            SettingsRow {
+                label: "What you can say",
+                value: "",
+                hint: "",
+                command: OpenWhatToSay,
+                enabled: true,
+                kind: Link,
+            },
+        ],
+    },
+)

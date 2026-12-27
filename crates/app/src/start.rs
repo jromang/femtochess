@@ -24,6 +24,7 @@ use crate::board_io::BoardIo;
 use crate::card::{self, OpenFiles};
 use crate::clocks::Clocks;
 use crate::engines::Engines;
+use crate::hearing::Hearing;
 use crate::kept::Reading;
 use crate::phone::Phone;
 use crate::records::{Keeps, Records};
@@ -77,12 +78,10 @@ impl App {
         let mut prefs = read_preferences(&mut player_files, &mut config.overrides, &voices);
 
         let forced = &config.overrides;
-        let voice = match forced.voice.clone() {
-            Some(voice) => VoiceChoice::Forced(voice),
-            None => VoiceChoice::Preferred,
-        };
+        let voice = VoiceChoice::of(forced);
         let speaker = parts.speaker.filter(|_| capabilities.audio_out);
         let sound = Sound::open(speaker, prefs.sound, forced.sounds, voice, &threads);
+        let hearing = Hearing::new(parts.microphone, &capabilities, &threads);
         let phone = parts.phone.filter(|_| capabilities.ble).map(Phone::new);
         let events = parts.board.filter(|_| capabilities.eboard);
         let board = BoardIo::new(events, parts.board_requests, config.link_status.clone());
@@ -118,11 +117,8 @@ impl App {
         screens.tell(HostEvent::Time { utc, source });
         let mut records = player_files.records(parts.store, scripted, capabilities.card);
         let card = furnish(&mut screens, &mut records, &mut player_files);
-        screens.tell(HostEvent::Found(Found::Voices(told(&voices))));
-        // The language forced for this run, the voice following it.
-        if let Some(language) = config.overrides.language {
-            screens.tell(HostEvent::Found(Found::Language(language)));
-        }
+        let understood = hearing.languages(records.files());
+        tell_languages(&mut screens, &voices, understood, &config.overrides);
         let mut offered =
             rom_cache::vintages(&files, config.rom_directory, scripted, |checked, total| {
                 progress(BootStage::Roms { checked, total }, lang);
@@ -145,6 +141,7 @@ impl App {
             board,
             phone,
             sound,
+            hearing,
             records,
             player_change: None,
             archive: crate::diagnostics::Archive::default(),
@@ -393,6 +390,21 @@ fn furnish(screens: &mut Screens, records: &mut Records, player_files: &mut Read
     info!("opening books: {}", books.len());
     screens.tell(HostEvent::Found(Found::Books(books)));
     OpenFiles::new(tree, puzzles)
+}
+
+/// What the card says, and understands, and the language `forced` for this run, which the voice
+/// follows.
+fn tell_languages(
+    screens: &mut Screens,
+    voices: &Voices,
+    understood: Vec<String>,
+    forced: &Overrides,
+) {
+    screens.tell(HostEvent::Found(Found::Voices(told(voices))));
+    screens.tell(HostEvent::Found(Found::VoiceCommands(understood)));
+    if let Some(language) = forced.language {
+        screens.tell(HostEvent::Found(Found::Language(language)));
+    }
 }
 
 /// The voices on the card, by their packs' names, for the settings.

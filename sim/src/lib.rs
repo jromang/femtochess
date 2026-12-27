@@ -26,6 +26,7 @@ mod error;
 mod host;
 mod links;
 mod localnet;
+pub mod microphone;
 mod net;
 pub mod picture;
 mod script;

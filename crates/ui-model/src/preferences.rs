@@ -26,6 +26,9 @@ impl Ui {
                 }
                 std::mem::replace(&mut prefs.tutor, level) != level
             }
+            PreferenceCommand::SetVoiceCommands(when) => {
+                std::mem::replace(&mut prefs.voice_commands, when) != when
+            }
             PreferenceCommand::SetSound(level) => {
                 std::mem::replace(&mut prefs.sound, level) != level
             }

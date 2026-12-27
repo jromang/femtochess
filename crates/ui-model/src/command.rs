@@ -4,7 +4,9 @@
 //! something is done with it.
 
 use femtochess_core::commands::Mode;
-use femtochess_core::preferences::{ColorChoice, Opponent, SoundLevel, Speak, TutorLevel};
+use femtochess_core::preferences::{
+    ColorChoice, Opponent, SoundLevel, Speak, TutorLevel, VoiceCommands,
+};
 use femtochess_core::shakmaty::Color;
 use femtochess_core::zones::Region;
 use femtochess_platform::Part;
@@ -126,6 +128,9 @@ commands! {
         OpenTutor,
         /// Settings › Updates (#58).
         OpenUpdates,
+        /// Settings › Voice commands (#104), and what to say, over it.
+        OpenVoiceCommands,
+        OpenWhatToSay,
         /// Settings › Lend your voice (#104); its blue button restarts the board in the recorder,
         /// whose touches are the others.
         OpenVoiceRecorder,
@@ -184,6 +189,20 @@ commands! {
         CloseAnalysis,
         /// The tutor's screen: the move stays as it is (its Take back is [`Command::Undo`]).
         KeepMove,
+    }
+
+    /// The voice commands, on the game's screen.
+    Talk: TalkCommand {
+        /// The microphone's button: it listens for a move or an order.
+        Speak needs Microphone,
+        /// It stops, and what was asked is left without an answer.
+        StopSpeaking,
+        /// The move played is not the one said: it is taken back.
+        NotWhatISaid,
+        /// Which of the two moves asked about was said.
+        PickSaid(which: usize),
+        /// Yes, the game ends.
+        SureOfIt,
     }
 
     /// The New game screen, while it is open.
@@ -326,6 +345,7 @@ commands! {
         /// Says a sample move with the voice chosen.
         TryVoice needs AudioOut,
         SetTutor(level: TutorLevel),
+        SetVoiceCommands(when: VoiceCommands),
         /// The settings' row: the next mode.
         NextMode,
         /// Maia takes a human's time, or answers at once.

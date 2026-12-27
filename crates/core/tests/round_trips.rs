@@ -11,7 +11,7 @@ use femtochess_core::game::Game;
 use femtochess_core::interrupted::Interrupted;
 use femtochess_core::preferences::{
     ColorChoice, Opponent, Preferences, SoundLevel, Speak, TimeFormat, TutorLevel, VINTAGE,
-    VintageSpeed,
+    VintageSpeed, VoiceCommands,
 };
 use femtochess_core::session::Aids;
 use femtochess_core::{puzzle, repertoire};
@@ -132,6 +132,7 @@ prop_compose! {
         sound in select(vec![SoundLevel::Off, SoundLevel::Essential, SoundLevel::All]),
         voice in option::of(name()),
         speak in select(vec![Speak::Opponent, Speak::Both]),
+        voice_commands in select(vec![VoiceCommands::Off, VoiceCommands::Touch]),
         online_rated: bool,
         ai_level in 1_u8..=8,
         time_zone in select(vec!["Europe/Paris", "America/New_York", "Asia/Kolkata"]),
@@ -143,7 +144,7 @@ prop_compose! {
         rest in games(),
     ) -> Preferences {
         Preferences {
-            sound, voice, speak, online_rated, ai_level, time_zone: time_zone.into(),
+            sound, voice, speak, voice_commands, online_rated, ai_level, time_zone: time_zone.into(),
             clock_at_rest, screen_off, time_in_bar, time_format, language, ..rest
         }
     }

@@ -13,6 +13,7 @@ Settings(
                     Off,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Your mistakes",
@@ -22,6 +23,7 @@ Settings(
                     Mistakes,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Mistakes and players",
@@ -31,6 +33,7 @@ Settings(
                     Players,
                 ),
                 enabled: true,
+                kind: Plain,
             },
         ],
     },

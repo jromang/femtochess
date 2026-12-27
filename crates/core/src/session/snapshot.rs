@@ -90,7 +90,8 @@ impl Session {
         self.link == Link::Lost
     }
 
-    /// The paired keyboard supplies a complete position, including the engine's reply.
+    /// The paired keyboard, or the player's voice, supplies a complete position, including the
+    /// engine's reply.
     /// Physical setup gestures and automatic takebacks are never inferred from typed moves.
     pub fn keyboard_position(&mut self, played: Option<Move>, now: Duration) -> Vec<Effect> {
         if self.remote()
@@ -119,11 +120,16 @@ impl Session {
             }
             self.announce(Announcement::BoardBack);
         }
-        self.codes = Some(board::codes_from_board(&board, self.field_orientation()));
-        self.actual = Some(board.clone());
-        self.command = None;
+        self.show(board.clone());
         let effects = self.on_actual(&board, now);
         self.flush(effects)
+    }
+
+    /// Takes `board` for what an e-board would show.
+    pub(super) fn show(&mut self, board: Board) {
+        self.codes = Some(board::codes_from_board(&board, self.field_orientation()));
+        self.actual = Some(board);
+        self.command = None;
     }
 
     /// The first snapshot since the link came back: the game goes on from what the board shows.

@@ -11,6 +11,7 @@ Settings(
                 hint: "Tap to cancel",
                 command: CancelPairing,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "This board only",
@@ -20,6 +21,7 @@ Settings(
                     None,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Study PC",
@@ -31,6 +33,7 @@ Settings(
                     ),
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Search again",
@@ -38,6 +41,7 @@ Settings(
                 hint: "",
                 command: FindComputers,
                 enabled: true,
+                kind: Plain,
             },
         ],
     },

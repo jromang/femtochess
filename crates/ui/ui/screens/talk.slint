@@ -1,0 +1,217 @@
+// The voice commands on the game's screen (mockup "Commandes vocales : toucher pour parler"): the
+// microphone's button under the move, and what takes the move's place while it listens or asks.
+
+import { Theme, TextSize, Space, Radius, Line } from "../theme.slint";
+
+export enum TalkKind {
+    // Nothing listens.
+    absent,
+    // The microphone alone, in the corner.
+    button,
+    // Its button under the move.
+    offer,
+    listening,
+    // Which of two moves.
+    which,
+    // Whether the player means it.
+    sure,
+    missed,
+}
+
+export struct TalkData {
+    kind: TalkKind,
+    title: string,
+    hint: string,
+    // The button's.
+    label: string,
+    first: string,
+    first-written: string,
+    second: string,
+    second-written: string,
+}
+
+export global TalkTouches {
+    callback speak();
+    callback pick(int);
+}
+
+component Microphone inherits Image {
+    width: 36px;
+    height: 36px;
+    source: @image-url("../icons/microphone.svg");
+    colorize: Theme.blue;
+}
+
+/// The microphone and what a touch does: the whole of the move's place is touched, not it alone.
+export component TalkButton inherits HorizontalLayout {
+    in property <string> label;
+    alignment: center;
+    Rectangle {
+        height: 52px;
+        border-radius: self.height / 2;
+        background: Theme.chosen;
+        HorizontalLayout {
+            padding-left: Space.large;
+            padding-right: Space.wide;
+            spacing: Space.small;
+            VerticalLayout {
+                alignment: center;
+                Microphone { }
+            }
+            Text {
+                text: root.label;
+                font-size: TextSize.body;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+/// The microphone alone.
+export component TalkCorner inherits Rectangle {
+    width: 64px;
+    height: 64px;
+    border-radius: self.height / 2;
+    background: touch.pressed ? Theme.surface-pressed : transparent;
+    Microphone { }
+    touch := TouchArea {
+        clicked => {
+            TalkTouches.speak();
+        }
+    }
+}
+
+component Title inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> asks: true;
+    alignment: center;
+    spacing: Space.medium;
+    if root.asks: VerticalLayout {
+        alignment: center;
+        Microphone { }
+    }
+    Text {
+        text: root.text;
+        font-size: TextSize.title;
+        font-weight: 700;
+        color: root.asks ? Theme.text : Theme.coral;
+        vertical-alignment: center;
+    }
+}
+
+component Hint inherits HorizontalLayout {
+    in property <string> text;
+    padding-left: Space.large;
+    padding-right: Space.large;
+    Text {
+        text: root.text;
+        font-size: TextSize.body;
+        color: Theme.muted;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+}
+
+/// The voice, as it comes.
+component Wave inherits HorizontalLayout {
+    in property <float> level;
+    height: 72px;
+    alignment: center;
+    spacing: Space.tight;
+    for part in [0.15, 0.25, 0.45, 0.7, 0.9, 0.6, 1.0, 0.8, 0.95, 0.65, 0.4, 0.55, 0.3, 0.2, 0.12]: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 6px;
+            height: max(8px, 72px * part * clamp(root.level, 0, 1));
+            border-radius: Radius.bar;
+            background: Theme.blue;
+        }
+    }
+}
+
+component MoveCard inherits Rectangle {
+    in property <string> text;
+    in property <string> written;
+    callback clicked();
+    // As wide as the other, whatever they say.
+    preferred-width: 200px;
+    horizontal-stretch: 1;
+    border-radius: Radius.control;
+    border-width: Line.border;
+    border-color: Theme.blue;
+    background: touch.pressed ? Theme.surface-pressed : Theme.surface;
+    VerticalLayout {
+        alignment: center;
+        Text {
+            text: root.text;
+            font-size: TextSize.program;
+            font-weight: 700;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.written;
+            font-family: Theme.mono;
+            font-size: TextSize.lead;
+            color: Theme.muted;
+            horizontal-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// In the move's place.
+export component TalkPanel inherits Rectangle {
+    in property <TalkData> talk;
+    in property <float> level;
+    background: root.talk.kind == TalkKind.missed ? transparent : Theme.blue-ground;
+    // Touched anywhere, it listens again.
+    if root.talk.kind == TalkKind.missed: TouchArea {
+        clicked => {
+            TalkTouches.speak();
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: Space.small;
+        Title {
+            text: root.talk.title;
+            asks: root.talk.kind != TalkKind.missed;
+        }
+        if root.talk.kind == TalkKind.listening: Wave {
+            level: root.level;
+        }
+        if root.talk.kind != TalkKind.which: Hint {
+            text: root.talk.hint;
+        }
+        if root.talk.kind == TalkKind.missed: TalkButton {
+            label: root.talk.label;
+        }
+        if root.talk.kind == TalkKind.which: HorizontalLayout {
+            height: 124px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            spacing: Space.medium;
+            MoveCard {
+                text: root.talk.first;
+                written: root.talk.first-written;
+                clicked => {
+                    TalkTouches.pick(0);
+                }
+            }
+            MoveCard {
+                text: root.talk.second;
+                written: root.talk.second-written;
+                clicked => {
+                    TalkTouches.pick(1);
+                }
+            }
+        }
+    }
+}

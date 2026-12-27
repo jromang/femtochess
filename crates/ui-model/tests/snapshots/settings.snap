@@ -11,6 +11,7 @@ Settings(
                 hint: "",
                 command: OpenLanguages,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Voice",
@@ -18,6 +19,7 @@ Settings(
                 hint: "",
                 command: OpenVoices,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Sound and voice",
@@ -25,6 +27,7 @@ Settings(
                 hint: "",
                 command: OpenSoundSettings,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Maia's thinking time",
@@ -32,6 +35,7 @@ Settings(
                 hint: "",
                 command: ToggleHumanTime,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Opening book",
@@ -39,6 +43,7 @@ Settings(
                 hint: "",
                 command: OpenBooks,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Wi-Fi",
@@ -46,6 +51,7 @@ Settings(
                 hint: "",
                 command: OpenWifi,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "FemtoChess Web",
@@ -53,6 +59,7 @@ Settings(
                 hint: "",
                 command: OpenWeb,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Lichess",
@@ -60,6 +67,7 @@ Settings(
                 hint: "",
                 command: OpenLichessAccount,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Date and time",
@@ -67,6 +75,7 @@ Settings(
                 hint: "",
                 command: OpenDateTime,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Mode",
@@ -74,6 +83,7 @@ Settings(
                 hint: "",
                 command: NextMode,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Your rating",
@@ -81,6 +91,7 @@ Settings(
                 hint: "",
                 command: OpenRating,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Tutor",
@@ -88,6 +99,7 @@ Settings(
                 hint: "",
                 command: OpenTutor,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Computer engine",
@@ -95,6 +107,7 @@ Settings(
                 hint: "",
                 command: OpenComputers,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Vintage machines",
@@ -102,6 +115,7 @@ Settings(
                 hint: "",
                 command: NextVintageSpeed,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Playing profiles",
@@ -109,6 +123,15 @@ Settings(
                 hint: "",
                 command: OpenProfiles,
                 enabled: true,
+                kind: Plain,
+            },
+            SettingsRow {
+                label: "Voice commands",
+                value: "Not in this language yet",
+                hint: "",
+                command: OpenVoiceCommands,
+                enabled: false,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Lend your voice",
@@ -116,6 +139,7 @@ Settings(
                 hint: "",
                 command: OpenVoiceRecorder,
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Updates",
@@ -123,6 +147,7 @@ Settings(
                 hint: "",
                 command: OpenUpdates,
                 enabled: true,
+                kind: Plain,
             },
         ],
     },

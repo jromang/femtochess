@@ -13,6 +13,7 @@ Settings(
                     En,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Français",
@@ -22,6 +23,7 @@ Settings(
                     Fr,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Deutsch",
@@ -31,6 +33,7 @@ Settings(
                     De,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Nederlands",
@@ -40,6 +43,7 @@ Settings(
                     Nl,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Español",
@@ -49,6 +53,7 @@ Settings(
                     Es,
                 ),
                 enabled: true,
+                kind: Plain,
             },
             SettingsRow {
                 label: "Italiano",
@@ -58,6 +63,7 @@ Settings(
                     It,
                 ),
                 enabled: true,
+                kind: Plain,
             },
         ],
     },

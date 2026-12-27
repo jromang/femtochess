@@ -19,6 +19,7 @@ mod support;
 mod tutor;
 mod updates;
 mod vintage;
+mod voice_commands;
 mod web;
 mod web_keyboard;
 mod web_opponent;

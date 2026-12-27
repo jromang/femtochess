@@ -88,6 +88,7 @@ fn round_trips() {
         sound: SoundLevel::All,
         voice: Some("fr-f".into()),
         speak: Speak::Both,
+        voice_commands: VoiceCommands::Off,
         language: "fr".into(),
         book: Some("performance.bin".into()),
         human_time: false,

@@ -169,6 +169,11 @@ impl Build {
             // services'), which it holds up while it decodes a sentence (some 0.2 s), so that a
             // search does not hold the voice up.
             ThreadClass::Voice => Settings::new(c"voice", SECOND, 6, 96 * KB, PSRAM),
+            // A phrase's spectrum (10 KB on the stack), the network's int8 kernels, shakmaty's lists of
+            // legal moves. Above the engines: the player waits for it, a tenth of a second or two.
+            ThreadClass::VoiceCommands => {
+                Settings::new(c"voice-commands", SECOND, 6, 32 * KB, PSRAM)
+            }
             // A manifest's Ed25519 signature and its JSON, each file streamed to the card with its
             // SHA-256, over HTTPS (mbedTLS's handshake, some 6 KB more). Under esp-emu, over plain
             // HTTP, 12.8 KB of 16 KB were used (#58); twice that.

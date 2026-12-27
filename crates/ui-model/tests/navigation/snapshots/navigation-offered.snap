@@ -330,3 +330,46 @@ updates-downloading: Updates
 updates-ready: Updates
   → Settings · OpenLanguages: CloseSettings
   → stays [install]: RestartToUpdate
+spoken-turn: Game
+  → Game · Listening [listen]: Speak
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+  → stays [Hint]: Hint
+  → stays [Persist, Announce]: Undo
+spoken-listening: Game · Listening
+  → Game [stop listening]: StopSpeaking
+spoken-heard: Game
+  → stays [CancelSearch, Persist, Announce]: NotWhatISaid
+spoken-which: Game · Which
+  → Game [Search, Persist, Announce, stop listening]: PickSaid(0)
+  → Game [stop listening]: StopSpeaking, PickSaid(9)
+spoken-which-piece: Game · Which
+  → Game [Search, Persist, Announce, stop listening]: PickSaid(0)
+  → Game [stop listening]: StopSpeaking, PickSaid(9)
+spoken-missed: Game · Missed
+  → Game [Hint]: Hint
+  → Game [Persist, Announce]: Undo
+  → Game · Listening [listen]: Speak
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+spoken-resign: Game · Sure
+  → Game [stop listening]: StopSpeaking
+  → Game · over [GameFinished, Persist, Announce, stop listening]: SureOfIt
+spoken-queens: Game
+  → Game · Listening [listen]: Speak
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+  → stays [Hint]: Hint
+  → stays [Persist, Announce]: Undo
+spoken-with-a-board: Game
+  → FixBoard [Persist, Announce, Announce]: Undo
+  → Game · Listening [listen]: Speak
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+  → stays [Hint]: Hint
+spoken-settings: Settings · SetVoiceCommands
+  → Sayings: OpenWhatToSay
+  → Settings · OpenLanguages: CloseSettings
+  → stays [preferences]: SetVoiceCommands(Off)
+spoken-what-to-say: Sayings
+  → Settings · SetVoiceCommands: CloseSettings

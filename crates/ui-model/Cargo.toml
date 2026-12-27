@@ -23,6 +23,7 @@ femtochess-random.workspace = true
 femtochess-remote.workspace = true
 femtochess-tutor.workspace = true
 femtochess-update.workspace = true
+femtochess-voice-commands.workspace = true
 femtochess-wifi.workspace = true
 qrcodegen.workspace = true
 serde.workspace = true

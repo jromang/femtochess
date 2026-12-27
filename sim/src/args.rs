@@ -70,6 +70,10 @@ pub struct Args {
     /// A voice of the card (nl-dirkjan, en-m…), or off
     #[arg(long, value_name = "NAME")]
     pub(crate) voice: Option<String>,
+    /// What the voice commands hear, in place of the PC's microphone: a WAV file, from its start at
+    /// each touch
+    #[arg(long, value_name = "FILE")]
+    pub(crate) microphone: Option<PathBuf>,
     /// The screens' language
     #[arg(long, value_name = "CODE", value_parser = language())]
     pub(crate) language: Option<Language>,
@@ -121,6 +125,7 @@ enum Lacking {
     Audio,
     Eboard,
     Card,
+    Microphone,
 }
 
 impl From<Lacking> for Part {
@@ -131,6 +136,7 @@ impl From<Lacking> for Part {
             Lacking::Audio => Part::AudioOut,
             Lacking::Eboard => Part::Eboard,
             Lacking::Card => Part::Card,
+            Lacking::Microphone => Part::Microphone,
         }
     }
 }
@@ -244,6 +250,7 @@ mod tests {
         assert!(!packaged.lacks(Part::Card) && packaged.failed().is_empty());
         let card = read("--sd /path/to/card --engine maia3-5m --elo 1500 --language fr")?;
         assert_eq!((card.elo, card.language), (Some(1500), Some(Language::Fr)));
+        assert!(read("--microphone e4.wav")?.microphone.is_some());
         let released = read("--update-base http://127.0.0.1:8000 --update-test-key")?;
         assert!(released.update_base.is_some() && released.update_test_key);
         Ok(())

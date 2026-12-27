@@ -861,6 +861,39 @@ month-short-october = ott
 month-short-november = nov
 month-short-december = dic
 
+## The voice commands: what the player says, at a touch of the microphone, and their settings
+
+voice-commands = Comandi vocali
+voice-commands-not-yet = Non ancora in questa lingua
+touch-to-speak = Toccare e parlare
+touch-to-speak-about = Il microfono si apre a ogni tocco
+after-femto = Dopo «Femto»
+always-listening = Sempre in ascolto
+later = Più avanti
+voice-commands-off = Disattivati
+voice-commands-off-about = Il microfono resta spento
+what-to-say = Che cosa si può dire
+say-a-move = Una mossa
+say-letters = Le lettere, più sicure
+say-a-question = Una domanda
+say-an-order = Un ordine
+touch-and-speak = Toccare e parlare
+listening = La ascolto
+may-say = «{ $one }», «{ $two }», «{ $three }»…
+not-understood = Non ho capito
+try-radio = Provi «{ $phrase }», con le parole radio
+which-move = { $first } o { $second }?
+neither-move = Nessuna delle due
+said-words = «{ $phrase }»
+not-what-i-said = No, non è questo
+resign-sure = Abbandonare la partita?
+resign-yes = Sì, abbandonare
+draw-sure = Patta?
+draw-yes = Sì, patta
+yes-or-no = Dica «{ $yes }» o «{ $no }»
+time-left = Le restano { $clock }
+queens = La Sua donna: { $yours } · l'altra: { $theirs }
+
 ## Settings › Lend your voice, and the voice recorder's screens
 
 voice-title = Prestare la voce

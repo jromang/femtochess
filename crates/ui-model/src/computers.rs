@@ -82,6 +82,7 @@ impl Ui {
                 .find(|c| c.id == *id)
                 .map_or("", |c| c.name.as_str());
             rows.push(settings::SettingsRow {
+                kind: settings::RowKind::Plain,
                 label: code.as_deref().map_or_else(
                     || text::pairing(lang),
                     |code| text::pairing_code(lang, code),
@@ -93,6 +94,7 @@ impl Ui {
             });
         }
         rows.push(settings::SettingsRow {
+            kind: settings::RowKind::Plain,
             label: text::board_only(lang),
             value: if chosen.is_none() {
                 text::in_use(lang)
@@ -111,6 +113,7 @@ impl Ui {
                 ComputerPairing::None => text::tap_to_pair(lang),
             };
             rows.push(settings::SettingsRow {
+                kind: settings::RowKind::Plain,
                 label: c.name.clone(),
                 value: format!("{state} · {}", c.engine),
                 hint: String::new(),
@@ -122,6 +125,7 @@ impl Ui {
             && !self.computers.found.iter().any(|c| c.id == *id)
         {
             rows.push(settings::SettingsRow {
+                kind: settings::RowKind::Plain,
                 label: name.clone(),
                 value: text::in_use_not_found(lang),
                 hint: String::new(),
@@ -130,6 +134,7 @@ impl Ui {
             });
         }
         rows.push(settings::SettingsRow {
+            kind: settings::RowKind::Plain,
             label: text::search_again(lang),
             value: match (self.computers.problem, self.computers.found.is_empty()) {
                 (Some(why), _) => text::not_paired(lang, why),

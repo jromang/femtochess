@@ -7,14 +7,16 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use femtochess_core::commands::Mode;
-use femtochess_core::preferences::{ColorChoice, Opponent, SoundLevel, Speak, TutorLevel};
+use femtochess_core::preferences::{
+    ColorChoice, Opponent, SoundLevel, Speak, TutorLevel, VoiceCommands,
+};
 use femtochess_core::shakmaty::{Board, Color, Square};
 use femtochess_lichess::service::{Account, Event as LichessEvent, Failure};
 use femtochess_platform::Part;
 use femtochess_ui_model::samples::{self, Table, lichess_game};
 use femtochess_ui_model::{
-    Command, Found, GamesTab, HostEffect, HostEvent, Language, PhoneNews, Region, RepertoireTab,
-    TimeField, View, VintageTab, VoiceTouch, WebNews,
+    Command, Found, GamesTab, HostEffect, HostEvent, Language, Listening, PhoneNews, Region,
+    RepertoireTab, TalkView, TimeField, View, VintageTab, VoiceTouch, WebNews,
 };
 
 mod any_order;
@@ -177,6 +179,15 @@ const COMMANDS: &[Command] = {
         C::OpenTutor,
         C::SetTutor(TutorLevel::Mistakes),
         C::KeepMove,
+        C::Speak,
+        C::StopSpeaking,
+        C::NotWhatISaid,
+        C::PickSaid(0),
+        C::PickSaid(9),
+        C::SureOfIt,
+        C::OpenVoiceCommands,
+        C::OpenWhatToSay,
+        C::SetVoiceCommands(VoiceCommands::Off),
         C::OpenUpdates,
         C::OpenVoiceRecorder,
         C::Voice(VoiceTouch::Back),
@@ -252,6 +263,10 @@ fn screen(view: &View) -> String {
         View::Game(v) if !v.menu.is_empty() => Some("menu".into()),
         View::Game(v) if v.who.is_some() => Some("who played".into()),
         View::Game(v) if v.game_over => Some("over".into()),
+        View::Game(v) => match &v.talk {
+            TalkView::Absent | TalkView::Button | TalkView::Offer(_) => None,
+            asking => Some(name(asking)),
+        },
         _ => None,
     };
     part.map_or(kind.clone(), |part| format!("{kind} · {part}"))
@@ -284,6 +299,9 @@ fn asked_of_the_host(effect: &HostEffect) -> Option<(u8, String)> {
         HostEffect::Install => (15, "install".into()),
         HostEffect::SetClock(_) => (16, "set clock".into()),
         HostEffect::Say(_) => (17, "say".into()),
+        HostEffect::SayAloud(_) => (18, "say aloud".into()),
+        HostEffect::Listen(Listening::To(_)) => (19, "listen".into()),
+        HostEffect::Listen(Listening::Stop) => (19, "stop listening".into()),
     })
 }
 
@@ -393,6 +411,7 @@ fn way_back(view: &View) -> Option<Command> {
         View::Seeking(_) => Command::CloseLichess,
         View::Settings(_)
         | View::ProfileName(_)
+        | View::Sayings(_)
         | View::Sound(_)
         | View::Books(_)
         | View::Wifi(_)

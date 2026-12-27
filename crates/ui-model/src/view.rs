@@ -12,9 +12,9 @@ use crate::setup::setup_view;
 use crate::{
     AiView, AnalysisView, BooksView, ChallengeView, ClockView, Command, CustomView, EngineMoveView,
     FixView, GameView, GamesView, HomeView, InterruptedView, LichessView, LobbyView, NewGameView,
-    PhoneView, RatingView, ReplayView, RestView, SeekingView, SetTimeView, SetUpView, SettingsView,
-    SetupView, SoundView, TimeZoneView, TrainingView, TutorView, Ui, UpdatesView, VintageView,
-    VoiceView, WifiView,
+    PhoneView, RatingView, ReplayView, RestView, SayingsView, SeekingView, SetTimeView, SetUpView,
+    SettingsView, SetupView, SoundView, TimeZoneView, TrainingView, TutorView, Ui, UpdatesView,
+    VintageView, VoiceView, WifiView,
 };
 
 /// The screen to show.
@@ -56,6 +56,8 @@ pub enum View {
     SetTime(SetTimeView),
     /// Settings › Your rating.
     Rating(RatingView),
+    /// Settings › Voice commands › What to say.
+    Sayings(SayingsView),
     /// Lend your voice: its entry, and the recorder's screens.
     Voice(Box<VoiceView>),
     /// Settings › Updates.

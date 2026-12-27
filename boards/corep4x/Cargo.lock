@@ -1561,6 +1561,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
+ "femtochess-voice-commands",
  "femtochess-web",
  "femtochess-wifi",
  "log",
@@ -1641,6 +1642,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
+ "femtochess-voice-commands",
  "femtochess-voice-recorder",
  "femtochess-web",
  "femtochess-wifi",
@@ -1924,6 +1926,7 @@ dependencies = [
  "femtochess-remote",
  "femtochess-tutor",
  "femtochess-update",
+ "femtochess-voice-commands",
  "femtochess-wifi",
  "qrcodegen",
  "serde",
@@ -1940,6 +1943,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-voice-commands"
+version = "0.3.0"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-i18n",
+ "femtochess-nn",
+ "serde",
+ "serde_json",
+ "shakmaty",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-voice-recorder"
 version = "0.3.0"
 dependencies = [
@@ -1948,6 +1964,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-i18n",
  "femtochess-ui-model",
+ "femtochess-voice-commands",
  "log",
  "serde_json",
 ]

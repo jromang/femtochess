@@ -62,6 +62,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 3 | `puzzles` | The card's puzzles, and the player's training in them |
 | 3 | `retro` | The vintage machines as opponents: each machine, its hands, the registry |
 | 3 | `tutor` | The player's moves judged; what players of their rating play |
+| 3 | `voice-commands` | What the player says: the network, the phrases possible in a position, the answer |
 | 4 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 4 | `release-tool` | Makes, signs and checks a release |
 | 4 | `tools` | Tools on the PC for the card's files (weights, opening tree, puzzles, ROMs) and an e-board (by hand, in the emulator) |

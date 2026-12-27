@@ -52,6 +52,7 @@ femtochess-tutor = { path = "crates/tutor" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-update = { path = "crates/update" }
+femtochess-voice-commands = { path = "crates/voice-commands" }
 femtochess-voice-recorder = { path = "crates/voice-recorder" }
 femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
@@ -177,6 +178,9 @@ opt-level = 2
 opt-level = 3
 
 [profile.dev.package.femtochess-maia3]
+opt-level = 3
+
+[profile.dev.package.femtochess-voice-commands]
 opt-level = 3
 
 # The voices are decoded clip by clip: fast enough in tests only when optimised.

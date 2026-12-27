@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from keyboard import keyboard_game
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 from speech import announcements
 from study_smoke import (
@@ -660,6 +661,7 @@ if __name__ == "__main__":
             playing_profiles(browser)
             personal_transfer(browser)
             transfer(browser)
+            keyboard_game(browser)
             announcements(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:
                 with fixture() as address:

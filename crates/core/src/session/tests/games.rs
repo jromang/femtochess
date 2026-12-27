@@ -103,6 +103,78 @@ fn move_now_while_the_engine_thinks_only() {
     assert!(!s.can_switch_sides() && s.switch_sides(T(2000)).is_empty());
 }
 
+#[test]
+fn keyboard_moves_follow_the_same_clocks_and_history_as_the_board() {
+    let mut typed = on_the_board();
+    let mut physical = typed.clone();
+    let mut search = Vec::new();
+    for (index, notation) in ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"]
+        .iter()
+        .enumerate()
+    {
+        let now = T(1000 * (index as u64 + 1));
+        let m = mv(typed.game().current(), notation);
+        let board = board_after(&physical, notation);
+        let (a, b) = if index % 2 == 0 {
+            (
+                typed.keyboard_position(Some(m), now),
+                physical.on_board(&codes(&board), now),
+            )
+        } else {
+            let id = search_id(&search);
+            typed.on_engine_move(id, m, now);
+            physical.on_engine_move(id, m, now);
+            (
+                typed.keyboard_position(None, now),
+                physical.on_board(&codes(&board), now),
+            )
+        };
+        assert_eq!(typed.game().moves(), physical.game().moves());
+        assert_eq!(typed.phase(), physical.phase());
+        for color in [Color::White, Color::Black] {
+            assert_eq!(
+                typed.clock().remaining(color, now),
+                physical.clock().remaining(color, now)
+            );
+        }
+        assert_eq!(finished(&a).len(), finished(&b).len());
+        if index % 2 == 0 {
+            search = a;
+        }
+    }
+    assert!(matches!(typed.phase(), Phase::Over(_)));
+}
+
+#[test]
+fn keyboard_castles_promotes_and_observes_flag_fall() {
+    for (fen, notation) in [
+        ("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1g1"),
+        ("7k/P7/8/8/8/8/8/4K3 w - - 0 1", "a7a8r"),
+    ] {
+        let mut game = Session::new(Settings {
+            cadence: Cadence::Game(TimeControl::fischer(1, 0)),
+            ..Settings::default()
+        });
+        game.new_game_from(
+            femtochess_test_support::position(fen),
+            Orientation::WhiteBottom,
+            T(0),
+        );
+        game.keyboard_position(None, T(0));
+        let m = mv(game.game().current(), notation);
+        let board = board_after(&game, notation);
+        game.keyboard_position(Some(m), T(1000));
+        assert_eq!(game.game().current().board(), &board);
+        assert_eq!(finished(&game.on_tick(T(62000))).len(), 1);
+        assert_eq!(
+            game.phase(),
+            Phase::Over(GameEnd::Timeout {
+                loser: Color::Black
+            })
+        );
+    }
+}
+
 /// The engine thinking too long: its flag ends the game.
 #[test]
 fn the_flag_ends_the_game() {

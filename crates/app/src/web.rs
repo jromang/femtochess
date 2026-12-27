@@ -1,6 +1,7 @@
 //! What a browser asks through FemtoChess Web's server, done by the same commands as the
 //! touchscreen's.
 
+mod keyboard;
 mod settings;
 mod state;
 mod updates;
@@ -29,6 +30,7 @@ const LONGEST_LINE: usize = 512;
 
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
+    input: keyboard::Input,
     server: Option<Server>,
     /// Where it listens: 0, any free port.
     port: u16,
@@ -40,6 +42,7 @@ pub(super) struct Companion {
 impl Companion {
     pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
+            input: keyboard::Input::Board,
             server: None,
             port: port.unwrap_or(femtochess_web::PORT),
             cartridges: offered.modules.clone(),
@@ -92,6 +95,7 @@ impl App {
     pub(super) fn toggle_web(&mut self) {
         self.board.end_test();
         if self.web.server.take().is_some() {
+            self.stop_keyboard();
             self.stop_variation();
             self.tell(HostEvent::Web(WebNews::Closed));
             return;
@@ -133,6 +137,7 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
+        self.follow_keyboard();
         let Some(server) = self.web.server.as_ref() else {
             return;
         };
@@ -329,6 +334,9 @@ impl App {
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
         let touch = match command {
+            Asked::UseKeyboard => return self.use_keyboard(),
+            Asked::UseBoard => return self.use_board(),
+            Asked::EnterMove { notation } => return self.enter_move(&notation),
             Asked::SelectPlayer { current, key } => {
                 return self.change_player(&current, crate::players::Change::Select(key));
             }
@@ -470,7 +478,11 @@ impl App {
         self.is_running()?;
         let profile = self.web_profile(profile, "Play")?;
         self.tell(HostEvent::Web(WebNews::Play(Box::new(profile))));
+        let keyboard = self.keyboard_active();
         self.command(Command::Start);
+        if keyboard && self.keyboard_available() {
+            self.use_keyboard()?;
+        }
         Ok(Reply::Done)
     }
 

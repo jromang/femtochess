@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use femtochess_core::eboard::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::movedetect::Correction;
-use femtochess_core::session::{Effect, Phase, Session};
+use femtochess_core::session::{Phase, Session};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position, Square};
 use femtochess_eboard_proto::{Field, PieceCode};
@@ -19,6 +19,18 @@ use crate::journal::placement;
 /// How long a browser's test of the lights lasts.
 const TEST: Duration = Duration::from_secs(3);
 
+#[derive(Clone, Copy)]
+pub(crate) enum Reading {
+    Physical,
+    Logical,
+}
+
+#[derive(Clone, Copy)]
+struct Snapshot {
+    codes: [PieceCode; 64],
+    reading: Reading,
+}
+
 /// The link to the e-board's reader, and what the board said last.
 pub(crate) struct BoardIo {
     events: Receiver<BoardEvent>,
@@ -27,7 +39,7 @@ pub(crate) struct BoardIo {
     /// What the screen says of the link.
     status: LinkStatus,
     /// The last pieces seen.
-    pieces: Option<[PieceCode; 64]>,
+    pieces: Option<Snapshot>,
     /// The squares taken on a board that knows no more, partial diagrams before any game too.
     occupancy: Option<[bool; Field::COUNT]>,
     /// The fields whose lights were asked for last.
@@ -81,7 +93,11 @@ impl BoardIo {
     }
 
     pub(crate) fn pieces(&self) -> Option<&[PieceCode; 64]> {
-        self.pieces.as_ref()
+        self.pieces.as_ref().map(|sample| &sample.codes)
+    }
+
+    pub(crate) fn reading(&self) -> Option<Reading> {
+        self.pieces.map(|sample| sample.reading)
     }
 
     pub(crate) fn occupancy(&self) -> Option<&[bool; Field::COUNT]> {
@@ -94,14 +110,20 @@ impl BoardIo {
     }
 
     /// The board shows these pieces: whether they changed.
-    fn shows(&mut self, codes: &[PieceCode; 64]) -> bool {
+    fn shows(&mut self, codes: &[PieceCode; 64], reading: Reading) -> bool {
         if std::mem::take(&mut self.log_pieces) {
             info!("board: its pieces {}", placement(codes));
         }
-        self.pieces.replace(*codes) != Some(*codes)
+        let changed = self.pieces() != Some(codes);
+        self.pieces = Some(Snapshot {
+            codes: *codes,
+            reading,
+        });
+        changed
     }
 
     fn connected(&mut self, trademark: String) {
+        self.pieces = None;
         info!("board: connected, {trademark:?}");
         self.log_pieces = true;
         self.status = LinkStatus::Connected(trademark);
@@ -109,6 +131,7 @@ impl BoardIo {
 
     /// The link is lost, on a device that has one (`linked`): else the screen says why itself.
     fn lost(&mut self, why: Lost, linked: bool) {
+        self.pieces = None;
         self.occupancy = None;
         self.asked = None;
         info!("board lost: {why}");
@@ -177,7 +200,7 @@ impl BoardIo {
         {
             return;
         }
-        if let Some(before) = self.pieces {
+        if let Some(before) = self.pieces().copied() {
             self.ask(BoardRequest::EngineMove {
                 mv: m,
                 before: Box::new(before),
@@ -197,12 +220,15 @@ impl App {
         while let Ok(event) = self.board.events.try_recv() {
             match event {
                 BoardEvent::Occupancy(fields) => self.board.occupancy = Some(fields),
-                BoardEvent::Pieces(codes) => self.follow_pieces(&codes, Session::on_board),
+                BoardEvent::Pieces(codes) => self.follow_pieces(&codes, Reading::Physical),
                 BoardEvent::LogicalPieces(codes) => {
-                    self.follow_pieces(&codes, Session::on_logical_board);
+                    self.follow_pieces(&codes, Reading::Logical);
                 }
                 BoardEvent::Connected { trademark } => self.board.connected(trademark),
                 BoardEvent::Draw => {
+                    if self.keyboard_active() {
+                        continue;
+                    }
                     info!("board: draw declared");
                     let effects = self.session.on_board_draw(self.now());
                     self.run(effects);
@@ -210,6 +236,9 @@ impl App {
                 BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
                     self.board.lost(why, self.capabilities.eboard);
+                    if self.keyboard_active() {
+                        continue;
+                    }
                     let effects = self.session.on_board_lost(self.now());
                     self.run(effects);
                 }
@@ -218,14 +247,13 @@ impl App {
     }
 
     /// The pieces on the board, read as the session does with `read`.
-    fn follow_pieces(
-        &mut self,
-        codes: &[PieceCode; 64],
-        read: fn(&mut Session, &[PieceCode; 64], Duration) -> Vec<Effect>,
-    ) {
+    fn follow_pieces(&mut self, codes: &[PieceCode; 64], reading: Reading) {
         // A piece moved wakes the clock at rest.
-        if self.board.shows(codes) {
+        if self.board.shows(codes, reading) {
             self.tell(HostEvent::Activity);
+        }
+        if self.keyboard_active() {
+            return;
         }
         if self.ui.phone_mode()
             && let Some(phone) = self.phone.as_mut()
@@ -233,7 +261,10 @@ impl App {
             phone.board.set_pieces(codes);
         }
         let now = self.now();
-        let effects = read(&mut self.session, codes, now);
+        let effects = match reading {
+            Reading::Physical => self.session.on_board(codes, now),
+            Reading::Logical => self.session.on_logical_board(codes, now),
+        };
         self.tell(HostEvent::BoardRead);
         self.run(effects);
     }
@@ -243,6 +274,9 @@ impl App {
     /// on a board shown wrong; else the engine's move to play; else the hint; a puzzle's, or an
     /// opening's line's, while one is on the board. None otherwise.
     pub fn board_lights(&self) -> Vec<Field> {
+        if self.keyboard_active() {
+            return Vec::new();
+        }
         let squares: Vec<Square> = if let Some(phone) = self.ui.lit_by_phone() {
             phone.to_vec()
         } else if self.session.board_lost() {
@@ -278,7 +312,9 @@ impl App {
             return;
         }
         self.board.light(self.board_lights());
-        self.board.ask_move(&self.session);
+        if !self.keyboard_active() {
+            self.board.ask_move(&self.session);
+        }
     }
 }
 

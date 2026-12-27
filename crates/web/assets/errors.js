@@ -28,6 +28,8 @@ export const refusals = {
   notNow: "request-refused",
   boardBusy: "board-busy",
   boardDisconnected: "board-disconnected",
+  boardMismatch: "keyboard-mismatch",
+  illegalMove: "keyboard-illegal",
   notAvailable: "not-on-this-device",
   notOffered: "choice-gone",
   missingPart: "missing-part",

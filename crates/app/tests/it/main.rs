@@ -20,6 +20,7 @@ mod tutor;
 mod updates;
 mod vintage;
 mod web;
+mod web_keyboard;
 mod web_study;
 mod web_updates;
 mod window;

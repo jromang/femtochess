@@ -6,7 +6,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use log::warn;
-use shakmaty::{Chess, Move};
+use shakmaty::{Chess, Color, Move};
 
 use crate::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 
@@ -16,7 +16,7 @@ use crate::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 pub struct Reply<Id = u64> {
     /// The id given to [`EngineWorker::search`].
     pub id: Id,
-    /// `None` when there was no legal move, or when the engine gives up.
+    /// `None` when there was no legal move, when the engine gives up, and for a game taken up.
     pub result: Result<Option<SearchResult>, EngineError>,
     /// The engine that answered: one of a computer of the network may have been replaced by the
     /// device's own.
@@ -46,6 +46,8 @@ enum Request<Id> {
     Search(Box<Search<Id>>, Option<Sender<Info<Id>>>),
     Analyze(Box<Search<Id>>, usize, Box<dyn FnMut(Info<Id>) + Send>),
     Policy(Box<Search<Id>>, (u32, u32), Sender<Policy<Id>>),
+    /// The engine takes up the game of this side.
+    TakeUp(Box<Search<Id>>, Color),
     NewGame,
     SetOption {
         name: String,
@@ -251,6 +253,15 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         self.ask(Request::Search(search, Some(infos)));
     }
 
+    /// Has the engine take up the game `history`, which it did not play so far, with `side` its own
+    /// ([`Engine::take_up`]): a reply without a move says that it has, or why it cannot. Cancels the
+    /// previous request.
+    pub fn take_up(&mut self, id: Id, history: Vec<Chess>, side: Color, limits: Limits) {
+        let position = history.last().cloned().unwrap_or_default();
+        let search = self.start(id, position, history, limits);
+        self.ask(Request::TakeUp(search, side));
+    }
+
     /// The moves players rated `rating` play in `position` against `opponent`'s rating, with
     /// their probabilities ([`Engine::policy`]): the reply goes to `replies`, with `id`, unless
     /// the request is cancelled first. Cancels the previous search or analysis.
@@ -367,6 +378,20 @@ impl<Id> Drop for EngineWorker<Id> {
     }
 }
 
+/// The engine's reply once it has taken up a game, or failed to; `None` if it was stopped.
+fn taken_up<Id: Copy>(
+    engine: &mut dyn Engine,
+    search: &Search<Id>,
+    side: Color,
+) -> Option<Reply<Id>> {
+    let result = engine.take_up(&search.history, side, &search.limits);
+    (!search.limits.stop.is_stopped()).then(|| Reply {
+        id: search.id,
+        result: result.map(|()| None),
+        engine: engine.name().to_string(),
+    })
+}
+
 /// Answers the requests until the worker is dropped; between two, the engine works in the
 /// background as long as it wants to ([`Engine::idle`]).
 fn serve<Id: Copy + Send + Sync>(
@@ -374,22 +399,7 @@ fn serve<Id: Copy + Send + Sync>(
     inbox: &Receiver<Request<Id>>,
     replies: &Sender<Reply<Id>>,
 ) {
-    let mut idle = engine.idle();
-    loop {
-        let request = match idle {
-            None => inbox.recv().ok(),
-            Some(wait) => match inbox.recv_timeout(wait) {
-                Ok(request) => Some(request),
-                Err(RecvTimeoutError::Timeout) => {
-                    idle = engine.idle();
-                    continue;
-                }
-                Err(RecvTimeoutError::Disconnected) => None,
-            },
-        };
-        let Some(request) = request else {
-            return;
-        };
+    while let Some(request) = next_request(engine, inbox) {
         match request {
             Request::NewGame => engine.new_game(),
             Request::Analyze(search, lines, mut report_info) => {
@@ -408,6 +418,13 @@ fn serve<Id: Copy + Send + Sync>(
                 engine.analyze(&position, &history, &limits, lines, &mut report);
             }
             Request::SetOption { name, value } => engine.set_option(&name, &value),
+            Request::TakeUp(search, side) => {
+                if let Some(reply) = taken_up(engine, &search, side)
+                    && replies.send(reply).is_err()
+                {
+                    return;
+                }
+            }
             Request::Policy(search, (rating, opponent), replies) => {
                 let Search {
                     id,
@@ -469,7 +486,21 @@ fn serve<Id: Copy + Send + Sync>(
                 }
             }
         }
-        idle = engine.idle();
+    }
+}
+
+/// The next request, the engine at work in the background meanwhile; `None` once the worker is
+/// dropped.
+fn next_request<Id>(engine: &mut dyn Engine, inbox: &Receiver<Request<Id>>) -> Option<Request<Id>> {
+    loop {
+        let Some(wait) = engine.idle() else {
+            return inbox.recv().ok();
+        };
+        match inbox.recv_timeout(wait) {
+            Ok(request) => return Some(request),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return None,
+        }
     }
 }
 

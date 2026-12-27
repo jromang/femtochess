@@ -17,6 +17,9 @@
 //! Any other position (a takeback, a position set up, a new game) falls back to the copies kept
 //! at each ply, as when the machine is not live.
 //!
+//! A game that the machine did not play since it was switched on (a power cut, another level) is
+//! gone through again on it, its own moves thought over until it finds them ([`take_up`]).
+//!
 //! "Move now" and a change of sides are the machine's own key for "play the side to move"
 //! ([`Hands::go`]), pressed while it thinks, or on the player's turn. Not every machine takes it
 //! then, or has another one for it ([`Hands::hurry`]): which do was found by trying them all (`examples/keys.rs`), and is kept with the
@@ -33,6 +36,7 @@ mod bench;
 mod probe;
 #[cfg(feature = "key-survey")]
 pub mod survey;
+pub(crate) mod take_up;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -122,8 +126,8 @@ pub enum FollowError {
     Illegal,
     #[error("the game did not start from the starting position")]
     OtherStart,
-    /// A move of its side in the game, which it did not choose, cannot be given to it.
-    #[error("the game has a move of its side that it did not choose")]
+    /// It does not find again a move of its side in the game, and cannot be given it.
+    #[error("the game has a move of its side that it does not find")]
     OtherMove,
     #[error("no legal move leads from a position of the game to the next")]
     Gap,
@@ -136,6 +140,14 @@ impl FollowError {
         !matches!(
             self,
             FollowError::Halted(Halt::Stopped) | FollowError::Illegal
+        )
+    }
+
+    /// Whether the game itself cannot be followed, however often the machine is asked.
+    pub(crate) fn is_for_good(self) -> bool {
+        matches!(
+            self,
+            FollowError::OtherStart | FollowError::OtherMove | FollowError::Gap
         )
     }
 }
@@ -327,6 +339,9 @@ pub(crate) struct Follower<M> {
     live: Option<Live<M>>,
     /// "Move now", for the next move.
     hurry: StopFlag,
+    /// The position of the game, after those known, that a move of the machine's side leads to
+    /// and that it did not find.
+    lost: Option<Chess>,
 }
 
 impl<M> Default for Follower<M> {
@@ -337,6 +352,7 @@ impl<M> Default for Follower<M> {
             time: Arc::new(Wall::default()),
             live: None,
             hurry: StopFlag::default(),
+            lost: None,
         }
     }
 }
@@ -347,6 +363,7 @@ impl<M> Follower<M> {
     pub(crate) fn clear(&mut self) {
         self.known.clear();
         self.live = None;
+        self.lost = None;
     }
 
     /// The next move's "move now" ([`femtochess_engines::Engine::hurried_by`]), looked at here.
@@ -458,23 +475,17 @@ impl<M: Hands> Follower<M> {
             return Err(FollowError::OtherStart);
         }
         let ours = position.turn();
-        // The longest stretch of the game the machine already knows.
-        let same = self
-            .known
-            .iter()
-            .zip(&positions)
-            .take_while(|(known, p)| known.position == ***p)
-            .count();
+        let same = self.already_known(&positions);
         // The live machine follows the whole game known, and takes the next move if that is all
         // that is new; otherwise it is switched off, and a copy kept at a ply takes over.
         let live = live.filter(|_| same == self.known.len() && positions.len() == same + 1);
-        self.known.truncate(same);
+        self.keep_known(same);
         let offset = live.as_ref().map(|live| live.offset);
         let mut machine = match live {
             Some(live) => live.machine,
             None => self.rested(switched_on)?,
         };
-        self.enter(&mut machine, &positions, ours, stop)?;
+        self.enter(&mut machine, &positions, ours, longest, stop)?;
         // White's first move, or the machine takes the side it was waiting for.
         if self.known.last().is_some_and(|known| known.waits) {
             machine.go(stop)?;
@@ -507,6 +518,23 @@ impl<M: Hands> Follower<M> {
         Ok(shown.m)
     }
 
+    /// How many of the game's `positions` the machine knows already, from the first.
+    fn already_known(&self, positions: &[&Chess]) -> usize {
+        self.known
+            .iter()
+            .zip(positions)
+            .take_while(|(known, p)| known.position == ***p)
+            .count()
+    }
+
+    /// Forgets the positions known but the first `same`: another game, or moves taken back.
+    fn keep_known(&mut self, same: usize) {
+        if same < self.known.len() {
+            self.known.truncate(same);
+            self.lost = None;
+        }
+    }
+
     /// The machine after the last position known, or at the starting position.
     fn rested(&mut self, switched_on: impl FnOnce() -> Result<M, Halt>) -> Result<M, Halt> {
         if let Some(known) = self.known.last() {
@@ -519,19 +547,31 @@ impl<M: Hands> Follower<M> {
         Ok(machine)
     }
 
-    /// Makes the rest of the game on the machine's board: the other side's moves by hand. A move
-    /// of the machine's side, `ours`, that it did not choose cannot be given to it.
+    /// Makes the rest of the game on the machine's board: the other side's moves by hand, those of
+    /// its own side, `ours`, by having it find them again.
     fn enter(
         &mut self,
         machine: &mut M,
         positions: &[&Chess],
         ours: Color,
+        longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), FollowError> {
         for pair in positions[self.known.len() - 1..].windows(2) {
             let m = move_between(pair[0], pair[1]).ok_or(FollowError::Gap)?;
             if pair[0].turn() == ours {
-                return Err(FollowError::OtherMove);
+                if self.lost.as_ref() == Some(pair[1]) {
+                    return Err(FollowError::OtherMove);
+                }
+                *machine = match self.found_again(pair[0], m, longest, stop) {
+                    Err(FollowError::OtherMove) => {
+                        self.lost = Some(pair[1].clone());
+                        return Err(FollowError::OtherMove);
+                    }
+                    found => found?,
+                };
+                self.remember(pair[1].clone(), machine.clone(), true);
+                continue;
             }
             let mark = machine.seconds();
             let input = Watch::begin(Phase::Input, self.speed);

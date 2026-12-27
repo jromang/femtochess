@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, Line, Score, SearchResult};
 use log::warn;
-use shakmaty::{Chess, Move, Position};
+use shakmaty::{Chess, Color, Move, Position};
 use shakmaty_syzygy::filesystem::{Filesystem, OsFilesystem, RandomAccessFile};
 use shakmaty_syzygy::{
     AmbiguousWdl, Dtz, Material, MaybeRounded, Metric, ProbeError, SyzygyError, Tablebase,
@@ -369,6 +369,15 @@ impl<E: Engine> Engine for WithTablebases<E> {
 
     fn new_game(&mut self) {
         self.engine.new_game();
+    }
+
+    fn take_up(
+        &mut self,
+        history: &[Chess],
+        side: Color,
+        limits: &Limits,
+    ) -> Result<(), EngineError> {
+        self.engine.take_up(history, side, limits)
     }
 
     fn idle(&mut self) -> Option<std::time::Duration> {

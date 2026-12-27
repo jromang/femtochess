@@ -13,6 +13,13 @@
   The CPU cores are written for the
   ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
   instruction).
+- **A game taken up again** (after a power cut, a change of level or of opponent) has to be gone
+  through on the machine from the starting position, and nobody can make its own moves for it. It
+  thinks over each of them (`crates/retro/src/follow/take_up.rs`). When it finds another move, it goes
+  back to a copy, and the player's move is entered a little later, or its own is asked for before the
+  end of its thinking: the move of a live machine depends on when the player made theirs. The session
+  asks for this (`Effect::TakeUp`) before the search, the machine's clock stopped. A move not found
+  is told (`EngineError::OtherGame`), and the game waits for another opponent or for moves taken back.
 - **The registry**: `femtochess_retro::machines` builds any machine from its set, `rom::load_set`'s
   files checked against the catalogue. Each family of machines that share a driver is one line of
   its `FAMILIES`. The family's module declares its models with their MAME sets (`models!`), builds

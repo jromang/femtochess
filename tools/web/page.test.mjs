@@ -348,6 +348,28 @@ test("games are listed, searched, tagged, corrected and exported", async (t) => 
   assert.equal(page.device.games.get("game0.pgn").toString(), GAMES);
 });
 
+test("colour filters combine across pages, edited headers and downloads", async (t) => {
+  const page = await open(t, { device: withGames(...Array(26).fill(GAMES)) });
+  await page.click("{games}");
+  await page.fill("{black}", "ALIce");
+  await page.until(() => page.$$("article").length === 24, "load more matching games");
+  await page.click("{next}");
+  await page.until(() => page.$$("article").length === 26, "last page");
+  await page.fill(page.$("article input[type=checkbox]"), true);
+  await page.fill("{black}", "");
+  await page.fill("{white}", "alice");
+  await page.fill("{black}", "bo");
+  await page.click("{edit}");
+  await page.fill("{white}", "Camille", "#sheet");
+  await page.click("{save}");
+  await page.fill("{white}", "cam");
+  assert.equal(page.$$("article").length, 1);
+  await page.click("{download}");
+  const pgn = await page.downloads[0].blob.text();
+  assert.match(pgn, /White "Camille"/);
+  assert.doesNotMatch(pgn, /White "Leo"/);
+});
+
 test("a file that is not a game can still be downloaded", async (t) => {
   const page = await open(t, { device: withGames("1. e4 e9 what") });
   await page.click("{games}");

@@ -16,8 +16,8 @@ const CRC_TABLE = (() => {
 })();
 
 /** The CRC-32 a ZIP file stores. */
-export function crc32(bytes) {
-  let c = 0xffffffff;
+export function crc32(bytes, previous = 0) {
+  let c = previous ^ 0xffffffff;
   for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
@@ -109,12 +109,15 @@ async function zipEntries(r) {
   const count = u16(tail, end + 10);
   const size = u32(tail, end + 12);
   const start = u32(tail, end + 16);
+  if (start + size > r.size - tailSize + end || size > 16 << 20) return [];
   const directory = await r.read(start, size);
   const entries = [];
   let at = 0;
   for (let i = 0; i < count && at + 46 <= directory.length; i++) {
     if (u32(directory, at) !== 0x02014b50) break;
     const nameLength = u16(directory, at + 28);
+    const next = at + 46 + nameLength + u16(directory, at + 30) + u16(directory, at + 32);
+    if (next > directory.length) return [];
     entries.push({
       name: new TextDecoder().decode(directory.subarray(at + 46, at + 46 + nameLength)),
       method: u16(directory, at + 10),
@@ -123,24 +126,64 @@ async function zipEntries(r) {
       size: u32(directory, at + 24),
       local: u32(directory, at + 42),
     });
-    at += 46 + nameLength + u16(directory, at + 30) + u16(directory, at + 32);
+    at = next;
   }
   return entries;
 }
 
+/** A bounded view into the parent, including for a stored ZIP inside another ZIP. */
+async function payload(r, entry) {
+  if (entry.local + 30 > r.size) return null;
+  const header = await r.read(entry.local, 30);
+  if (header.length !== 30 || u32(header, 0) !== 0x04034b50 || u16(header, 8) !== entry.method) return null;
+  const data = entry.local + 30 + u16(header, 26) + u16(header, 28);
+  if (data + entry.packed > r.size) return null;
+  if (entry.method === 0 && entry.packed !== entry.size) return null;
+  return {
+    size: entry.packed,
+    read: (at, n) => r.read(data + at, Math.max(0, Math.min(n, entry.packed - at))),
+  };
+}
+
+async function storedArchive(r, entry) {
+  const view = await payload(r, entry);
+  if (!view) return null;
+  let crc = 0;
+  const chunk = 256 * 1024;
+  for (let at = 0; at < view.size; at += chunk) {
+    const bytes = await view.read(at, chunk);
+    if (bytes.length !== Math.min(chunk, view.size - at)) return null;
+    crc = crc32(bytes, crc);
+  }
+  return crc === entry.crc ? view : null;
+}
+
 /** An entry's bytes, unpacked and checked against its CRC-32; null if that fails. */
 async function unpackEntry(r, entry) {
-  const header = await r.read(entry.local, 30);
-  if (u32(header, 0) !== 0x04034b50) return null;
-  const data = entry.local + 30 + u16(header, 26) + u16(header, 28);
-  const packed = await r.read(data, entry.packed);
+  const view = await payload(r, entry);
+  if (!view || entry.packed > entry.size * 2 + 65536) return null;
+  const packed = await view.read(0, view.size);
+  if (packed.length !== view.size) return null;
   let bytes;
   if (entry.method === 0) {
     bytes = packed;
   } else if (entry.method === 8) {
     const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    const chunks = stream.getReader();
     try {
-      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      bytes = new Uint8Array(entry.size);
+      let written = 0;
+      for (;;) {
+        const { done, value } = await chunks.read();
+        if (done) break;
+        if (value.length > bytes.length - written) {
+          await chunks.cancel();
+          return null;
+        }
+        bytes.set(value, written);
+        written += value.length;
+      }
+      if (written !== entry.size) return null;
     } catch {
       return null; // damaged
     }
@@ -160,10 +203,9 @@ export async function scanRoms(source, known, depth = 4, digest = sha256Hex) {
     const sum = await digest(bytes);
     return candidates.find((k) => k.sha256 === sum) ?? null;
   };
-  const look = async (src, depth) => {
-    const r = reader(src);
+  const look = async (r, depth) => {
     if (known.some((k) => k.size === r.size)) {
-      const bytes = src instanceof Uint8Array ? src : await r.read(0, r.size);
+      const bytes = await r.read(0, r.size);
       const rom = await matches(bytes);
       if (rom) {
         if (!found.has(rom.sha256)) found.set(rom.sha256, { rom, bytes });
@@ -172,9 +214,12 @@ export async function scanRoms(source, known, depth = 4, digest = sha256Hex) {
     }
     if (depth === 0) return;
     for (const entry of await zipEntries(r)) {
-      if (entry.name.toLowerCase().endsWith(".zip") && entry.size <= 64 << 20) {
-        const inner = await unpackEntry(r, entry);
+      if (entry.name.toLowerCase().endsWith(".zip") && entry.method === 0) {
+        const inner = await storedArchive(r, entry);
         if (inner) await look(inner, depth - 1);
+      } else if (entry.name.toLowerCase().endsWith(".zip") && entry.size <= 64 << 20) {
+        const inner = await unpackEntry(r, entry);
+        if (inner) await look(reader(inner), depth - 1);
       } else if (known.some((k) => k.size === entry.size && parseInt(k.crc32, 16) === entry.crc)) {
         const bytes = await unpackEntry(r, entry);
         const rom = bytes && (await matches(bytes));
@@ -182,7 +227,7 @@ export async function scanRoms(source, known, depth = 4, digest = sha256Hex) {
       }
     }
   };
-  await look(source, depth);
+  await look(reader(source), depth);
   return [...found.values()];
 }
 

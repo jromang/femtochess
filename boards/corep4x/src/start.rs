@@ -15,7 +15,7 @@ use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_app::{App, Config, OpenSpeaker, Overrides, Parts};
 use femtochess_eboard_reader::{BoardEvent, BoardRequest};
 use femtochess_platform::{
-    AudioOut, BleUart, Capabilities, Content, Part, Recovery, Screen, Secrets,
+    AudioOut, BleUart, Capabilities, Content, Microphone, Part, Recovery, Screen, Secrets,
 };
 use femtochess_ui::slint::platform::WindowEvent;
 use femtochess_ui::slint::{ComponentHandle, Window};
@@ -452,7 +452,11 @@ impl Devices {
         let eboard = EBoard::start(&start.board, &bluetooth_boards);
         let understands = || {
             let mut languages = Language::ALL.into_iter();
-            languages.any(|l| Path::new(SD).join(femtochess_voice_commands::path(l)).exists())
+            languages.any(|l| {
+                Path::new(SD)
+                    .join(femtochess_voice_commands::path(l))
+                    .exists()
+            })
         };
         let microphones = record || start.board.card() && understands();
         let codec = audio::bring_up(&start.board, microphones);

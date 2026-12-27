@@ -257,7 +257,8 @@ pub(crate) struct OnDemand {
 
 impl Microphone for OnDemand {
     fn open(&mut self) -> std::io::Result<Box<dyn AudioIn>> {
-        let open = Microphones::start(self.bus).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let open =
+            Microphones::start(self.bus).map_err(|e| std::io::Error::other(e.to_string()))?;
         Ok(Box::new(open))
     }
 }

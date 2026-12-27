@@ -7,7 +7,7 @@ use femtochess_platform::Files as _;
 use femtochess_retro::{cartridge, rom};
 use femtochess_ui_model::{Command, HostEvent, Language, Restored, text};
 use femtochess_web::Outcome;
-use femtochess_web::api::{Answer, Choice, Program, Reply, Settings, WebError};
+use femtochess_web::api::{Answer, Availability, Choice, Program, Reply, Settings, WebError};
 
 use super::words;
 use crate::App;
@@ -141,7 +141,16 @@ impl App {
                 author: program.author,
                 year: program.year,
                 elo: program.elo,
-                installed: installed.iter().any(|set| set == program.set),
+                processor: program.processor,
+                availability: if program.built_in {
+                    Availability::BuiltIn
+                } else if installed.iter().any(|set| set == program.set) {
+                    Availability::Complete
+                } else if self.web.incomplete.contains(rom::archive_set(program.set)) {
+                    Availability::Incomplete
+                } else {
+                    Availability::Missing
+                },
                 modules: cartridge::options(program.set)
                     .iter()
                     .copied()

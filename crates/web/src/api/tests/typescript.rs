@@ -10,12 +10,12 @@ use std::path::Path;
 use ts_rs::{Config, TS};
 
 use crate::api::{
-    Anchor, Answer, Candidate, Choice, ColorChoice, Command, CommandRequest, Comparison,
-    Confirmation, DeviceProfile, EloRange, Engine, EngineLine, ErrorBody, Exploration, Folder, Key,
-    Offer, Page, Personal, PersonalKind, Phase, PlayerChoice, PlayerStatus, Profile, Profiles,
-    Program, Progress, PuzzleProgress, Question, Read, Record, Rom, Sample, Settings, Side, Sound,
-    State, Talk, TrainedSide, Training, TreeMove, Tutor, Updates, Upload, Uploaded, Verdict,
-    WebError,
+    Anchor, Answer, Availability, Candidate, Choice, ColorChoice, Command, CommandRequest,
+    Comparison, Confirmation, DeviceProfile, EloRange, Engine, EngineLine, ErrorBody, Exploration,
+    Folder, Key, Offer, Page, Personal, PersonalKind, Phase, PlayerChoice, PlayerStatus, Profile,
+    Profiles, Program, Progress, PuzzleProgress, Question, Read, Record, Rom, Sample, Settings,
+    Side, Sound, State, Talk, TrainedSide, Training, TreeMove, Tutor, Updates, Upload, Uploaded,
+    Verdict, WebError,
 };
 
 const HEADER: &str = "\
@@ -94,6 +94,7 @@ fn declarations() -> String {
         .add::<Profile>()
         .add::<DeviceProfile>()
         .add::<Program>()
+        .add::<Availability>()
         .add::<Updates>()
         .add::<Offer>();
     all.add::<Progress>()

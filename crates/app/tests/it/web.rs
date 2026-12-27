@@ -19,6 +19,42 @@ use serde_json::Value;
 use crate::support::{Card, Device, Lichess, Setup, Silent, network_of};
 
 #[test]
+fn vintage_availability_refreshes_after_a_verified_import() {
+    use femtochess_web::api::{Availability, Program};
+    let card = Card::new("web-vintage-scan");
+    card.write("engines/retro/rebel5.zip", b"interrupted");
+    let mut device = Setup::on(&card).start();
+    fn program(device: &mut Device, set: &str) -> Program {
+        let offset = femtochess_core::vintage::PROGRAMS
+            .iter()
+            .position(|machine| machine.set == set)
+            .expect("a catalogue entry");
+        let Ok(Answer::Programs(batch)) = device.ask(Question::Programs { offset }) else {
+            panic!("a page from the catalogue");
+        };
+        batch.into_iter().next().expect("the requested machine")
+    }
+    let builtin = program(&mut device, "microchess");
+    assert_eq!(builtin.availability, Availability::BuiltIn);
+    assert_eq!(builtin.processor, Some("6502"));
+    assert_eq!(
+        program(&mut device, "mm4").availability,
+        Availability::Missing
+    );
+    let broken = program(&mut device, "rebel5");
+    assert_eq!(broken.availability, Availability::Incomplete);
+    assert_eq!(broken.processor, Some("65C02"));
+    assert!(matches!(
+        device.web(Job::RomInstalled(broken.archive.into())),
+        Ok(Reply::Done)
+    ));
+    assert_eq!(
+        program(&mut device, "rebel5").availability,
+        Availability::Complete
+    );
+}
+
+#[test]
 fn web_diagrams_need_a_legal_confirmed_position_and_the_same_game() {
     let card = Card::new("web-diagram");
     let mut device = Setup::on(&card).start();

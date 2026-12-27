@@ -608,6 +608,7 @@ mod tests {
                 .into_iter()
                 .filter(|set| card_set(&FolderFiles::new(card.to_path_buf()), set).is_some())
                 .collect(),
+            ..Default::default()
         };
         vintage_modules(&offered)
             .iter()

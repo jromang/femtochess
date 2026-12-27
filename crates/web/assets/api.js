@@ -177,6 +177,10 @@ export function forgetPrograms() {
 }
 export const hasPrograms = () => programs !== null;
 
+/** @param {Api.Program} program */
+export const playable = ({ availability }) =>
+  availability === "builtIn" || availability === "complete";
+
 /**
  * The chips of every ROM that FemtoChess knows.
  * @param {AbortSignal} signal

@@ -287,6 +287,11 @@ annotated-games = Geannoteerde partijen
 
 ## The vintage collection
 loading-programs = Schaakcomputers laden…
+processor = Processor
+rom-builtin = Ingebouwd
+rom-complete = Volledige ROM-set
+rom-incomplete = Onvolledige of beschadigde ROM-set
+rom-missing = ROM-set ontbreekt
 
 installed = Geïnstalleerd
 favourites = Favorieten

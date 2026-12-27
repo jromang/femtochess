@@ -1,4 +1,4 @@
-import { ask, catalogue, command, settings } from "../api.js";
+import { ask, catalogue, command, playable, settings } from "../api.js";
 import { $, button, choose, input, joined, modal, node, notice, row, title, wrap } from "../dom.js";
 import { explain } from "../errors.js";
 import { t } from "../locale.js";
@@ -233,7 +233,7 @@ class NewGame {
     this.pending = vintage;
     this.validate();
     if (!vintage) return;
-    const machines = (await catalogue()).filter((m) => m.installed);
+    const machines = (await catalogue()).filter(playable);
     if (generation !== this.generation) return;
     const levels = node("div"),
       modules = node("div");

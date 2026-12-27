@@ -836,6 +836,16 @@ test("the vintage collection is filtered, and a favourite kept", async (t) => {
   await page.click("★");
   assert.equal(page.$$("article").length, 0);
   await page.fill("{vintage}", "all");
+  await page.fill("{processor}", "6502");
+  assert.equal(page.$$("article").length, 2);
+  await page.fill("{vintage}", "missing");
+  assert.equal(page.$$("article").length, 1);
+  assert.ok(page.button("{random}").disabled);
+  await page.fill("{vintage}", "builtIn");
+  assert.match(page.$("article a").href, /#microchess$/);
+  await page.fill("{processor}", "65C02");
+  assert.equal(page.$$("article").length, 0);
+  await page.fill("{vintage}", "complete");
   await page.fill("{search}", "schröder");
   assert.equal(page.$$("article").length, 1);
   assert.match(page.$("article a").href, /#mm4$/);

@@ -287,6 +287,11 @@ annotated-games = Annotated games
 
 ## The vintage collection
 loading-programs = Loading chess computers…
+processor = Processor
+rom-builtin = Built in
+rom-complete = Complete ROM set
+rom-incomplete = Incomplete or damaged ROM set
+rom-missing = Missing ROM set
 
 installed = Installed
 favourites = Favourites

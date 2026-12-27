@@ -123,11 +123,11 @@ impl App {
         if let Some(language) = config.overrides.language {
             screens.tell(HostEvent::Found(Found::Language(language)));
         }
-        let offered =
+        let mut offered =
             rom_cache::vintages(&files, config.rom_directory, scripted, |checked, total| {
                 progress(BootStage::Roms { checked, total }, lang);
             });
-        let web = web::Companion::new(config.web_port, offered.modules.clone());
+        let web = web::Companion::new(config.web_port, &mut offered);
         offer(&mut screens, offered);
         progress(BootStage::Openings, lang);
         screens.tell(HostEvent::Found(Found::Openings(names.wait(&files))));

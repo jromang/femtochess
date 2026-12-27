@@ -25,11 +25,11 @@
 //! The programs are all Richard Lang's. Each one shows its move on the board's LEDs (its piece's
 //! square and where it goes) and on the display, with the piece of a promotion.
 //!
-//! Not here: the Almeria 32 Bit (`alm32`, version 0.12) and the Almeria 16 Bit version 0.121
-//! (`alm16a`). Their program reads a frame of its own below the stack pointer, where the
+//! Almeria 32 Bit (`alm32`, version 0.12) and Almeria 16 Bit version 0.121
+//! (`alm16a`) read a frame of their own below the stack pointer, where the
 //! interrupt's frame lands if the interrupt comes in those few instructions; it then stops on a
 //! CPU error (`VECT ERROR`), in a game now and then. Version 0.13 (`alm16`) and the Portorose
-//! reserve room for that frame.
+//! reserve room for that frame. See [`reserve_frame`] for the equivalent adjustment at load time.
 //!
 //! The ROMs come from MAME's sets (`engines/retro/van32.zip`…), never from this repository.
 
@@ -53,6 +53,10 @@ models! {
     /// The machines of this family, by their ROM set.
     pub enum Model {
         Alm16 = "alm16",
+        Alm16a = "alm16a",
+        Alm32 = "alm32",
+        Alm32Oc = "alm32_oc",
+        Alm32OcAlt = "alm32_oc_alt",
         Port32 = "port32",
         Port32Oc = "port32_oc",
         Port32a = "port32a",
@@ -115,15 +119,23 @@ enum Board {
 }
 
 impl Model {
+    fn is_almeria32(self) -> bool {
+        matches!(self, Self::Alm32 | Self::Alm32Oc | Self::Alm32OcAlt)
+    }
+
     fn board(self) -> Board {
         match self {
             Model::Alm16
+            | Model::Alm16a
             | Model::Port16
             | Model::Lyon16
             | Model::Lyon16a
             | Model::Van16
             | Model::Lond16 => Board::M16,
-            Model::Port32
+            Model::Alm32
+            | Model::Alm32Oc
+            | Model::Alm32OcAlt
+            | Model::Port32
             | Model::Port32a
             | Model::Port32b
             | Model::Lyon32
@@ -156,7 +168,9 @@ impl Model {
     fn accelerated_module(self) -> bool {
         matches!(
             self,
-            Self::Port32Oc
+            Self::Alm32Oc
+                | Self::Alm32OcAlt
+                | Self::Port32Oc
                 | Self::Port32aOc
                 | Self::Port32bOc
                 | Self::Lyon32Oc
@@ -341,6 +355,8 @@ impl Memory {
 #[derive(Clone)]
 struct Io {
     board: Board,
+    #[cfg(feature = "m68k-jit")]
+    profile: Option<&'static crate::cpu::jit68k::JitProfile>,
     /// The display module's battery-backed RAM.
     nvram: Box<[u8; 0x2000]>,
     lcd: Hd44780,
@@ -521,16 +537,24 @@ impl Io {
     }
 }
 
-impl Io68k for Io {
+impl Model {
     #[cfg(feature = "m68k-jit")]
     fn jit_profile(&self) -> Option<&'static crate::cpu::jit68k::JitProfile> {
-        Some(match self.board {
+        Some(match self.board() {
+            Board::M32 if self.is_almeria32() => &crate::cpu::jit68k::ALMERIA,
             Board::M32 => &crate::cpu::jit68k::MODULE,
             Board::BerlinPro => &crate::cpu::jit68k::BERLIN_PRO,
             Board::TmV | Board::TmT => &crate::cpu::jit68k::TOURNAMENT,
             Board::Genius => &crate::cpu::jit68k::GENIUS,
             Board::M16 | Board::Berlin => return None,
         })
+    }
+}
+
+impl Io68k for Io {
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::cpu::jit68k::JitProfile> {
+        self.profile
     }
 
     fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
@@ -581,11 +605,49 @@ pub struct Machine {
 
 debug_by_time!(Machine);
 
+/// Almeria saves SP in A5, then uses the eight bytes below it as scratch
+/// space. IRQ3 can overwrite them. Reserve those bytes as v0.13 does.
+/// The routine already restores SP from A5 at its exit. Keeping the fix in
+/// the private image lets the original CPU, interrupt timer and JIT agree.
+fn reserve_frame(model: Model, image: &mut [u8]) {
+    let (entry, base) = if model.is_almeria32() {
+        // The 68020 copies its code into the last 128 KiB of RAM at reset.
+        // Resume there so subsequent PC-relative calls stay in the copy.
+        (0x36ac, 0x400e_0000)
+    } else if model == Model::Alm16a {
+        (0x35ca, 0)
+    } else {
+        return;
+    };
+    // The verified programs end in unused, erased space. Relocate the
+    // prologue there so no branch into the body has to move.
+    const STUB: usize = 0x1fff4;
+    let Some((code, tail)) = image.split_at_mut_checked(STUB) else {
+        return;
+    };
+    let Some(stub) = tail.first_chunk_mut::<12>() else {
+        return;
+    };
+    let prologue = &mut code[entry..entry + 6];
+    if prologue != [0x2a, 0x4f, 0x78, 0xff, 0x60, 0x3c] || *stub != [0xff; 12] {
+        return;
+    }
+    let target = base + entry + 6 + usize::from(prologue[5]);
+    stub[..4].copy_from_slice(&prologue[..4]);
+    stub[4..6].copy_from_slice(&0x518f_u16.to_be_bytes()); // SUBQ.L #8,SP
+    for (jump, address) in [(&mut stub[6..], target), (prologue, STUB)] {
+        jump[..2].copy_from_slice(&0x4ef9_u16.to_be_bytes()); // JMP absolute long
+        jump[2..].copy_from_slice(&(address as u32).to_be_bytes());
+    }
+}
+
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`rom`: the bytes the CPU
     /// reads from address 0, [`Model::image`]).
     pub fn new(model: Model, set: &VerifiedSet) -> Machine {
-        let rom = &model.image(set.bytes())[..];
+        let mut image = model.image(set.bytes());
+        reserve_frame(model, &mut image);
+        let rom = &image[..];
         let board = model.board();
         let region = |base: u32, size: usize| Region {
             base,
@@ -629,6 +691,8 @@ impl Machine {
         let mut pins = Pins::default();
         let mut io = Io {
             board,
+            #[cfg(feature = "m68k-jit")]
+            profile: model.jit_profile(),
             nvram: Box::new([0; 0x2000]),
             lcd: Hd44780::default(),
             latch: 0,

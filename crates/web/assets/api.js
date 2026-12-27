@@ -118,6 +118,29 @@ export function seen() {
 export const command = async (command, anchor = seen()) =>
   (await write("command", JSON.stringify({ game: anchor, command })))?.[nameOf(command)];
 
+/** @param {boolean} white @param {Api.Anchor} game @returns {Promise<Api.Key>} */
+export const invite = (white, game) =>
+  write("command", JSON.stringify({ game, command: { invite: { white } } }));
+
+/** @returns {Promise<Api.Key>} */
+export const invitation = async () => (await read("invitation")).json();
+
+/**
+ * @param {string} key
+ * @param {{game: Api.Anchor, notation: string}} [move]
+ * @returns {Promise<Api.State>}
+ */
+export async function opponent(key, move) {
+  const headers = { Authorization: `Bearer ${key}` };
+  const method = move ? "POST" : "GET";
+  const response = await send(address("opponent", {}), {
+    method,
+    headers,
+    body: JSON.stringify(move),
+  });
+  return response.json();
+}
+
 /** Trains a repertoire on the board. @param {Omit<Api.Training, "game">} training */
 export const train = (training) => write("train", JSON.stringify({ game: seen(), ...training }));
 

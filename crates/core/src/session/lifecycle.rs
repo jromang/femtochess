@@ -57,6 +57,25 @@ impl Session {
         self.flush(effects)
     }
 
+    pub fn browser_opponent(&self) -> bool {
+        self.play.kind == Kind::Browser
+    }
+
+    /// The board player faces a human who plays the other colour from a browser.
+    pub fn invite_browser(&mut self, human: Color, now: Duration) -> Vec<Effect> {
+        if self.play.online() || self.suspended || self.watching() || self.replaying() {
+            return Vec::new();
+        }
+        let mut effects = self.begin_recorded(Kind::Browser, &Game::new(), 0, human);
+        self.play.human = human;
+        self.play.turned = human != facing(self.orientation);
+        self.set_note(Note::NewGame, now);
+        self.announce(Announcement::NewGame);
+        effects.extend(self.continue_play(now));
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
     /// The player goes on with `game` against the engine, from its last position: a new game in
     /// `mode`, its first moves the ones already there, on new clocks; saved once a move is
     /// played. `orientation` is how the pieces stand. Not during an online game.
@@ -175,6 +194,7 @@ impl Session {
     pub fn can_switch_sides(&self) -> bool {
         self.play.phase == Phase::HumanToMove
             && !self.play.remote()
+            && !self.browser_opponent()
             && !self.suspended
             && !self.watching()
             && !self.replaying()
@@ -236,7 +256,7 @@ impl Session {
     }
 
     fn undo_with(&mut self, board: bool, now: Duration) -> Vec<Effect> {
-        if self.play.remote() {
+        if self.play.remote() || self.browser_opponent() {
             return Vec::new();
         }
         let plies = match self.play.phase {
@@ -386,7 +406,10 @@ impl Session {
             return Vec::new();
         }
         // The engine is not on its clock while it takes up the game.
-        let takes_up = !self.play.followed && !self.watching() && !self.play.remote();
+        let takes_up = !self.play.followed
+            && !self.watching()
+            && !self.play.remote()
+            && !self.browser_opponent();
         if self.timed_play() && !(takes_up && turn != self.play.human) {
             self.start_clock(turn, now);
         } else {
@@ -406,7 +429,8 @@ impl Session {
         } else if turn == self.play.human {
             self.play.phase = Phase::HumanToMove;
             self.play.work = Work::Idle;
-            if self.settings.mode == Mode::Brain && !self.play.remote() {
+            if self.settings.mode == Mode::Brain && !self.play.remote() && !self.browser_opponent()
+            {
                 // The engine thinks on the player's time: its next search starts from what
                 // it found (Gaia keeps its table from one search to the next).
                 let id = self.next_request();
@@ -424,8 +448,8 @@ impl Session {
                 return vec![self.take_up_effect(id, now)];
             }
             Vec::new()
-        } else if self.play.remote() {
-            // The opponent's move comes from the server.
+        } else if self.play.remote() || self.browser_opponent() {
+            // The opponent supplies their move over the network.
             self.play.phase = Phase::EngineThinking;
             Vec::new()
         } else {
@@ -506,7 +530,7 @@ impl Session {
             aids: self.play.aids,
             recorded: !self.play.loaded.is_empty(),
             end,
-            online: self.play.remote(),
+            online: self.play.remote() || self.browser_opponent(),
         }
     }
 

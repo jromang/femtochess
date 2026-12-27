@@ -65,6 +65,10 @@ pub struct Comparison {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
+    Invite {
+        white: bool,
+    },
+    EndInvitation,
     SelectPlayer {
         current: String,
         key: String,
@@ -78,6 +82,13 @@ pub enum Command {
         name: String,
     },
     // ---- The game ----
+    AuthoriseBroadcast,
+    PrepareBroadcast {
+        title: String,
+        round: String,
+        delay_seconds: u16,
+    },
+    StopBroadcast,
     UseKeyboard,
     UseBoard,
     EnterMove {
@@ -201,6 +212,12 @@ pub enum Command {
     Explore {
         trial: Option<u32>,
         fen: String,
+        /// Moves from the root diagram, in UCI.
+        #[serde(default)]
+        moves: String,
+        /// Additional paired computers explicitly chosen for this trial.
+        #[serde(default)]
+        computers: Vec<String>,
         compare: Option<Comparison>,
         confirmed: Confirmation,
     },
@@ -218,6 +235,14 @@ pub enum Command {
     EndTrial {
         trial: u32,
     },
+}
+
+/// A visitor can only submit a move for the exact position shown in the browser.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpponentMove {
+    pub game: Anchor,
+    pub notation: String,
 }
 
 /// A command, and the game it is for.

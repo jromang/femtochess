@@ -38,7 +38,11 @@ alone 132 × 24 regular × 1 · Replay action
     share-send
 alone 448 × 32 semibold × 3 · Confirmation
     share-enable share-confirm share-sending share-sent
+    broadcast-live broadcast-sign-in
+alone 448 × 24 semibold × 1 · Broadcast action
+    broadcast-start broadcast-stop
 alone 448 × 24 regular × 4 · Consent and failures
+    broadcast-scope broadcast-warning
     share-warning share-invalid share-unavailable share-not-saved
 alone 132 × 24 semibold × 1 · Browser palettes
     palette-*

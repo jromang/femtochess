@@ -427,6 +427,7 @@ impl Ui {
 
     /// Time passes: the puzzle or the opening's line on the board, the tutor, the clock at rest.
     fn tick(&mut self, session: &mut Session, now: Duration) -> Vec<HostEffect> {
+        self.expire_broadcast(session);
         let (mut effects, puzzles_changed) = self.puzzle_follow(session, now);
         let mut applied = self.opening_follow(session, now);
         effects.append(&mut applied.effects);

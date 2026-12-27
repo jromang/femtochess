@@ -94,7 +94,12 @@ impl Session {
     /// engine's reply.
     /// Physical setup gestures and automatic takebacks are never inferred from typed moves.
     pub fn keyboard_position(&mut self, played: Option<Move>, now: Duration) -> Vec<Effect> {
-        if self.remote() || self.suspended || self.pending.is_some() || self.replaying() {
+        if self.remote()
+            || self.browser_opponent()
+            || self.suspended
+            || self.pending.is_some()
+            || self.replaying()
+        {
             return Vec::new();
         }
         let board = match played {
@@ -195,7 +200,7 @@ impl Session {
             effects.extend(self.recheck(now));
             return effects;
         }
-        let remote_game = self.play.online();
+        let remote_game = self.play.online() || self.browser_opponent() && self.play.playing();
         // A setting asked on the board: passed on once, and the board is not a move meanwhile.
         // Not the switch-off or the restart a board shows when it is plugged in (PicoChess).
         let command = commands::recognize(&seen).filter(|c| {
@@ -399,7 +404,7 @@ impl Session {
                         effects.extend(self.after_move(now));
                         effects
                     }
-                    Detection::Takeback(_) if self.play.remote() => {
+                    Detection::Takeback(_) if self.play.remote() || self.browser_opponent() => {
                         let fixes =
                             movedetect::corrections(self.play.game.current().board(), actual);
                         self.track_mismatch(fixes, now);
@@ -434,7 +439,9 @@ impl Session {
                 Vec::new()
             }
             Phase::Over(_) => match movedetect::detect(self.play.game.positions(), actual) {
-                Detection::Takeback(plies) if !self.play.remote() => self.take_back(plies, now),
+                Detection::Takeback(plies) if !self.play.remote() && !self.browser_opponent() => {
+                    self.take_back(plies, now)
+                }
                 _ => Vec::new(),
             },
         }
@@ -463,6 +470,7 @@ impl Session {
             Detection::Move(other)
                 if self.settings.accept_other_engine_move
                     && !self.play.remote()
+                    && !self.browser_opponent()
                     && !self.replaying() =>
             {
                 self.clear_mismatch(now);
@@ -472,7 +480,7 @@ impl Session {
                 self.set_note(Note::OtherMoveAccepted, now);
                 self.after_move(now)
             }
-            Detection::Takeback(plies) if !self.play.remote() => {
+            Detection::Takeback(plies) if !self.play.remote() && !self.browser_opponent() => {
                 self.clear_mismatch(now);
                 self.take_back(plies, now)
             }

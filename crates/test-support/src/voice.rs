@@ -87,8 +87,9 @@ impl Speech {
         let silence = [0.0; RATE / 10];
         let mut sound = silence.to_vec();
         for word in words {
-            let place = self.words.iter().position(|known| known == word);
-            let (low, high) = notes(place.unwrap_or_else(|| panic!("no word \"{word}\"")));
+            let place = self.words.iter().take_while(|known| *known != word).count();
+            assert!(place < self.words.len(), "no word \"{word}\"");
+            let (low, high) = notes(place);
             sound.extend((0..RATE * 15 / 100).map(|i| {
                 let note = |band| (TAU * middle(band) * i as f32 / RATE as f32).sin();
                 0.2 * (note(low) + note(high))

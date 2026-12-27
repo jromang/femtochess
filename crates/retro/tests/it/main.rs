@@ -59,6 +59,7 @@ mod modular;
 mod mondial;
 mod mondial68k;
 mod montec;
+mod motorised;
 mod nmicro;
 mod novag6301;
 mod novagh8;

@@ -3,6 +3,8 @@ import { fullFen, numbered } from "./position.js";
 
 /** @import { Exploration } from "./api-types.d.ts" */
 /** @typedef {[move: string, color: string]} Arrow */
+export const DRAWN = "#c4450cdd";
+export const MAX_ARROWS = 8;
 /**
  * A position explored, and the moves tried from it.
  * @typedef {{
@@ -119,11 +121,20 @@ export function center(square, flipped) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {boolean} flipped
  * @param {Arrow[]} arrows
+ * @param {string[]} [marks]
  */
-export function drawArrows(ctx, flipped, arrows) {
+export function drawArrows(ctx, flipped, arrows, marks = []) {
   ctx.save();
   const scale = ctx.canvas.width / 8;
   ctx.scale(scale, scale);
+  for (const square of marks) {
+    const [x, y] = center(square, flipped);
+    ctx.beginPath();
+    ctx.arc(x, y, 0.44, 0, 2 * Math.PI);
+    ctx.lineWidth = 0.07;
+    ctx.strokeStyle = DRAWN;
+    ctx.stroke();
+  }
   for (const [move, color] of arrows) {
     const [x, y] = center(move, flipped);
     const [u, v] = center(move.slice(2), flipped);

@@ -8,6 +8,12 @@ export type Question = { "diagnostics": { before: number | null, } } | "progress
 
 export type Calibration = "certabo";
 
+export type Broadcast = "available" | "confirm" | "starting" | { "live": string } | "failed";
+
+export type EngineSearch = { "state": "queued" } | { "state": "searching" } | { "state": "unavailable" } | { "state": "complete", depth: number, elapsedMs: number, lines: Array<EngineLine>, };
+
+export type EngineResult = { computer: Choice, search: EngineSearch, };
+
 /**
  * A command, and the game it is for.
  */
@@ -35,11 +41,19 @@ band: boolean, };
 /**
  * What the player does from the page.
  */
-export type Command = { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "useKeyboard" | "useBoard" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
+export type Command = { "invite": { white: boolean, } } | "endInvitation" | { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "authoriseBroadcast" | { "prepareBroadcast": { title: string, round: string, delaySeconds: number, } } | "stopBroadcast" | "useKeyboard" | "useBoard" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
 /**
  * The profile it takes the place of.
  */
-replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
+replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "explore": { trial: number | null, fen: string,
+/**
+ * Moves from the root diagram, in UCI.
+ */
+moves: string,
+/**
+ * Additional paired computers explicitly chosen for this trial.
+ */
+computers: Array<string>, compare: Comparison | null, confirmed: Confirmation, } } | { "exploreStatus": { trial: number, } } | { "review": { trial: number | null, fen: string, } } | { "reviewStatus": { trial: number, } } | { "endTrial": { trial: number, } };
 
 /**
  * Trains a repertoire of the card on the board.
@@ -82,7 +96,7 @@ export type ErrorBody = { code: WebError, };
 /**
  * Why a request is refused. The page has a message for each (`assets/errors.js`).
  */
-export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "gameOver" | "staleTrial" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
+export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "invalidBroadcast" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "gameOver" | "staleTrial" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
 
 /**
  * The player's files: a collection, never a path.
@@ -157,6 +171,10 @@ human: Side, online: boolean, guest: boolean,
  * Omitted for spectators and for activities that do not accept local moves.
  */
 keyboard?: boolean,
+/**
+ * Whose input the invitation accepts. Omitted from games without an invited player.
+ */
+invited?: boolean, broadcast?: Broadcast,
 /**
  * Local library and revision, visible to the paired browser only.
  */
@@ -422,7 +440,7 @@ sample: Sample | null, sampleBusy: boolean, moves: Array<TreeMove>,
 /**
  * Who found the lines.
  */
-source: string, depth: number, lines: Array<EngineLine>, };
+source: string, depth: number, elapsedMs: number | null, computers: Array<Choice>, maxExtra: number, otherEngines: Array<EngineResult>, lines: Array<EngineLine>, };
 
 /**
  * A move that Maia expects.
@@ -458,6 +476,10 @@ rating: number | null, };
  */
 export type EngineLine = {
 /**
+ * White's share of the evaluation bar, when the engine reports a score.
+ */
+share: number | null,
+/**
  * In UCI.
  */
 moves: Array<string>,
@@ -488,7 +510,7 @@ share: number | null,
 best: string | null, };
 
 /** What `GET /api/v1/…` answers. */
-export type Readable = "state" | "settings" | "pgn" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
+export type Readable = "state" | "settings" | "pgn" | "invitation" | "opponent" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
 
 /** What `POST /api/v1/…` takes. */
-export type Writable = "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";
+export type Writable = "opponent" | "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";

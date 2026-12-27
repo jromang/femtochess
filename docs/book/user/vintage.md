@@ -1,10 +1,10 @@
 # Vintage opponents
 
-The *Vintage* menu lists **494 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 492 use **your own ROMs**.
+The *Vintage* menu lists **502 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 500 use **your own ROMs**.
 
-The [installer catalogue](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json) recognises **787 distinct ROM images**
-across **488 sets**, including [25 optional cartridges](https://github.com/jromang/femtochess/blob/main/tools/vintage/modules.md).
+The [installer catalogue](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json) recognises **798 distinct ROM images**
+across **496 sets**, including [25 optional cartridges](https://github.com/jromang/femtochess/blob/main/tools/vintage/modules.md).
 In *New game → Vintage*, tap the module button below the level to cycle through
 compatible cartridges installed on the card or play with an empty slot.
 The MM IV and MM V still use their HG 440 and HG 550 automatically when available.
@@ -43,10 +43,25 @@ for v4.01, `gen32a.zip` for v4.00 or `gen32l.zip` for London.
 Each archive enables both clock speeds.
 
 The [Mephisto 32 Bit modules](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/modular24.md)
-have six 24 MHz versions. Each needs its own modified program.
+have eight 24 MHz versions. Each needs its own modified program.
+The two Almeria editions from CB-Emu and MessChess can both be called
+`alm32_oc.zip`. Select both in the installer. It checks the contents and
+creates `alm32_oc.zip` and `alm32_oc_alt.zip` respectively.
 The three Portorose revisions use `port32_oc.zip`, `port32a_oc.zip`
 and `port32b_oc.zip`. For Lyon, Vancouver and London install
 `lyon32_oc.zip`, `van32_oc.zip` and `lond32_oc.zip` respectively.
+
+Almeria also comes in 16-bit versions 0.13 (`alm16`) and 0.121 (`alm16a`)
+and a 32-bit version 0.12 (`alm32`). To prevent a `VECT ERROR` during
+search, FemtoChess reserves space on the emulated stack as version 0.13
+does. This adjustment affects only the in-memory copy of version 0.121
+and the three 32-bit programs. Your files stay intact.
+
+The Milton Bradley Grand Master, Fidelity Phantom and Chesster Phantom,
+and Excalibur Mirage play at their power-on level. Their motors take time
+to find the starting position and carry each piece. Promotions are limited
+to queens. For the Novag Chess Teacher, open
+[Puzzle collections](web-study.md#puzzle-collections-and-sessions) in the web interface.
 
 The [Mephisto Berlin 68000](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/berlin24.md)
 has three 24 MHz profiles. For v0.03 and v0.02, install the modified

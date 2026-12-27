@@ -16,18 +16,18 @@ mod tests;
 
 pub use diagnostics::{Diagnostic, LogEntry, LogPage, Severity, Subsystem};
 pub use error::{ErrorBody, WebError};
-pub use game::{Calibration, Phase, Side, State};
+pub use game::{Broadcast, Calibration, Phase, Side, State};
 pub use request::{
-    Anchor, Command, CommandRequest, Comparison, Confirmation, Folder, Page, Personal,
-    PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
+    Anchor, Command, CommandRequest, Comparison, Confirmation, Folder, OpponentMove, Page,
+    Personal, PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
 };
 pub use settings::{
     Availability, Choice, ColorChoice, DeviceProfile, Engine, Installed, Offer, PlayerChoice,
     PlayerStatus, Profile, Profiles, Program, Settings, Sound, Talk, Tutor, Updates, Verification,
 };
 pub use study::{
-    Candidate, EloRange, EngineLine, Exploration, Progress, PuzzleProgress, Sample, TreeMove,
-    Verdict,
+    Candidate, EloRange, EngineLine, EngineResult, EngineSearch, Exploration, Progress,
+    PuzzleProgress, Sample, TreeMove, Verdict,
 };
 
 use serde::de::value::{Error as ValueError, MapDeserializer};

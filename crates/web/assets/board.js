@@ -8,7 +8,7 @@ import { drawArrows } from "./variations.js";
 /** @import { Correction } from "./position.js" */
 /** @import { Arrow } from "./variations.js" */
 
-const pieces = "KQRBNPkqrbnp";
+export const pieces = "KQRBNPkqrbnp";
 
 /** @param {number} seconds */
 export const clockText = (seconds) =>
@@ -64,7 +64,7 @@ function keyboard(target, cell, i) {
  * thumbnails, the editor's palette and the exported pictures all use it.
  * @param {string} piece
  */
-function tile(piece) {
+export function tile(piece) {
   const i = pieces.indexOf(piece);
   return /** @type {const} */ ([i % 6, Math.floor(i / 6)]);
 }
@@ -81,10 +81,14 @@ export function figure(piece) {
  * Draws a position, from the side at the bottom of the page.
  * @param {string} fen
  * @param {((square: string) => unknown) | null} [click] Makes the squares buttons.
- * @param {{ changes?: Correction[] | null, marked?: (string | null)[], target?: HTMLElement }} [options]
+ * @param {{ changes?: Correction[] | null, marked?: (string | null)[], target?: HTMLElement, reversed?: boolean }} [options]
  *   The squares to put right, those that stand out, and where to draw.
  */
-export function draw(fen, click, { changes, marked = [], target = board } = {}) {
+export function draw(
+  fen,
+  click,
+  { changes, marked = [], target = board, reversed = store.reversed } = {},
+) {
   const position = squares(fen);
   const active = target.querySelector(".square:focus");
   const resume = active ?? target.querySelector('[tabindex="0"]');
@@ -95,7 +99,7 @@ export function draw(fen, click, { changes, marked = [], target = board } = {}) 
     target.setAttribute("aria-label", t("chessboard"));
   }
   for (let i = 0; i < 64; i++) {
-    const j = store.reversed ? 63 - i : i,
+    const j = reversed ? 63 - i : i,
       x = j % 8,
       y = Math.floor(j / 8),
       name = "abcdefgh"[x] + (8 - y),
@@ -148,11 +152,24 @@ export const askPromotion = () => prompt("Q R B N", "Q")?.toLowerCase();
 export const paper = (canvas) => /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 
 /**
- * Offers the position as a picture.
+ * @param {Arrow[]} arrows
+ * @param {string[]} [marks]
+ */
+export function overlay(arrows, marks = []) {
+  board.querySelector("canvas")?.remove();
+  if (!arrows.length && !marks.length) return;
+  const canvas = node("canvas");
+  canvas.width = canvas.height = 800;
+  drawArrows(paper(canvas), store.reversed, arrows, marks);
+  board.append(canvas);
+}
+
+/**
  * @param {string} fen
  * @param {Arrow[]} [arrows]
+ * @param {string[]} [marks]
  */
-export async function diagram(fen, arrows = []) {
+export async function diagram(fen, arrows = [], marks = []) {
   const position = squares(fen);
   const sprite = new Image();
   sprite.src = "/pieces.svg";
@@ -173,7 +190,7 @@ export async function diagram(fen, arrows = []) {
     const [col, row] = tile(piece);
     ctx.drawImage(sprite, col * 100, row * 100, 100, 100, x * 100, y * 100, 100, 100);
   }
-  drawArrows(ctx, store.reversed, arrows);
+  drawArrows(ctx, store.reversed, arrows, marks);
   canvas.toBlob((blob) => {
     if (blob) download("FemtoChess.png", blob, "image/png");
   });

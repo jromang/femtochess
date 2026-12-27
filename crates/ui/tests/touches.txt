@@ -129,10 +129,10 @@ new-game-vintage
 vintage-picker
     CloseVintagePicker: 9
     PickVintage(103): 68
-    PickVintage(366): 51
+    PickVintage(370): 51
     PickVintage(57): 51
     ToggleFavourite(103): 12
-    ToggleFavourite(366): 9
+    ToggleFavourite(370): 9
     ToggleFavourite(57): 9
     VintageTab(Maker): 15
     VintageTab(Recent): 15

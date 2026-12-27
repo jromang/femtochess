@@ -5,7 +5,7 @@ import re
 import unittest
 from statistics import median
 
-from build import HERE, MOVES, ROOT, SURVEY, catalogue
+from build import ADDITIONS, HERE, MOVES, ROOT, SURVEY, benchmarks, catalogue
 
 
 class CatalogueTest(unittest.TestCase):
@@ -61,8 +61,19 @@ class CatalogueTest(unittest.TestCase):
         self.assertAlmostEqual(self.profiles["feagv11"]["speed"][0], 1.1178, places=4)
         self.assertAlmostEqual(self.profiles["tascr40b"]["speed"][0], 1.6815, places=4)
 
+    def test_additional_measurements(self) -> None:
+        survey = benchmarks(SURVEY)
+        additions = benchmarks(ADDITIONS)
+        new = additions.keys() - survey.keys()
+        self.assertEqual(len(new), 8)
+        for key in new:
+            speed = self.profiles[key]["speed"]
+            self.assertEqual(speed, additions[key])
+            self.assertGreaterEqual(min(speed), 1.2)
+
     def test_survey_summary(self) -> None:
-        roms = {key: p for key, p in self.profiles.items() if p["archive"] and p["speed"]}
+        survey = benchmarks(SURVEY)
+        roms = {key: p for key, p in self.profiles.items() if p["archive"] and key in survey}
         slower = [min(p["speed"]) for p in roms.values()]
         self.assertEqual(len(slower), 492)
         self.assertEqual(

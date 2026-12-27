@@ -44,6 +44,17 @@ pub(crate) struct Computer {
     pub token: String,
 }
 
+impl Remote {
+    pub(crate) fn connector(&self, computer: &Computer) -> femtochess_remote::client::Connect {
+        femtochess_remote::service::connector(
+            self.network.clone(),
+            self.board.clone(),
+            computer.id.clone(),
+            computer.token.clone(),
+        )
+    }
+}
+
 /// What builds the engine for an opponent.
 #[derive(Clone)]
 pub(crate) struct Engines {
@@ -120,13 +131,8 @@ impl Engines {
         local: Result<Box<dyn Engine>, BuildError>,
     ) -> Result<Box<dyn Engine>, BuildError> {
         match (computer, remote) {
-            (Some(Computer { id, token }), Some(remote)) => {
-                let connect = femtochess_remote::service::connector(
-                    remote.network.clone(),
-                    remote.board.clone(),
-                    id.clone(),
-                    token.clone(),
-                );
+            (Some(computer), Some(remote)) => {
+                let connect = remote.connector(computer);
                 // Whoever chose a computer may have no Gaia on the card.
                 let local = local.inspect_err(|e| info!("none stands in for the computer: {e}"));
                 Ok(Box::new(femtochess_remote::client::RemoteOrLocal::new(
@@ -198,14 +204,9 @@ impl Engines {
     /// The tutor's judge beside Maia where Gaia does not fit: the computer of the network alone,
     /// none without one (#90). Small: built by the caller.
     pub(crate) fn computer_judge(&self) -> Option<Ready> {
-        let Computer { id, token } = self.computer.as_ref()?;
+        let computer = self.computer.as_ref()?;
         let remote = self.remote.as_ref()?;
-        let connect = femtochess_remote::service::connector(
-            remote.network.clone(),
-            remote.board.clone(),
-            id.clone(),
-            token.clone(),
-        );
+        let connect = remote.connector(computer);
         Some(Ready::Built(Box::new(
             femtochess_remote::client::RemoteOrLocal::new(connect, None),
         )))

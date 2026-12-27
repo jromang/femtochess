@@ -55,12 +55,12 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Novag",
-                    detail: "32 programs · 1 on the card",
+                    name: "Fidelity",
+                    detail: "33 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
-                    missing: false,
+                    missing: true,
                     command: OpenVintageMaker(
                         2,
                     ),
@@ -68,12 +68,12 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Fidelity",
-                    detail: "31 programs · none on the card",
+                    name: "Novag",
+                    detail: "32 programs · 1 on the card",
                     elo: "",
                     side: More,
                     selected: false,
-                    missing: true,
+                    missing: false,
                     command: OpenVintageMaker(
                         3,
                     ),
@@ -146,8 +146,8 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Conic",
-                    detail: "3 programs · none on the card",
+                    name: "Excalibur",
+                    detail: "4 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
@@ -159,7 +159,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Excalibur",
+                    name: "Conic",
                     detail: "3 programs · none on the card",
                     elo: "",
                     side: More,
@@ -264,7 +264,7 @@ Vintage(
             Row(
                 VintageRow {
                     name: "Others",
-                    detail: "13 programs · 2 on the card",
+                    detail: "14 programs · 2 on the card",
                     elo: "",
                     side: More,
                     selected: false,

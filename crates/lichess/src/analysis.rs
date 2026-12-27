@@ -120,7 +120,7 @@ fn get<T: serde::de::DeserializeOwned>(
         method: Method::Get,
         path,
         token,
-        form: "",
+        body: crate::client::Body::Empty,
     };
     match client.ask_json(call) {
         Ok(answer) => Ok(Some(answer)),

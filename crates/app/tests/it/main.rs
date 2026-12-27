@@ -22,6 +22,7 @@ mod vintage;
 mod voice_commands;
 mod web;
 mod web_keyboard;
+mod web_opponent;
 mod web_study;
 mod web_updates;
 mod window;

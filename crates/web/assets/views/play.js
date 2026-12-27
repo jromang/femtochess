@@ -1,6 +1,14 @@
-import { command, pgn as readPgn, spectatorQr, spectatorToken } from "../api.js";
+import {
+  command,
+  invitation,
+  invite,
+  pgn as readPgn,
+  spectatorQr,
+  spectatorToken,
+} from "../api.js";
 import { clockText, correctionText, draw, moveList } from "../board.js";
 import { Chess } from "../chess.js";
+import { submitInvited, visiting } from "../connection.js";
 import { $, button, download, input, joined, modal, node, panel, row, title } from "../dom.js";
 import { t } from "../locale.js";
 import { corrections } from "../position.js";
@@ -69,7 +77,15 @@ function position(s) {
   const placement = s.expected || s.fen;
   const changes = corrections(placement, s);
   draw(placement, null, { changes, marked: s.highlight });
-  const heading = s.paused ? t("pause") : s.phase === "end" ? s.result : t(phases[s.phase]);
+  const heading = s.paused
+    ? t("pause")
+    : s.phase === "end"
+      ? s.result
+      : visiting
+        ? s.invited
+          ? t("phase-turn")
+          : t("invite-wait")
+        : t(phases[s.phase]);
   panel.replaceChildren(node("small", t("live-game")), title(heading));
   panel.append(node("p", joined(s.last, s.opening)));
   if (changes.length) panel.append(node("p", correctionText(changes), "corrections"));
@@ -93,9 +109,26 @@ function position(s) {
 
 /** @param {State} s */
 function moveSource(s) {
-  if (s.keyboard === undefined || s.paused) return;
+  if ((!visiting && s.keyboard === undefined) || s.paused) return;
   const anchor = { id: s.id, ply: s.ply, fen: s.fen };
-  if (!s.keyboard) {
+  if (!visiting && !s.keyboard) {
+    if (s.ply === 0 && s.connected && s.phase === "turn") {
+      panel.append(
+        button(t("invite-player"), () => {
+          const side = (/** @type {boolean} */ white) =>
+            button(t(white ? "white" : "black"), async () => {
+              const { token } = await invite(white, anchor);
+              $("modal").close();
+              shareInvitation(token);
+            });
+          modal(
+            title(t("invite-colour")),
+            node("p", t("invite-scope")),
+            row(side(true), side(false)),
+          );
+        }),
+      );
+    }
     panel.append(
       button(t("keyboard-use"), () => {
         if (confirm(t("keyboard-confirm"))) return command("useKeyboard", anchor);
@@ -103,8 +136,8 @@ function moveSource(s) {
     );
     return;
   }
-  panel.append(node("strong", t("keyboard-active")));
-  if (s.phase === "turn") {
+  panel.append(node("strong", visiting ? t(s.human ? "white" : "black") : t("keyboard-active")));
+  if (visiting ? s.invited : s.phase === "turn") {
     const field = input(t("keyboard-notation"));
     field.maxLength = 12;
     field.spellcheck = false;
@@ -116,7 +149,9 @@ function moveSource(s) {
         if (send.disabled || !field.value.trim()) return;
         send.disabled = true;
         try {
-          await command({ enterMove: { notation: field.value.trim() } }, anchor);
+          const notation = field.value.trim();
+          if (visiting) await submitInvited(anchor, notation);
+          else await command({ enterMove: { notation } }, anchor);
           field.value = "";
         } finally {
           send.disabled = false;
@@ -129,11 +164,20 @@ function moveSource(s) {
     };
     panel.append(row(field, send));
   }
-  panel.append(
-    button(t("keyboard-return"), () => {
-      if (confirm(t("keyboard-handover"))) return command("useBoard", anchor);
-    }),
-  );
+  if (!visiting)
+    panel.append(
+      button(t("keyboard-return"), () => {
+        if (confirm(t("keyboard-handover"))) return command("useBoard", anchor);
+      }),
+    );
+}
+
+/** @param {string} token */
+function shareInvitation(token) {
+  const link = input(t("invite-link"), `${location.origin}/#opponent=${token}`);
+  link.readOnly = true;
+  modal(title(t("invite-link")), node("p", t("invite-scope")), link);
+  link.select();
 }
 
 /** What the player may ask of the game. @param {State} s */
@@ -151,6 +195,87 @@ function commands(s) {
   }
   controls.append(button(t("explore-variations"), () => exploreVariations(s.fen)));
   return controls;
+}
+
+/** @param {State} state */
+function broadcast(state) {
+  const status = state.broadcast;
+  if (!status) return;
+  const anchor = { id: state.id, ply: state.ply, fen: state.fen };
+  if (status === "available") {
+    panel.append(
+      button(t("broadcast-live"), () => {
+        const event = input(t("event"));
+        const round = input(t("round"));
+        const delay = input(t("broadcast-delay"), 0);
+        delay.type = "number";
+        delay.min = "0";
+        delay.max = "3600";
+        const start = button(
+          t("broadcast-request"),
+          async () => {
+            await command(
+              {
+                prepareBroadcast: {
+                  title: event.value.trim(),
+                  round: round.value.trim(),
+                  delaySeconds: delay.valueAsNumber,
+                },
+              },
+              anchor,
+            );
+            $("modal").close();
+          },
+          "",
+        );
+        const validate = () => {
+          start.disabled =
+            ![event, round].every((field) => {
+              const length = Array.from(field.value.trim()).length;
+              return length >= 3 && length <= 80;
+            }) ||
+            !delay.value ||
+            !delay.validity.valid;
+        };
+        for (const field of [event, round, delay]) field.oninput = validate;
+        validate();
+        modal(
+          title(t("broadcast-live")),
+          node("p", t("broadcast-warning")),
+          row(
+            button(t("broadcast-scope"), async () => {
+              await command("authoriseBroadcast", anchor);
+              $("modal").close();
+            }),
+          ),
+          row(event, round),
+          row(t("broadcast-delay"), delay),
+          row(start),
+        );
+      }),
+    );
+    return;
+  }
+  if (typeof status === "object") {
+    const link = node("a", t("broadcast-live"));
+    link.href = status.live;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    panel.append(row(link));
+  } else {
+    const message =
+      status === "failed"
+        ? "broadcast-failed"
+        : status === "starting"
+          ? "broadcast-starting"
+          : "confirm-on-device";
+    panel.append(node("strong", t(message)));
+  }
+  panel.append(
+    button(t(status === "failed" ? "close" : "broadcast-stop"), () =>
+      command("stopBroadcast", anchor),
+    ),
+  );
 }
 
 async function showSpectatorLink() {
@@ -188,6 +313,8 @@ async function live() {
   const key = JSON.stringify([
     s.id,
     s.keyboard,
+    s.invited,
+    s.broadcast,
     s.fen,
     s.expected,
     s.actual,
@@ -205,10 +332,24 @@ async function live() {
   const drawing = { key };
   drawn = drawing;
   position(s);
+  if (visiting) return moveSource(s);
   if (s.guest || s.online) return;
+  if (s.invited !== undefined) {
+    const anchor = { id: s.id, ply: s.ply, fen: s.fen };
+    panel.append(
+      row(
+        button(t("invite-link"), async () => shareInvitation((await invitation()).token)),
+        button(t("invite-stop"), () => {
+          if (confirm(t("invite-confirm"))) return command("endInvitation", anchor);
+        }),
+      ),
+    );
+    return;
+  }
   moveSource(s);
   const controls = commands(s);
   panel.append(controls);
+  broadcast(s);
   for (const line of s.lines || []) panel.append(node("p", line));
   const pgn = await readPgn();
   if (drawn !== drawing || store.tab !== "Play") return;

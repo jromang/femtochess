@@ -35,13 +35,13 @@ Vintage(
                     side: Star {
                         on: true,
                         command: ToggleFavourite(
-                            366,
+                            370,
                         ),
                     },
                     selected: false,
                     missing: false,
                     command: PickVintage(
-                        366,
+                        370,
                     ),
                 },
             ),

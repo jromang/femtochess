@@ -44,6 +44,21 @@ impl App {
     /// A game as PGN text: its tags (the players, their ratings, the dates, the clock, the
     /// opening), its moves with the tutor's annotations.
     fn pgn(&self, finished: &FinishedGame) -> String {
+        let tags = self.game_tags(finished);
+        let mut annotations = self.ui.tutor_annotations(finished);
+        self.ui.note_switches(finished, &mut annotations);
+        pgn::write_annotated(&finished.game, &tags, finished.end, &annotations)
+    }
+
+    /// Analysis and personal notes stay on the device.
+    pub(super) fn broadcast_pgn(&self) -> String {
+        let finished = self.session.game_so_far();
+        let mut tags = self.game_tags(&finished);
+        tags.aids = None;
+        pgn::write(&finished.game, &tags, finished.end)
+    }
+
+    fn game_tags(&self, finished: &FinishedGame) -> pgn::Tags {
         // The local date and time in the player's zone, and UTC's, when the clock knows them.
         let utc = self.clocks.utc();
         let zone = zones::named(&self.ui.preferences().time_zone);
@@ -52,10 +67,14 @@ impl App {
         // The player's rating when it is known; a guest has none.
         let (name, rating) = self.ui.signed(finished.id);
         let you = (name.to_string(), rating);
-        let engine = (self.roster.name().to_string(), self.roster.maia_elo());
+        let opponent = if finished.online && !self.session.remote() {
+            (self.invited_name(), None)
+        } else {
+            (self.roster.name().to_string(), self.roster.maia_elo())
+        };
         let ((white, white_elo), (black, black_elo)) = match finished.human {
-            Color::White => (you, engine),
-            Color::Black => (engine, you),
+            Color::White => (you, opponent),
+            Color::Black => (opponent, you),
         };
         let cadence = self.session.settings().cadence;
         let opening = self
@@ -94,9 +113,7 @@ impl App {
             tags.black_elo = online.black_elo;
             tags.time_control = Some(online.time_control);
         }
-        let mut annotations = self.ui.tutor_annotations(finished);
-        self.ui.note_switches(finished, &mut annotations);
-        pgn::write_annotated(&finished.game, &tags, finished.end, &annotations)
+        tags
     }
 
     /// Keeps the player's progress in the puzzles.

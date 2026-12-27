@@ -12,6 +12,7 @@
 
 pub mod analysis;
 pub mod board;
+pub mod broadcast;
 pub mod client;
 #[cfg(test)]
 mod fakes;

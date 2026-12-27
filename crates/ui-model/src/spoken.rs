@@ -147,9 +147,11 @@ impl Spoken {
     }
 }
 
-/// A local game that the player plays now, whoever is to move.
+/// A local game that the player plays now, whoever is to move. Not against someone in a browser:
+/// nothing said is taken back from them.
 fn playing(session: &Session) -> bool {
     !session.remote()
+        && !session.browser_opponent()
         && !session.replaying()
         && !session.suspended()
         && session.interrupted_offer().is_none()

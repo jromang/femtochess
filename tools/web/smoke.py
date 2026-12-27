@@ -14,8 +14,12 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from broadcast import broadcast
 from club import club
+from engines import engines
 from keyboard import keyboard_game
+from opponent import opponent
+from photograph import photograph
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 from speech import announcements
 from study_smoke import (
@@ -28,6 +32,7 @@ from study_smoke import (
     statistics,
     variations,
 )
+from teaching import teaching
 from web_fixture import binary, fixture
 
 
@@ -654,15 +659,20 @@ if __name__ == "__main__":
             practice(browser)
             puzzle_sessions(browser)
             game_analysis(browser)
+            teaching(browser)
             variations(browser)
+            engines(browser)
             personal_openings(browser)
             diagrams(browser)
+            photograph(browser)
             updates(browser)
             inventory(browser)
             playing_profiles(browser)
             personal_transfer(browser)
             transfer(browser)
             keyboard_game(browser)
+            opponent(browser)
+            broadcast(browser)
             announcements(browser)
             club(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:

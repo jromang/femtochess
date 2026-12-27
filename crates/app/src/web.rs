@@ -2,6 +2,7 @@
 //! touchscreen's.
 
 mod keyboard;
+mod opponent;
 mod settings;
 mod state;
 mod updates;
@@ -17,6 +18,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
 use femtochess_core::{board::Orientation, commands::Mode, repertoire};
 use femtochess_retro::{cartridge, rom};
+use femtochess_ui_model::{BroadcastStatus, ShareNews};
 use femtochess_ui_model::{Command, Found, HostEvent, Restored, WebNews, text};
 use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError};
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
@@ -72,6 +74,15 @@ fn legal(fen: &str) -> Option<Chess> {
 /// The game that a line leads to. Replaying it preserves castling, repetition and the moves'
 /// history; without one, a diagram starts a fresh game.
 fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
+    let game = variation(fen, moves)?;
+    if game.end().is_some() {
+        return Err(WebError::GameOver);
+    }
+    Ok(game)
+}
+
+/// Analysis may end on mate or stalemate, unlike a position for play.
+pub(super) fn variation(fen: &str, moves: &str) -> Result<Game, WebError> {
     let mut game = Game::from_position(diagram(fen)?);
     for uci in moves.split_ascii_whitespace() {
         let m = uci
@@ -84,9 +95,6 @@ fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
             return Err(WebError::InvalidMoves);
         }
     }
-    if game.end().is_some() {
-        return Err(WebError::GameOver);
-    }
     Ok(game)
 }
 
@@ -95,6 +103,8 @@ impl App {
         self.board.end_test();
         if self.web.server.take().is_some() {
             self.stop_keyboard();
+            self.stop_invitation();
+            self.tell(HostEvent::Sharing(ShareNews::StopBroadcast));
             self.stop_variation();
             self.tell(HostEvent::Web(WebNews::Closed));
             return;
@@ -172,6 +182,7 @@ impl App {
     fn do_web_job(&mut self, job: Job) -> Outcome {
         match job {
             Job::State { spectator } => Ok(Reply::State(Box::new(self.web_state(spectator)))),
+            Job::Opponent { game, played } => self.invited_player(game, played),
             Job::Settings => Ok(Reply::Settings(Box::new(self.web_settings()))),
             Job::Pgn => {
                 self.not_online()?;
@@ -179,7 +190,19 @@ impl App {
             }
             Job::Ask(question) => self.web_answer(question),
             Job::Command { game, command } => {
-                self.may_command(&game)?;
+                // A move or a disconnected board must never prevent revoking consent.
+                if matches!(*command, api::Command::StopBroadcast) {
+                    if game.id != self.session.game_id() {
+                        return Err(WebError::StaleGame);
+                    }
+                } else {
+                    self.may_command(&game)?;
+                    if self.session.browser_opponent()
+                        && !matches!(*command, api::Command::EndInvitation)
+                    {
+                        return Err(WebError::NotNow);
+                    }
+                }
                 self.web_command(*command)
             }
             Job::PlayerFiles { current } => self.player_directory(current.as_deref()),
@@ -333,7 +356,16 @@ impl App {
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
         let touch = match command {
+            Asked::AuthoriseBroadcast => return self.broadcast(ShareNews::AuthoriseBroadcast),
+            Asked::PrepareBroadcast {
+                title,
+                round,
+                delay_seconds,
+            } => return self.prepare_broadcast(title, round, delay_seconds),
+            Asked::StopBroadcast => return self.broadcast(ShareNews::StopBroadcast),
             Asked::UseKeyboard => return self.use_keyboard(),
+            Asked::Invite { white } => return self.invite_player(white),
+            Asked::EndInvitation => return self.end_invitation(),
             Asked::UseBoard => return self.use_board(),
             Asked::EnterMove { notation } => return self.enter_move(&notation),
             Asked::SelectPlayer { current, key } => {
@@ -413,9 +445,11 @@ impl App {
             Asked::Explore {
                 trial,
                 fen,
+                moves,
+                computers,
                 compare,
                 confirmed,
-            } => return self.explore(trial, &fen, compare, confirmed),
+            } => return self.explore(trial, &fen, &moves, &computers, compare, confirmed),
             Asked::ExploreStatus { trial } => return self.exploration(trial),
             Asked::Review { trial, fen } => return self.review(trial, &fen),
             Asked::ReviewStatus { trial } => return self.verdict(trial),
@@ -433,6 +467,27 @@ impl App {
         } else {
             Ok(())
         }
+    }
+
+    fn prepare_broadcast(&mut self, title: String, round: String, delay_seconds: u16) -> Outcome {
+        if !femtochess_lichess::broadcast::valid_plan(&title, &round, delay_seconds) {
+            return Err(WebError::InvalidBroadcast);
+        }
+        self.broadcast(ShareNews::PrepareBroadcast {
+            title,
+            round,
+            delay_seconds,
+        })
+    }
+
+    fn broadcast(&mut self, news: ShareNews) -> Outcome {
+        if !matches!(news, ShareNews::StopBroadcast)
+            && self.ui.broadcast_status(&self.session) != Some(BroadcastStatus::Available)
+        {
+            return Err(WebError::BoardBusy);
+        }
+        self.tell(HostEvent::Sharing(news));
+        Ok(Reply::Done)
     }
 
     fn switch_sides(&self) -> Result<Command, WebError> {

@@ -1,5 +1,7 @@
 import { ask } from "../api.js";
+import { hex } from "../backup.js";
 import { draw } from "../board.js";
+import { teacherCollection, teacherRom } from "../chess-teacher.js";
 import {
   $,
   button,
@@ -13,9 +15,11 @@ import {
   paged,
   panel,
   row,
+  run,
   title,
   wrap,
 } from "../dom.js";
+import { Refusal } from "../errors.js";
 import { locale, playerName, t } from "../locale.js";
 import { sideToMove } from "../position.js";
 import {
@@ -37,6 +41,40 @@ import { playExercises } from "./practice.js";
 /** @typedef {{ fen: string, name?: string, goal?: string, notation?: string[], san?: string }} Draft */
 
 const MAX_NAME = 40;
+
+/** @type {ReturnType<typeof teacherCollection>} */
+let teacher = [];
+
+/** @param {string} player */
+function loadTeacher(player) {
+  const file = input(t("teacher-import"));
+  file.type = "file";
+  file.onchange = () =>
+    run(async () => {
+      const source = file.files?.[0];
+      if (!source) return;
+      const { scanFiles } = await import("../roms.js");
+      const { sha256 } = await import("../hash.min.js");
+      const [image] = await scanFiles([source], [teacherRom], undefined, async (bytes) =>
+        hex(sha256(bytes)),
+      );
+      if (!image) throw new Refusal("teacher-not-found");
+      try {
+        teacher = teacherCollection(image.bytes);
+      } catch (cause) {
+        throw new Refusal("teacher-invalid", { cause });
+      }
+      if (file.isConnected) collectionsPage(player, null);
+    });
+  file.hidden = true;
+  return row(
+    file,
+    button(t("teacher-import"), () => {
+      file.value = "";
+      file.click();
+    }),
+  );
+}
 
 /** @param {string} fen */
 const tidy = (fen) => fen.trim().replace(/\s+/g, " ");
@@ -198,7 +236,14 @@ function puzzleCard(item, score, buttons) {
     "article",
     "puzzle-card",
     preview,
-    node("strong", joined(t(goalTexts[item.goal]), t(sideToMove(item.fen)))),
+    node(
+      "strong",
+      joined(
+        "number" in item && String(item.number),
+        t(goalTexts[item.goal]),
+        t(sideToMove(item.fen)),
+      ),
+    ),
     node("small", score ? scoreText(score) : ""),
     row(...buttons),
   );
@@ -207,7 +252,7 @@ function puzzleCard(item, score, buttons) {
 /**
  * The puzzles of a collection, by default the endgames that come with the page.
  * @param {string} player
- * @param {string} [selected]
+ * @param {string | null} [selected] Null selects the read-only ROM in this tab.
  */
 export function collectionsPage(player, selected = "") {
   store.tab = "Puzzles";
@@ -217,13 +262,18 @@ export function collectionsPage(player, selected = "") {
   panel.replaceChildren();
   const items = puzzleLibrary(),
     names = [...new Set(items.map((item) => item.name))];
-  if (!names.includes(selected)) selected = "";
+  if (selected === null ? !teacher.length : !names.includes(selected)) selected = "";
+  const collections = ["", ...names];
+  /** @type {[number, string][]} */
+  const options = collections.map((name, i) => [i, name || t("endgames")]);
+  if (teacher.length) options.push([-1, teacherRom.name]);
   /** @type {Scores} */
   const history = stored(`practice.${player}`);
   const back = () => collectionsPage(player, selected);
   const { box, start } = sessionControls(player, back);
   /** @type {(Puzzle | Named)[]} */
-  const list = selected ? items.filter((i) => i.name === selected) : endgames;
+  const list =
+    selected === null ? teacher : selected ? items.filter((i) => i.name === selected) : endgames;
   const size = choose(
     t("session-length"),
     [1, 3, 5, 10, 20].map((n) => [n, String(n)]),
@@ -288,9 +338,9 @@ export function collectionsPage(player, selected = "") {
     row(
       choose(
         t("collection"),
-        [["", t("endgames")], ...names.map((n) => /** @type {const} */ ([n, n]))],
-        selected,
-        (name) => collectionsPage(player, name),
+        options,
+        selected === null ? -1 : collections.indexOf(selected),
+        (id) => collectionsPage(player, id === "-1" ? null : collections[Number(id)]),
       ).label,
       choose(
         t("goal"),
@@ -299,11 +349,12 @@ export function collectionsPage(player, selected = "") {
         render,
       ).label,
       button(t("new-puzzle"), () =>
-        puzzleEditor({ name: selected, fen: game().fen }, -1, (name) =>
+        puzzleEditor({ name: selected ?? "", fen: game().fen }, -1, (name) =>
           collectionsPage(player, name),
         ),
       ),
     ),
+    loadTeacher(player),
     cards,
   );
   render();

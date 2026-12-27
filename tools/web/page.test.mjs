@@ -751,7 +751,7 @@ test("a promotion that the sensors cannot tell is asked for", async (t) => {
   page.device.push({ actual: undefined, occupied: occupied(start) });
   await page.click("{train}");
   await page.click("{puzzle-collections}");
-  await page.fill("{collection}", "Promotions");
+  await page.selectLabel("{collection}", "Promotions");
   await page.click("{start-session}");
   await page.click("{physical-board}");
   page.device.push();
@@ -812,7 +812,7 @@ test("the player's own words are never translated", async (t) => {
   await page.click("{train}");
   assert.equal(page.field("{player}").selectedOptions[0].textContent, "Black");
   await page.click("{puzzle-collections}");
-  await page.fill("{collection}", "Games");
+  await page.selectLabel("{collection}", "Games");
   assert.equal(page.field("{collection}").selectedOptions[0].textContent, "Games");
   await page.click("{settings}");
   assert.equal(page.field("{book}").selectedOptions[0].textContent, "Games");

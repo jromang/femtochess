@@ -330,6 +330,18 @@ fn with_a_board_the_voice_gives_orders_only() {
     assert!(!p.session.board_lost());
 }
 
+/// Someone who plays from a browser is not to have moves taken back under their eyes.
+#[test]
+fn a_game_against_a_browser_is_played_on_the_board() {
+    let mut p = Player::playing();
+    p.session.invite_browser(Color::White, p.now);
+    p.tick();
+    assert!(!p.ui.led_by_voice(&p.session));
+    assert_eq!(p.game().talk, TalkView::Absent);
+    p.touch(Command::Speak);
+    assert_eq!(p.listening, None);
+}
+
 #[test]
 fn without_the_language_or_the_microphones_there_is_nothing_to_touch() {
     for spoil in [

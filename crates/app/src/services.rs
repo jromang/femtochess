@@ -5,6 +5,7 @@ use std::sync::Arc;
 use femtochess_core::preferences::Preferences;
 use femtochess_lichess::service::Service as Lichess;
 use femtochess_platform::{LocalNetwork, MemorySecrets, Secrets, Threads};
+use femtochess_remote::client::{Connect, RemoteError};
 use femtochess_remote::service::{self as remote, Service as Computers};
 use femtochess_storage::FolderFiles;
 use femtochess_wifi::service::Service as Wifi;
@@ -173,8 +174,25 @@ impl Services {
     /// The computer that the preferences chose, when the board was paired with it.
     pub(crate) fn computer(&self, prefs: &Preferences) -> Option<Computer> {
         let (id, _) = prefs.computer.as_ref()?;
-        let token = (self.secrets)().get(&remote::token_key(id))?;
-        let id = id.clone();
-        Some(Computer { id, token })
+        paired_computer((self.secrets)().as_ref(), id)
     }
+
+    /// Resolve the pairing on the worker, so storage reads never delay the next frame.
+    pub(crate) fn comparison_bridge(&self, remote: &Remote, id: &str) -> Connect {
+        let secrets = (self.secrets)();
+        let remote = remote.clone();
+        let id = id.to_owned();
+        Box::new(move || {
+            let pc = paired_computer(secrets.as_ref(), &id).ok_or(RemoteError::Token)?;
+            remote.connector(&pc)()
+        })
+    }
+}
+
+fn paired_computer(secrets: &dyn Secrets, id: &str) -> Option<Computer> {
+    let token = secrets.get(&remote::token_key(id))?;
+    Some(Computer {
+        id: id.to_owned(),
+        token,
+    })
 }

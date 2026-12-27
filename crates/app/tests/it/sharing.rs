@@ -1,28 +1,70 @@
 //! Consent, local saves and Lichess together, with no external network.
-use femtochess_lichess::TOKEN_KEY;
-use femtochess_platform::Secrets;
-use femtochess_ui_model::{Account, Command, ShareMode, View};
+use femtochess_ui_model::{Command, ShareMode, View};
+use femtochess_web::api::{Broadcast, Command as Asked, WebError};
 
-use crate::support::{Card, Device, Lichess, Setup, SharedStore, Silent, network_of};
+use crate::support::{Card, Device, Lichess, Setup, SharedStore};
 
 fn signed_in(card: &Card, store: &SharedStore, server: &Lichess) -> Device {
     card.add_engines();
-    let mut setup = Setup::on(card).store(store);
-    setup.capabilities.wifi = true;
-    setup
-        .secrets
-        .set(TOKEN_KEY, "token")
-        .expect("the fake accepts a token");
-    setup.network = Some(network_of(Silent, server.clone()));
-    let mut device = setup.play();
-    device.until_lichess(|device| matches!(device.ui().lichess(), Account::SignedIn { .. }));
-    device
+    server.signed_in(Setup::on(card).store(store))
 }
 
 fn choose(device: &mut Device, mode: ShareMode) {
     device.touch(Command::OpenSettings);
     device.touch(Command::OpenSharing);
     device.touch(Command::ChooseSharing(mode));
+}
+
+#[test]
+fn live_games_require_a_separate_device_confirmation_and_stop_on_request() {
+    let card = Card::new("broadcast");
+    let server = Lichess::default();
+    let mut device = signed_in(&card, &SharedStore::default(), &server);
+    let prepare = |delay_seconds| Asked::PrepareBroadcast {
+        title: "Open".into(),
+        round: "First".into(),
+        delay_seconds,
+    };
+    assert_eq!(device.state().broadcast, Some(Broadcast::Available));
+    assert!(matches!(
+        device.order(prepare(3601)),
+        Err(WebError::InvalidBroadcast)
+    ));
+    device
+        .order(prepare(60))
+        .expect("local game at the first move");
+    assert_eq!(device.state().broadcast, Some(Broadcast::Confirm));
+    device.touch(Command::CloseLichess);
+    assert_eq!(server.tournaments(), 0);
+    device.order(prepare(60)).expect("a new proposal");
+    device.touch(Command::LichessAction);
+    device.until_lichess(|d| matches!(d.view(),View::Lichess(v) if v.qr.is_some()));
+    assert_eq!(server.tournaments(), 1);
+    assert!(matches!(device.state().broadcast, Some(Broadcast::Live(_))));
+    assert_eq!(device.state_for(true).broadcast, None);
+    let before_move = device.anchor();
+    let mut previous = before_move.clone();
+    previous.id = previous.id.wrapping_sub(1);
+    assert!(matches!(
+        device.order_for(&previous, Asked::StopBroadcast),
+        Err(WebError::StaleGame)
+    ));
+    device.touch(Command::CloseLichess);
+    device.play("e2e4");
+    device.until(Device::engine_moved);
+    device.until_told(|_| !server.scores().is_empty());
+    let scores = server.scores();
+    assert!(scores[0].contains("1. e4"));
+    assert!(!scores[0].contains('{'));
+    device
+        .order_for(&before_move, Asked::StopBroadcast)
+        .expect("consent may be revoked even if a move arrived first");
+    assert_eq!(device.state().broadcast, None);
+    assert!(matches!(device.order(prepare(0)), Err(WebError::BoardBusy)));
+    device.play_engines_move();
+    device.until(Device::players_turn);
+    assert_eq!(server.scores(), scores);
+    assert_eq!(server.imports(), 0);
 }
 
 fn finish(device: &mut Device) {

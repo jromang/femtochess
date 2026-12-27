@@ -6,11 +6,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use femtochess_app::NewsFrom;
-use femtochess_lichess::HOST;
-use femtochess_platform::{Http, HttpRequest, HttpResponse};
+use femtochess_lichess::{HOST, TOKEN_KEY};
+use femtochess_platform::{Http, HttpRequest, HttpResponse, Secrets};
 use femtochess_ui_model::{Account, Command};
 
-use super::{Device, HANG, locked};
+use super::{Device, HANG, Setup, Silent, locked, network_of};
 
 const ACCOUNT: &str = r#"{"id":"me","username":"Me","perfs":{"rapid":{"games":40,"rating":1720}}}"#;
 const GAME: &str = concat!(
@@ -35,12 +35,34 @@ pub(crate) struct Lichess(Arc<Mutex<Streams>>);
 
 #[derive(Debug, Default)]
 struct Streams {
+    scores: Vec<String>,
+    tournaments: usize,
     imports: usize,
     game: Option<Sender<&'static str>>,
     others: Vec<Sender<&'static str>>,
 }
 
 impl Lichess {
+    pub(crate) fn signed_in(&self, mut setup: Setup<'_>) -> Device {
+        setup.capabilities.wifi = true;
+        setup
+            .secrets
+            .set(TOKEN_KEY, "token")
+            .expect("the fake accepts a token");
+        setup.network = Some(network_of(Silent, self.clone()));
+        let mut device = setup.play();
+        device.until_lichess(|device| matches!(device.ui().lichess(), Account::SignedIn { .. }));
+        device
+    }
+
+    pub(crate) fn scores(&self) -> Vec<String> {
+        locked(&self.0).scores.clone()
+    }
+
+    pub(crate) fn tournaments(&self) -> usize {
+        locked(&self.0).tournaments
+    }
+
     pub(crate) fn imports(&self) -> usize {
         locked(&self.0).imports
     }
@@ -61,6 +83,24 @@ impl Http for Lichess {
         let whole = |text: &'static str| Box::new(Cursor::new(text)) as Box<dyn Read + Send>;
         let done = || whole(r#"{"ok":true}"#);
         let (status, body) = match path {
+            "/broadcast/new" => {
+                streams.tournaments += 1;
+                (200, whole(r#"{"tour":{"id":"a1b2c3d4"}}"#))
+            }
+            "/broadcast/a1b2c3d4/new" => (
+                200,
+                whole(
+                    r#"{"tour":{"id":"a1b2c3d4"},"round":{"id":"abcdefgh","url":"https://lichess.org/broadcast/open/first/abcdefgh"}}"#,
+                ),
+            ),
+            "/api/broadcast/round/abcdefgh/push" => {
+                streams.scores.push(
+                    std::str::from_utf8(request.body)
+                        .expect("PGN should be UTF-8")
+                        .into(),
+                );
+                (200, whole(r#"{"games":[{"moves":1}]}"#))
+            }
             "/api/import" => {
                 streams.imports += 1;
                 (200, whole(r#"{"id":"aBCd12Ef"}"#))

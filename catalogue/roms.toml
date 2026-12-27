@@ -272,6 +272,31 @@ files = [
 ]
 
 [[rom]]
+set = "alm16a"
+files = [
+    { file = "almeria_16bit_v0.121_even", size = 65536, crc32 = "3ab8fd3b", sha1 = "0147f2f7aa57a5afab656d05be77bda2d35deb92", sha256 = "cc0826cab6e5181548a3c87c1092087434a4826aee9eee7e2f42dc5694e652ba" },
+    { file = "almeria_16bit_v0.121_odd", size = 65536, crc32 = "436c1d85", sha1 = "b141789c2be0a22bab58532d7fb8e57131811547", sha256 = "96d2ed40d46ea8d3453eafd5dc4f8acff4ac4de40392707d08c1a575ee91a7b0" },
+]
+
+[[rom]]
+set = "alm32"
+files = [
+    { file = "alm32.bin", size = 131072, crc32 = "38f4b305", sha1 = "43459a057ff29248c74d656a036ac325202b9c15", sha256 = "9b69ae3c533806317c8c0c6b8233fc688295b956b8929d027afb9d6e6b25da61" },
+]
+
+[[rom]]
+set = "alm32_oc"
+files = [
+    { file = "alm32.bin", size = 131072, crc32 = "218d9938", sha1 = "c30041eebd37f95f40eb6231d84ecbf63b232acf", sha256 = "1d35cb7adcd19b7b176a79087f3dff26ddb825afae064e922f4010fb2f8be850" },
+]
+
+[[rom]]
+set = "alm32_oc_alt"
+files = [
+    { file = "alm32.bin", size = 131072, crc32 = "b725bb98", sha1 = "c82f6e7df0b1f59d076868aefe8dd3bfe2de2c8f", sha256 = "af53f29714f1fc48bdb3788a7ac5c80cee844199f49a0106005a009448eda9a1" },
+]
+
+[[rom]]
 set = "atm18mcc"
 files = [
     { file = "avrmax_cc2_en-v1.0.bin", size = 8192, crc32 = "715f4642", sha1 = "d20739c6caa49a01e002b3dfbf0f39abf7992540", sha256 = "7784862d28df0ca64e1f34a1ff3ac65de56deafb62d303ed401468233c372f96" },
@@ -562,6 +587,27 @@ set = "chesster"
 files = [
     { file = "ch_1.3.ic9", size = 32768, crc32 = "8b42d1ad", sha1 = "2161fc5ab2476fe7ca4ffc226e3cb329b8a57a01", sha256 = "5ac724dc9f09e72acb5b552856aa379749c3debeb17c6a0f98f9447e4fc192e1" },
     { file = "101-1091b02.ic10", size = 131072, crc32 = "fa370e88", sha1 = "a937c8f1ec295cf9539d12466993974e40771493", sha256 = "6f67fc43bacd779ee5cc06873a9b3a0b651b2817a575b7df8531913fb11dc5ad" },
+]
+
+[[rom]]
+set = "grandmas"
+files = [
+    { file = "c19660_7834243004_reva.u3", size = 8192, crc32 = "c7a91b34", sha1 = "43f9caf8a13ae1a3274851fbcc411bc50c21fe1d", sha256 = "d67fef660b74cdc8a8033c47eec5de19228a17e6b3bfc301ca83799db5fbf87c" },
+    { file = "c19661_7834243003_reva.u2", size = 8192, crc32 = "b47dda81", sha1 = "02c946fa47db1c7edfb59e11ad3c802b92f4d3a1", sha256 = "e5c216c773df6d5cb577f47d87086be243be7ce1c328de79007af6f68d0562b6" },
+]
+
+[[rom]]
+set = "fphantom"
+files = [
+    { file = "u_3c_yellow.u3", size = 32768, crc32 = "fb7c38ae", sha1 = "a1aa7637705052cb4eec92644dc79aee7ba4d77c", sha256 = "7fecef1ea03508c0ce8ba5c9421b74380c4ed65ee3b81302881e4f0cc7d6da9b" },
+    { file = "u_4_white.u4", size = 32768, crc32 = "e4181ba2", sha1 = "1f77d1867c6f566be98645fc252a01108f412c96", sha256 = "6c3db23f70377536edbcfcf1582c98ba8fb3b6efc1d0c2c0288d3f5c1adca618" },
+]
+
+[[rom]]
+set = "cphantom"
+files = [
+    { file = "pv.u3", size = 32768, crc32 = "450a9ab5", sha1 = "8392c76cf18cd6f8b17c8b12fac40c5cea874941", sha256 = "159f0f01bbbc5c5eeb6ea79b80ee1fdfd4d3c94a81992ee99c64d475f5c34c54" },
+    { file = "101-1091b02.u4", size = 131072, crc32 = "fa370e88", sha1 = "a937c8f1ec295cf9539d12466993974e40771493", sha256 = "6f67fc43bacd779ee5cc06873a9b3a0b651b2817a575b7df8531913fb11dc5ad" },
 ]
 
 [[rom]]
@@ -2749,6 +2795,12 @@ files = [
 set = "egrandmas"
 files = [
     { file = "1997_rcn_1002a_excal_hd6433214l01p.ic1", size = 32768, crc32 = "7c3641df", sha1 = "454080dcdbfe378403b51df125c1f7c872edf54a", sha256 = "24f7ef43b9963aa512f8021c52f90cbdc1677366078622d1283534520317529d" },
+]
+
+[[rom]]
+set = "emirage"
+files = [
+    { file = "1996_7012_excalibur_hd6433256a33p.ic1", size = 49152, crc32 = "41eed8ea", sha1 = "8b5370814d2bfc2d5fcb4ee86c30d676517bcd3a", sha256 = "cb6abf85e63636b9c446b55f02840a09cfc412b51ee877d3a12e77db112c09fe" },
 ]
 
 [[rom]]

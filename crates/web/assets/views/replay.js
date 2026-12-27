@@ -1,11 +1,23 @@
-import { draw, moveList } from "../board.js";
+import { diagram, draw, moveList, overlay, pieceLabel } from "../board.js";
 import { Chess } from "../chess.js";
-import { button, download, iconButton, joined, node, panel, row, title } from "../dom.js";
+import {
+  button,
+  download,
+  iconButton,
+  input,
+  joined,
+  node,
+  notice,
+  panel,
+  row,
+  title,
+} from "../dom.js";
 import { t } from "../locale.js";
 import { parserText } from "../pgn.js";
 import { navigate, showBoard, underway, views } from "../router.js";
 import { mainLine } from "../stats.js";
-import { store } from "../store.js";
+import { isOwner, store } from "../store.js";
+import { DRAWN, MAX_ARROWS } from "../variations.js";
 import { gameAnalysis } from "./analysis.js";
 import { sendPosition } from "./setup.js";
 
@@ -28,6 +40,9 @@ export function startReview(pgn, start = 0) {
   underway.refresh = null;
   showBoard();
 
+  const players = `${headers.White} · ${headers.Black}`;
+  const guess = exercise(moves, players, go);
+
   /** @param {number} ply */
   function steps(ply) {
     return row(
@@ -41,6 +56,7 @@ export function startReview(pgn, start = 0) {
 
   /** @param {number} ply */
   function go(ply) {
+    if (!isOwner()) return;
     const fen = ply ? moves[ply - 1].after : initial;
     const note = notes[ply - 1];
     const times = joined(
@@ -52,12 +68,14 @@ export function startReview(pgn, start = 0) {
     analysis?.select(ply);
     panel.replaceChildren(
       node("small", t("replay")),
-      title(`${headers.White} · ${headers.Black}`),
+      title(players),
       steps(ply),
+      ...(ply < moves.length ? [button(t("guess-move"), () => guess(ply))] : []),
       ...(analysis ? [analysis.block] : []),
       list,
       ...(times ? [node("small", times)] : []),
       node("p", ply ? note?.comment : intro),
+      teachingDiagram(fen),
       row(
         button(t("analyse"), async () => {
           await underway.stopAnalysis?.();
@@ -87,4 +105,114 @@ export function startReview(pgn, start = 0) {
         list.clientHeight / 2;
   }
   go(start);
+}
+
+/**
+ * @param {import("../chess.js").Move[]} moves
+ * @param {string} players
+ * @param {(ply: number) => void} go
+ */
+function exercise(moves, players, go) {
+  /** @param {number} ply */
+  async function guess(ply) {
+    await underway.stopAnalysis?.();
+    if (!isOwner() || store.tab !== "Review" || !moves[ply]) return;
+    const move = moves[ply];
+    draw(move.before);
+    const answer = input(t("guess-notation"));
+    answer.maxLength = 12;
+    answer.autocomplete = "off";
+    answer.autocapitalize = "none";
+    answer.spellcheck = false;
+    const feedback = node("p");
+    feedback.setAttribute("role", "status");
+    const piece = pieceLabel(move.color === "w" ? move.piece.toUpperCase() : move.piece);
+    /** @param {string} result */
+    function advance(result) {
+      if (!isOwner()) return;
+      notice(`${result} · ${move.san}`);
+      if (ply + 1 === moves.length) return go(ply + 1);
+      return guess(ply + 1);
+    }
+    const check = () => {
+      if (!isOwner()) return;
+      const notation = answer.value.trim();
+      const legal = new Chess(move.before).moves({ verbose: true });
+      const candidate = legal.find(
+        (m) => m.lan === notation || m.san === notation || m.san.replace(/[+#]$/, "") === notation,
+      );
+      if (candidate?.lan === move.lan) return advance(t("correct"));
+      feedback.textContent = candidate ? t("guess-other") : t("guess-illegal");
+      answer.select();
+    };
+    answer.onkeydown = (event) => {
+      if (event.key === "Enter" && !event.repeat && !event.isComposing) check();
+    };
+    panel.replaceChildren(
+      node("small", t("guess-move")),
+      title(players),
+      node("p", t(move.color === "w" ? "white" : "black")),
+      row(answer, button(t("check-move"), check, "")),
+      feedback,
+      row(
+        button(t("guess-piece"), () => {
+          feedback.textContent = piece;
+        }),
+        button(t("show-solution"), () => advance(t("played"))),
+        button(t("back"), () => go(ply)),
+      ),
+      teachingDiagram(move.before),
+    );
+    answer.focus();
+  }
+  return guess;
+}
+
+/** @param {string} fen */
+function teachingDiagram(fen) {
+  const section = node("details");
+  const field = input(t("mark-example"));
+  field.maxLength = 4;
+  field.autocomplete = "off";
+  field.autocapitalize = "none";
+  const summary = node("summary", t("mark-diagram"));
+  const list = node("p");
+  list.setAttribute("aria-live", "polite");
+  /** @type {Set<string>} */
+  const marks = new Set();
+  const circles = () => [...marks].filter((m) => m.length === 2);
+  /** @returns {import("../variations.js").Arrow[]} */
+  const arrows = () => [...marks].filter((m) => m.length === 4).map((m) => [m, DRAWN]);
+  function paint() {
+    overlay(arrows(), circles());
+    list.textContent = [...marks].join(" · ");
+    field.value = "";
+    field.focus();
+  }
+  function toggle() {
+    const key = field.value.trim().toLowerCase();
+    if (!/^([a-h][1-8]){1,2}$/.test(key) || key.slice(0, 2) === key.slice(2))
+      return notice(t("mark-example"));
+    if (!marks.delete(key)) {
+      if (marks.size >= MAX_ARROWS) return notice(t("clear-arrows"));
+      marks.add(key);
+    }
+    paint();
+  }
+  field.onkeydown = (event) => {
+    if (event.key === "Enter" && !event.repeat && !event.isComposing) toggle();
+  };
+  section.append(
+    summary,
+    row(field, button(t("mark-toggle"), toggle)),
+    list,
+    row(
+      button(t("clear-arrows"), () => {
+        marks.clear();
+        paint();
+      }),
+      button("PNG", () => diagram(fen, arrows(), circles())),
+    ),
+  );
+  return section;
 }

@@ -2431,6 +2431,14 @@ levels = "egrandmas"
 keys = ["move-now", "sides"]
 
 [[machine]]
+set = "emirage"
+name = "Mirage"
+year = 1996
+maker = "Excalibur"
+author = "R. Nelson"
+levels = "factory_10s"
+
+[[machine]]
 set = "slegend"
 name = "Sphinx Legend"
 year = 1992
@@ -3917,6 +3925,30 @@ levels = "chesster"
 keys = ["move-now", "sides"]
 
 [[machine]]
+set = "grandmas"
+name = "Grand Master"
+year = 1983
+maker = "Milton Bradley"
+author = "Intelligent Software"
+levels = "factory_30s"
+
+[[machine]]
+set = "fphantom"
+name = "Phantom"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+levels = "factory_30s"
+
+[[machine]]
+set = "cphantom"
+name = "Chesster Phantom"
+year = 1991
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+levels = "factory_30s"
+
+[[machine]]
 set = "kishona"
 name = "Kishon Chesster 2.2"
 year = 1991
@@ -4097,6 +4129,46 @@ year = 1988
 maker = "Mephisto"
 author = "R. Lang"
 elo = 2100
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "alm16a"
+name = "Almeria 16 Bit (v0.121)"
+year = 1988
+maker = "Mephisto"
+author = "R. Lang"
+family = "alm16"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "alm32"
+name = "Almeria 32 Bit (v0.12)"
+year = 1988
+maker = "Mephisto"
+author = "R. Lang"
+family = "alm16"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "alm32_oc"
+name = "Almeria 32 Bit (24 MHz, CB-Emu)"
+year = 1988
+maker = "Mephisto"
+author = "R. Lang"
+family = "alm16"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "alm32_oc_alt"
+name = "Almeria 32 Bit (24 MHz, MessChess)"
+year = 1988
+maker = "Mephisto"
+author = "R. Lang"
+family = "alm16"
 levels = "portorose"
 keys = ["move-now", "sides"]
 
@@ -4505,7 +4577,7 @@ name = "RISC 2500 1.04"
 year = 1992
 maker = "Saitek & SciSys"
 author = "J. de Koning"
-levels = "saitek_default"
+levels = "factory_30s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4515,7 +4587,7 @@ year = 1992
 maker = "Saitek & SciSys"
 author = "J. de Koning"
 family = "risc2500"
-levels = "saitek_default"
+levels = "factory_30s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4524,7 +4596,7 @@ name = "Montreux"
 year = 1994
 maker = "Mephisto"
 author = "J. de Koning"
-levels = "saitek_default"
+levels = "factory_30s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4533,7 +4605,7 @@ name = "Tasc R30 King 2.50"
 year = 1995
 maker = "Tasc"
 author = "J. de Koning"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4543,7 +4615,7 @@ year = 1993
 maker = "Tasc"
 author = "J. de Koning"
 family = "tascr30"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4553,7 +4625,7 @@ year = 1993
 maker = "Tasc"
 author = "J. de Koning"
 family = "tascr30"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4563,7 +4635,7 @@ year = 1993
 maker = "Tasc"
 author = "E. Schröder"
 family = "tascr30"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4572,7 +4644,7 @@ name = "Mephisto RISC 1.2"
 year = 1992
 maker = "Mephisto"
 author = "E. Schröder"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4582,7 +4654,7 @@ year = 1992
 maker = "Mephisto"
 author = "E. Schröder"
 family = "mrisc"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4591,7 +4663,7 @@ name = "Mephisto RISC II"
 year = 1994
 maker = "Mephisto"
 author = "E. Schröder"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 
 [[machine]]
@@ -4667,7 +4739,7 @@ name = "Tasc R40 King 2.50"
 year = 1994
 maker = "Tasc"
 author = "J. de Koning"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 archive = "tascr30"
 
@@ -4678,7 +4750,7 @@ year = 1994
 maker = "Tasc"
 author = "J. de Koning"
 family = "tascr40"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 archive = "tascr30a"
 
@@ -4689,7 +4761,7 @@ year = 1994
 maker = "Tasc"
 author = "J. de Koning"
 family = "tascr40"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 archive = "tascr30b"
 
@@ -4700,7 +4772,7 @@ year = 1994
 maker = "Tasc"
 author = "E. Schröder"
 family = "tascr40"
-levels = "arm_default"
+levels = "factory_10s"
 keys = ["move-now", "sides"]
 archive = "tascr30g"
 

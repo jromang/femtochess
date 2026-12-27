@@ -15,6 +15,8 @@ export const goalTexts = { "Find the move": "find-the-move", Win: "win", Defend:
 export const goals = /** @type {Goal[]} */ (Object.keys(goalTexts));
 export const maxPuzzles = 128;
 export const maxSession = 20;
+// Includes the longest solution in the Novag Chess Teacher.
+export const maxPlies = 21;
 
 // A line starts and ends with the trainee. Store explicit promotion pieces,
 // even for queens. Keep a distinct history for different lines from one FEN.
@@ -39,7 +41,8 @@ export function puzzle(fen, solution, wanted = goals[0]) {
     .replace(/\d+\.(?:\.\.)?/g, " ")
     .trim()
     .split(/\s+/);
-  if (!tokens.length || tokens.length > 15 || !(tokens.length % 2)) throw Error("Invalid solution");
+  if (!tokens.length || tokens.length > maxPlies || !(tokens.length % 2))
+    throw Error("Invalid solution");
   const key = game.fen().split(" ").slice(0, 4).join(" ");
   const line = [],
     notation = [];

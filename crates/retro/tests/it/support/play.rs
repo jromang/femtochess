@@ -56,6 +56,20 @@ pub(crate) fn game(
     keyed::game(&mut find, white, plies, player_move)
 }
 
+/// Check the first reply after the rook joins the king, then play on.
+pub(crate) fn castle(machine: &mut dyn Engine, set: &str) {
+    const LINE: [&str; 5] = ["g1f3", "g2g3", "f1g2", "e1g1", "d2d3"];
+    let mut find = |position: &Chess, history: &[Chess]| machine.find(position, history);
+    let (_, moves) = keyed::game(&mut find, false, 2 * LINE.len(), |position, ply| {
+        UciMove::from_ascii(LINE[ply / 2].as_bytes())
+            .expect("the castling line is UCI")
+            .to_move(position)
+            .unwrap_or_else(|_| player_move(position, 0))
+    });
+    assert!(moves.iter().any(|m| m == "e1g1"), "{set}: {moves:?}");
+    assert_eq!(moves.len(), 2 * LINE.len(), "{set}: {moves:?}");
+}
+
 /// Takes back two moves of a game the machine played as Black, plays another move instead, and
 /// asks the machine again.
 pub(crate) fn takeback(machine: &mut dyn Engine) {

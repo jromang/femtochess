@@ -63,9 +63,17 @@ The exercise collection is shared in this browser. Player names (up to 16 includ
 
 ## Puzzle collections and sessions
 
+If you own a **Novag Chess Teacher**, open **Train → Puzzle collections →
+Load Novag Chess Teacher ROM** and select the program image or its ZIP.
+The browser checks the file locally. It offers 213 exercises with their
+original numbers. Seven diagrams have no move to practise. Choose **Train**
+on a diagram or start a session. Each exercise ends at your last decision.
+The collection stays in this tab until you reload it. Choose **Save a copy**
+to keep an exercise in your own collection.
+
 Open **Train → Puzzle collections**. Try the three **Endgames** examples or choose **New puzzle**. Enter a collection name to create one or reuse an existing name. You can also use **Save as puzzle** on an exercise or in **Analyse** after setting up the position. Edit a puzzle to move it to another collection. Deleting its last puzzle removes the collection.
 
-- Choose **Find the move**, **Win** or **Defend**. Enter the solution in standard English algebraic notation or coordinate notation, including the opponent’s replies. Start and end with the trainee’s move. A line has up to 15 half-moves. For example, try `c8=R Ka6 Ra8#` in the last endgame. The editor checks legality and rejects a draw in a winning line. The objective labels describe your intended exercise. Grading compares the chosen line exactly, so other winning moves can still count as misses.
+- Choose **Find the move**, **Win** or **Defend**. Enter the solution in standard English algebraic notation or coordinate notation, including the opponent’s replies. Start and end with the trainee’s move. A line has up to 21 half-moves. For example, try `c8=R Ka6 Ra8#` in the last endgame. The editor checks legality and rejects a draw in a winning line. The objective labels describe your intended exercise. Grading compares the chosen line exactly, so other winning moves can still count as misses.
 - Pick a goal and a session length of 1, 3, 5, 10 or 20 puzzles. **Start session** puts missed exercises first. **Repeat missed** uses just those exercises. To plan a session for later, choose a local date and time and select **Schedule**. The saved session appears in **Train** and starts when you select it. No notification or automatic start is needed.
 - The browser plays the opponent’s replies. On a physical board, match the new diagram after each reply before playing again. Choose the promotion piece explicitly if the sensors report only occupancy. Use **On screen** to switch back to entering moves in the browser.
 - **Resume session** recovers the next decision after a pause or reload, including any previous mistake on that attempt. Reconnect the physical board explicitly. A missed puzzle returns at the end of the session. Revealing the answer counts once. Each player can have one planned or interrupted session. The browser stores a copy of the puzzles in that session, so editing the collection leaves it intact.

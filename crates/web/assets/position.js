@@ -93,14 +93,19 @@ export function paint(fen, square, piece) {
   const at = (8 - Number(square[1])) * 8 + "abcdefgh".indexOf(square[0]);
   if ("Kk".includes(piece) && pos.includes(piece)) pos[pos.indexOf(piece)] = " ";
   pos[at] = piece;
-  const board = Array.from({ length: 8 }, (_, rank) =>
+  const board = placementOf(pos);
+  const remain = castlingOptions(board)
+    .filter((right) => rights.includes(right))
+    .join("");
+  return [board, side, remain || "-", "-", "0", "1"].join(" ");
+}
+
+/** @param {string[]} pos */
+export function placementOf(pos) {
+  return Array.from({ length: 8 }, (_, rank) =>
     pos
       .slice(rank * 8, rank * 8 + 8)
       .join("")
       .replace(/ +/g, (blanks) => String(blanks.length)),
   ).join("/");
-  const remain = castlingOptions(board)
-    .filter((right) => rights.includes(right))
-    .join("");
-  return [board, side, remain || "-", "-", "0", "1"].join(" ");
 }

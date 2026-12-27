@@ -43,9 +43,9 @@ typical thinking time, time control or fixed search depth for each level.
 [Explore the Vintage Collection](https://jromang.github.io/femtochess/vintage/) to compare
 machines, browse their history, filter by Elo and check the SHA-256 of each required file.
 
-There are **494 opponents** to explore, counting different program versions.
+There are **502 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **492 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **500 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -74,6 +74,12 @@ How close are we? In the [23 December 2026 test on a physical CoreP4X](https://g
 for a reply to both 1.Na3 and 1.g4. All 984 replies matched the reference moves.
 Even counting startup and move entry, 490 profiles kept pace at every stage.
 Genius v4.00 at 66 MHz and MM IV TurboKit fell slightly behind at startup.
+
+On 27 December, [eight more profiles](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/additions364.md)
+ran on a physical CoreP4X. Across the same two openings, the slowest search
+was Almeria 16 Bit v0.121 after 1.Na3, at 1.76×. All eight exceeded 1.2×
+during startup and move entry too. In eight continuous games the slowest
+of 52 replies ran at 1.74×.
 
 For example, after **1.Na3** the P4 took **3.78 seconds** to emulate 7.70 seconds
 of the [Fidelity V5](https://jromang.github.io/femtochess/vintage/#feagv5) thinking.

@@ -64,6 +64,24 @@ pub(crate) const ROUTES: &[Route] = &[
     }),
     get("settings", |worker, _| worker.tell(Job::Settings)),
     get("pgn", |worker, _| worker.tell(Job::Pgn)),
+    get("invitation", |worker, _| {
+        let link = worker.invitation.as_ref().ok_or(WebError::AccessEnded)?;
+        worker.ask(Job::Opponent {
+            game: link.game,
+            played: None,
+        })?;
+        Content::json(&Key {
+            token: link.token.clone(),
+        })
+    }),
+    Route {
+        open: true,
+        ..get("opponent", opponent)
+    },
+    Route {
+        open: true,
+        ..post("opponent", MAX_QUESTION, opponent)
+    },
     get("guest-qr", |worker, call| {
         use qrcodegen::{QrCode, QrCodeEcc};
         let link = format!("http://{}/#watch={}", call.head.get("host"), worker.guest);
@@ -197,8 +215,47 @@ fn ask(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
 
 fn command(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     let CommandRequest { game, command } = api::read(&call.body.whole()?)?;
+    if matches!(command, Command::Invite { .. }) {
+        let token = crate::key().map_err(|error| {
+            log::warn!("cannot issue an invitation: {error}");
+            WebError::NoAnswer
+        })?;
+        let api::Reply::State(state) = worker.ask(Job::Command {
+            game,
+            command: Box::new(command),
+        })?
+        else {
+            return Err(WebError::NoAnswer);
+        };
+        worker.invitation = Some(crate::Invitation {
+            game: state.id,
+            token: token.clone(),
+        });
+        return Content::json(&Key { token });
+    }
+    let closing = command == Command::EndInvitation;
     let command: Box<Command> = Box::new(command);
-    worker.tell(Job::Command { game, command })
+    let response = worker.tell(Job::Command { game, command })?;
+    if closing {
+        worker.invitation = None;
+    }
+    Ok(response)
+}
+
+fn opponent(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
+    let link = worker.invitation.as_ref().ok_or(WebError::AccessEnded)?;
+    let bearer = call.head.get("authorization").strip_prefix("Bearer ");
+    if !bearer.is_some_and(|token| crate::same(token, &link.token)) {
+        return Err(WebError::AccessEnded);
+    }
+    let played = match call.head.method {
+        "POST" => Some(api::read(&call.body.whole()?)?),
+        _ => None,
+    };
+    worker.tell(Job::Opponent {
+        game: link.game,
+        played,
+    })
 }
 
 fn player(call: &Call<'_>) -> Option<String> {

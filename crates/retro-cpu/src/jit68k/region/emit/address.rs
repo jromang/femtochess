@@ -336,8 +336,7 @@ impl Builder<'_> {
             } else {
                 self.require_in(EA, in_page(18, size, 0));
                 if write {
-                    // The translated pages are contiguous and 4 KiB aligned.
-                    self.require_outside_text(12, 8);
+                    self.require_outside_text();
                 }
             }
             self.add(EA, EA, RAM);
@@ -354,13 +353,15 @@ impl Builder<'_> {
         self.checked_offset(size, write);
     }
 
-    /// The address EA is not in the `count` pages of `1 << shift` bytes of
-    /// translated code.
-    fn require_outside_text(&mut self, shift: u32, count: u32) {
+    /// Protect exactly the translated range. Almeria and Genius start on a
+    /// 4 KiB boundary, other modules on a 16 KiB boundary.
+    fn require_outside_text(&mut self) {
+        let start = self.base - self.ram_base;
+        let shift = start.trailing_zeros().min(14);
         let outside = Extent::Outside {
             shift,
-            first: (self.base - self.ram_base) >> shift,
-            count,
+            first: start >> shift,
+            count: self.end >> shift,
             scratch: T,
         };
         self.require_in(EA, outside);
@@ -387,8 +388,7 @@ impl Builder<'_> {
             self.require_in(EA, last);
         } else if self.classic_a5.is_some() || large {
             if large && write {
-                // Exclude the two 16 KiB pages occupied by translated code.
-                self.require_outside_text(14, 2);
+                self.require_outside_text();
             }
             self.require_in(EA, in_page(ram.trailing_zeros(), 0, 0));
         } else if write && self.classic.is_none() {

@@ -396,6 +396,8 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
         Asked::Explore {
             trial: None,
             fen: fen.clone(),
+            moves: String::new(),
+            computers: Vec::new(),
             compare: None,
             confirmed,
         },

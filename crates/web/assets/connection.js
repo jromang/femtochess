@@ -1,5 +1,6 @@
-import { liveSocket, pairWith, setToken } from "./api.js";
+import { liveSocket, opponent, pairWith, setToken } from "./api.js";
 import { $, button, run } from "./dom.js";
+import { Denied } from "./errors.js";
 import { playerName, t } from "./locale.js";
 import { navigate, titles, underway } from "./router.js";
 import { announce, silence } from "./speech.js";
@@ -14,6 +15,51 @@ const TRIES = 4;
 /** @type {WebSocket | null} The stream followed: an older one is ignored. */
 let socket = null;
 let tries = 0;
+
+/** @type {string | null} Limited to the current invitation, independent from the owner pairing. */
+export let visiting = null;
+let revision = 0;
+
+/** @param {string} key */
+export async function join(key) {
+  if (!/^[a-f0-9]{32}$/.test(key)) return login();
+  visiting = key;
+  sessionStorage.setItem("opponent", key);
+  const request = ++revision;
+  try {
+    const state = await opponent(key);
+    if (request === revision) {
+      if (!store.state) store.reversed = state.human === 0;
+      await receive(state);
+    }
+  } catch (error) {
+    if (error instanceof Denied && error.code === "accessEnded") {
+      visiting = null;
+      sessionStorage.removeItem("opponent");
+      $("workspace").hidden = true;
+      $("nav").hidden = true;
+      $("status").textContent = t("invite-ended");
+      return;
+    }
+    $("status").textContent = t("offline");
+  }
+  if (request === revision)
+    setTimeout(() => {
+      if (request === revision) run(() => join(key));
+    }, 800);
+}
+
+/** @param {import("./api-types.d.ts").Anchor} game @param {string} notation */
+export async function submitInvited(game, notation) {
+  if (!visiting) return;
+  const key = visiting;
+  revision++;
+  try {
+    await receive(await opponent(key, { game, notation }));
+  } finally {
+    if (visiting === key) run(() => join(key));
+  }
+}
 
 /** @type {View[]} */
 const all = ["Play", "Games", "Analyse", "Train", "Vintage", "Settings"];
@@ -82,9 +128,14 @@ async function receive(state) {
       : t("connected");
   store.state = state;
   store.receivedAt = performance.now();
-  if (returns || state.online !== previous.online || state.guest !== previous.guest) {
+  if (
+    returns ||
+    state.online !== previous.online ||
+    state.guest !== previous.guest ||
+    (state.invited === undefined) !== (previous.invited === undefined)
+  ) {
     const offered =
-      state.guest || state.online
+      state.guest || state.online || state.invited !== undefined
         ? all.slice(0, 1)
         : state.player?.startsWith("guest.")
           ? all.filter((tab) => tab !== "Games" && tab !== "Train")

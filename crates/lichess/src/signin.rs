@@ -121,6 +121,7 @@ pub struct SignIn {
     code: String,
     pkce: Pkce,
     state: String,
+    scopes: String,
     /// The pages' language for a phone whose browser asks for none of the device's.
     language: Language,
 }
@@ -146,6 +147,7 @@ impl SignIn {
             code: screen_code()?,
             pkce: Pkce::random()?,
             state: random_text::<16>()?,
+            scopes: SCOPES.into(),
             language,
         })
     }
@@ -165,6 +167,12 @@ impl SignIn {
         format!("{}/callback", self.base)
     }
 
+    /// Only the separate broadcast sign-in requests permission to edit studies.
+    pub(crate) fn for_broadcast(mut self) -> Self {
+        self.scopes.push_str(" study:write");
+        self
+    }
+
     /// Lichess's authorization page for this attempt.
     pub fn authorize_url(&self) -> String {
         let redirect = self.redirect_uri();
@@ -174,7 +182,7 @@ impl SignIn {
             ("redirect_uri", &redirect),
             ("code_challenge_method", "S256"),
             ("code_challenge", &self.pkce.challenge),
-            ("scope", SCOPES),
+            ("scope", &self.scopes),
             ("state", &self.state),
         ]);
         format!("{HOST}/oauth?{query}")
@@ -439,10 +447,17 @@ mod tests {
         assert!(location.contains("code_challenge_method=S256"));
         assert!(location.contains(&format!("code_challenge={}", sign_in.pkce.challenge)));
         assert!(location.contains("scope=board%3Aplay%20challenge%3Aread%20challenge%3Awrite"));
+        assert!(!location.contains("study%3Awrite"));
         let body = &lichess.asked()[0].body;
         assert!(body.contains("grant_type=authorization_code&code=granted"));
         assert!(body.contains(&format!("code_verifier={}", sign_in.pkce.verifier)));
         assert!(body.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A"));
+        assert!(
+            sign_in
+                .for_broadcast()
+                .authorize_url()
+                .contains("study%3Awrite")
+        );
     }
 
     #[test]

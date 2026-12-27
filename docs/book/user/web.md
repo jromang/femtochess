@@ -37,11 +37,31 @@ Use **Tab** to reach the board in the analysis editor. The arrow keys follow the
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+### Compare engines
+
+Open **Explore variations** and pause the game. The analyst can show several lines for one position. Select the circle beside a line to change the arrow and the evaluation bar. Select the moves themselves to explore that continuation. Scores and the white portion of the bar are always from White's perspective.
+
+To compare independent engines, first find and pair the computers in the device settings. Choose **Compare engines** and tick up to three additional computers. The device sends the starting diagram and the moves in the selected branch to those computers on the local network. The choices last for this exploration. The additional engines search in turn with the same four-second budget. Each result shows its depth and elapsed search time. You can continue with the other results if one computer disconnects.
+
+**Compare moves** shows Maia's predictions and results from human games alongside the analyst. Turning off **Compare engines** stops the extra searches. Returning to the game ends the exploration.
+
 ### Play with a keyboard
 
 In a paired browser, open a local game and choose **Play by keyboard**. Confirm to start without an electronic board or take over the current position. Type a move in English algebraic notation (`Nf3`, `O-O`, `e8=Q`) or coordinates (`g1f3`, `e7e8q`) and press Enter. The computer's replies appear automatically. The normal clock runs even while you refresh the page, so pause before taking a break.
 
 While **Keyboard input** is shown, moving the pieces on a connected board has no effect on the game. Set up the position shown on screen, then choose **Return to board** and confirm. If the pieces do not match, correct them and try again. Spectators cannot take control. Keyboard play is unavailable for online games.
+
+### Import a photographed diagram
+
+Choose **Analyse → Import a diagram** and select a JPEG or PNG of a printed chess diagram. Use a straight, well-lit view. If the image has margins, mark the four board corners clockwise from the top left. Choose **Preview**. The browser compares the diagram with the built-in piece shapes. The photo stays on your phone or computer.
+
+Check every square, especially those marked in orange. Different fonts, shadows and grid lines can cause mistakes. If Black is at the bottom, choose **Flip** to change the coordinates. Select a square, pick the right piece or an empty square and confirm. **Open editor** creates an editable position with White to move and no assumed castling or en passant rights. Check these settings before using the position. The import itself does not change the live game.
+
+### Play someone on the local network
+
+Set up the starting position on the electronic board. In a paired browser choose **Invite a player**, then choose the **guest’s colour**. Send the player link privately to the other player on your local network. Anyone who receives this link can play that colour until you end the invitation. A spectator link remains read-only.
+
+The guest types moves using English algebraic notation or coordinates. Follow the display to play each guest move on the electronic board, then reply on the board. The guest can refresh the tab or reopen the link. To stop the match and invalidate the link, choose **End invitation**. Turning off FemtoChess Web also ends the invitation. An invitation cannot be resumed after a restart.
 
 ## Check the board and download a report
 
@@ -50,6 +70,12 @@ Open **Settings → Diagnostics** in a paired browser. The connection and sensor
 Choose **Download** to save `diagnostics.json` locally. Review it before sharing it. The report lists the firmware version, hardware capabilities, available engine types, free space and connection status. It also contains recent diagnostic events, identified by subsystem, severity, source line and seconds since startup. On the CoreP4X, memory readings are in bytes. The event history occupies up to 64 KiB in memory. The dropped count includes older entries that have been overwritten.
 
 The device keeps up to 128 warnings and errors in `logs/diagnostics.json` on a writable card. Writes run in the background when idle. A sudden power cut can lose the latest entries. The report omits the console text, network and account names, addresses, players, moves and piece positions.
+
+### Practise with a recorded game
+
+Open a replay and choose **Guess the next move** at any position. The move list, notes and analysis disappear. Enter the move in English algebraic notation or coordinates. A legal alternative lets you try again. **Hand and Brain** names only the piece to move. **Show solution** reveals a single move and continues the exercise. **Back** returns to the replay. The recorded game stays unchanged.
+
+Open **Annotate and share** to mark a square (`f3`) or draw an arrow (`f2f3`). Enter the same coordinates again to remove a mark. Use **PNG** to save a diagram to share with a student. The marks belong to the displayed position and disappear when you advance.
 
 ## Update the firmware and SD card
 

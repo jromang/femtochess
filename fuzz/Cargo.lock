@@ -497,6 +497,7 @@ dependencies = [
  "femtochess-update",
  "femtochess-wifi",
  "qrcodegen",
+ "serde",
 ]
 
 [[package]]
@@ -535,6 +536,7 @@ dependencies = [
  "flate2",
  "form_urlencoded",
  "log",
+ "qrcodegen",
  "serde",
  "serde_json",
  "sha2",

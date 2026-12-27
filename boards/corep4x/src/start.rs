@@ -41,7 +41,7 @@ use crate::ffi::pie;
 use crate::ffi::system;
 use crate::ffi::watchdog::Watchdog;
 use crate::interface::{Interface, Program};
-use crate::nvs::{NvsSecrets, NvsStore};
+use crate::nvs::{self, NvsStore};
 #[cfg(feature = "pie-check")]
 use crate::pie_check;
 use crate::tasks::{self, Driver};
@@ -209,7 +209,7 @@ fn parts(
     links: &mut Links,
 ) -> Result<Parts, Error> {
     let update = update::BoardUpdate::new(start.store()?);
-    let partition = start.partition.clone();
+    let secrets = nvs::keep_secrets(start.partition.clone());
     let (events, requests) = eboard.map(|e| (e.events, e.requests)).unzip();
     let card = start.board.card();
     Ok(Parts {
@@ -218,9 +218,7 @@ fn parts(
         store: Box::new(store),
         clock: Box::new(clock),
         uptime: Box::new(Instant::now()),
-        secrets: Box::new(move || {
-            Box::new(NvsSecrets::open(partition.clone())) as Box<dyn Secrets>
-        }),
+        secrets: Box::new(move || Box::new(secrets.clone()) as Box<dyn Secrets>),
         threads: Arc::new(tasks::AppThreads),
         board: events,
         board_requests: requests,

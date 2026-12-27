@@ -61,6 +61,9 @@ pub enum Driver {
     /// The C6 module, Wi-Fi and Bluetooth LE brought up, then gone: what ESP-IDF's and
     /// `esp-idf-svc`'s Wi-Fi calls need, a scan's records.
     Radio,
+    /// It keeps the secrets in the flash for the services, whose stacks are in PSRAM
+    /// ([`crate::secrets`]).
+    Secrets,
     /// The samples to the codec (a chunk of frames, 2 KB, and of samples, 0.5 KB), the amplifier.
     /// Above the application and the e-board's reader, below the USB drivers' tasks, so that the
     /// application's drawing does not starve the codec of samples (the DMA holds 64 ms).
@@ -116,10 +119,10 @@ const SECOND: Option<Core> = Some(Core::Second);
 const INTERNAL: Memory = Memory::Internal;
 const PSRAM: Memory = Memory::Psram;
 
-/// ESP-IDF's own settings for threads (`CONFIG_PTHREAD_TASK_*`), which the services keep: the
-/// stack is for TLS, a handshake taking some 6 KB under the application's own frames.
+/// The core and priority of ESP-IDF's own settings for threads (`CONFIG_PTHREAD_TASK_*`). The stack
+/// is for TLS, a handshake taking some 6 KB under the application's own frames.
 const fn service(name: &'static CStr) -> Settings {
-    Settings::new(name, None, 5, 16 * KB, INTERNAL)
+    Settings::new(name, None, 5, 16 * KB, PSRAM)
 }
 
 impl Build {
@@ -139,6 +142,9 @@ impl Build {
             Driver::Microphones => Settings::new(c"microphones", FIRST, 7, 4 * KB, INTERNAL),
             Driver::NetworkCheck => Settings::new(c"emu-net", FIRST, 4, 16 * KB, PSRAM),
             Driver::Radio => Settings::new(c"radio", FIRST, 5, 12 * KB, INTERNAL),
+            // Above those who ask it and wait: it answers before they do, instead of taking its turn
+            // among them, a tick of 10 ms at a time.
+            Driver::Secrets => Settings::new(c"secrets", FIRST, 6, 6 * KB, INTERNAL),
             Driver::Sound => Settings::new(c"sound", FIRST, 7, 8 * KB, INTERNAL),
             Driver::Touch => Settings::new(c"touch", FIRST, 6, 6 * KB, INTERNAL),
             Driver::VintageWorker => Settings::new(c"v5-sub", FIRST, 1, 16 * KB, self.engines()),
@@ -189,15 +195,7 @@ impl Build {
     /// Whether every thread that may write the flash has its stack in internal RAM: the board
     /// refuses to be built otherwise.
     pub const fn keeps_the_flash_reachable(&self) -> bool {
-        let mut i = 0;
-        while i < ThreadClass::ALL.len() {
-            let class = ThreadClass::ALL[i];
-            if class.may_write_flash() && !self.application(class).reaches_flash() {
-                return false;
-            }
-            i += 1;
-        }
-        self.driver(Driver::App).reaches_flash()
+        self.driver(Driver::App).reaches_flash() && self.driver(Driver::Secrets).reaches_flash()
     }
 }
 
@@ -210,7 +208,7 @@ mod tests {
         large_l2: true,
     };
 
-    const DRIVERS: [Driver; 11] = [
+    const DRIVERS: [Driver; 12] = [
         Driver::App,
         Driver::Assets,
         Driver::Ethernet,
@@ -219,6 +217,7 @@ mod tests {
         Driver::Microphones,
         Driver::NetworkCheck,
         Driver::Radio,
+        Driver::Secrets,
         Driver::Sound,
         Driver::Touch,
         Driver::VintageWorker,
@@ -258,8 +257,15 @@ mod tests {
             let build = Build { large_l2, ..BUILD };
             assert!(build.keeps_the_flash_reachable());
         }
-        for class in [ThreadClass::Gaia, ThreadClass::Voice, ThreadClass::Update] {
-            assert!(!BUILD.application(class).reaches_flash(), "{class:?}");
+    }
+
+    /// 16 KB each, and as many as Lichess has streams.
+    #[test]
+    fn the_services_take_no_internal_ram() {
+        for class in ThreadClass::ALL {
+            let internal = class == ThreadClass::EboardReader;
+            let memory = BUILD.application(class).memory;
+            assert_eq!(memory == Memory::Internal, internal, "{class:?}");
         }
     }
 
@@ -282,6 +288,14 @@ mod tests {
         assert!(driver(Driver::Sound) > driver(Driver::Touch));
         assert!(driver(Driver::Touch) > driver(Driver::App));
         assert!(of(ThreadClass::EboardReader) > driver(Driver::App));
+        for asks in [
+            driver(Driver::App),
+            of(ThreadClass::Wifi),
+            of(ThreadClass::Computers),
+            of(ThreadClass::Lichess),
+        ] {
+            assert!(driver(Driver::Secrets) > asks);
+        }
         // On the second core, the engines give way to everything.
         assert!(of(ThreadClass::Voice) > of(ThreadClass::Load));
         assert!(of(ThreadClass::Load) > of(ThreadClass::Engine));

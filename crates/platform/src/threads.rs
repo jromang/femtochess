@@ -75,16 +75,6 @@ impl ThreadClass {
             ThreadClass::LichessAnalysis => "lichess-analysis",
         }
     }
-
-    /// Whether it writes the board's flash: the secrets that it keeps are in the NVS. The flash and
-    /// the PSRAM share a cache, off during a write: a thread that may write never has its stack in
-    /// PSRAM. The card is no flash.
-    pub const fn may_write_flash(self) -> bool {
-        matches!(
-            self,
-            ThreadClass::Wifi | ThreadClass::Computers | ThreadClass::Lichess
-        )
-    }
 }
 
 /// Starts the application's threads.

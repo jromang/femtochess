@@ -18,7 +18,8 @@
 | `radio`: the C6 module, Wi-Fi and Bluetooth LE brought up (`src/net.rs`, `src/ble.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
 | `improv`: Improv Serial on the USB console (`src/improv.rs`) | 0 | 4 | 8 KB, internal RAM |
 | `web`: FemtoChess Web HTTP and WebSocket worker, started from Settings. Reads and writes SD files. The application handles changes to settings and firmware. | 0 | 5 | 48 KiB, PSRAM |
-| the network's services: `lichess`, a `lichess-stream` for each, `lichess-analys`, `wifi` (and the set-up page's clients), `computers`, `pairing` | any | 5 | ESP-IDF's default for threads, 16 KB, internal RAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
+| the network's services: `lichess`, a `lichess-stream` for each, `lichess-analys`, `wifi` (and the set-up page's clients), `computers`, `pairing` | any | 5 | 16 KB, PSRAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
+| `secrets`: the services' secrets read and written in the NVS for them (`femtochess_board_logic::secrets`) | 0 | 6: above those that wait for its answer | 6 KB, internal RAM |
 | ESP-Hosted's (`sdio_rx_buf`, `sdio_read`, `sdio_process_rx`, `sdio_write`, its RPC tasks), started before `main` by its constructor; lwIP's `tiT`, ESP-IDF's `sys_evt`, mDNS's | any | ESP-Hosted's 23, lwIP's 18 | ESP-Hosted's 5 KB each (3 KB for `sdio_rx_buf`, `CONFIG_ESP_HOSTED_DFLT_TASK_STACK`), lwIP's 3 KB, the event loop's 6 KB (it runs our handlers of the Wi-Fi's events), mDNS's 4 KB |
 | `nimble_host`: NimBLE's host (its events, the GATT service's accesses, our shim's callbacks), started at step 19 | 0 | 21 | 6 KB, internal RAM (`CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`; ESP-IDF's default is 4 KB) |
 
@@ -37,6 +38,8 @@ would take 64 KB of internal RAM, and ESP-IDF's defaults: no core, priority 5).
 turns the caches off meanwhile, and ends the firmware on such a stack. What reaches the flash
 (`src/ffi/flash.rs`: the NVS, the application's partition, the flasher) asks for a value that only a
 thread with its stack in internal RAM gets; on another, the call fails and the log names the thread.
+The services keep a few secrets there (Wi-Fi's passwords, the Lichess token): they ask the thread
+`secrets`, so that their own stacks need not be in internal RAM (#341).
 
 **The task watchdog does not watch the second core's idle task**
 (`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n`): that core is the engines', and one at work at

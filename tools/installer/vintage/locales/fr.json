@@ -83,7 +83,17 @@
     "elapsed": "Turochamp n’a pas de fréquence de référence. Les durées en millisecondes indiquent le temps total pour obtenir chaque réponse."
   },
   "history": {
-    "chessm31": "Le PC chargeait The King 2.2 de Johan de Koning depuis la disquette et affichait l’échiquier. Le processeur ARM de la carte DR calculait les coups dans son propre mégaoctet de mémoire.",
+    "zxchess": "Le programme BASIC transmettait les coordonnées au moteur Z80. La pendule était un programme distinct sur la cassette.",
+    "zxchess1": "Sur le ZX81, ZX Chess I et II d’Artic lisaient les coups du joueur touche par touche.",
+    "chessm31": "Le PC affichait l’échiquier et la carte ARM exécutait The King, Gideon ou Rebel.",
+    "c7010": "Le module Videopac exécutait Gambiet sur son propre processeur NSC800.",
+    "vicsarg2": "Sur le VIC-20, Sargon II de Dan et Kathe Spracklen se lançait depuis une cartouche.",
+    "a8chess": "La cartouche Parker Brothers permettait de choisir les cases avec la manette Atari.",
+    "a8comp": "La cartouche Atari de 1979 utilisait le bouton de la manette pour confirmer le coup de l’ordinateur.",
+    "schach": "Sur la Channel F, on confirmait le coup en tournant la poignée de la manette.",
+    "zx1k": "Le programme de David Horne tenait dans 1 Kio. FemtoChess lance sa recherche sur la position en cours pour les deux couleurs.",
+    "supchess": "L’interface BASIC transmettait les coups au programme en langage machine Z80 et proposait neuf niveaux.",
+    "aqchess": "L’Aquarius proposait huit niveaux de jeu. La cartouche nécessite la ROM système S2.",
     "turochamp": "En 1952, Alan Turing a joué une partie en exécutant lui-même, sur papier, les règles de calcul conçues quatre ans plus tôt avec David Champernowne.",
     "microchess": "Les premiers acheteurs recevaient le programme imprimé. Ils devaient le saisir sur le clavier du KIM-1 avant de pouvoir jouer.",
     "chmate": "Avec le Chessmate, Peter Jennings a adapté son MicroChess du KIM-1 à un appareil consacré aux échecs. Novag le proposait aussi sous le nom de Chess Champion MK II.",

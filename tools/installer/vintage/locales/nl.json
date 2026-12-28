@@ -83,7 +83,17 @@
     "elapsed": "Turochamp heeft geen referentieklokfrequentie. De tijden in milliseconden geven de totale duur van elke aanroep tot aan het antwoord."
   },
   "history": {
-    "chessm31": "De pc laadde The King 2.2 van Johan de Koning vanaf diskette en toonde het schaakbord. De ARM-processor op de DR-kaart berekende de zetten met een eigen megabyte aan geheugen.",
+    "zxchess": "Het BASIC-programma gaf de coördinaten door aan de Z80. De schaakklok stond als apart programma op de cassette.",
+    "zxchess1": "ZX Chess I en II van Artic lazen de zetten van de speler op de ZX81 toets voor toets in.",
+    "chessm31": "De pc toonde het bord en de ARM-kaart draaide The King, Gideon of Rebel.",
+    "c7010": "De Videopac-module draaide Gambiet op een eigen NSC800-processor.",
+    "vicsarg2": "Sargon II van Dan en Kathe Spracklen draaide op de VIC-20 vanaf een cartridge.",
+    "a8chess": "Bij de cartridge van Parker Brothers koos je de velden met de Atari-joystick.",
+    "a8comp": "Bij de Atari-cartridge uit 1979 bevestigde je de computerzet met de joystickknop.",
+    "schach": "Op de Channel F bevestigde je een zet door de joystick te draaien.",
+    "zx1k": "Het programma van David Horne paste in 1 KiB. FemtoChess start voor beide kleuren de zoekopdracht vanuit de huidige stelling.",
+    "supchess": "De BASIC-interface gaf zetten door aan de Z80-machinecode en bood negen niveaus.",
+    "aqchess": "De Aquarius bood acht speelniveaus. De cartridge vereist de S2-systeem-ROM.",
     "turochamp": "In 1952 speelde Alan Turing een partij door zelf de rekenregels uit te voeren die hij vier jaar eerder met David Champernowne op papier had gezet.",
     "microchess": "De eerste kopers kregen het programma op papier. Voordat ze konden spelen, moesten ze het op het toetsenbord van de KIM-1 intikken.",
     "chmate": "Peter Jennings bewerkte zijn KIM-1-programma voor een aparte schaakcomputer. Novag verkocht dit apparaat ook als Chess Champion MK II.",

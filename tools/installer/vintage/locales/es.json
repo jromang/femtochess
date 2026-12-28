@@ -83,7 +83,17 @@
     "elapsed": "Turochamp no tiene una frecuencia de reloj de referencia. Los tiempos en milisegundos indican la duración total de cada llamada hasta obtener la respuesta."
   },
   "history": {
-    "chessm31": "El PC cargaba The King 2.2 de Johan de Koning desde el disquete y mostraba el tablero. El procesador ARM de la tarjeta DR calculaba las jugadas con su propio megabyte de memoria.",
+    "zxchess": "El programa BASIC enviaba las coordenadas al motor Z80. El reloj era un programa aparte de la cinta.",
+    "zxchess1": "ZX Chess I y II de Artic leían las jugadas del usuario tecla a tecla en el ZX81.",
+    "chessm31": "El PC mostraba el tablero y la tarjeta ARM ejecutaba The King, Gideon o Rebel.",
+    "c7010": "El módulo Videopac ejecutaba Gambiet en su propio procesador NSC800.",
+    "vicsarg2": "El VIC-20 ejecutaba Sargon II de Dan y Kathe Spracklen desde un cartucho.",
+    "a8chess": "El cartucho de Parker Brothers permitía elegir las casillas con la palanca de Atari.",
+    "a8comp": "En el cartucho de Atari de 1979 se confirmaba la jugada del ordenador con el botón del mando.",
+    "schach": "En Channel F se confirmaba la jugada girando el mando.",
+    "zx1k": "El programa de David Horne cabía en 1 KiB. FemtoChess inicia la búsqueda con la posición actual para ambos colores.",
+    "supchess": "La interfaz BASIC enviaba las jugadas al código máquina Z80 y ofrecía nueve niveles.",
+    "aqchess": "El Aquarius ofrecía ocho niveles. El cartucho requiere la ROM de sistema S2.",
     "turochamp": "En 1952, Alan Turing jugó una partida aplicando a mano las reglas de cálculo que había escrito con David Champernowne cuatro años antes.",
     "microchess": "Los primeros compradores recibían el programa impreso. Antes de jugar tenían que introducirlo en el teclado del KIM-1.",
     "chmate": "Peter Jennings adaptó su programa del KIM-1 a un ordenador dedicado al ajedrez. Novag también lo vendió como Chess Champion MK II.",

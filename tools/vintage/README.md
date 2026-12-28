@@ -13,6 +13,9 @@ Each machine is described once, in [`catalogue/`](../../catalogue):
 policy` checks the manifest (each reference leads somewhere, nothing is left over) and compares the
 three files.
 
+See [cartridges, tapes and ARM images](home-computers.md) for additional
+system ROMs, supported input devices and the scope of each driver.
+
 ## Adding a machine
 
 1. `fetch.sh DIR` downloads MAME's chess drivers and cartridge lists (`mame-files.sha256`) and

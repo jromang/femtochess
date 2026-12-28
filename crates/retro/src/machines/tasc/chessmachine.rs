@@ -4,15 +4,32 @@
 use super::chesscard::{FIRST_DEPTH, depth, reply, squares};
 use crate::cpu::arm::LoadedModule;
 use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
+use crate::models::Catalogued;
 use crate::opponent::Program;
 use crate::rom::{self, VerifiedSet};
 use shakmaty::{Chess, Move};
 
 models! {
     pub enum Model {
-        King = "chessm31",
+        King = "chessm31" | "cmking220" | "cmtking220",
+        EarlyKing = "cmking05o" | "cmking05",
+        King10 = "cmking10",
+        King20 = "cmking20",
+        King223 = "cmtking223",
+        King250 = "cmtking250",
+        King254 = "cmking254",
+        Risc = "cmsrisc103" | "cmsrisc104",
+        Montreux = "cmmontreux",
+        Gideon17 = "cmgideon17",
+        Gideon21 = "cmgideon21" | "cmgide21n",
+        Gideon3 = "cmgideon30" | "cmgideon31",
+        Rebel = "cmmrisc0" | "cmmrisc1",
+        Rebel2 = "cmmrisc2",
     }
 }
+
+#[cfg(feature = "arm-jit")]
+mod pages;
 
 const HZ: u64 = 15_000_000;
 const POLL: u64 = HZ / 1000;
@@ -20,6 +37,8 @@ const TICK: u64 = HZ / 100;
 
 #[derive(Clone, Debug)]
 pub struct Machine {
+    #[cfg(feature = "arm-jit")]
+    model: Model,
     arm: LoadedModule,
     depth: u8,
     clocks: u64,
@@ -37,13 +56,15 @@ impl Machine {
     }
 
     fn load(model: Model, set: &VerifiedSet) -> Result<Self, Halt> {
-        if model.set() != set.set() {
+        if Model::of_set(set.set()) != Some(model) {
             return Err(Halt::Refused);
         }
         let length = rom::set_files(set.set()).next().ok_or(Halt::Refused)?.size;
         let (monitor, image) = set.bytes().split_at_checked(length).ok_or(Halt::Refused)?;
         let arm = LoadedModule::new(monitor, image)?;
         Ok(Self {
+            #[cfg(feature = "arm-jit")]
+            model,
             arm,
             depth: FIRST_DEPTH,
             clocks: 0,
@@ -97,20 +118,9 @@ impl Program for Machine {
     }
 
     fn wake(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        // Pages visited by The King on five openings (tools/vintage/chessmachine.md).
-        // Batch them at boot so the first search does not recompile the image.
+        // Translate the search code in one batch while the monitor starts.
         #[cfg(feature = "arm-jit")]
-        self.arm.seed_code(&[
-            0x1000..0x2300,
-            0x2400..0x4900,
-            0x4a00..0x5800,
-            0x5900..0x8c00,
-            0x9400..0x9800,
-            0xaa00..0xb700,
-            0xc100..0xcf00,
-            0xd000..0xd100,
-            0xd200..0xf300,
-        ]);
+        self.arm.seed_code(self.model.code());
         // Share the initial megabyte with the first saved positions.
         self.wait(0x1e, 1.0, stop)?.ok_or(Halt::Refused)?;
         self.arm.compact();

@@ -1901,3 +1901,57 @@ osa_sparc = [
     { option = "g3", game = 15 },
     { option = "g5", game = 30 },
 ]
+
+# Videopac keyboard codes 1 to 6. Nominal pace for the game clock.
+c7010 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", move = 180 },
+]
+
+vicsarg2 = [
+    { option = "0", move = 1 },
+    { option = "1", depth = 1 },
+    { option = "2", depth = 2 },
+    { option = "3", depth = 3 },
+    { option = "4", depth = 4 },
+    { option = "5", depth = 5 },
+    { option = "6", depth = 6 },
+]
+
+# Nominal game clocks for the nine numbered levels.
+superchess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 20 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 120 },
+    { option = "7", move = 180 },
+    { option = "8", move = 240 },
+    { option = "9", move = 300 },
+]
+
+# Nominal game clocks for Aquarius skill levels.
+aquarius = [
+    { option = "1", move = 10 },
+    { option = "2", move = 20 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", move = 180 },
+    { option = "7", move = 240 },
+    { option = "8", move = 300 },
+]
+
+zx_depth = [
+    { option = "1", depth = 1 },
+    { option = "2", depth = 2 },
+    { option = "3", depth = 3 },
+    { option = "4", depth = 4 },
+    { option = "5", depth = 5 },
+    { option = "6", depth = 6 },
+]

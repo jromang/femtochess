@@ -1,5 +1,9 @@
 # Physical CoreP4X measurements
 
+The [ChessMachine, cartridges and tapes campaign](additions369.md)
+compares the first two openings and six consecutive replies on each of
+39 additional programs. It also checks the five GGM modules on both hosts.
+
 The [Almeria and motorised board measurements](additions364.md) compare
 the first two replies from each of eight additional programs, with the
 original Almeria and Portorose as controls.

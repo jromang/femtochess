@@ -103,3 +103,13 @@ debutm
 chesskng
 avrmax atm18mcc
 chessm31
+c7010
+vicsarg2
+a8chess
+a8comp
+schach
+zx1k
+supchess
+aqchess
+zxchess1
+zxchess

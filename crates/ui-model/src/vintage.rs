@@ -570,24 +570,27 @@ pub(crate) fn picker_view(
             view.elo_unit = text::elo(lang);
             nearest(picker.elo, draft, &on)
         }
-        VintageTab::Maker => makers()
-            .iter()
-            .enumerate()
-            .map(|(m, maker)| {
-                let mut programs = maker.families.iter().map(|&f| &families()[f]);
-                let on_card = offered(&mut programs);
-                VintageItem::Row(VintageRow {
-                    name: maker_name(lang, maker),
-                    detail: text::maker_programs(lang, maker.families.len(), on_card),
-                    elo: String::new(),
-                    side: RowSide::More,
-                    selected: false,
-                    missing: on_card == 0,
-                    command: Command::OpenVintageMaker(m),
+        VintageTab::Maker => {
+            let label = text::maker_labels(lang);
+            makers()
+                .iter()
+                .enumerate()
+                .map(|(m, maker)| {
+                    let mut programs = maker.families.iter().map(|&f| &families()[f]);
+                    let on_card = offered(&mut programs);
+                    VintageItem::Row(VintageRow {
+                        name: maker_name(lang, maker),
+                        detail: label(maker.families.len(), on_card),
+                        elo: String::new(),
+                        side: RowSide::More,
+                        selected: false,
+                        missing: on_card == 0,
+                        command: Command::OpenVintageMaker(m),
+                    })
                 })
-            })
-            .chain([VintageItem::Note(text::not_affiliated(lang))])
-            .collect(),
+                .chain([VintageItem::Note(text::not_affiliated(lang))])
+                .collect()
+        }
     };
     view
 }

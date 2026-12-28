@@ -85,6 +85,12 @@
   "history": {
     "zxchess": "Das BASIC-Programm übergab die Koordinaten an den Z80. Die Schachuhr war ein eigenes Programm auf der Kassette.",
     "zxchess1": "Artics ZX Chess I und II lasen auf dem ZX81 die Spielzüge Taste für Taste ein.",
+    "spechess": "Sinclair verkaufte diese Ausgabe für den ZX Spectrum als Steckmodul.",
+    "m5chess": "Masterchess benötigte auf dem Sord M5 eine Speichererweiterung. Der Spieler gab die Koordinaten jedes Zugs ein.",
+    "msxchess": "Sonys MSX-Modul bot zwölf Spielstufen. Mit den Pfeiltasten bewegte man einen Cursor.",
+    "segachss": "In Sega Chess teilten sich die Menüs und das Schachprogramm den Z80 des Master Systems.",
+    "comchess": "Dieser Atari-2600-Prototyp entstand vor Video Chess. Die Joysticksteuerung unterscheidet sich von der Verkaufsversion.",
+    "videochs": "Video Chess kam auf dem Atari 2600 mit nur 128 Byte RAM aus. Beide PAL-Versionen und die NTSC-Ausgabe werden unterstützt.",
     "chessm31": "Der PC zeigte das Brett an, während auf der ARM-Karte The King, Gideon oder Rebel lief.",
     "c7010": "Das Videopac-Modul führte Gambiet auf seinem eigenen NSC800-Prozessor aus.",
     "vicsarg2": "Dan und Kathe Spracklens Sargon II lief auf dem VIC-20 als Steckmodul.",

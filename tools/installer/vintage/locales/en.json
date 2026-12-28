@@ -85,6 +85,12 @@
   "history": {
     "zxchess": "The BASIC program passed a line of coordinates to the Z80 engine. The separate chess clock on the tape was optional.",
     "zxchess1": "Artic’s ZX Chess I and II read the player’s moves one key at a time on the ZX81.",
+    "spechess": "On the ZX Spectrum, Sinclair sold this edition as a plug-in cartridge.",
+    "m5chess": "Masterchess on the Sord M5 required a RAM expansion. The player typed the coordinates of each move.",
+    "msxchess": "Sony’s MSX cartridge offered twelve levels. The player moved a cursor with the arrow keys.",
+    "segachss": "Sega Chess shared one Z80 between the Master System menus and the chess engine.",
+    "comchess": "This Atari 2600 prototype predates Video Chess. Its joystick controls differ from the commercial cartridge.",
+    "videochs": "Video Chess used just 128 bytes of RAM on the Atari 2600. Both PAL versions and the NTSC edition are supported.",
     "chessm31": "The PC displayed the board while the ARM card ran The King, Gideon or Rebel.",
     "c7010": "The Videopac module used its own NSC800 processor to run Gambiet.",
     "vicsarg2": "Dan and Kathe Spracklen’s Sargon II ran from a cartridge on the VIC-20.",

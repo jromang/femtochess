@@ -9,6 +9,13 @@
 
 The service starts disabled. A PIN lasts three minutes and allows six attempts. One successful pairing consumes it. **Disable** revokes the paired browser and all spectator links. Restarting the device also revokes them. Network address changes on the CoreP4X stop the service.
 
+If **Enable** shows **Offline**, open **Settings → Wi-Fi** and check for a Wi-Fi or
+Ethernet address. The temporary Wi-Fi setup network only lets you configure the
+connection. After an unsuccessful attempt the board retries remembered networks
+after about a minute. Once an address appears, reconnect the phone to your LAN
+and select **Enable** again. If you connect or disconnect an Ethernet cable and
+the address changes, pair again using the new QR code.
+
 **HTTP traffic is unencrypted.** Other people in a position to observe or modify traffic on the network could see games, PINs and session tokens or control the device. Never forward this port to the Internet. Share a spectator link only with people allowed to watch. Treat both QR and spectator links as private. Pairing data is carried in the URL fragment and removed from the address bar. The paired browser keeps its token in session storage.
 
 Choose **Green**, **Slate** or **Walnut** under **Settings → FemtoChess Web** on the device. Green restores the original colours. You can choose a palette with the service off. Connected players and spectators see changes immediately. The setting survives a restart and also applies to exported board diagrams.

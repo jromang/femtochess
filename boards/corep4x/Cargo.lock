@@ -1644,7 +1644,6 @@ dependencies = [
  "femtochess-update",
  "femtochess-voice-commands",
  "femtochess-voice-recorder",
- "femtochess-web",
  "femtochess-wifi",
  "getrandom",
  "log",

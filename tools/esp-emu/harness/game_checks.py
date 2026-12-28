@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from harness.checks import Check, Log, seen
-from harness.firmware_checks import bring_up, crash, heap_marks, threads
+from harness.firmware_checks import LOCAL_PAGES, bring_up, crash, heap_marks, threads
 from harness.measures import frame_after, frame_count, heard, pitch, read_games
 from harness.user import Player
 from harness.vintage import AFTER_E4, GENIUS, MACHINES
@@ -203,6 +203,7 @@ def radio_checks(log: Log, dump: str | None) -> list[Check]:
         log.says(
             "FemtoChess Web: a pairing", r"emu: FemtoChess Web, a pairing: HTTP/1.1 200[^\n]*"
         ),
+        log.says("Local pages", rf"{re.escape(LOCAL_PAGES)} \S+"),
         log.says("HTTPS", r"emu: HTTPS GET \S+: 200 in [^\n]*"),
         log.says("mDNS query", r"emu: mDNS: [^\n]*"),
         log.says("BLE: Pegasus advertising", r"advertising as \"PCS-REVII-081500\""),

@@ -24,6 +24,15 @@ These scenarios need no SD card, e-board, BLE client or screen capture. Both che
 the first frame, DHCP (10.0.3.2), HTTPS 200, SNTP and an mDNS query. The second
 also joins the virtual C6 station (10.0.2.2). Its `emu-ethernet` build alone stops
 and restarts the EMAC, checking the default interface address used for sign-in at each transition.
+
+On Ethernet and again during Wi-Fi fallback, the board connects to its own DHCP
+address. The check opens FemtoChess Web, the Wi-Fi setup page and the Lichess
+sign-in page together. It verifies pairing, refusal of a reused code and denial
+of an old key by a fresh Web service. It checks the destination of the Lichess
+redirect without following it. This exercises the HTTP listeners and the
+`femtochess.local` Host header. Use a second device on the LAN to check name
+resolution and traffic over a physical link.
+
 The dual run also reads back the C6 station's WPA-PSK minimum and security ordering.
 Use `--wifi-auth wpa2-psk` or `--wifi-auth wpa3-sae` to test each mode separately.
 Esp-emu 1.6.0 has no WPA1 access point, so this cannot test a WPA1 handshake.

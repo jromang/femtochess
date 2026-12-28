@@ -12,6 +12,8 @@ license = "GPL-3.0-or-later"
 default = ["std"]
 # Slint's std, on the PC (see crates/ui): a board turns it off.
 std = ["femtochess-ui/std"]
+# Exercise the three local listeners together on the host and in esp-emu.
+network-check = []
 
 [dependencies]
 femtochess-audio.workspace = true

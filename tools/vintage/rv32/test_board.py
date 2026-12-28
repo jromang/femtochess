@@ -167,9 +167,15 @@ class BoardTest(unittest.TestCase):
         moves: Sequence[str] = board.DEFAULT_OPENINGS,
         *,
         capture_stem: str | None = None,
+        additional: tuple[str, ...] = (),
     ) -> None:
-        with (board.HERE / f"{module}.csv").open() as source:
-            games = {(r["set"], r["played"]): r for r in csv.DictReader(source)}
+        games = {}
+        for reference in (module, *additional):
+            with (board.HERE / f"{reference}.csv").open() as source:
+                for row in csv.DictReader(source):
+                    key = row["set"], row["played"]
+                    self.assertNotIn(key, games)
+                    games[key] = row
         self.assertEqual(set(games), {(s, m) for s in names for m in moves})
         refs = board.references(moves)
         for suffix in suffixes:
@@ -226,7 +232,7 @@ class BoardTest(unittest.TestCase):
             base, fast = replies[name], replies[name + "_oc"]
             self.assertEqual({m for m in base if base[m] != fast[m]}, {"d2d4", "g2g3"})
 
-    def test_almeria_and_motorised_references(self) -> None:
+    def test_almeria_motorised_and_chessmachine_references(self) -> None:
         profiles = {
             "alm16a",
             "alm32",
@@ -236,8 +242,15 @@ class BoardTest(unittest.TestCase):
             "fphantom",
             "cphantom",
             "emirage",
+            "chessm31",
         }
-        self.check_captures("additions364", profiles, ("-repeat",), capture_stem="p4-364")
+        self.check_captures(
+            "additions364",
+            profiles,
+            ("-repeat",),
+            capture_stem="p4-364",
+            additional=("chessmachine",),
+        )
 
     def test_final_chesscard_references(self) -> None:
         profiles = {"fcc20", "fcc36", "fcc10", "fcc15"}

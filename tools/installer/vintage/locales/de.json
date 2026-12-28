@@ -83,7 +83,17 @@
     "elapsed": "Für Turochamp gibt es keine Referenztaktfrequenz. Die Zeit in Millisekunden umfasst jeweils den gesamten Aufruf bis zur Antwort."
   },
   "history": {
-    "chessm31": "Der PC lud Johan de Konings The King 2.2 von Diskette und zeigte das Schachbrett an. Der ARM-Prozessor auf der DR-Karte berechnete die Züge mit einem eigenen Megabyte Arbeitsspeicher.",
+    "zxchess": "Das BASIC-Programm übergab die Koordinaten an den Z80. Die Schachuhr war ein eigenes Programm auf der Kassette.",
+    "zxchess1": "Artics ZX Chess I und II lasen auf dem ZX81 die Spielzüge Taste für Taste ein.",
+    "chessm31": "Der PC zeigte das Brett an, während auf der ARM-Karte The King, Gideon oder Rebel lief.",
+    "c7010": "Das Videopac-Modul führte Gambiet auf seinem eigenen NSC800-Prozessor aus.",
+    "vicsarg2": "Dan und Kathe Spracklens Sargon II lief auf dem VIC-20 als Steckmodul.",
+    "a8chess": "Beim Modul von Parker Brothers wählte man die Felder mit dem Atari-Joystick.",
+    "a8comp": "Beim Atari-Modul von 1979 bestätigte man den Computerzug mit dem Joystickknopf.",
+    "schach": "Auf dem Channel F bestätigte man den Zug durch Drehen des Steuerknüppels.",
+    "zx1k": "David Hornes Programm passte in 1 KiB. FemtoChess startet die Suche für beide Farben aus der aktuellen Stellung.",
+    "supchess": "Die BASIC-Oberfläche übergab die Züge an den Z80-Maschinencode und bot neun Stufen.",
+    "aqchess": "Der Aquarius bot acht Spielstufen. Das Modul benötigt das S2-System-ROM.",
     "turochamp": "1952 spielte Alan Turing eine Partie, indem er die vier Jahre zuvor mit David Champernowne entworfenen Rechenregeln von Hand ausführte.",
     "microchess": "Die ersten Käufer erhielten das Programm als Ausdruck. Vor der ersten Partie mussten sie es über die Tastatur des KIM-1 eingeben.",
     "chmate": "Peter Jennings passte sein KIM-1-Programm für einen eigenen Schachcomputer an. Novag verkaufte das Gerät auch als Chess Champion MK II.",

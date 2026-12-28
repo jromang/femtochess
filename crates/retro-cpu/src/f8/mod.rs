@@ -115,6 +115,19 @@ impl Default for Cpu {
 }
 
 impl Cpu {
+    /// The program address on the next instruction fetch.
+    pub fn program_counter(&self) -> u16 {
+        self.pc0
+    }
+
+    /// Start a cartridge after the console has recognised its header.
+    pub fn at_entry(entry: u16) -> Self {
+        Self {
+            pc0: entry,
+            ..Self::new()
+        }
+    }
+
     /// The CPU at power-on: every register clear (MAME's choice).
     pub fn new() -> Cpu {
         Cpu {

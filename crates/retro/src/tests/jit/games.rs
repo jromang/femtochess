@@ -56,6 +56,31 @@ fn plays_the_same_game(set: &str, tiers: Tiers) {
     assert_eq!(second, tiers == Tiers::Both, "{set}: the second tier");
 }
 
+#[test]
+#[ignore = "needs the ChessMachine monitor and ARM programs"]
+fn chessmachine_profiles() {
+    use crate::machines::tasc::chessmachine::Model;
+    use crate::models::Catalogued;
+
+    // Install the translator only after all reference games have run.
+    let games: Vec<_> = Model::SETS
+        .iter()
+        .map(|&set| {
+            let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
+            let program = rom::load_set(&archive, set).expect("a complete ChessMachine archive");
+            let reference = replies(&program);
+            (program, reference)
+        })
+        .collect();
+    host::install();
+    for (program, reference) in games {
+        let set = program.set();
+        let before = host::entries();
+        assert_eq!(replies(&program), reference, "{set}");
+        assert!(host::entries().first > before.first, "{set}");
+    }
+}
+
 macro_rules! games {
     ($($family:ident: $set:literal, $tiers:ident;)*) => {
         $(

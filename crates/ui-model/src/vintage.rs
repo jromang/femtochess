@@ -529,7 +529,9 @@ pub(crate) fn picker_view(
         return view;
     }
     let offered = |families: &mut dyn Iterator<Item = &Family>| {
-        families.filter(|f| !on.versions(f).is_empty()).count()
+        families
+            .filter(|f| f.members.iter().any(|&i| on.has(i)))
+            .count()
     };
     view.status = text::on_card(lang, offered(&mut families().iter()));
     view.tabs = TABS
@@ -568,27 +570,24 @@ pub(crate) fn picker_view(
             view.elo_unit = text::elo(lang);
             nearest(picker.elo, draft, &on)
         }
-        VintageTab::Maker => {
-            let mut items: Vec<VintageItem> = makers()
-                .iter()
-                .enumerate()
-                .map(|(m, maker)| {
-                    let mut programs = maker.families.iter().map(|&f| &families()[f]);
-                    let on_card = offered(&mut programs);
-                    VintageItem::Row(VintageRow {
-                        name: maker_name(lang, maker),
-                        detail: text::maker_programs(lang, maker.families.len(), on_card),
-                        elo: String::new(),
-                        side: RowSide::More,
-                        selected: false,
-                        missing: on_card == 0,
-                        command: Command::OpenVintageMaker(m),
-                    })
+        VintageTab::Maker => makers()
+            .iter()
+            .enumerate()
+            .map(|(m, maker)| {
+                let mut programs = maker.families.iter().map(|&f| &families()[f]);
+                let on_card = offered(&mut programs);
+                VintageItem::Row(VintageRow {
+                    name: maker_name(lang, maker),
+                    detail: text::maker_programs(lang, maker.families.len(), on_card),
+                    elo: String::new(),
+                    side: RowSide::More,
+                    selected: false,
+                    missing: on_card == 0,
+                    command: Command::OpenVintageMaker(m),
                 })
-                .collect();
-            items.push(VintageItem::Note(text::not_affiliated(lang)));
-            items
-        }
+            })
+            .chain([VintageItem::Note(text::not_affiliated(lang))])
+            .collect(),
     };
     view
 }

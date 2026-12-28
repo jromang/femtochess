@@ -8452,6 +8452,645 @@
       "crc32": "430d0969",
       "sha1": "34a436fdf26c5feb503228ffcf6ce5ac2632168e",
       "sha256": "62950383dcc2cbea87744c41c52174aa13b729ed463ef60aa19d579d9853668e"
+    },
+    {
+      "set": "cmking05o",
+      "name": "ChessMachine DR The King 0.5 (June) 1991",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmking05o",
+      "name": "ChessMachine DR The King 0.5 (June) 1991",
+      "file": "KING05O.BIN",
+      "size": 55624,
+      "crc32": "c0998028",
+      "sha1": "1f69a82a23475184ed0467eb431bcb8e3b753c2f",
+      "sha256": "019abc7d30afdda5d2d6729261cd29c58c90549ea3b4d0df301c3f444bcec694"
+    },
+    {
+      "set": "cmking05",
+      "name": "ChessMachine DR The King 0.5 1991",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmking05",
+      "name": "ChessMachine DR The King 0.5 1991",
+      "file": "KING05.BIN",
+      "size": 55664,
+      "crc32": "e386efe3",
+      "sha1": "bcd3a7866185c1b2d1fa0b81f5ed8339f6bc4029",
+      "sha256": "acee81f025a6e903ee5fc63e9a4456ec448744e16e76ee00f9253126c5da58f0"
+    },
+    {
+      "set": "cmking10",
+      "name": "ChessMachine DR The King 1.0 1991",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmking10",
+      "name": "ChessMachine DR The King 1.0 1991",
+      "file": "KING10.BIN",
+      "size": 54724,
+      "crc32": "b7f819dc",
+      "sha1": "eaf84dba2e93d482f7b0480b8c16a5a9a740ed5d",
+      "sha256": "571447072a41306f94c4403253fbaf6a070d7ebabc4ed4b7c07e5f4985e1677d"
+    },
+    {
+      "set": "cmking20",
+      "name": "ChessMachine DR The King 2.0 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmking20",
+      "name": "ChessMachine DR The King 2.0 1992",
+      "file": "KING20.BIN",
+      "size": 56532,
+      "crc32": "a11da615",
+      "sha1": "50ee7907b5b73451b4c5185ff725d7db78244279",
+      "sha256": "4cd03342de9c1ef3e29924ad994dd5e6f3846765098084e70bae29c938a342cd"
+    },
+    {
+      "set": "cmking220",
+      "name": "ChessMachine DR The King 2.20 1993",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmking220",
+      "name": "ChessMachine DR The King 2.20 1993",
+      "file": "KING220.BIN",
+      "size": 61356,
+      "crc32": "064bd5e4",
+      "sha1": "30a016eb3e6cde7635883266557a84d1f00d9522",
+      "sha256": "2fde6969113d17aeb536efff587bbfcc4bd8db914c48f76d9d9316ac9dc02359"
+    },
+    {
+      "set": "cmking254",
+      "name": "ChessMachine DR The King 2.54 1995",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmking254",
+      "name": "ChessMachine DR The King 2.54 1995",
+      "file": "KING254.BIN",
+      "size": 58296,
+      "crc32": "f0fedbef",
+      "sha1": "7e63a2363b678043bff4f42de5facf80ba9d3634",
+      "sha256": "46065c635dd8341088694c2563884a6c1c0b8da868a500d1a0c6eee543f847e1"
+    },
+    {
+      "set": "cmtking220",
+      "name": "ChessMachine DR The King 2.20 Tasc R30 1993",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmtking220",
+      "name": "ChessMachine DR The King 2.20 Tasc R30 1993",
+      "file": "TKING220.BIN",
+      "size": 61356,
+      "crc32": "5e50e671",
+      "sha1": "93eefd054b9c8eb3e30334612d2816c70535743d",
+      "sha256": "63da1ad7df9f5559650a80ba4647b3e0a230a44aef36034752a4846b670842b1"
+    },
+    {
+      "set": "cmtking223",
+      "name": "ChessMachine DR The King 2.23 Tasc R30 1993",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmtking223",
+      "name": "ChessMachine DR The King 2.23 Tasc R30 1993",
+      "file": "TKING223.BIN",
+      "size": 61600,
+      "crc32": "8f5cb372",
+      "sha1": "81a4c990640030d9e9086720de2bd0cfebaef3af",
+      "sha256": "b6f95691edfed3bda3e2b7e119aca909cd1981532b52b79f306a5cc4f1e3ad2a"
+    },
+    {
+      "set": "cmtking250",
+      "name": "ChessMachine DR The King 2.50 Tasc R30 1995",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmtking250",
+      "name": "ChessMachine DR The King 2.50 Tasc R30 1995",
+      "file": "TKING250.BIN",
+      "size": 59784,
+      "crc32": "8b534c9a",
+      "sha1": "193ce6789c1301e4ae1761d57e9eb75b260cd64d",
+      "sha256": "2be796e6d1a2e3d7ac7752cb2dc2cd4b3b4997bb3a9802e95c19b2a4cd2e23fc"
+    },
+    {
+      "set": "cmsrisc103",
+      "name": "ChessMachine DR The King 1.99 Saitek RISC 2500 1.03 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmsrisc103",
+      "name": "ChessMachine DR The King 1.99 Saitek RISC 2500 1.03 1992",
+      "file": "SRISC103.BIN",
+      "size": 55860,
+      "crc32": "5ac748fd",
+      "sha1": "abf4d50ea6b6fe0655bab16f7d083edb6f3a68aa",
+      "sha256": "08a496ba2116bf543f180fac1a73417b0bc375d21aca7f4da60dd6eeee8acefe"
+    },
+    {
+      "set": "cmsrisc104",
+      "name": "ChessMachine DR The King 1.99 Saitek RISC 2500 1.04 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmsrisc104",
+      "name": "ChessMachine DR The King 1.99 Saitek RISC 2500 1.04 1992",
+      "file": "SRISC104.BIN",
+      "size": 55856,
+      "crc32": "2b41b90a",
+      "sha1": "58437418325330a379be8a604c00db006436475c",
+      "sha256": "5046e3aaaf826e184e9ca6ac7338d3bf36c51347ccf8b70e0f133c96d44ec0e5"
+    },
+    {
+      "set": "cmmontreux",
+      "name": "ChessMachine DR The King 2.1 Mephisto Montreux 1994",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmmontreux",
+      "name": "ChessMachine DR The King 2.1 Mephisto Montreux 1994",
+      "file": "MONTREUX.BIN",
+      "size": 56120,
+      "crc32": "a53b5aea",
+      "sha1": "43cf6f300c9cd884e4123c4748bdb3eac7eb7f61",
+      "sha256": "8ee55d5384df191ac14f33b08128c4aa5d2584a13d23db4ad8c8fe89f1be4527"
+    },
+    {
+      "set": "cmmrisc0",
+      "name": "ChessMachine DR Rebel 0.20 Mephisto RISC 1.0 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmmrisc0",
+      "name": "ChessMachine DR Rebel 0.20 Mephisto RISC 1.0 1992",
+      "file": "MRISC0.BIN",
+      "size": 67292,
+      "crc32": "fb4dd890",
+      "sha1": "13b0766d77a76cd5c528fdfc9d34de8ebd4fd6df",
+      "sha256": "26147367f41577368ac2ecee4e7033c8dc6235ae984abae69c0206c672409334"
+    },
+    {
+      "set": "cmmrisc1",
+      "name": "ChessMachine DR Rebel 0.21 Mephisto RISC 1.2 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmmrisc1",
+      "name": "ChessMachine DR Rebel 0.21 Mephisto RISC 1.2 1992",
+      "file": "MRISC1.BIN",
+      "size": 67408,
+      "crc32": "1796912d",
+      "sha1": "41b9363542026592d8e020de44afb05f440ff75a",
+      "sha256": "ad985590131317f9a61a4072c3c3322c1a550557eac266ddcb3d202cd290775e"
+    },
+    {
+      "set": "cmmrisc2",
+      "name": "ChessMachine DR Rebel 2.31 Mephisto RISC II 1993",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmmrisc2",
+      "name": "ChessMachine DR Rebel 2.31 Mephisto RISC II 1993",
+      "file": "MRISC2.BIN",
+      "size": 68480,
+      "crc32": "8bc7576d",
+      "sha1": "c4c1352d8c040bd87bde6d9f24f8b1a0aeef767d",
+      "sha256": "66b566eae34387ea6dd43fbe806722e4c7d5f931ec9a434b034066e3cabae7d0"
+    },
+    {
+      "set": "cmgideon17",
+      "name": "ChessMachine DR Gideon 1.7 1991",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmgideon17",
+      "name": "ChessMachine DR Gideon 1.7 1991",
+      "file": "GIDEON17.BIN",
+      "size": 55072,
+      "crc32": "12896cc9",
+      "sha1": "674c801877dff62ab464a5e9bc6a66817bd2413a",
+      "sha256": "bf7510f6ec13681ff91e805229527593cc60c117da3236f447e89cade5448363"
+    },
+    {
+      "set": "cmgideon21",
+      "name": "ChessMachine DR Gideon 2.1 1991",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmgideon21",
+      "name": "ChessMachine DR Gideon 2.1 1991",
+      "file": "GIDEON21.BIN",
+      "size": 58912,
+      "crc32": "42f0bd31",
+      "sha1": "ad7782f4f07a8afd7005c87c7e9f36a5da55e362",
+      "sha256": "6d3b549e4cfacd7e1935c8d1ae6503020dc46ddbe25d7ab491d5632ec2048caf"
+    },
+    {
+      "set": "cmgide21n",
+      "name": "ChessMachine DR Gideon 2.1+ (1 MiB) 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmgide21n",
+      "name": "ChessMachine DR Gideon 2.1+ (1 MiB) 1992",
+      "file": "GIDE21N.BIN",
+      "size": 59116,
+      "crc32": "1f38c996",
+      "sha1": "9ee64ebd9b4cb43a185ab0caa70ab4b78b273e78",
+      "sha256": "a540fe9d7924f6ce4b234040e21be9fdabb352a327576d34e1a5a7d7d6680320"
+    },
+    {
+      "set": "cmgideon30",
+      "name": "ChessMachine DR Gideon 3.0 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmgideon30",
+      "name": "ChessMachine DR Gideon 3.0 1992",
+      "file": "GIDEON30.BIN",
+      "size": 67820,
+      "crc32": "7260176c",
+      "sha1": "34ab277a7fed3a15c7969341e293d7a792da0187",
+      "sha256": "9d35e53a65601400a6926f057b16ef6f5f40352c26ce05c6a451397bc13ce2af"
+    },
+    {
+      "set": "cmgideon31",
+      "name": "ChessMachine DR Gideon 3.1 Madrid 1992",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "cmgideon31",
+      "name": "ChessMachine DR Gideon 3.1 Madrid 1992",
+      "file": "GIDEON31.BIN",
+      "size": 67984,
+      "crc32": "d484cf42",
+      "sha1": "48df177622cfa342b2ebca488b62c85e003ce23e",
+      "sha256": "19d130b266648189b2335c7ae0a854c3899a7fffedd5bee02199d3d1ae4008db"
+    },
+    {
+      "set": "c7010",
+      "name": "Videopac C7010 Chess Module 1982",
+      "file": "vp_c7010.bin",
+      "size": 2048,
+      "crc32": "77066338",
+      "sha1": "7162359313f66fe759bdd8a34755a5f62f3cadfb",
+      "sha256": "140d7673d2f54475e50b316405381ca106ff41bf5fc40786f6272a7ed8242bc2"
+    },
+    {
+      "set": "c7010",
+      "name": "Videopac C7010 Chess Module 1982",
+      "file": "z80_c7010.bin",
+      "size": 8192,
+      "crc32": "45080245",
+      "sha1": "fff3e6449a0e82e8e4ff45e5830c98fc38a8848e",
+      "sha256": "316860ea821fb7862b1d10858564f5f612f4fe5ced79d4a05cff0e7c2e75d24c"
+    },
+    {
+      "set": "vicsarg2",
+      "name": "VIC-20 Sargon II 1982",
+      "file": "sargon2.a0",
+      "size": 8192,
+      "crc32": "f7a9f922",
+      "sha1": "9fd24fb75f85746190d740fd895bff9b5ca704d7",
+      "sha256": "214696bbb94f5369a01ea7a1d1999afba743aa13fa7bf11bdf33993db40ff962"
+    },
+    {
+      "set": "gruen",
+      "name": "Gruenfeld",
+      "file": "7084-00",
+      "size": 4096,
+      "crc32": "4399306d",
+      "sha1": "e3af32559c34bd91924ddfeb23c4797c90f1279d",
+      "sha256": "0ed7433b28fc9e1cdbfcc3c8d322cc59c5fbcdf731db4459c8944b7f54e5194b"
+    },
+    {
+      "set": "gruen",
+      "name": "Gruenfeld",
+      "file": "7085-00",
+      "size": 4096,
+      "crc32": "66eddf41",
+      "sha1": "8a1957f89e7b8a97c17c26fa755f9b640fba0760",
+      "sha256": "bfce8c5abf8dc3834b9961bd36f29ee3ed01ed5f03c45ebb6de98041efdb168c"
+    },
+    {
+      "set": "gruens",
+      "name": "Gruenfeld-S",
+      "file": "7094-00",
+      "size": 4096,
+      "crc32": "8e131f0f",
+      "sha1": "a5f268cd25831719a6491590e0497ecd9bb6ea85",
+      "sha256": "4d59ac71afb8314dafc432ce9b337d83f828100eba4cd2ae9044d3800fc64d12"
+    },
+    {
+      "set": "gruens",
+      "name": "Gruenfeld-S",
+      "file": "7095-00",
+      "size": 8192,
+      "crc32": "88e02bd8",
+      "sha1": "ada5db5871e82312e1b1b8da300deeebaeb886e9",
+      "sha256": "0e256a67df47542c4e03c646de46f9618b91c3166c6d3b34903f03dae08d90ed"
+    },
+    {
+      "set": "capa",
+      "name": "Capablanca (set 1)",
+      "file": "7092-03",
+      "size": 8192,
+      "crc32": "7a0c6a0c",
+      "sha1": "f20c1bae17a8908813299c7573535abe3420adb0",
+      "sha256": "f9b847a4880eace504d577c052889d8f8b0d457364b564edcbd816c10d7568f2"
+    },
+    {
+      "set": "capa",
+      "name": "Capablanca (set 1)",
+      "file": "7093-03",
+      "size": 8192,
+      "crc32": "b0c6fb7f",
+      "sha1": "abf2a9d566bf2f78bf739a0f8d71e0ac32d16005",
+      "sha256": "bd82f3d16ac86123a25bdfb9a4bcd9c79ba27c3adccbd3ee438c7dd95acea646"
+    },
+    {
+      "set": "capaa",
+      "name": "Capablanca (set 2)",
+      "file": "7092-02",
+      "size": 8192,
+      "crc32": "a792e8e2",
+      "sha1": "b63e709cb953456e1c8b088225f7f385c433b8f9",
+      "sha256": "9a5b149bbede1b1de04942c260b38a04773ecd1fc546c4f4efc13a36d9fb5448"
+    },
+    {
+      "set": "capaa",
+      "name": "Capablanca (set 2)",
+      "file": "7093-02",
+      "size": 8192,
+      "crc32": "1142fb05",
+      "sha1": "6ae463701b136e4af35b13f20063811526ca16dd",
+      "sha256": "3384267a2861e2f3a09f730a194d8626cc6f9f009bf463431f4308b37e5ac055"
+    },
+    {
+      "set": "capas",
+      "name": "Capablanca-S",
+      "file": "capablanca-s.6",
+      "size": 8192,
+      "crc32": "24ab74e0",
+      "sha1": "473d91458db7f4c771f694934f95ed9d2ab5471a",
+      "sha256": "87e57ca4078c9f2a949d1dd66716e3e6ebe8a3defba14499cd19f163c3778c38"
+    },
+    {
+      "set": "capas",
+      "name": "Capablanca-S",
+      "file": "capablanca-s.e",
+      "size": 8192,
+      "crc32": "f42700e4",
+      "sha1": "80cf7da34784865ff3e82b19c0aa269ef778df66",
+      "sha256": "a1601de719a6c69d6fb2fe1fe375da05c886bbf951c6614d520e6201faac2258"
+    },
+    {
+      "set": "a8chess",
+      "name": "Atari 800 Chess 1983",
+      "file": "chess.rom",
+      "size": 8192,
+      "crc32": "72860db1",
+      "sha1": "0502b3946c80e064f46a607fc4df0a2977e8761f",
+      "sha256": "53e4e0e9786c750de54e627352ec7d100b4c8f3e1e5284ccbdd9e6d740371c13"
+    },
+    {
+      "set": "a8comp",
+      "name": "Atari 800 Computer Chess 1979",
+      "file": "computer chess.rom",
+      "size": 8192,
+      "crc32": "c9614423",
+      "sha1": "dc3c2ab6736546975de16282c44b4b445c312ff6",
+      "sha256": "b1bf039f2b0183a6c6f554aff2189b1bbee8cc7749487fa0991da75f18b9b2ca"
+    },
+    {
+      "set": "schach",
+      "name": "Channel F Schach 1979",
+      "file": "schach.bin",
+      "size": 6144,
+      "crc32": "04fb6dce",
+      "sha1": "cbbaa8522fee16a0cc13ed3140d41e22919da24b",
+      "sha256": "52482bb4e195f7514443508d2546eea31058b757091c538dad7cfadfd4443246"
+    },
+    {
+      "set": "zx1k",
+      "name": "ZX81 1K ZX Chess 1982",
+      "file": "1KZXChess(Artic).A.ChessQueen.tzx",
+      "size": 1165,
+      "crc32": "9c750652",
+      "sha1": "ed848d9bd69311536da64c0414f7ae2ec9316622",
+      "sha256": "7bc05682ac53c215fd85ac037ae6b0857cfa03aeb3d934c88686ebdbe8e86927"
+    },
+    {
+      "set": "zx1ks",
+      "name": "ZX81 1K ZX Chess (Sinclair) 1982",
+      "file": "1KZXChess.tzx",
+      "size": 2223,
+      "crc32": "2fc225b9",
+      "sha1": "055730a794e227e02d6fa780f1bb82a68c1b86bf",
+      "sha256": "687a1cc7f1fdbe4ff2606383d1744fba688fd62f22e0831a71b76b01e43749e8"
+    },
+    {
+      "set": "supchesss",
+      "name": "ZX81 Super Chess (Softsync) 1982",
+      "file": "SuperChess(Softsync).tzx",
+      "size": 16296,
+      "crc32": "bdb36226",
+      "sha1": "5dda6654a11c6f0afa5dcb9d7f128667359a6954",
+      "sha256": "2d78ae5413ef2bf8fbb8a732c1b8d1ed71a088d70aab7e12a77548ad5e57412c"
+    },
+    {
+      "set": "supchess",
+      "name": "ZX81 Super Chess 1982",
+      "file": "SuperChess.tzx",
+      "size": 16296,
+      "crc32": "dad51d68",
+      "sha1": "ce79c0b548bb98118e1725c82396887e01aea430",
+      "sha256": "fe5c8410a2d08ccdf7b90748f0bf107f4f70e66c723f00a263cc70ca01554876"
+    },
+    {
+      "set": "aqchess",
+      "name": "Aquarius Chess 1983",
+      "file": "aq_s2.u2",
+      "size": 8192,
+      "crc32": "5cfa5b42",
+      "sha1": "02c8ee11e911d1aa346812492d14284b6870cb3e",
+      "sha256": "277b2655a0599861302e6ec86b027c65a29e284fe7aadc296c4570498ab0e249"
+    },
+    {
+      "set": "aqchess",
+      "name": "Aquarius Chess 1983",
+      "file": "chess.bin",
+      "size": 16384,
+      "crc32": "0243e59f",
+      "sha1": "7e7a47071d915c6e1408b3618d172daea889f02b",
+      "sha256": "3d54aac95478317018232bc5deb98eaa0b3e47529d2560c8d2d4b3e9bf430085"
+    },
+    {
+      "set": "zxchess1",
+      "name": "ZX81 ZX Chess I 1981",
+      "file": "ZXChessI(Black).tzx",
+      "size": 14337,
+      "crc32": "98f8fd30",
+      "sha1": "b2ee8fb73779fc8b13b1bec533e59d762f6f871f",
+      "sha256": "8849076bddb602af8c31f831418ee859be4dc7789cecf6a6d7f7ac135b5d658e"
+    },
+    {
+      "set": "zxchess2i",
+      "name": "ZX81 ZX Chess II (I.P.S.) 1982",
+      "file": "ZXChessII(IPS).tzx",
+      "size": 14326,
+      "crc32": "e300ffc8",
+      "sha1": "d06522009c0438e7e201611c1ec10e17650dbf39",
+      "sha256": "91619e95bf70b17ab1ed63372fe6f8bcc5632a1adca1f970c25a613a171834b9"
+    },
+    {
+      "set": "zxchess2im",
+      "name": "ZX81 ZX Chess II (Improved) 1981",
+      "file": "ZXChessII(Improved).tzx",
+      "size": 14326,
+      "crc32": "60bbdc66",
+      "sha1": "a4238332fe59d8e4e7048069cb6e26c0b357c16d",
+      "sha256": "913448bd98c71249757e14ae901d236adaf632b920a05908f60f1d87eb04be4b"
+    },
+    {
+      "set": "zxchess2",
+      "name": "ZX81 ZX Chess II 1981",
+      "file": "ZXChessII.tzx",
+      "size": 14422,
+      "crc32": "90f0224c",
+      "sha1": "1e99cb497498e471f5f0aeb85c79d292208107b2",
+      "sha256": "129685f29d1e65fe571f5094b6e15b259bb214d5545793f6b3d3b9efde505b7c"
+    },
+    {
+      "set": "zxchess",
+      "name": "ZX81 Chess 1981",
+      "file": "Chess.A.tzx",
+      "size": 8529,
+      "crc32": "048ac674",
+      "sha1": "19d9455f04dfbd3fd3ccf8ed150a4978d969beaa",
+      "sha256": "56a29e617fc995b19cfaccc425711b9f4b2459b3e2905b7914dee9f989820a30"
+    },
+    {
+      "set": "zxchessmg",
+      "name": "ZX81 Chess (Mikro-Gen) 1982",
+      "file": "Chess(MikroGen).A.tzx",
+      "size": 8529,
+      "crc32": "92057527",
+      "sha1": "adbdb8dc0294ed68aba56b68e16321f58402887d",
+      "sha256": "fc7cbf65e54e7bf0bb33876ecabf7b44c296fc7b83b83b25b36473228878c6a9"
+    },
+    {
+      "set": "zxchessmgo",
+      "name": "ZX81 Chess (Orange) 1981",
+      "file": "Chess(Orange).A.tzx",
+      "size": 8529,
+      "crc32": "0fe7013a",
+      "sha1": "ee43745c163b2fd3ed37585d1c766f793153f77b",
+      "sha256": "c62fd3452be09f807538281effe16454d8bff124515b1f04af40420c71e671d6"
+    },
+    {
+      "set": "zxchesstx",
+      "name": "ZX81 Chess (Timex) 1982",
+      "file": "Chess(Timex).tzx",
+      "size": 10227,
+      "crc32": "8f6bfdc7",
+      "sha1": "bd2a54d8ccb6bd918deaba02b0793cf0372c8f27",
+      "sha256": "484201b3067e6edd3b762c473eb14f79e7a409c5d32d3fc9a938d438c517d016"
+    },
+    {
+      "set": "zxchessty",
+      "name": "ZX81 Chess (Typed) 1981",
+      "file": "Chess(Typed).A.tzx",
+      "size": 8529,
+      "crc32": "77e34686",
+      "sha1": "5d785ac7af08d094fcc9470c26230cb6a584e8d5",
+      "sha256": "fbeff5d7f8e530f67ce399befae2bce658af5863158585f764ec52cd3b1ef610"
     }
   ]
 }

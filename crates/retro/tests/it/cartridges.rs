@@ -57,6 +57,8 @@ fn installed_cartridges_play_legal_replies() {
 fn opening_modules_change_the_original_programs_replies() {
     for (host, set, first, second) in [
         ("mm1", "hg170", "c7c5", "e7e5"),
+        ("morphy", "gruen", "d7d6", "c7c5"),
+        ("sandy", "gruens", "e7e5", "g8f6"),
         ("mm2", "hg240", "e7e5 b8c6", "e7e5 g8f6"),
         ("conc", "l", "e7e5", "e7e6"),
         ("concams", "l16", "c7c5 d7d6", "c7c5 b8c6"),

@@ -421,6 +421,7 @@ alone 200 × 22 regular × 1 · Beside a line badly heard
 # messages, and what no game or device of today shows (a machine with levels shows them, not what it
 # is).
 elsewhere
+    desktop-*
     wifi-page-* signin-page-* sides-switched-* tutor-pgn-better weekday-* month-* piece-*
     wrong-password not-in-range no-address pairing-* cadence-* vintage-level speed-ultra-bullet
     part-absent-short-* part-failed-short-* vintage-about-*

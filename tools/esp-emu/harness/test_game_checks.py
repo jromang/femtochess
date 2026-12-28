@@ -162,6 +162,7 @@ wifi: joined "FemtoEmu" on channel 1
 clock: set from the network's time, 2026-12-25
 emu: FemtoChess Web, its page: HTTP/1.1 200 OK
 emu: FemtoChess Web, a pairing: HTTP/1.1 200 OK
+emu: Web access, Wi-Fi setup and sign-in passed on 10.0.2.2
 emu: HTTPS GET https://example.com/: 200 in 1.2s, 1256 bytes (whole), title "Example Domain"
 emu: mDNS: _femtochess-uci._tcp asked for 3s: 0 found
 advertising as "PCS-REVII-081500" (the Pegasus emulation)
@@ -171,6 +172,8 @@ a phone connected (1)
 
 def test_the_network_must_answer_well() -> None:
     assert failed(radio_checks(Log(RADIO), "board dump received")) == []
+    incomplete = RADIO.replace("sign-in passed", "sign-in failed")
+    assert failed(radio_checks(Log(incomplete), "read")) == ["Local pages"]
     refused = RADIO.replace(": 200 in", ": 503 in")
     assert failed(radio_checks(Log(refused), None)) == ["HTTPS", "BLE: phone's board dump"]
     broken = RADIO.replace(": 200 in 1.2s", " FAILED: no route")

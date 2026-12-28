@@ -90,7 +90,7 @@ pie-check = ["dep:femtochess-maia3", "dep:femtochess-random", "dep:shakmaty", "f
 # the PC, the releases' dataset on Hugging Face served by it, the test key trusted too (#58); and
 # sha2's SHA-512, to time the SHA accelerator's against it (src/sha.rs, #203).
 # tools/esp-emu/ runs it.
-emu = ["dep:femtochess-web", "femtochess-sdpack/software-sha512", "femtochess-sdpack/test-key"]
+emu = ["femtochess-app/network-check", "femtochess-sdpack/software-sha512", "femtochess-sdpack/test-key"]
 # A real board that crashes on purpose, each way in its turn (#278, src/fault.rs), to see on the console
 # and on the card what the next starts make of it. Never released.
 faults = []
@@ -149,8 +149,6 @@ femtochess-update = { path = "../../crates/update" }
 # "Lend your voice" (src/recorder.rs, #104).
 femtochess-voice-commands = { path = "../../crates/voice-commands" }
 femtochess-voice-recorder = { path = "../../crates/voice-recorder" }
-# The emulator's check of it alone: the application has its own.
-femtochess-web = { path = "../../crates/web", optional = true }
 # Improv Serial over the USB console, and the set-up page's port.
 femtochess-wifi = { path = "../../crates/wifi" }
 shakmaty = { version = "0.30", optional = true }

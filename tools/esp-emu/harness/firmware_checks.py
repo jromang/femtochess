@@ -9,6 +9,7 @@ STEPS = 19
 STEP = re.compile(r"bring-up (\d+)/19 ([^:]+): (.*)")
 # The C6 module and Wi-Fi, Bluetooth LE: the steps that a run without the radio cannot make.
 RADIO_STEPS = (18, 19)
+LOCAL_PAGES = "emu: Web access, Wi-Fi setup and sign-in passed on"
 
 HEAP = re.compile(
     r"\((\d+)\) femtochess::tasks: ([^:\n]+): (internal RAM|PSRAM) (\d+) KB free "

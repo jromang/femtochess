@@ -9,7 +9,7 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0, checked against its hash, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
-    [--scenario tutor|game|short|crash|update|release] [--release DIR] [--no-int8]
+    [--scenario tutor|game|short|crash|ethernet|update|release] [--release DIR] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
@@ -51,7 +51,9 @@ its pieces moved by `run.py` (or by hand: `move e2e4`, `back`, `setup FEN`…), 
 (espressif/esp-emulator#104), so the e-board's link reads UART1 at 9600 8N1 instead of the USB
 host's CDC-ACM port (`--uart1-tcp` bridges it to the PC), with the same reader and protocols; the
 USB host is still started (step 16). Once online it makes one HTTPS request to a
-neutral site (example.com) and one mDNS query. For update and release tests, the preferred P4 Ethernet link uses
+neutral site (example.com) and one mDNS query. It also checks Web pairing alongside
+the Wi-Fi setup and Lichess sign-in pages. The [Ethernet scenario](drivers-network.md#ethernet-223)
+repeats these checks after switching to Wi-Fi. For update and release tests, the preferred P4 Ethernet link uses
 `10.0.2.0/24` and the C6 uses `10.0.3.0/24`. The P4 reaches the test server on the host at
 `http://10.0.2.1:8649` even before Wi-Fi connects. The emulator verifies the manifest using the
 release key or the test key. `emu::Mirror` maps the versioned GitHub application URL to that

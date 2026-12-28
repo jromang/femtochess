@@ -38,6 +38,8 @@ mod hearing;
 mod journal;
 mod kept;
 mod makers;
+#[cfg(any(test, feature = "network-check"))]
+pub mod network_check;
 mod news;
 mod phone;
 mod players;

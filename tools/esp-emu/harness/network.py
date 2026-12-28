@@ -16,7 +16,7 @@ from harness.emulators import (
     start_p4,
     stop_all,
 )
-from harness.firmware_checks import CRASH, crash
+from harness.firmware_checks import CRASH, LOCAL_PAGES, crash
 from harness.processes import PASSWORD, SSID, Process, improv_join, say
 
 # What the board says on the wired network, then on both. Distinct subnets catch station joins
@@ -26,12 +26,17 @@ WIRED = (
     "emu: Ethernet's address 10.0.3.2",
     "emu: FemtoChess Web, its page: HTTP/1.1 200",
     "emu: FemtoChess Web, a pairing: HTTP/1.1 200",
+    f"{LOCAL_PAGES} 10.0.3.2",
     "emu: HTTPS GET https://example.com/: 200",
     "clock: set from the network",
     "emu: mDNS:",
     "the first screen drawn",
 )
-WIRELESS = ("wifi: address 10.0.2.2", "emu: Ethernet failover passed")
+WIRELESS = (
+    "wifi: address 10.0.2.2",
+    f"{LOCAL_PAGES} 10.0.2.2",
+    "emu: Ethernet failover passed",
+)
 # What cannot come right any more.
 STOPS = (
     CRASH,

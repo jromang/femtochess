@@ -308,7 +308,9 @@ impl Worker {
                 Err(e) if e.kind() != io::ErrorKind::WouldBlock => Duration::from_millis(100),
                 // What the browsers take at once is little on the board.
                 Err(_) if self.connections.is_sending() || self.readers.sending() => {
-                    Duration::from_millis(3)
+                    // ESP-IDF spins below a FreeRTOS tick. Let lower-priority drivers
+                    // run even when a browser has stopped reading a large reply.
+                    Duration::from_millis(if cfg!(target_os = "espidf") { 10 } else { 3 })
                 }
                 Err(_) => Duration::from_millis(25),
             };

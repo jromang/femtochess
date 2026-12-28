@@ -8,11 +8,14 @@ From the workspace root, after installing Playwright and its Chromium shell:
     uv run tools/web/smoke.py
 """
 
+import gzip
 import json
 import os
 import re
+from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from broadcast import broadcast
 from club import club
@@ -38,7 +41,22 @@ from teaching import teaching
 from web_fixture import binary, fixture
 
 
+def large_asset(url: str) -> None:
+    """A response larger than the board's send window must let its reader run."""
+    expected = (Path(__file__).resolve().parents[2] / "crates/web/assets/chess.js").read_bytes()
+    connection = HTTPConnection(urlsplit(url).netloc, timeout=8)
+    try:
+        connection.request("GET", "/chess.js", headers={"Accept-Encoding": "gzip"})
+        with connection.getresponse() as reply:
+            assert reply.status == 200 and reply.getheader("Content-Encoding") == "gzip"
+            with gzip.GzipFile(fileobj=reply) as script:
+                assert script.read(len(expected) + 1) == expected
+    finally:
+        connection.close()
+
+
 def smoke(page: Page, url: str) -> None:
+    large_asset(url)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: print(m.type, m.text) if m.type in ["warning", "error"] else None)

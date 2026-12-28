@@ -46,6 +46,12 @@ node --test tools/installer/test.mjs tools/web/test.mjs tools/web/*.test.mjs
 cargo xtask web   # the smoke test, tools/web/smoke.py
 ```
 
+The smoke test also requests `/chess.js` without pairing and checks the full compressed
+response against the source. It is larger than the CoreP4X send window. When testing
+firmware, use a cold browser cache and keep a lower-priority driver active during the
+download. At 100 Hz, ESP-IDF waits of less than 10 ms spin on the Web worker's core.
+An idle reader must still get CPU time while the send window is full.
+
 The mobile speech check uses a simulated local voice to count announcements while the real game
 stream advances. To check a physical phone, enable announcements on the paired page, play a move,
 wait for the reply, then place it on the board. Listen for a single announcement of the reply.

@@ -89,8 +89,10 @@ component HomeTile inherits Rectangle {
 /// the set-up screen; the tiles, two a row.
 export component HomeScreen inherits VerticalLayout {
     in property <HomeData> home;
+    in property <string> time;
     StatusBar {
         status: root.home.bar;
+        time: root.time;
     }
     VerticalLayout {
         vertical-stretch: 1;

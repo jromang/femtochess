@@ -26,6 +26,7 @@ export global RestTouches {
 /// A touch anywhere only wakes the screen; while the time is unknown, a button sets it by hand.
 export component RestScreen inherits Rectangle {
     in property <RestData> rest;
+    in property <string> time;
     TouchArea {
         clicked => {
             RestTouches.wake();
@@ -45,7 +46,7 @@ export component RestScreen inherits Rectangle {
                 alignment: center;
                 spacing: Space.small;
                 Text {
-                    text: root.rest.time;
+                    text: root.time;
                     font-family: Theme.mono;
                     font-size: TextSize.rest;
                     letter-spacing: TextSize.rest-spacing;

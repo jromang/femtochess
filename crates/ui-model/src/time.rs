@@ -2,7 +2,7 @@
 //! Date and time with its time zones and the time set by hand.
 //!
 //! The application gives the wall clock's time (UTC) at each tick ([`Ui::set_time`]); the screens
-//! show it in the player's zone, to the minute, so that the screen is drawn again once a minute.
+//! show it in the player's zone, to the minute. Slint blinks the colon between minute changes.
 //! The clock at rest comes after the preferences' minutes without a touch or a piece moved
 //! ([`Ui::activity`], [`Ui::rest`]), never in a game in progress; a touch on it only wakes the
 //! screen.

@@ -113,11 +113,28 @@ export component DeviceWindow inherits Window {
         set-up: root.set-up;
         link-status: root.link-status;
     }
+    // Only a known time comes with a date in the top bar.
+    property <bool> blink: !root.screen-off && ((root.screen == ScreenId.home && root.home.bar.date != "")
+        || (root.screen == ScreenId.rest && root.rest.known));
+    property <bool> hide-colon;
+    Timer {
+        running: root.blink;
+        interval: 500ms;
+        triggered => {
+            root.hide-colon = !root.hide-colon;
+        }
+    }
+    // Both clocks use Theme.mono, so a space keeps the digits and suffix in place.
+    pure function clock-text(time: string) -> string {
+        return root.blink && root.hide-colon ? time.replace-all(":", " ") : time;
+    }
     if root.screen == ScreenId.home: HomeScreen {
         home: root.home;
+        time: root.clock-text(root.home.bar.time);
     }
     if root.screen == ScreenId.rest: RestScreen {
         rest: root.rest;
+        time: root.clock-text(root.rest.time);
     }
     if root.screen == ScreenId.game: GameScreen {
         game: root.game;

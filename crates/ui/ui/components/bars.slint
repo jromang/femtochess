@@ -214,6 +214,7 @@ export component ProgressBar inherits Rectangle {
 /// the icons at the right.
 export component StatusBar inherits Rectangle {
     in property <StatusData> status;
+    in property <string> time: root.status.time;
     // Wi-Fi's colour when connected: the text's, quieter on the clock at rest.
     in property <color> wifi-on: Theme.text;
     in property <bool> line: true;
@@ -222,8 +223,8 @@ export component StatusBar inherits Rectangle {
         padding-left: Space.large;
         padding-right: Space.large;
         spacing: Space.medium;
-        if root.status.time != "": Text {
-            text: root.status.time;
+        if root.time != "": Text {
+            text: root.time;
             font-family: Theme.mono;
             font-size: TextSize.body;
             font-weight: 700;

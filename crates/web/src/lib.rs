@@ -37,6 +37,7 @@ use tungstenite::{
 };
 
 pub const PORT: u16 = 8647;
+pub const LOCAL_NAME: &str = "femtochess.local";
 const PAIRING: Duration = Duration::from_secs(180);
 const TIMEOUT: Duration = Duration::from_secs(3);
 /// The wrong PINs that end the pairing.
@@ -470,7 +471,7 @@ fn is_ours(h: &Head<'_>, local: io::Result<SocketAddr>) -> bool {
     let origin = h.get("origin");
     let port = local.port();
     let named = host == local.to_string()
-        || host == format!("femtochess.local:{port}")
+        || host == format!("{LOCAL_NAME}:{port}")
         || (local.ip().is_loopback() && host == format!("localhost:{port}"));
     named
         && (origin.is_empty()
@@ -483,7 +484,7 @@ fn club_origin(origin: &str) -> bool {
     let Some(address) = origin.strip_prefix("http://") else {
         return false;
     };
-    if let Some(port) = address.strip_prefix("femtochess.local:") {
+    if let Some((LOCAL_NAME, port)) = address.rsplit_once(':') {
         return port.parse::<u16>().is_ok_and(|value| value != 0);
     }
     let Ok(address) = address.parse::<SocketAddr>() else {
@@ -627,7 +628,7 @@ mod tests {
         let port = addr.split_once(':').expect("port").1;
         for host in [
             addr.clone(),
-            format!("femtochess.local:{port}"),
+            format!("{LOCAL_NAME}:{port}"),
             format!("localhost:{port}"),
         ] {
             let answer = ask(&host, &bearer);

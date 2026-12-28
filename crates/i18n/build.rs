@@ -17,6 +17,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed={ENGLISH}");
     println!("cargo:rerun-if-changed=src/variables.rs");
     let source = std::fs::read_to_string(ENGLISH)?;
+    #[cfg(feature = "desktop")]
+    let source = {
+        let desktop = "locales/desktop/en.ftl";
+        println!("cargo:rerun-if-changed={desktop}");
+        format!("{source}\n{}", std::fs::read_to_string(desktop)?)
+    };
     let resource = fluent_syntax::parser::parse(source.as_str())
         .map_err(|(_, errors)| format!("{ENGLISH}: {errors:?}"))?;
     // In the order of their names: they are looked up by halves.

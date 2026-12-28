@@ -52,7 +52,7 @@ mod generated {
 #[cfg(feature = "desktop-chooser")]
 mod chooser;
 #[cfg(feature = "desktop-chooser")]
-pub use chooser::Chooser;
+pub use chooser::{Chooser, ChooserText};
 
 mod boot;
 pub mod platform;

@@ -4,6 +4,12 @@ Extract the ZIP, then open FemtoChess.exe on Windows or FemtoChess.app on Mac.
 The packages have no publisher signature or Apple notarization. Your system
 may warn you or prevent launch. Check the source of the download.
 
+To open a CoreP4X on your private network, enable Settings > FemtoChess Web
+on the device, then choose "Open my FemtoChess" in the startup window.
+If several devices answer, select the address on the device and click the
+button again. Check the address in your browser before entering the PIN.
+If discovery fails, open the address shown on the device in your browser.
+
 Choose "Play on the virtual board" to try the touchscreen and a second window
 with the pieces. Click a piece and then its destination. Play the computer's
 reply on the board too. You can play offline with Maia-3 5M (INT8), Gaia (P4-B),

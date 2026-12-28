@@ -139,7 +139,7 @@ pub fn check(threads: &dyn Threads, ip: IpAddr) -> io::Result<()> {
     response(web.page()?, 200)?;
     log::info!("emu: FemtoChess Web, its page: HTTP/1.1 200");
     response(web.send("GET /api/v1/state HTTP/1.1", "")?, 403)?;
-    web.host = format!("femtochess.local:{}", web.address.port());
+    web.host = format!("{}:{}", femtochess_web::LOCAL_NAME, web.address.port());
     let key = pair(&web, &server)?;
     log::info!("emu: FemtoChess Web, a pairing: HTTP/1.1 200");
     setup_pages(&mut portal, &mut login)?;

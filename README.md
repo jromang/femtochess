@@ -30,7 +30,8 @@ You can play an entire game with the Wi-Fi off and your phone in another room.
 or [macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-macOS-universal.zip).
 Extract the ZIP, open FemtoChess and choose **Play on the virtual board**. You can try
 the same touchscreen interface with a mouse, play offline or plug in a compatible USB
-chessboard. [Getting started](docs/book/user/simulator.md)
+chessboard. To open a CoreP4X on the same network, enable Web on the device and
+choose **Open my FemtoChess**. [Getting started](docs/book/user/simulator.md)
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Games, Online and Settings">

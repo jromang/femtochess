@@ -3,8 +3,9 @@
 
 use std::{cell::RefCell, rc::Rc};
 
+use femtochess_i18n::{Language, message};
 use femtochess_platform::{BoardKind, usb};
-use femtochess_ui::Chooser;
+use femtochess_ui::{Chooser, ChooserText};
 use slint::{ComponentHandle, SharedString};
 
 use crate::{
@@ -13,11 +14,30 @@ use crate::{
     links::{ESPRESSIF_SERIAL, OSA_RATES, PcBoard},
 };
 
+mod discovery;
+mod web;
+
 type Device = (String, u16, u16);
 
-fn label((path, vid, pid): &Device) -> SharedString {
+fn labels(lang: Language) -> ChooserText {
+    ChooserText {
+        heading: message!(lang, "desktop-title").into(),
+        play: message!(lang, "desktop-virtual").into(),
+        usb: message!(lang, "desktop-usb").into(),
+        refresh: message!(lang, "desktop-refresh").into(),
+        automatic: message!(lang, "desktop-automatic").into(),
+        connect: message!(lang, "desktop-connect").into(),
+        trace: message!(lang, "desktop-trace").into(),
+        logs: message!(lang, "desktop-logs").into(),
+        privacy: message!(lang, "desktop-privacy").into(),
+        open_web: message!(lang, "desktop-open").into(),
+        searching: message!(lang, "desktop-searching").into(),
+    }
+}
+
+fn label((path, vid, pid): &Device, lang: Language) -> SharedString {
     if (*vid, *pid) == ESPRESSIF_SERIAL {
-        return format!("{path} · Bauerino or other ESP32").into();
+        return format!("{path} · {}", message!(lang, "desktop-esp")).into();
     }
     match usb::known(*vid, *pid) {
         Some(board) if board.transport.serial().is_none() => {
@@ -28,16 +48,19 @@ fn label((path, vid, pid): &Device) -> SharedString {
     }
 }
 
-fn scan(window: &Chooser) -> Vec<Device> {
+fn scan(window: &Chooser, lang: Language) -> Vec<Device> {
     let ports = PcBoard::candidates();
     window.set_devices(slint::ModelRc::new(
-        ports.iter().map(label).collect::<slint::VecModel<_>>(),
+        ports
+            .iter()
+            .map(|p| label(p, lang))
+            .collect::<slint::VecModel<_>>(),
     ));
     window.set_message(
         if ports.is_empty() {
-            "No USB board found. Check the cable and click Refresh."
+            message!(lang, "desktop-no-usb")
         } else {
-            "Only select a port connected to your chessboard."
+            message!(lang, "desktop-port")
         }
         .into(),
     );
@@ -65,6 +88,11 @@ fn board((path, vid, pid): &Device, protocol: i32, rate: i32) -> PcBoard {
 
 pub(crate) fn choose(trace: bool) -> Result<Option<Board>, slint::PlatformError> {
     let window = Chooser::new()?;
+    let lang = sys_locale::get_locales()
+        .find_map(|locale| Language::from_accept_language(&locale))
+        .unwrap_or_default();
+    window.set_labels(labels(lang));
+    web::connect(&window, lang);
     window.set_trace_board(trace);
     window.set_osa_rates(slint::ModelRc::new(
         OSA_RATES
@@ -77,15 +105,17 @@ pub(crate) fn choose(trace: bool) -> Result<Option<Board>, slint::PlatformError>
         if let Some(window) = weak.upgrade()
             && let Err(e) = diagnostics::show_folder()
         {
-            window.set_message(format!("Cannot open the logs folder. {e}").into());
+            window.set_message(
+                message!(lang, "desktop-folder-error", error = e.to_string().as_str()).into(),
+            );
         }
     });
-    let ports = Rc::new(RefCell::new(scan(&window)));
+    let ports = Rc::new(RefCell::new(scan(&window, lang)));
     let devices = ports.clone();
     let weak = window.as_weak();
     window.on_refresh(move || {
         let Some(window) = weak.upgrade() else { return };
-        *devices.borrow_mut() = scan(&window);
+        *devices.borrow_mut() = scan(&window, lang);
     });
     let result = Rc::new(RefCell::new(None));
     let selected = result.clone();
@@ -96,7 +126,7 @@ pub(crate) fn choose(trace: bool) -> Result<Option<Board>, slint::PlatformError>
         if let Err(e) = diagnostics::start(trace) {
             if trace {
                 window.set_message(
-                    format!("Cannot log USB traffic. {e}. Uncheck to continue.").into(),
+                    message!(lang, "desktop-trace-error", error = e.to_string().as_str()).into(),
                 );
                 return;
             }
@@ -113,13 +143,22 @@ pub(crate) fn choose(trace: bool) -> Result<Option<Board>, slint::PlatformError>
             match board.open() {
                 Ok(link) => Board::Real(board, link),
                 Err(error) => {
-                    window.set_message(format!("Cannot open the board. {error}").into());
+                    window.set_message(
+                        message!(
+                            lang,
+                            "desktop-usb-error",
+                            error = error.to_string().as_str()
+                        )
+                        .into(),
+                    );
                     return;
                 }
             }
         };
         *selected.borrow_mut() = Some(chosen);
-        let _ = window.hide();
+        if let Err(error) = window.hide() {
+            log::warn!("Cannot hide the chooser: {error}");
+        }
     });
     window.run()?;
     Ok(result.take())
@@ -132,7 +171,7 @@ mod tests {
     #[test]
     fn bauerino_listens_with_dtr_in_automatic_and_certabo_modes() {
         let port = ("COM7".into(), 0x303a, 0x1001);
-        assert!(label(&port).contains("Bauerino"));
+        assert!(label(&port, Language::En).contains("Bauerino"));
         for protocol in [0, 2] {
             let candidate = board(&port, protocol, 0);
             assert_eq!(candidate.probe, [BoardKind::Bauerino]);

@@ -186,8 +186,8 @@ The browser displays remote Wikimedia Commons thumbnails with credits from
 `vintage/photos.json`. The output contains no ROMs or local photographs.
 
 The [23 December 2026 survey](../vintage/rv32/corep4x/README.md#vintage) supplies both
-opening searches for the original 494 profiles. A [second run](../vintage/rv32/corep4x/p4-364-repeat.csv)
-covers eight more. The catalogue divides emulated search time by
+opening searches for the original 494 profiles. The [27 December measurements](../vintage/rv32/corep4x/p4-364-repeat.csv)
+cover nine more, including the Tasc ChessMachine DR. The catalogue divides emulated search time by
 wall time before rounding for display. Turochamp has no reference processor clock,
 so its profile gives the elapsed call times in milliseconds. The build copies the
 two CSV files to `vintage/measurements.csv` and `vintage/additional.csv` for download.

@@ -75,11 +75,16 @@ for a reply to both 1.Na3 and 1.g4. All 984 replies matched the reference moves.
 Even counting startup and move entry, 490 profiles kept pace at every stage.
 Genius v4.00 at 66 MHz and MM IV TurboKit fell slightly behind at startup.
 
-On 27 December, [eight more profiles](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/additions364.md)
-ran on a physical CoreP4X. Across the same two openings, the slowest search
-was Almeria 16 Bit v0.121 after 1.Na3, at 1.76×. All eight exceeded 1.2×
-during startup and move entry too. In eight continuous games the slowest
-of 52 replies ran at 1.74×.
+On 27 December, the CoreP4X ran [nine more profiles](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/p4-364-repeat.csv)
+on the same two openings. The slowest search was Almeria 16 Bit v0.121
+after 1.Na3, at 1.76×. Across [nine continuous games](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/p4-364-games.csv),
+the slowest of 57 replies ran at 1.74×.
+
+The [four Almeria profiles and four motorised machines](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/additions364.md)
+also exceeded 1.2× during startup and move entry. The [Tasc ChessMachine DR](https://github.com/jromang/femtochess/blob/main/tools/vintage/chessmachine.md#corep4x-results)
+spent most of its startup time compiling ARM code. At depth 3, The King 2.2
+searched at **4.24× after 1.Na3** and **4.35× after 1.g4**. Including startup
+and move entry, the first replies took 455 ms and 476 ms respectively.
 
 For example, after **1.Na3** the P4 took **3.78 seconds** to emulate 7.70 seconds
 of the [Fidelity V5](https://jromang.github.io/femtochess/vintage/#feagv5) thinking.

@@ -12,6 +12,7 @@
   - [Using a UCI engine on another computer](book/user/uci-engine.md)
 - [FemtoChess Web](book/user/web.md)
   - [Study in the browser](book/user/web-study.md)
+  - [Local read-only API](book/user/web-api.md)
 - [Electronic chessboards](book/user/boards.md)
 - [What to buy](book/user/shopping.md)
 - [Try it on a PC](book/user/simulator.md)

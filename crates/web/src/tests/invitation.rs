@@ -1,13 +1,14 @@
 //! Exercise the whole invitation over HTTP, including the owner-only recovery link.
 
-use super::{StdThreads, code, http, paired_server};
+use super::{StdThreads, code, http, paired_with_card};
 use crate::api::{Answer, Command, Phase, Question, Reply, Side, State, WebError};
 use crate::{Job, Outcome, ThreadClass, Threads};
+use femtochess_storage::FolderFiles;
 use serde_json::{Value, json};
 
 const MATCH: u64 = 29;
 
-fn snapshot() -> Reply {
+pub(super) fn snapshot() -> Reply {
     Reply::State(Box::new(State {
         theme: "green",
         id: MATCH,
@@ -70,7 +71,7 @@ fn answer(job: Job) -> Outcome {
     }
 }
 
-fn body(response: &str) -> Value {
+pub(super) fn body(response: &str) -> Value {
     assert!(response.starts_with("HTTP/1.1 200"));
     serde_json::from_str(response.split_once("\r\n\r\n").expect("response body").1)
         .expect("valid JSON")
@@ -140,7 +141,15 @@ fn browsers(address: &str, owner: &str) {
 
 #[test]
 fn the_link_follows_the_invited_game_until_the_owner_revokes_it() {
-    let (server, address, owner) = paired_server();
+    serve(None, browsers, answer);
+}
+
+pub(super) fn serve(
+    card: Option<FolderFiles>,
+    browsers: fn(&str, &str),
+    answer: fn(Job) -> Outcome,
+) {
+    let (server, address, owner) = paired_with_card(card);
     let client = StdThreads
         .spawn(
             ThreadClass::Web,

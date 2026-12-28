@@ -13,6 +13,8 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 
 Choose **Green**, **Slate** or **Walnut** under **Settings → FemtoChess Web** on the device. Green restores the original colours. You can choose a palette with the service off. Connected players and spectators see changes immediately. The setting survives a restart and also applies to exported board diagrams.
 
+To connect a script or a local overlay, open **Settings → Read-only API keys** in the paired browser. Give each client only the permission it needs. You can revoke a key while the browser stays connected. See the [local API and example client](web-api.md).
+
 In **Settings**, the paired browser shows remembered Wi-Fi names, the signed-in Lichess account and paired UCI computers found on the network. Use **UCI** to search from the device and then refresh the connections. The passwords, tokens and pairing codes stay on the device.
 
 To forget a network, sign out, switch engine or remove a pairing, confirm on the touchscreen within one minute. You can cancel there. Leaving an active Wi-Fi network may end the Web session. A game in progress blocks these changes.

@@ -41,6 +41,29 @@ fn add(device: &mut Device, name: &str) {
 }
 
 #[test]
+fn read_only_access_follows_only_the_player_who_granted_it() {
+    let card = Card::new("web-readers");
+    let store = SharedStore::default();
+    let mut device = Setup::on(&card).store(&store).play();
+    let first = active(&mut device);
+    assert!(matches!(
+        device.web(Job::LocalProgress {
+            player: first.clone()
+        }),
+        Ok(Reply::Answer(_))
+    ));
+    add(&mut device, "Noé");
+    for job in [
+        Job::LocalFiles {
+            player: first.clone(),
+        },
+        Job::LocalProgress { player: first },
+    ] {
+        assert_eq!(device.web(job), Err(WebError::StalePlayer));
+    }
+}
+
+#[test]
 fn the_screen_and_browser_switch_the_same_library_without_moving_old_files() {
     let card = Card::new("web-players");
     card.add_puzzle();

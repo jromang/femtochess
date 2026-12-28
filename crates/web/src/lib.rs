@@ -6,6 +6,7 @@ mod connection;
 mod http;
 mod library;
 mod personal;
+mod readers;
 mod routes;
 use api::{Anchor, Command, Question, Reply, Training, WebError};
 use connection::{Asked, Connections};
@@ -16,6 +17,7 @@ use femtochess_random::secret;
 use femtochess_storage::FolderFiles;
 use http::Content;
 pub use personal::{RecordData, StagedRecord};
+use readers::{Audience, Client, Readers};
 use routes::{Body, Call};
 use std::{
     io::{self, Write},
@@ -43,6 +45,14 @@ const TRIES: u8 = 6;
 /// What the server asks the application, which alone owns the game.
 #[derive(Debug)]
 pub enum Job {
+    /// Only local positions may leave the board through a delegated key.
+    LocalState,
+    LocalFiles {
+        player: String,
+    },
+    LocalProgress {
+        player: String,
+    },
     PlayerFiles {
         current: Option<String>,
     },
@@ -193,6 +203,7 @@ impl Server {
             code: code.clone(),
             owner: key()?,
             guest: key()?,
+            readers: Readers::default(),
             invitation: None,
             until,
             paired: paired.clone(),
@@ -236,7 +247,8 @@ struct Worker {
     stop: Arc<AtomicBool>,
     tx: SyncSender<Request>,
     card: Option<FolderFiles>,
-    clients: Vec<(WebSocket<TcpStream>, bool)>,
+    clients: Vec<Client>,
+    readers: Readers,
     connections: Connections,
 }
 /// Whether two secrets are the same, in a time that does not tell where they differ.
@@ -295,7 +307,9 @@ impl Worker {
                 }
                 Err(e) if e.kind() != io::ErrorKind::WouldBlock => Duration::from_millis(100),
                 // What the browsers take at once is little on the board.
-                Err(_) if self.connections.is_sending() => Duration::from_millis(3),
+                Err(_) if self.connections.is_sending() || self.readers.sending() => {
+                    Duration::from_millis(3)
+                }
                 Err(_) => Duration::from_millis(25),
             };
             if let Some(asked) = self.connections.advance() {
@@ -304,22 +318,24 @@ impl Worker {
             } else if !pause.is_zero() {
                 thread::sleep(pause);
             }
+            self.readers.advance();
             if !self.clients.is_empty() && Instant::now() >= update {
-                for guest in [false, true] {
-                    if !self.clients.iter().any(|c| c.1 == guest) {
+                for audience in [Audience::Owner, Audience::Guest, Audience::Reader] {
+                    if !self.clients.iter().any(|c| c.audience == audience) {
                         continue;
                     }
-                    let Ok(state) = self.ask(Job::State { spectator: guest }) else {
+                    let Ok(state) = self.ask(audience.snapshot()) else {
                         continue;
                     };
                     let Ok(text) = serde_json::to_string(&state) else {
                         continue;
                     };
                     let msg = Message::text(text);
-                    self.clients.retain_mut(|(ws, g)| {
-                        if *g != guest {
+                    self.clients.retain_mut(|client| {
+                        if client.audience != audience {
                             return true;
                         }
+                        let ws = &mut client.socket;
                         match ws.read() {
                             Err(tungstenite::Error::Io(e))
                                 if e.kind() == io::ErrorKind::WouldBlock => {}
@@ -355,6 +371,13 @@ impl Worker {
         let bearer = h.get("authorization").strip_prefix("Bearer ");
         let is_owner = bearer.is_some_and(|token| same(token, &self.owner));
         let (path, query) = h.path.split_once('?').unwrap_or((h.path, ""));
+        if let Some(permission) = bearer.and_then(|key| self.readers.permission(key)) {
+            if h.method != "GET" || length != 0 {
+                http::answer(&s, Err(WebError::AccessEnded))?;
+                return http::close(s, false);
+            }
+            return self.read_only(s, permission, path, query);
+        }
         let route = routes::find(h.method, path);
         let unread = if !is_owner && !route.is_some_and(|route| route.open) {
             http::answer(&s, Err(WebError::AccessEnded))?;
@@ -390,10 +413,24 @@ impl Worker {
     /// Opens the live socket, for the paired browser or a spectator.
     fn follow(&mut self, h: &Head<'_>, mut s: TcpStream) -> io::Result<()> {
         let token = h.get("sec-websocket-protocol");
-        let guest = same(token, &self.guest);
+        let audience = if same(token, &self.guest) {
+            Audience::Guest
+        } else if h.path == "/api/v1/club" {
+            return http::deny(&s);
+        } else if same(token, &self.owner) {
+            Audience::Owner
+        } else if self.readers.permission(token) == Some(api::Permission::Live)
+            && !self
+                .clients
+                .iter()
+                .any(|client| client.audience == Audience::Reader)
+        {
+            Audience::Reader
+        } else {
+            return http::deny(&s);
+        };
         let key = h.get("sec-websocket-key");
         if self.clients.len() >= 4
-            || (!guest && (h.path == "/api/v1/club" || !same(token, &self.owner)))
             || h.get("origin").is_empty()
             || !h.get("upgrade").eq_ignore_ascii_case("websocket")
             || key.len() != 24
@@ -413,10 +450,10 @@ impl Worker {
             .max_write_buffer_size(32768)
             .max_message_size(Some(128))
             .max_frame_size(Some(128));
-        self.clients.push((
-            WebSocket::from_raw_socket(s, Role::Server, Some(config)),
-            guest,
-        ));
+        self.clients.push(Client {
+            socket: WebSocket::from_raw_socket(s, Role::Server, Some(config)),
+            audience,
+        });
         Ok(())
     }
 }
@@ -459,6 +496,7 @@ fn club_origin(origin: &str) -> bool {
 #[cfg(test)]
 mod tests {
     mod invitation;
+    mod readers;
 
     use super::*;
     use api::{Folder, Upload};
@@ -545,7 +583,11 @@ mod tests {
     }
     /// A paired server, and its address for the requests' `Host`.
     fn paired_server() -> (Server, String, String) {
-        let server = Server::start(&StdThreads, [127, 0, 0, 1].into(), 0, None).expect("server");
+        paired_with_card(None)
+    }
+
+    fn paired_with_card(card: Option<FolderFiles>) -> (Server, String, String) {
+        let server = Server::start(&StdThreads, [127, 0, 0, 1].into(), 0, card).expect("server");
         let addr = server
             .address
             .trim_start_matches("http://")

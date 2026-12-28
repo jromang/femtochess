@@ -186,6 +186,18 @@ impl App {
 
     fn do_web_job(&mut self, job: Job) -> Outcome {
         match job {
+            Job::LocalState => {
+                self.not_online()?;
+                Ok(Reply::State(Box::new(self.web_state(true))))
+            }
+            Job::LocalFiles { player } => {
+                self.not_online()?;
+                self.player_directory(Some(&player))
+            }
+            Job::LocalProgress { player } => {
+                self.player_directory(Some(&player))?;
+                self.web_answer(Question::Progress)
+            }
             Job::State { spectator } => Ok(Reply::State(Box::new(self.web_state(spectator)))),
             Job::Opponent { game, played } => self.invited_player(game, played),
             Job::Settings => Ok(Reply::Settings(Box::new(self.web_settings()))),

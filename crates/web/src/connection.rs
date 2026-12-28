@@ -2,12 +2,13 @@
 //! request a byte at a time or never read the answer: until a request is whole, and while a page's
 //! file is sent, the sockets do not block, and the worker goes from one to the next.
 
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use crate::TIMEOUT;
+use crate::{TIMEOUT, http};
 use femtochess_http_server::{Incoming, Received};
+use femtochess_storage::Opened;
 
 /// The connections kept in each state. The oldest gives its place to a new one.
 const KEPT: usize = 8;
@@ -27,12 +28,17 @@ struct Waiting {
     since: Instant,
 }
 
-struct Sending {
+pub(super) struct Sending {
     stream: TcpStream,
     head: Vec<u8>,
-    body: &'static [u8],
+    body: Body,
     sent: usize,
     since: Instant,
+}
+
+enum Body {
+    Asset(&'static [u8]),
+    Games(io::Take<Opened>),
 }
 
 /// Whether a connection is done with, one way or the other.
@@ -80,7 +86,7 @@ impl Connections {
         self.sending.push(Sending {
             stream,
             head,
-            body,
+            body: Body::Asset(body),
             sent: 0,
             since: Instant::now(),
         });
@@ -124,6 +130,24 @@ impl Waiting {
 }
 
 impl Sending {
+    /// Keep a reader that stops taking a large PGN off the paired browser's path.
+    pub(super) fn games(stream: TcpStream, file: Opened) -> io::Result<Self> {
+        stream.set_nonblocking(true)?;
+        let length = file.length();
+        let head = http::head("200 OK", "application/x-chess-pgn", length, http::PRIVATE);
+        Ok(Self {
+            stream,
+            head,
+            body: Body::Games(file.take(length)),
+            sent: 0,
+            since: Instant::now(),
+        })
+    }
+
+    pub(super) fn pending(&mut self) -> bool {
+        matches!(self.advance(), Ok(Step::Wait))
+    }
+
     fn advance(&mut self) -> io::Result<Step> {
         if self.since.elapsed() > SENDING {
             return Err(io::ErrorKind::TimedOut.into());
@@ -131,7 +155,24 @@ impl Sending {
         loop {
             let rest = match self.head.get(self.sent..) {
                 Some(head) if !head.is_empty() => head,
-                _ => &self.body[self.sent - self.head.len()..],
+                _ => match &mut self.body {
+                    Body::Asset(bytes) => &bytes[self.sent - self.head.len()..],
+                    Body::Games(file) => {
+                        if file.limit() == 0 {
+                            return Ok(Step::Done);
+                        }
+                        // Reuse the header buffer and read at most one block per worker turn.
+                        self.head.resize(8192, 0);
+                        let n = file.read(&mut self.head)?;
+                        if n == 0 {
+                            return Err(io::ErrorKind::UnexpectedEof.into());
+                        }
+                        self.head.truncate(n);
+                        self.sent = 0;
+                        self.since = Instant::now();
+                        return Ok(Step::Wait);
+                    }
+                },
             };
             if rest.is_empty() {
                 return Ok(Step::Done);

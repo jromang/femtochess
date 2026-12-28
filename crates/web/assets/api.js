@@ -165,6 +165,17 @@ export async function pairWith(pin) {
   return key.token;
 }
 
+/** @returns {Promise<Api.Permission[]>} */
+export async function readers() {
+  return (await read("readers")).json();
+}
+
+/**
+ * @param {Api.ReaderChange} change
+ * @returns {Promise<Api.Key|null>}
+ */
+export const changeReader = (change) => write("readers", JSON.stringify(change));
+
 /** A key that only lets one watch. */
 export async function spectatorToken() {
   /** @type {Api.Key} */

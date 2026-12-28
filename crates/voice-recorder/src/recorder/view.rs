@@ -90,13 +90,10 @@ impl Recorder {
     }
 
     fn part_to_come(&self) -> VoiceView {
-        let (headline, text) = self
-            .line()
-            .map(|line| {
-                let hint = format!("voice-hint-{}", line.part + 1);
-                (line.title.clone(), self.text(&hint))
-            })
-            .unwrap_or_default();
+        let (headline, text) = self.line().map_or_default(|line| {
+            let hint = format!("voice-hint-{}", line.part + 1);
+            (line.title.clone(), self.text(&hint))
+        });
         VoiceView {
             title: self.text("voice-title"),
             headline,
@@ -184,7 +181,7 @@ impl Recorder {
             .and_then(|s| s.script.lines.get(index));
         let problem = self.problems.get(&index);
         HeardLine {
-            text: line.map(|line| line.text.clone()).unwrap_or_default(),
+            text: line.map_or_default(|line| line.text.clone()),
             mark: match problem {
                 _ if review.now == Some(index) => HeardMark::Now,
                 Some(_) => HeardMark::Bad,

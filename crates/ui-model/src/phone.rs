@@ -42,8 +42,8 @@ pub(crate) fn phone_view(lang: Language, session: &Session, lights: &[Square]) -
         } else {
             text::app_asks(lang)
         },
-        from: lights.first().map(Square::to_string).unwrap_or_default(),
-        to: lights.get(1).map(|s| format!("→ {s}")).unwrap_or_default(),
+        from: lights.first().map_or_default(Square::to_string),
+        to: lights.get(1).map_or_default(|s| format!("→ {s}")),
         hint: if lights.is_empty() {
             text::phone_hint(lang)
         } else {

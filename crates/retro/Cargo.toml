@@ -25,9 +25,14 @@ m68k-jit = ["femtochess-retro-cpu/m68k-jit"]
 # ESP32-P4 only. Enables Xespv in the native 68040 backend.
 m68k-p4 = ["m68k-jit", "femtochess-retro-cpu/m68k-p4"]
 m68k-jit-check = ["m68k-jit", "femtochess-retro-cpu/m68k-jit-check"]
+jit-words = [
+    "femtochess-retro-cpu/jit-words",
+    "m68k-jit", "h8-jit", "avr-jit", "sparc-jit", "arm-jit",
+]
 # Every JIT, each of its entries replayed through the interpreter: `cargo xtask test` runs the
 # machines' programs with it, on the PC.
 jit-check = [
+    "jit-words",
     "femtochess-retro-cpu/jit-check",
     "m68k-jit-check",
     "h8-jit-check",

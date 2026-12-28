@@ -529,8 +529,7 @@ impl HidrawLink {
                 let device = Path::new("/sys/class/hidraw").join(path.file_name()?);
                 std::fs::read(device.join("device/report_descriptor")).ok()
             })
-            .map(|descriptor| usb::hid_output_reports(&descriptor))
-            .unwrap_or_default();
+            .map_or_default(|descriptor| usb::hid_output_reports(&descriptor));
         Ok(HidrawLink {
             file,
             outputs,

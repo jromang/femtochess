@@ -306,9 +306,9 @@ impl Io {
     #[inline]
     fn keypad(&self, address: u16) -> u8 {
         let mut data = 0;
-        for line in 0..4 {
+        for (line, &keys) in self.keys.iter().enumerate() {
             if address & (1 << line) == 0 {
-                data |= self.keys[line];
+                data |= keys;
             }
         }
         data

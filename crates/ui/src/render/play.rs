@@ -52,7 +52,7 @@ pub(super) fn show_game(d: &DeviceWindow, v: &GameView) {
     });
     d.set_game_menu(kept(&d.get_game_menu(), menu));
     d.set_asking_who(v.who.is_some());
-    d.set_game_who(v.who.as_ref().map(GameWhoData::from).unwrap_or_default());
+    d.set_game_who(v.who.as_ref().map_or_default(GameWhoData::from));
 }
 
 impl From<&PanelView> for PanelData {
@@ -245,7 +245,7 @@ impl From<&NewGameView> for NewGameData {
                 detail: v.program_detail.as_str().into(),
             },
             machine: MachineData {
-                item: v.machine.as_deref().map(Into::into).unwrap_or_default(),
+                item: v.machine.as_deref().map_or_default(Into::into),
                 level: v.program_level.as_str().into(),
                 pace: v.program_pace.as_str().into(),
                 module: v.program_module.as_str().into(),

@@ -73,14 +73,12 @@ pub fn changes<'m>(
     if let Some(unknown) = accepted.iter().find(|id| new.item(id).is_none()) {
         return Err(Error::UnknownItem((*unknown).to_owned()));
     }
-    let had: Vec<&Item> = card
-        .map(|card| {
-            card.installed
-                .iter()
-                .filter_map(|id| card.manifest.item(id))
-                .collect()
-        })
-        .unwrap_or_default();
+    let had: Vec<&Item> = card.map_or_default(|card| {
+        card.installed
+            .iter()
+            .filter_map(|id| card.manifest.item(id))
+            .collect()
+    });
     let knew = |id: &str| card.is_some_and(|card| card.manifest.item(id).is_some());
     let installed: Vec<&'m Item> = new
         .items

@@ -61,7 +61,7 @@ fn main() -> Result<(), Error> {
                     }
                     engine_args.push(a);
                 }
-                let options = config.engine.take().map(|e| e.options).unwrap_or_default();
+                let options = config.engine.take().map_or_default(|e| e.options);
                 config.engine = Some(EngineConfig {
                     command,
                     args: engine_args,

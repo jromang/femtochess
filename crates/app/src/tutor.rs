@@ -403,12 +403,10 @@ impl App {
                 let mover = before.turn();
                 let after = verdict
                     .after
-                    .map(|after| format!(" → {}", pawns(after, mover)))
-                    .unwrap_or_default();
+                    .map_or_default(|after| format!(" → {}", pawns(after, mover)));
                 let reason = verdict
                     .reason
-                    .map(|reason| format!(", {reason:?}"))
-                    .unwrap_or_default();
+                    .map_or_default(|reason| format!(", {reason:?}"));
                 info!(
                     "tutor: {} {}: {}{after} at depth {}{reason}{}",
                     moved(),

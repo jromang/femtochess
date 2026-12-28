@@ -164,11 +164,11 @@ impl Io {
     fn keys_in(&self) -> u8 {
         let mux = self.mux;
         let mut data = mux;
-        for i in 0..4 {
+        for (i, &keys) in self.keys.iter().enumerate() {
             if mux >> (i + 4) & 1 != 0 {
-                data |= self.keys[i] & 0x0e;
+                data |= keys & 0x0e;
             }
-            if mux & self.keys[i] != 0 {
+            if mux & keys != 0 {
                 data |= 1 << (i + 4);
             }
         }

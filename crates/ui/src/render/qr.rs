@@ -11,7 +11,7 @@ const QUIET: usize = 4;
 pub(super) fn data(qr: Option<&Qr>, target: usize) -> QrData {
     QrData {
         shown: qr.is_some(),
-        code: qr.map(|qr| image(qr, target)).unwrap_or_default(),
+        code: qr.map_or_default(|qr| image(qr, target)),
     }
 }
 

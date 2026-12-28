@@ -180,7 +180,7 @@ const JITS: [&str; 6] = [
 ];
 
 /// The same as the firmware has them. Their code is not the same: it does not count what it runs.
-const BOARD_JITS: &str = "m68k-jit,h8-jit,avr-jit,sparc-jit,arm-jit";
+const BOARD_JITS: &str = "jit-words";
 
 /// The tests that exist with [`JITS`] alone: the modules of the JITs and what they share.
 const JIT_TESTS: &str = "(test(/(^|::)(jit68k|jit|h8_jit|rv32)::/) | binary(berlin_jit))";

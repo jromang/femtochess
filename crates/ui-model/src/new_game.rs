@@ -163,8 +163,8 @@ pub(crate) fn new_game_view(
             String::new()
         },
         machine: vintage.then(|| Box::new(vintage::card(draft, vintages))),
-        program_level: level.clone().map(|l| l.0).unwrap_or_default(),
-        program_pace: level.map(|l| l.1).unwrap_or_default(),
+        program_level: level.clone().map_or_default(|l| l.0),
+        program_pace: level.map_or_default(|l| l.1),
         program_module: if vintage && !missing && modules.iter().any(|m| m.host == draft.vintage) {
             if let Some(m) = modules
                 .iter()

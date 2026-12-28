@@ -3,11 +3,5 @@
 
 #[cfg(feature = "jit-check")]
 mod games;
-#[cfg(all(
-    feature = "m68k-jit",
-    feature = "h8-jit",
-    feature = "avr-jit",
-    feature = "sparc-jit",
-    feature = "arm-jit"
-))]
+#[cfg(feature = "jit-words")]
 mod words;

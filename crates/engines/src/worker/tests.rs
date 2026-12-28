@@ -210,7 +210,7 @@ fn the_engine_runs_on_the_thread_the_board_starts() {
     );
     let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
     assert!(matches!(reply.result, Ok(Some(_))));
-    let name = thread.lock().map(|n| n.clone()).unwrap_or_default();
+    let name = thread.lock().map_or_default(|n| n.clone());
     assert_eq!(name.as_deref(), Some("second core"));
 }
 
@@ -319,7 +319,7 @@ fn an_engine_built_on_its_thread_is_gone_once_closed() {
     assert!(matches!(worker.wait_built(), Ok("busy")));
     let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
     assert_eq!(reply.id, 9);
-    let name = built_on.lock().map(|n| n.clone()).unwrap_or_default();
+    let name = built_on.lock().map_or_default(|n| n.clone());
     assert_eq!(name.as_deref(), Some("big engine"));
     worker.close();
     assert!(dropped.load(Ordering::Relaxed), "gone before close returns");

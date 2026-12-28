@@ -11,7 +11,7 @@
 //!
 //! ```sh
 //! cargo nextest run -p femtochess-retro-cpu -p femtochess-retro --lib \
-//!     --features m68k-jit,h8-jit,avr-jit,sparc-jit,arm-jit -E 'test(/(opcodes|jit::words)::/)'
+//!     --features jit-words -E 'test(/(opcodes|jit::words)::/)'
 //! ```
 //!
 //! After a change that is meant to alter the code, record it again with `FEMTOCHESS_BLESS=1`, in

@@ -23,9 +23,16 @@ m68k-jit = ["dep:femtochess-rv32"]
 # ESP32-P4 only. Enables Xespv in the native 68040 backend.
 m68k-p4 = ["m68k-jit"]
 m68k-jit-check = ["m68k-jit"]
+# The digests of the emitted instructions need every translator.
+jit-words = [
+    "test-platform", "dep:sha2",
+    "m68k-jit", "h8-jit", "avr-jit", "sparc-jit", "arm-jit",
+]
 # Every JIT, each of its entries replayed through the interpreter: `cargo xtask test` runs the
 # tests of the emitted code with it, on the PC.
 jit-check = [
+    "jit-words",
+    "dep:femtochess-rv32-sim",
     "m68k-jit-check",
     "h8-jit-check",
     "avr-jit-check",
@@ -33,7 +40,7 @@ jit-check = [
     "arm-jit-check",
 ]
 # What stands for the board in the tests, for those of `femtochess-retro` too.
-test-platform = ["dep:femtochess-rv32-sim", "dep:sha2"]
+test-platform = []
 
 [dependencies]
 bytemuck = "1"
@@ -50,14 +57,11 @@ thiserror.workspace = true
 workspace = true
 
 [dev-dependencies]
-# Runs what the JITs emit (src/rv32/tests/host.rs).
-femtochess-rv32-sim.workspace = true
 femtochess-random.workspace = true
 femtochess-romset.workspace = true
 femtochess-test-support.workspace = true
-# The vectors recorded from MAME, and the digests of the emitted words.
+# The vectors recorded from MAME.
 flate2.workspace = true
-sha2.workspace = true
 # The 6502 core of m65's differential test.
 mos6502 = "0.10.1"
 serde_json.workspace = true

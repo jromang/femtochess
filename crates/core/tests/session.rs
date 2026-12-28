@@ -490,8 +490,7 @@ fn answer(
 ) -> Vec<Effect> {
     asked
         .and_then(|(id, position)| Some((*id, nth(position, n)?)))
-        .map(|(id, m)| session.on_engine_move(id, m, now))
-        .unwrap_or_default()
+        .map_or_default(|(id, m)| session.on_engine_move(id, m, now))
 }
 
 /// Everything about a game that a new one must not inherit.

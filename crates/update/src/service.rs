@@ -599,8 +599,7 @@ fn available(found: &Found, plan: &Plan<'_>) -> State {
             .items
             .iter()
             .find(|item| item.files.iter().any(|f| f.path == path))
-            .map(|item| item.title.clone())
-            .unwrap_or_default()
+            .map_or_default(|item| item.title.clone())
     };
     let offered: Vec<Offer> = plan
         .changes

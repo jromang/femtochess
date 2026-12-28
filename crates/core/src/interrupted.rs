@@ -135,7 +135,7 @@ impl Interrupted {
                 black: kept.black_moves,
             },
             engine_move,
-            aids: kept.aids.as_deref().map(Aids::parse).unwrap_or_default(),
+            aids: kept.aids.as_deref().map_or_default(Aids::parse),
         })
     }
 }

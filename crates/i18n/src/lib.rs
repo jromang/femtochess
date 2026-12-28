@@ -63,12 +63,26 @@ struct Locale {
     grouping: usize,
 }
 
+macro_rules! messages {
+    ($file:literal) => {{
+        #[cfg(not(feature = "desktop"))]
+        const TEXT: &str = include_str!(concat!("../locales/", $file));
+        #[cfg(feature = "desktop")]
+        const TEXT: &str = concat!(
+            include_str!(concat!("../locales/", $file)),
+            "\n",
+            include_str!(concat!("../locales/desktop/", $file))
+        );
+        TEXT
+    }};
+}
+
 const LOCALES: [Locale; 6] = [
     Locale {
         language: Language::En,
         code: "en",
         name: "English",
-        source: include_str!("../locales/en.ftl"),
+        source: messages!("en.ftl"),
         decimal: '.',
         grouping: 1,
     },
@@ -76,7 +90,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::Fr,
         code: "fr",
         name: "Français",
-        source: include_str!("../locales/fr.ftl"),
+        source: messages!("fr.ftl"),
         decimal: ',',
         grouping: 1,
     },
@@ -84,7 +98,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::De,
         code: "de",
         name: "Deutsch",
-        source: include_str!("../locales/de.ftl"),
+        source: messages!("de.ftl"),
         decimal: ',',
         grouping: 1,
     },
@@ -92,7 +106,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::Nl,
         code: "nl",
         name: "Nederlands",
-        source: include_str!("../locales/nl.ftl"),
+        source: messages!("nl.ftl"),
         decimal: ',',
         grouping: 1,
     },
@@ -100,7 +114,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::Es,
         code: "es",
         name: "Español",
-        source: include_str!("../locales/es.ftl"),
+        source: messages!("es.ftl"),
         decimal: ',',
         grouping: 2,
     },
@@ -108,7 +122,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::It,
         code: "it",
         name: "Italiano",
-        source: include_str!("../locales/it.ftl"),
+        source: messages!("it.ftl"),
         decimal: ',',
         grouping: 2,
     },

@@ -20,6 +20,11 @@ a known board or choose it manually, for example **Saitek OSA** for an OSA cable
 Chessnut uses HID. A serial adapter may need its manufacturer's driver.
 Restart to change boards. Bluetooth phone emulation needs Linux.
 
+To use a CoreP4X over the network, enable **Settings → FemtoChess Web** on
+the device and choose **Open my FemtoChess** in the startup window. Your
+browser opens the board's own [Web interface](web.md#open-the-board-from-windows).
+The startup window uses your computer's language when available.
+
 For a **Tabutronic Bauerino**, set **Settings → Board → Input** to **v1**,
 open **eBoard** and disconnect any Bluetooth app. Select the Bauerino USB
 port and leave **Automatic** selected. **Certabo** works on that port too.

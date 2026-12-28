@@ -7,6 +7,21 @@
 3. Scan the QR code. Alternatively open the displayed HTTP address on port 8647 and type the ten-character PIN. On a network that resolves the device name, try `http://femtochess.local:8647/`. A simulator with no LAN address can use loopback.
 4. Keep that tab open. Reloading it keeps the session. To pair another browser, disable the service and enable it again on the touchscreen.
 
+### Open the board from Windows
+
+With Web enabled on the CoreP4X, start the [desktop application](simulator.md)
+and choose **Open my FemtoChess**. The app looks for the board on your local
+network and opens your default browser. If several boards answer, select the
+address on the touchscreen and click **Open my FemtoChess** again. Check the
+address against the screen before entering the PIN. The app never asks for it.
+
+This works even if Windows cannot resolve `femtochess.local`. It needs a private
+IPv4 network that allows local multicast. If discovery fails, enter the address
+on the touchscreen directly in your browser. If your version of the desktop
+app lacks the button, the same address works without the app.
+
+### Pairing and reconnection
+
 The service starts disabled. A PIN lasts three minutes and allows six attempts. One successful pairing consumes it. **Disable** revokes the paired browser and all spectator links. Restarting the device also revokes them. Network address changes on the CoreP4X stop the service.
 
 If **Enable** shows **Offline**, open **Settings → Wi-Fi** and check for a Wi-Fi or

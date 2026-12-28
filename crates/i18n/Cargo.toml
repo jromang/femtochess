@@ -7,6 +7,10 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# Keep the launcher's strings out of the board's firmware.
+desktop = []
+
 [dependencies]
 # Project Fluent (Apache-2.0 OR MIT): the messages, their variables and plural choices.
 fluent-bundle = "0.16"

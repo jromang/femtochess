@@ -65,6 +65,12 @@ Use **Tab** to reach the board in the analysis editor. The arrow keys follow the
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+### Download a ROM archive on the device
+
+For large ZIP files, choose **Vintage → Import**, paste a public HTTPS link and choose the device download. Confirm only if you own the ROMs and want to install **every** complete set. The device contacts the host directly, so the browser's CORS rules do not apply. Use the browser import for an IPFS link or to select individual sets.
+
+Leave space on the SD card for the download (up to 512 MiB), nested archives and installed sets. The device checks the chips against its catalogue and keeps existing sets. Follow progress on either screen. Hiding the device screen or closing the browser leaves the job running. Reopen **Import** to check the results or cancel. Cancellation removes temporary files and keeps sets already installed.
+
 ### Run a Vintage tournament
 
 On the development version, open **Vintage → Vintage tournament** in your paired browser.

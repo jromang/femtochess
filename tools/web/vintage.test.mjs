@@ -3,6 +3,26 @@ import { test } from "node:test";
 import { Device } from "./device.mjs";
 import { Page } from "./page.mjs";
 
+test("a direct ROM download needs consent and the phone receives the result", async (t) => {
+  const device = new Device();
+  const page = await Page.open({ device });
+  t.after(() => page.close());
+  await page.click("{vintage}");
+  await page.click("{import}");
+  await page.until(() => page.button("{rom-direct}"), "the import dialog should open");
+  const link = "https://files.test/chips.zip";
+  await page.fill(page.$$("#sheet input").at(-1), link);
+  page.answers.confirm = false;
+  await page.click("{rom-direct}");
+  assert.ok(!device.log.includes("importRoms"));
+  page.answers.confirm = true;
+  await page.click("{rom-direct}");
+  await page.until(() => device.log.includes("importRoms"), "the device should receive the link");
+  assert.equal(device.actions.find((a) => a.op === "importRoms").url, link);
+  page.says("#sheet", "{rom-finished}");
+  assert.equal(device.roms.size, 0);
+});
+
 test("the first vintage computers are usable before the last page arrives", async (t) => {
   const device = new Device();
   const fetch = device.fetch;

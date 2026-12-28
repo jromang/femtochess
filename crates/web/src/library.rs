@@ -10,6 +10,8 @@ use sha2::{Digest, Sha256};
 use std::io::{self, BufReader, Read, Seek, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+pub mod imports;
+
 /// The largest file of games.
 pub(crate) const MAX_FILE: usize = 16 * 1024 * 1024;
 /// The ROMs' folder.

@@ -114,6 +114,10 @@ pub enum WebError {
     InvalidRecord,
     #[error("the bytes are not this ROM's")]
     InvalidRom,
+    #[error("the archive address is not an HTTPS link")]
+    InvalidRomLink,
+    #[error("the archive could not be downloaded")]
+    DownloadFailed,
 }
 
 /// The body of a refusal.
@@ -139,6 +143,7 @@ impl WebError {
             | WebError::InvalidGames
             | WebError::InvalidRepertoire
             | WebError::InvalidRecord
+            | WebError::InvalidRomLink
             | WebError::InvalidRom => "400 Bad Request",
             WebError::FileNotFound => "404 Not Found",
             WebError::TransferFailed => "408 Request Timeout",

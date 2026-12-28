@@ -89,6 +89,7 @@ fn declarations() -> String {
         .add::<PersonalKind>()
         .add::<Record>()
         .add::<Rom>()
+        .add::<crate::api::RomImport>()
         .add::<crate::api::Permission>()
         .add::<crate::api::ReaderChange>()
         .add::<crate::api::Access>()

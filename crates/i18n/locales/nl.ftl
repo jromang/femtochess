@@ -31,6 +31,16 @@ black = Zwart
 random = Willekeurig
 start = Start
 cancel = Annuleren
+rom-import = ROM-import
+rom-fetch = Downloaden naar SD-kaart
+rom-install = Programma’s installeren
+rom-cancelled = Import geannuleerd
+rom-invalid = Geen geldige volledige set
+rom-large = Archieflimiet overschreden
+rom-failed = Download onderbroken
+rom-finished = Import voltooid
+rom-existing = al aanwezig
+rom-hide = Verbergen
 close = Sluiten
 # Takes the last move back: PicoChess's "zet terug".
 undo = Zet terug

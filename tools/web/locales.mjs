@@ -9,6 +9,12 @@ const LANGUAGES = ["en", "fr", "de", "nl", "es", "it"];
 /** The device's texts that the page shows too. */
 const DEVICE = [
   "all",
+  "cancel",
+  "rom-fetch",
+  "rom-install",
+  "rom-cancelled",
+  "rom-finished",
+  "rom-existing",
   "black",
   "broadcast-live",
   "broadcast-stop",

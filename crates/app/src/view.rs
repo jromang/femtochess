@@ -8,6 +8,9 @@ use crate::App;
 impl App {
     /// The view on the screen.
     pub fn view(&self) -> View {
+        if let Some(view) = self.import_view() {
+            return view;
+        }
         if self.session.browser_opponent() {
             return ui_model::view(&self.session, &self.ui, &self.invited_name(), self.now());
         }

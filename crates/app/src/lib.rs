@@ -499,6 +499,9 @@ impl App {
     /// A touch on the screen, as the model's command: it wakes the clock at rest first (a touch
     /// on the clock at rest only wakes it: [`Command::Wake`]).
     pub fn command(&mut self, command: Command) {
+        if self.import_command(command) {
+            return;
+        }
         if command == Command::ToggleWeb {
             self.toggle_web();
             return;

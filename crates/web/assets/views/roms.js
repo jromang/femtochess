@@ -1,7 +1,16 @@
-import { catalogue, forgetPrograms, hasPrograms, installRom, knownRoms, playable } from "../api.js";
+import {
+  ask,
+  catalogue,
+  command,
+  forgetPrograms,
+  hasPrograms,
+  installRom,
+  knownRoms,
+  playable,
+} from "../api.js";
 import { hex } from "../backup.js";
 import { button, input, modal, node, onceClosed, row, run, title } from "../dom.js";
-import { Refusal } from "../errors.js";
+import { Refusal, refusals } from "../errors.js";
 import { t } from "../locale.js";
 import { navigate } from "../router.js";
 import { store } from "../store.js";
@@ -111,21 +120,86 @@ export async function romImporter() {
         }),
       );
   }
+  const search = button(t("search"), scan, "");
+  const { direct, cancel, follow } = cardImport(url, signal, search, results, say);
   modal(
     title(t("vintage")),
     file,
     folder,
     url,
-    row(button(t("search"), scan, ""), link),
+    row(search, direct, cancel, link),
     node("p", t("rom-link-help")),
     progress,
     results,
   );
+  run(follow);
   onceClosed(() => {
     abort();
     // The collection shows what was just installed.
     if (store.tab === "Vintage" && !hasPrograms()) run(() => navigate("Vintage"));
   });
+}
+
+/** @param {HTMLInputElement} url @param {AbortSignal} signal
+ * @param {HTMLButtonElement} search @param {HTMLElement} results
+ * @param {(text:string)=>void} say */
+function cardImport(url, signal, search, results, say) {
+  const cancel = button(t("cancel"), () => command("cancelRomImport"));
+  const direct = button(t("rom-direct"), async () => {
+    const source = address(url.value.trim(), () => "https");
+    if (!source || !confirm(t("rom-direct-confirm"))) return;
+    await command({ importRoms: { url: source } });
+    url.value = "";
+    results.replaceChildren();
+    await follow();
+  });
+  cancel.hidden = true;
+  async function follow() {
+    try {
+      while (!signal.aborted) {
+        const status = await ask("romImport");
+        if (signal.aborted || status === "idle") return;
+        if (status === "cancelled") {
+          say(t("rom-cancelled"));
+          return;
+        }
+        if ("failed" in status) {
+          say(t(refusals[status.failed]));
+          return;
+        }
+        if ("finished" in status) {
+          const { installed, existing } = status.finished;
+          forgetPrograms();
+          const names = new Map((await catalogue()).map((p) => [p.archive, p.name]));
+          say(
+            `${t("rom-finished")} · ${installed.length} ${t("installed")} · ${existing.length} ${t("rom-existing")}`,
+          );
+          results.replaceChildren(
+            ...[...installed, ...existing].map((set) =>
+              row(
+                node("span", names.get(set) ?? set),
+                node("small", installed.includes(set) ? t("installed") : t("rom-existing")),
+              ),
+            ),
+          );
+          return;
+        }
+        cancel.hidden = false;
+        direct.disabled = search.disabled = true;
+        if ("downloading" in status)
+          say(`${t("rom-fetch")} · ${Math.floor(status.downloading / 1024)} KiB`);
+        if ("scanning" in status)
+          say(`${t("search")} · ${status.scanning.entries} · ${status.scanning.chips} ROM`);
+        if ("installing" in status)
+          say(`${t("rom-install")} · ${status.installing.done} / ${status.installing.total}`);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    } finally {
+      cancel.hidden = true;
+      direct.disabled = search.disabled = false;
+    }
+  }
+  return { direct, cancel, follow };
 }
 
 function abortable() {

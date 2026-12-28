@@ -32,6 +32,16 @@ black = Nero
 random = Casuale
 start = Inizia
 cancel = Annulla
+rom-import = Importa ROM
+rom-fetch = Download sulla scheda SD
+rom-install = Installazione programmi
+rom-cancelled = Importazione annullata
+rom-invalid = Nessun set completo valido
+rom-large = Limiti archivio superati
+rom-failed = Download interrotto
+rom-finished = Importazione completata
+rom-existing = già presenti
+rom-hide = Nascondi
 close = Chiudi
 undo = Annulla
 # A button that opens the set-up screen ("Disporre i pezzi").

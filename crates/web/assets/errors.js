@@ -62,6 +62,8 @@ export const refusals = {
   invalidRepertoire: "not-a-repertoire",
   invalidRecord: "invalid-record",
   invalidRom: "invalid-rom",
+  invalidRomLink: "rom-link-invalid",
+  downloadFailed: "download-failed",
 };
 
 /** The board answered, and not with what was asked. */

@@ -6,6 +6,8 @@ use std::io::Read;
 
 use femtochess_bounded::{Bytes, Error};
 
+pub mod archive;
+
 const END: [u8; 4] = 0x0605_4b50u32.to_le_bytes();
 const DIRECTORY: u32 = 0x0201_4b50;
 const LOCAL: u32 = 0x0403_4b50;

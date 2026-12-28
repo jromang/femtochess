@@ -398,6 +398,8 @@ favourites = Favorieten
 share-cid = CID en pad delen met gateway.pinata.cloud?
 rom-link-help = Gebruik voor CID-controle of WebTorrent het HTTPS-installatieprogramma en importeer de ROM-zip hier.
 rom-link-invalid = Voer een HTTPS-link of een IPFS-adres in
+rom-direct = Link op het apparaat importeren
+rom-direct-confirm = Dit HTTPS-archief naar de SD-kaart downloaden en alle volledige sets installeren? Bestaande sets blijven behouden.
 download-failed = Dit bestand kon niet worden gedownload
 
 ## Settings and updates

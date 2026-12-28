@@ -52,10 +52,16 @@ firmware, use a cold browser cache and keep a lower-priority driver active durin
 download. At 100 Hz, ESP-IDF waits of less than 10 ms spin on the Web worker's core.
 An idle reader must still get CPU time while the send window is full.
 
-The mobile speech check uses a simulated local voice to count announcements while the real game
-stream advances. To check a physical phone, enable announcements on the paired page, play a move,
-wait for the reply, then place it on the board. Listen for a single announcement of the reply.
-Confirm the board speaker still works after disconnecting the phone.
+The mobile speech check counts announcements from a simulated local voice and plays a synthetic
+mono Ogg Opus pack through Web Audio while the game advances. Only a paired owner may request
+the selected pack through `GET /api/v1/voice?pack=…&part=index` or `part=sound`. The server
+checks each request against the current selection and streams at most 32 KiB of JSON or 2 MiB
+of audio in 8 KiB blocks. The tab decodes once at 16 kHz and schedules the indexed clips.
+
+On a physical phone, try both sources with headphones. Enable announcements on the paired page,
+play a move, wait for the reply, then place it on the board. Listen for a single announcement
+of the reply. Check the clock during the first download and confirm the board speaker resumes
+after an interruption or a lost connection.
 
 Install Playwright's Chromium once.
 

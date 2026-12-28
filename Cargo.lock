@@ -1942,6 +1942,7 @@ dependencies = [
  "femtochess-web",
  "femtochess-wifi",
  "log",
+ "opus-pure",
  "serde",
  "serde_json",
  "sha2",

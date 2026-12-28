@@ -22,11 +22,15 @@ const STRANGERS_BODY: usize = 16 * 1024;
 pub(crate) enum Content {
     Json(Vec<u8>),
     Bytes(Vec<u8>),
-    /// A file of games, sent as it is read.
-    Games(Opened),
+    /// A file on the card, sent as it is read.
+    File(Opened, &'static str),
 }
 
 impl Content {
+    pub(crate) fn games(file: Opened) -> Content {
+        Content::File(file, "application/x-chess-pgn")
+    }
+
     pub(crate) fn json(value: &impl Serialize) -> Result<Content, WebError> {
         serde_json::to_vec(value)
             .map(Content::Json)
@@ -55,7 +59,7 @@ pub(crate) fn headers(
         _ => "https:",
     };
     let policy = format!(
-        "default-src 'self'; connect-src 'self' {connections}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        "default-src 'self'; media-src 'self' blob:; connect-src 'self' {connections}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
     );
     let mut headers = vec![
         ("Content-Type", mime),
@@ -85,10 +89,11 @@ pub(crate) fn answer(mut stream: &TcpStream, outcome: Result<Content, WebError>)
     match outcome {
         Ok(Content::Json(data)) => reply(stream, "200 OK", "application/json", &data),
         Ok(Content::Bytes(data)) => reply(stream, "200 OK", "application/octet-stream", &data),
-        Ok(Content::Games(mut file)) => {
-            let head = head("200 OK", "application/x-chess-pgn", file.length(), PRIVATE);
+        Ok(Content::File(file, mime)) => {
+            let head = head("200 OK", mime, file.length(), PRIVATE);
             stream.write_all(&head)?;
-            io::copy(&mut file, &mut stream).map(drop)
+            let length = file.length();
+            io::copy(&mut file.take(length), &mut stream).map(drop)
         }
         Err(code) => {
             let body = serde_json::to_vec(&ErrorBody { code })?;

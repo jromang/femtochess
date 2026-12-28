@@ -240,6 +240,7 @@ impl App {
             }
             Job::Opponent { game, played } => self.invited_player(game, played),
             Job::Settings => Ok(Reply::Settings(Box::new(self.web_settings()))),
+            Job::Voice => self.web_voice(),
             Job::Pgn => {
                 self.not_online()?;
                 Ok(Reply::Pgn(self.game_pgn()))

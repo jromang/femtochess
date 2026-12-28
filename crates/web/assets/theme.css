@@ -544,6 +544,17 @@ article label select {
   min-width: 0;
   width: 100%;
 }
+.phone-audio label:has(input[type="checkbox"]) {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.6rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.phone-audio small {
+  display: block;
+  margin-top: 0.75rem;
+}
 .update-list {
   border-block: 1px solid var(--border);
   padding-block: 0.6rem;

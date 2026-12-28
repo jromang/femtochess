@@ -45,6 +45,7 @@ log.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+opus-pure.workspace = true
 # The files that the tests put on their card.
 femtochess-otree = { workspace = true, features = ["builder"] }
 femtochess-puzzles = { workspace = true, features = ["builder"] }

@@ -38,7 +38,7 @@ pub(super) struct Sending {
 
 enum Body {
     Asset(&'static [u8]),
-    Games(io::Take<Opened>),
+    File(io::Take<Opened>),
 }
 
 /// Whether a connection is done with, one way or the other.
@@ -80,16 +80,42 @@ impl Connections {
         body: &'static [u8],
     ) -> io::Result<()> {
         stream.set_nonblocking(true)?;
-        if self.sending.len() == KEPT {
-            self.sending.remove(0);
-        }
-        self.sending.push(Sending {
+        self.queue(Sending {
             stream,
             head,
             body: Body::Asset(body),
             sent: 0,
             since: Instant::now(),
         });
+        Ok(())
+    }
+
+    fn queue(&mut self, sending: Sending) {
+        if self.sending.len() == KEPT {
+            self.sending.remove(0);
+        }
+        self.sending.push(sending);
+    }
+
+    /// A phone buffering its voice must not delay the live clock or other requests.
+    pub(super) fn reply(
+        &mut self,
+        stream: TcpStream,
+        outcome: Result<http::Content, crate::api::WebError>,
+        pending: bool,
+        owner: bool,
+    ) -> io::Result<()> {
+        match outcome {
+            Ok(http::Content::File(file, mime)) if !pending => {
+                self.queue(Sending::file(stream, file, mime)?);
+            }
+            other => {
+                http::answer(&stream, other)?;
+                if pending {
+                    http::close(stream, owner)?;
+                }
+            }
+        }
         Ok(())
     }
 
@@ -130,15 +156,14 @@ impl Waiting {
 }
 
 impl Sending {
-    /// Keep a reader that stops taking a large PGN off the paired browser's path.
-    pub(super) fn games(stream: TcpStream, file: Opened) -> io::Result<Self> {
+    pub(super) fn file(stream: TcpStream, file: Opened, mime: &str) -> io::Result<Self> {
         stream.set_nonblocking(true)?;
         let length = file.length();
-        let head = http::head("200 OK", "application/x-chess-pgn", length, http::PRIVATE);
+        let head = http::head("200 OK", mime, length, http::PRIVATE);
         Ok(Self {
             stream,
             head,
-            body: Body::Games(file.take(length)),
+            body: Body::File(file.take(length)),
             sent: 0,
             since: Instant::now(),
         })
@@ -157,7 +182,7 @@ impl Sending {
                 Some(head) if !head.is_empty() => head,
                 _ => match &mut self.body {
                     Body::Asset(bytes) => &bytes[self.sent - self.head.len()..],
-                    Body::Games(file) => {
+                    Body::File(file) => {
                         if file.limit() == 0 {
                             return Ok(Step::Done);
                         }

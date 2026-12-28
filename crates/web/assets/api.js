@@ -147,6 +147,9 @@ export const train = (training) => write("train", JSON.stringify({ game: seen(),
 /** @returns {Promise<Api.Settings>} */
 export const settings = async () => (await read("settings")).json();
 
+/** @param {string} pack @param {"index" | "sound"} part @param {AbortSignal} signal */
+export const openVoice = (pack, part, signal) => read("voice", { pack, part }, signal);
+
 /** @returns {Promise<string>} */
 export const pgn = async () => (await read("pgn")).json();
 

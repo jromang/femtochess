@@ -17,8 +17,8 @@
 
 What was heard of the sounds is kept beside MODEL.pt, for the next time.
 
-VOICES is the private folder: google/ (synth.py), open/ (open_sounds.py), and the recordings of the
-page. The sounds are used as they are: no noise, echo or change of speed is ever added to them.
+VOICES is the private folder: synthetic/ (README.md says what it holds), open/ (open_sounds.py), and the
+recordings of the page. The sounds are used as they are: no noise, echo or change of speed is ever added to them.
 
 The network hears 40 bands every 10 ms and says, every 30 ms, which word has just ended (CTC, a
 token a word). It only looks back: it can listen as the sound comes. Its answer is then the likeliest
@@ -52,12 +52,13 @@ from torch.nn.utils.fusion import fuse_conv_bn_eval
 
 sys.path.insert(0, str(Path(__file__).parent))
 import check
-from synth import SILENT
 
 LINES = Path(__file__).parent.parent / "installer/voice/lines.json"
 RATE, HOP, SIZE, BANDS = 16_000, 160, 512, 40
 # What lies this far under the loudest of the phrase is not heard: the room, the microphone.
 DEPTH = 3.5  # tens of dB
+# Under this, on 1, the loudest of a synthetic file is silence: a voice's is over 0.1.
+SILENT = 0.04
 STRIDE = 3
 # After the phrase, in frames of 10 ms: the network answers a little late.
 TAIL = 30
@@ -218,15 +219,15 @@ def is_heard(path: Path) -> bool:
     return np.abs(sound).max(initial=0) >= SILENT
 
 
-def load_google(root: Path, language: str, cache: Path) -> list[tuple[str, str, np.ndarray]]:
+def load_synthetic(root: Path, language: str, cache: Path) -> list[tuple[str, str, np.ndarray]]:
     """(voice, text, bands), without the words that came out cut."""
-    google = root / "google"
-    sources = [json.loads(line) for line in (google / "sources.jsonl").read_text().splitlines()]
+    synthetic = root / "synthetic"
+    sources = [json.loads(line) for line in (synthetic / "sources.jsonl").read_text().splitlines()]
     sources = {s["file"]: s for s in sources if s["file"].startswith(language + "/")}
     heard = remembered(
-        cache / f"google-{language}.npz",
+        cache / f"synthetic-{language}.npz",
         lambda: hear_all(
-            google, [p for p in (google / f for f in sources) if p.exists() and is_heard(p)]
+            synthetic, [p for p in (synthetic / f for f in sources) if p.exists() and is_heard(p)]
         ),
     )
     found = [(sources[f]["voice"], sources[f]["text"], bands) for f, bands in heard]
@@ -236,7 +237,7 @@ def load_google(root: Path, language: str, cache: Path) -> list[tuple[str, str, 
     kept = [f for f in found if voiced(f[2]) > 0.55 * np.median(usual[f[1]])]
     cut = Counter(f[1] for f in found if voiced(f[2]) <= 0.55 * np.median(usual[f[1]]))
     print(
-        f"google: {len(kept)} phrases, {len(found) - len(kept)} left out as cut: {dict(cut.most_common(8))}"
+        f"synthetic: {len(kept)} phrases, {len(found) - len(kept)} left out as cut: {dict(cut.most_common(8))}"
     )
     return kept
 
@@ -552,15 +553,15 @@ def write_sounds(options: argparse.Namespace, words: Words, kept: list[str]) -> 
             # A phrase cut short: nothing to play.
             add(f"{who} words", sound, rate, chance.choice(everywhere), text)
 
-    google = options.voices / "google"
-    for line in (google / "sources.jsonl").read_text().splitlines():
+    synthetic = options.voices / "synthetic"
+    for line in (synthetic / "sources.jsonl").read_text().splitlines():
         source = json.loads(line)
         mine = source["file"].startswith(options.language + "/") and source["voice"] in kept
-        if mine and is_heard(google / source["file"]):
+        if mine and is_heard(synthetic / source["file"]):
             add_phrase(
                 "synthetic",
                 source["text"],
-                *soundfile.read(google / source["file"], dtype="float32"),
+                *soundfile.read(synthetic / source["file"], dtype="float32"),
             )
     for recording in options.test or []:
         for text, sound, rate in person(recording, words):
@@ -578,20 +579,20 @@ def train(options: argparse.Namespace, words: Words) -> None:
     torch.manual_seed(1)
     np.random.seed(1)
     chance = random.Random(1)
-    google = load_google(options.voices, options.language, options.model.parent)
-    everyone = sorted({v for v, _, _ in google})
-    latest = [v for v in everyone if "Chirp3" in v and v.count("-CA-") == 0]
-    kept_out = set(chance.sample(latest, 4))
+    synthetic = load_synthetic(options.voices, options.language, options.model.parent)
+    everyone = sorted({v for v, _, _ in synthetic})
+    listed = set((options.voices / "synthetic/tests.txt").read_text().split())
+    kept_out = set(chance.sample([v for v in everyone if v in listed], 4))
     print("never trained on:", ", ".join(sorted(kept_out)))
     # A voice says two hundred moves, but each command once: these come back more often.
     often = set(words.lines["commands"] + words.lines["femto"])
     data = [
         (b, words.tokens(t))
-        for v, t, b in google
+        for v, t, b in synthetic
         if v not in kept_out
         for _ in range(4 if t in often else 1)
     ]
-    seen = [(t, b) for v, t, b in google if v in kept_out]
+    seen = [(t, b) for v, t, b in synthetic if v in kept_out]
     real, other = load_open(options.voices, options.language, words, options.model.parent)
     talk = pieces(load_talk(options.voices, options.language, "dev", options.model.parent))
     print(
@@ -688,10 +689,10 @@ def main() -> None:
         return
     where = positions(words)
     if options.int8:
-        google = load_google(options.voices, options.language, options.model.parent)
-        net, size = rounded(net, [b for _, _, b in random.Random(3).sample(google, 500)])
+        synthetic = load_synthetic(options.voices, options.language, options.model.parent)
+        net, size = rounded(net, [b for _, _, b in random.Random(3).sample(synthetic, 500)])
         print(f"in 8 bits: {size / 1024:.0f} KB")
-        out = [(t, b) for v, t, b in google if v in saved["kept"]]
+        out = [(t, b) for v, t, b in synthetic if v in saved["kept"]]
         print(
             "the voices kept:",
             judge(words, where, tell(net, [b for _, b in out]), [t for t, _ in out], 1),

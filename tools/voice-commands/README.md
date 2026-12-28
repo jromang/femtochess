@@ -62,15 +62,16 @@ graphics card. The sounds stay in a private folder (`VOICES`), out of this repos
 as they are: no noise, echo or change of speed is added to them.
 
 ```sh
-python3 tools/voice-commands/synth.py KEY VOICES/google --plan      # Google's voices: what it takes
-python3 tools/voice-commands/synth.py KEY VOICES/google --make fr   # and the files, WAV
 uv run tools/voice-commands/open_sounds.py VOICES/open fr           # real words and talk, CC BY 4.0
 uv run tools/voice-commands/train.py VOICES fr MODEL.pt             # trains
 uv run tools/voice-commands/train.py VOICES fr MODEL.pt --int8 --talk --test fr-nickname-A.zip
 ```
 
-- **Synthetic voices** come from Google Cloud Text-to-Speech, within what a month gives for
-  nothing; `sources.jsonl` keeps the source of each file, so that one can be taken out.
+- **Synthetic voices** are in `VOICES/synthetic`, a WAV file a phrase. `sources.jsonl` has a line for
+  each: the `file` (`fr/VOICE/dame.wav`), the `text` said and the `voice`, so that a source can be
+  taken out. `tests.txt` lists the voices, one a line, from which four a language are drawn to be
+  kept out of the training. Each voice says every word and command of `lines.json`, and some two
+  hundred moves of its own. A file that came out silent is left out.
 - **Real people** come from [MSWC](https://huggingface.co/datasets/MLCommons/ml_spoken_words)
   (single words) and [FLEURS](https://huggingface.co/datasets/google/fleurs) (sentences that are not
   for the board, some to train, others to count the false alarms).

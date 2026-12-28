@@ -58,6 +58,9 @@ fn declarations() -> String {
         text: HEADER.to_owned(),
     };
     all.add::<Question>()
+        .add::<super::super::PanelInput>()
+        .add::<super::super::PanelState>()
+        .add::<super::super::PanelDisplay>()
         .add::<super::super::Calibration>()
         .add::<super::super::Broadcast>()
         .add::<super::super::EngineSearch>()

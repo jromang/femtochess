@@ -9,6 +9,12 @@ const LANGUAGES = ["en", "fr", "de", "nl", "es", "it"];
 /** The device's texts that the page shows too. */
 const DEVICE = [
   "all",
+  "panel-open",
+  "panel-guided",
+  "panel-confirm",
+  "panel-reset",
+  "panel-starting",
+  "panel-failed",
   "black",
   "broadcast-live",
   "broadcast-stop",

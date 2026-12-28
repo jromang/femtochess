@@ -1,9 +1,11 @@
 //! A game: what it starts from, its screens, the phone app's.
 
+use crate::{PanelData, PanelKey};
 use femtochess_ui_model::{
     ClockTile, ClockView, CustomView, EngineMoveView, FixView, GameView, InterruptedView, MenuIcon,
     NewGameView, PhoneView, PlayerLine, SetTimeView, SetupView, TalkView, VintageView, WhoView,
 };
+use femtochess_ui_model::{PanelDisplay, PanelView};
 use slint::ModelRc;
 
 use super::board::fixes;
@@ -51,6 +53,37 @@ pub(super) fn show_game(d: &DeviceWindow, v: &GameView) {
     d.set_game_menu(kept(&d.get_game_menu(), menu));
     d.set_asking_who(v.who.is_some());
     d.set_game_who(v.who.as_ref().map(GameWhoData::from).unwrap_or_default());
+}
+
+impl From<&PanelView> for PanelData {
+    fn from(v: &PanelView) -> Self {
+        let mut data = PanelData {
+            title: v.title.as_str().into(),
+            speed: v.speed.as_str().into(),
+            status: v.status.as_str().into(),
+            more: v.more.as_str().into(),
+            reset: v.reset.as_str().into(),
+            close: v.close.as_str().into(),
+            keys: list(
+                &v.keys.iter().enumerate().collect::<Vec<_>>(),
+                |(i, key)| PanelKey {
+                    label: key.as_str().into(),
+                    held: v.held == Some(*i),
+                },
+            ),
+            ..Default::default()
+        };
+        match &v.display {
+            Some(PanelDisplay::Digits(digits)) => {
+                data.digits = list(digits, |d| {
+                    list(&[1, 2, 4, 8, 16, 32, 64], |mask| d & mask != 0)
+                });
+            }
+            Some(PanelDisplay::Lines(lines)) => data.lines = lines.join("\n").into(),
+            None => {}
+        }
+        data
+    }
 }
 
 impl From<&TalkView> for TalkData {

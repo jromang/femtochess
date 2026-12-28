@@ -40,6 +40,39 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 /// them holds.
 const DEPTH: usize = 4;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PanelInput {
+    Down(u8),
+    Up,
+    Level(u8),
+    Reset,
+    Close,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PanelDisplay {
+    Starting,
+    Failed,
+    Digits([u8; 4]),
+    Lines([String; 2]),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PanelState {
+    pub ticket: u32,
+    pub display: PanelDisplay,
+    pub keys: Vec<String>,
+    pub levels: Option<u8>,
+    pub held: Option<usize>,
+    pub speed: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +88,7 @@ pub struct VintageReply {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Answer {
+    Panel(Option<PanelState>),
     VintageTurn(u32),
     VintageStatus(Option<VintageReply>),
     Diagnostics(LogPage),

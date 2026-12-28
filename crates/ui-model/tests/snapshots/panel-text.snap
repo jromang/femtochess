@@ -1,0 +1,32 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Panel(
+    PanelView {
+        title: "Novag Diablo",
+        speed: "As fast as possible",
+        display: Some(
+            Lines(
+                [
+                    "LEVEL 01",
+                    " 5 SEC  ",
+                ],
+            ),
+        ),
+        keys: [
+            "Info / Sound",
+            "Level",
+            "Display",
+            "−",
+            "+",
+            "Yes",
+        ],
+        held: Some(
+            1,
+        ),
+        status: "Local control",
+        more: "More keys",
+        reset: "Reset",
+        close: "Guided play",
+    },
+)

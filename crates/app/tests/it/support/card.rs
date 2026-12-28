@@ -77,6 +77,21 @@ impl Card {
         Preferences::from_toml(&self.text(preferences::PATH)).0
     }
 
+    pub(crate) fn manual_machine(&self, set: &str) {
+        let archive = femtochess_retro::rom::archive_set(set);
+        self.write(
+            &format!("engines/retro/{archive}.zip"),
+            femtochess_test_support::rom_archive(archive),
+        );
+        self.prefer(&Preferences {
+            opponent: preferences::Opponent::Vintage,
+            vintage: set.into(),
+            vintage_level: preferences::default_vintage_level(set),
+            vintage_speed: preferences::VintageSpeed::Fast,
+            ..Preferences::default()
+        });
+    }
+
     pub(crate) fn prefer(&self, preferences: &Preferences) {
         self.write(preferences::PATH, preferences.to_toml());
     }

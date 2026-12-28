@@ -41,6 +41,7 @@ mod makers;
 #[cfg(any(test, feature = "network-check"))]
 pub mod network_check;
 mod news;
+mod panel;
 mod phone;
 mod players;
 mod profiles;
@@ -289,6 +290,7 @@ pub struct App {
     services: Services,
     /// Optional local companion, disabled at boot.
     web: web::Companion,
+    panel: panel::Controller,
     variations: variations::Explorer,
     /// What the device has, as the application uses it: as the host declares it, less the parts
     /// it did not give.
@@ -499,6 +501,10 @@ impl App {
     /// A touch on the screen, as the model's command: it wakes the clock at rest first (a touch
     /// on the clock at rest only wakes it: [`Command::Wake`]).
     pub fn command(&mut self, command: Command) {
+        if self.panel_command(command) {
+            self.tell(HostEvent::Activity);
+            return;
+        }
         if command == Command::ToggleWeb {
             self.toggle_web();
             return;
@@ -552,6 +558,7 @@ impl App {
         self.follow_engines();
         self.serve_phone();
         self.poll_web();
+        self.panel_tick();
         self.variation_tick();
         self.follow_network();
         self.updates_tick();

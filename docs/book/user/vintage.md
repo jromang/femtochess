@@ -1,5 +1,26 @@
 # Vintage opponents
 
+## Try the machine's keys
+
+During your turn in a local game, open **… → Machine panel** on the device or **Play →
+Machine panel** in a paired browser. The Primo, Beluga, Supremo and Super Nova show four
+segmented digits. The Diablo and Scorpio show two lines of text. Other machines keep
+their guided controls.
+
+The clock pauses. The panel runs a separate copy of the machine at the current position.
+Hold a key to keep pressing it, or use **More keys** to reach the next group. **Level**
+opens the machine's own level selection. The numbered shortcuts follow the machine's
+level squares from a1 to a8, then b1 to b8 and so on. The speed label shows the guided
+game setting. The sound key changes the machine's sound setting on the copy.
+
+Both screens show the same display. Only one key can be down. An interrupted press
+expires after four seconds. Reset requires confirmation and only affects the copy.
+Closing the browser leaves the panel open on the device. Select **Guided play** to
+discard the copy, including level changes, and return to the game. If pieces have
+moved, follow the board corrections before playing on.
+
+## Find a program
+
 The [public catalogue](https://jromang.github.io/femtochess/vintage/) lists **503 opponents**
 including versions. Select your firmware version to see the programs in the stable installer.
 **In development** marks programs available on `main` ahead of a release. Turochamp (1948)

@@ -381,6 +381,7 @@ impl App {
 
     fn web_answer(&self, question: Question) -> Outcome {
         let answer = match question {
+            Question::Panel => Answer::Panel(self.panel_state()),
             Question::Diagnostics { before } => {
                 Answer::Diagnostics(crate::diagnostics::page(before)?)
             }
@@ -415,8 +416,26 @@ impl App {
     /// Does a command, for the game as it is: [`App::may_command`] said so.
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
+        if self.panel.active()
+            && !matches!(
+                command,
+                Asked::Panel { .. }
+                    | Asked::StopBroadcast
+                    | Asked::ReturnSpeech
+                    | Asked::StopDiagram
+            )
+        {
+            return Err(WebError::BoardBusy);
+        }
+        self.dispatch_web(command)
+    }
+
+    fn dispatch_web(&mut self, command: api::Command) -> Outcome {
+        use api::Command as Asked;
         let mut player = |current: String, change| self.change_player(&current, change);
         let touch = match command {
+            Asked::OpenPanel => return self.open_panel().map(|()| Reply::Done),
+            Asked::Panel { ticket, input } => return self.web_panel(ticket, input),
             Asked::VintageTurn(turn) => return self.vintage_turn(turn),
             Asked::VintageStatus { ticket } => return self.vintage_status(ticket),
             Asked::AuthoriseBroadcast => return self.broadcast(ShareNews::AuthoriseBroadcast),
@@ -455,7 +474,6 @@ impl App {
                 moves,
                 confirmed,
             } => return self.analyse_from(&replayed(&fen, &moves)?, confirmed),
-
             Asked::SaveProfile {
                 revision,
                 name,
@@ -463,7 +481,6 @@ impl App {
                 profile,
             } => return self.save_profile(revision, &name, replaces.as_deref(), &profile),
             Asked::DeleteProfile { revision, name } => return self.delete_profile(revision, &name),
-
             Asked::SetLanguage { language } => settings::language(&language),
             Asked::SetTimeZone { zone } => settings::time_zone(&zone),
             Asked::SetTutor { tutor } => Ok(Command::SetTutor(words::tutor_level(tutor))),
@@ -477,21 +494,14 @@ impl App {
             Asked::NextScreenOff => Ok(Command::NextScreenOff),
             Asked::NextClockAtRest => Ok(Command::NextClockAtRest),
             Asked::ToggleFavourite { program } => settings::favourite(&program),
-
             Asked::FlashLights => return self.flash_lights(),
             Asked::OpenWifi => available(self.services.wifi().is_some(), Command::OpenWifi),
             Asked::ForgetNetwork { ssid } => return self.forget_network(ssid),
             Asked::SignOut { account } => return self.sign_out_account(account),
             Asked::UseComputer { id } => return self.choose_computer(id),
             Asked::ForgetComputer { id } => return self.forget_computer(id),
-            Asked::OpenLichess => available(
-                self.services.lichess().is_some(),
-                Command::OpenLichessAccount,
-            ),
-            Asked::OpenComputers => {
-                available(self.services.computers().is_some(), Command::OpenComputers)
-            }
-
+            Asked::OpenLichess => self.open_account(),
+            Asked::OpenComputers => self.open_computers(),
             Asked::OpenUpdates { revision } => self.open_updates(revision),
             Asked::CheckUpdates { revision } => self.update(revision, Command::CheckUpdates),
             Asked::VerifyItem { revision, id } => return self.verify_item(revision, id),
@@ -502,7 +512,6 @@ impl App {
                 offer,
                 selected,
             } => return self.choose_offer(revision, offer, selected),
-
             Asked::Explore {
                 trial,
                 fen,
@@ -521,6 +530,17 @@ impl App {
     }
 
     // ---- The game ----
+
+    fn open_computers(&self) -> Result<Command, WebError> {
+        available(self.services.computers().is_some(), Command::OpenComputers)
+    }
+
+    fn open_account(&self) -> Result<Command, WebError> {
+        available(
+            self.services.lichess().is_some(),
+            Command::OpenLichessAccount,
+        )
+    }
 
     fn is_running(&self) -> Result<(), WebError> {
         if self.session.suspended() {

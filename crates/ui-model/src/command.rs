@@ -471,6 +471,8 @@ commands! {
     Host: HostCommand {
         SaveProfile,
         ToggleWeb needs Wifi,
+        OpenPanel,
+        Panel(action: crate::PanelAction),
         /// A touch on the clock at rest: it only wakes the screen.
         Wake,
     }

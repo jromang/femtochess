@@ -1,0 +1,34 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Panel(
+    PanelView {
+        title: "Novag Primo",
+        speed: "As fast as possible",
+        display: Some(
+            Digits(
+                [
+                    121,
+                    102,
+                    121,
+                    79,
+                ],
+            ),
+        ),
+        keys: [
+            "Info",
+            "Level",
+            "Sound",
+            "Hint",
+            "Clear",
+            "Go",
+        ],
+        held: Some(
+            1,
+        ),
+        status: "Local control",
+        more: "More keys",
+        reset: "Reset",
+        close: "Guided play",
+    },
+)

@@ -29,7 +29,9 @@ use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, square_named};
+use crate::panel::{Controls, Manual};
 use crate::rom::VerifiedSet;
+use femtochess_engines::panel::{Display, Failure, Panel};
 
 /// The hash table's RAM (MAME's `hashtable` RAM): a cache of the program's searches, shared
 /// by a machine's snapshots.
@@ -333,10 +335,9 @@ impl Machine {
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let (port, bit) = key.port_bit();
-        self.io.keys[port] |= bit;
+        self.key(key, true);
         self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[port] &= !bit;
+        self.key(key, false);
         self.run(seconds / 3.0, stop)
     }
 
@@ -615,7 +616,88 @@ impl Hands for Machine {
     }
 }
 
+impl Controls for Machine {
+    type Key = Key;
+    const KEYS: &'static [Key] = &[
+        Key::Bishop,
+        Key::SetLevel,
+        Key::FlipDisplay,
+        Key::Left,
+        Key::Right,
+        Key::Yes,
+        Key::Go,
+        Key::TakeBack,
+        Key::Hint,
+        Key::No,
+        Key::TraceForward,
+        Key::ClearBoard,
+        Key::Verify,
+        Key::ChangeColor,
+        Key::Knight,
+        Key::Pawn,
+        Key::King,
+        Key::Queen,
+        Key::Rook,
+        Key::PrintBook,
+        Key::PrintMoves,
+        Key::PrintList,
+        Key::PrintBoard,
+    ];
+    const LABELS: &'static [&'static str] = &[
+        "key-sound-info",
+        "key-level",
+        "key-display",
+        "key-left",
+        "key-right",
+        "key-yes",
+        "key-go",
+        "undo",
+        "hint",
+        "key-no",
+        "key-forward",
+        "clear",
+        "key-verify",
+        "key-colour",
+        "key-best",
+        "key-priority",
+        "key-duo",
+        "key-mate",
+        "key-restore",
+        "key-book",
+        "key-moves",
+        "key-list",
+        "key-board",
+    ];
+    const LEVELS: u8 = 64;
+
+    fn key(&mut self, key: Key, down: bool) {
+        let (port, bit) = key.port_bit();
+        if down {
+            self.io.keys[port] |= bit;
+        } else {
+            self.io.keys[port] &= !bit;
+        }
+    }
+    fn reset(&mut self) -> Result<(), Halt> {
+        self.press(Key::NewGame, FINGER, &|| false)
+    }
+    fn level_square(&mut self, square: Square) -> Result<(), Halt> {
+        self.press_square(square, FINGER, &|| false)?;
+        self.press(Key::Go, FINGER, &|| false)
+    }
+    fn display(&mut self) -> Display {
+        let lcd = self.lcd_text();
+        // lcd_text maps each cell to a single printable ASCII character.
+        let (top, bottom) = lcd.split_at(8);
+        Display::Lines([top.into(), bottom.into()])
+    }
+}
+
 impl Program for Machine {
+    fn into_panel(self) -> Result<Box<dyn Panel>, Failure> {
+        Ok(Box::new(Manual::new(self)))
+    }
+
     type Model = Model;
     type Level = String;
 

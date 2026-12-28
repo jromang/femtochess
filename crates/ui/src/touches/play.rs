@@ -2,6 +2,7 @@
 
 use femtochess_core::preferences::{self, Opponent};
 use femtochess_core::shakmaty::Color;
+use femtochess_ui_model::PanelAction;
 use femtochess_ui_model::{Command, RowSide, View, VintageItem, VintageRow, VintageTab};
 use slint::ComponentHandle as _;
 
@@ -13,6 +14,12 @@ use crate::{
 };
 
 pub(super) fn connect(d: &DeviceWindow, touches: &Touches) {
+    let panel = d.global::<crate::PanelTouches>();
+    panel.on_down(touches.pick(|i| Some(Command::Panel(PanelAction::Down(i)))));
+    panel.on_up(touches.on(Command::Panel(PanelAction::Up)));
+    panel.on_more(touches.on(Command::Panel(PanelAction::More)));
+    panel.on_reset(touches.on(Command::Panel(PanelAction::Reset)));
+    panel.on_close(touches.on(Command::Panel(PanelAction::Close)));
     home(d, touches);
     game(d, touches);
     new_game(d, touches);

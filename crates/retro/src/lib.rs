@@ -47,6 +47,7 @@ mod image;
 pub mod machines;
 pub mod microchess;
 pub mod opponent;
+pub mod panel;
 mod player;
 #[cfg(test)]
 mod tests;

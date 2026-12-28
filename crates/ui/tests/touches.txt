@@ -563,6 +563,28 @@ spoken-settings
     SetVoiceCommands(Touch): 60
 spoken-what-to-say
     CloseSettings: 9
+panel-digits
+    Panel(Close): 33
+    Panel(Down(0)): 12
+    Panel(Down(1)): 12
+    Panel(Down(2)): 12
+    Panel(Down(3)): 12
+    Panel(Down(4)): 12
+    Panel(Down(5)): 12
+    Panel(More): 18
+    Panel(Reset): 18
+    Panel(Up): 72
+panel-text
+    Panel(Close): 33
+    Panel(Down(0)): 12
+    Panel(Down(1)): 12
+    Panel(Down(2)): 12
+    Panel(Down(3)): 12
+    Panel(Down(4)): 12
+    Panel(Down(5)): 12
+    Panel(More): 18
+    Panel(Reset): 18
+    Panel(Up): 72
 home-no-board
     Analyse: 40
     OpenGames: 36

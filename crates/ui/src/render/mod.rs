@@ -23,6 +23,7 @@ use crate::{
 
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
     let screen = match view {
+        View::Panel(v) => fill(v, |data| d.set_panel(data), ScreenId::Panel),
         View::Home(v) => fill(v, |data| d.set_home(data), ScreenId::Home),
         View::SetUp(v) => fill(v, |data| d.set_set_up(data), ScreenId::SetUpPieces),
         View::Rest(v) => fill(v, |data| d.set_rest(data), ScreenId::Rest),

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use shakmaty::{Chess, Color, Move};
 
+pub mod panel;
 pub mod polyglot;
 pub mod provisional;
 pub mod uci;
@@ -146,6 +147,10 @@ impl EngineError {
 
 /// A chess engine.
 pub trait Engine: Send {
+    fn open_panel(&mut self, _position: &Chess) -> Result<Box<dyn panel::Panel>, panel::Failure> {
+        Err(panel::Failure::Unsupported)
+    }
+
     /// The name shown to the player.
     fn name(&self) -> &str;
 
@@ -272,6 +277,10 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn idle(&mut self) -> Option<Duration> {
         (**self).idle()
+    }
+
+    fn open_panel(&mut self, position: &Chess) -> Result<Box<dyn panel::Panel>, panel::Failure> {
+        (**self).open_panel(position)
     }
 
     fn hurried_by(&mut self, hurry: &StopFlag) -> bool {

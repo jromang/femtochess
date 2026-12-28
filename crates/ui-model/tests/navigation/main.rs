@@ -123,6 +123,8 @@ const COMMANDS: &[Command] = {
         C::OpenWifi,
         C::OpenWeb,
         C::ToggleWeb,
+        C::OpenPanel,
+        C::Panel(femtochess_ui_model::PanelAction::Close),
         C::PickWebTheme(1),
         C::WebLevel(2, "none"),
         C::OpenComputers,
@@ -391,6 +393,7 @@ fn new_game_opens_on_its_own_screen() {
 /// The way back that a screen draws: its title's arrow, or its button. None at the root.
 fn way_back(view: &View) -> Option<Command> {
     Some(match view {
+        View::Panel(_) => Command::Panel(femtochess_ui_model::PanelAction::Close),
         View::Home(_)
         | View::Game(_)
         | View::EngineMove(_)

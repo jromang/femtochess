@@ -42,6 +42,7 @@ pub struct Policy<Id = u64> {
 }
 
 enum Request<Id> {
+    Panel(crate::panel::Request),
     /// A search, telling what it sees to the sender if there is one.
     Search(Box<Search<Id>>, Option<Sender<Info<Id>>>),
     Analyze(Box<Search<Id>>, usize, Box<dyn FnMut(Info<Id>) + Send>),
@@ -232,6 +233,12 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         }
     }
 
+    pub fn panel(&self, action: crate::panel::Action) -> Receiver<crate::panel::Response> {
+        let (reply, receive) = mpsc::channel();
+        self.ask(Request::Panel(crate::panel::Request { action, reply }));
+        receive
+    }
+
     /// Starts a search within `limits` (their stop flag is the worker's own), cancelling the
     /// previous one.
     pub fn search(&mut self, id: Id, position: Chess, history: Vec<Chess>, limits: Limits) {
@@ -399,8 +406,13 @@ fn serve<Id: Copy + Send + Sync>(
     inbox: &Receiver<Request<Id>>,
     replies: &Sender<Reply<Id>>,
 ) {
+    let mut panel = None;
     while let Some(request) = next_request(engine, inbox) {
+        if !matches!(request, Request::Panel(_)) {
+            panel = None;
+        }
         match request {
+            Request::Panel(manual) => manual.run(engine, &mut panel),
             Request::NewGame => engine.new_game(),
             Request::Analyze(search, lines, mut report_info) => {
                 let Search {

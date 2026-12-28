@@ -68,6 +68,7 @@ fn on_the_game(view: &View) -> Option<Vec<Command>> {
             commands
         }
         View::EngineMove(v) => v.undo.iter().map(|action| action.command).collect(),
+        View::Panel(_) => vec![C::Panel(femtochess_ui_model::PanelAction::Close)],
         View::FixBoard(_) | View::PhoneApp(_) => Vec::new(),
         View::Interrupted(v) => of_actions(&v.actions),
         View::Tutor(v) => of_actions(&v.actions),

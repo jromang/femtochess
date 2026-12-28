@@ -29,6 +29,7 @@ pub(super) fn snapshot() -> Reply {
         keyboard: None,
         invited: Some(true),
         broadcast: None,
+        panel: None,
         player: None,
         player_name: None,
         result: "*",

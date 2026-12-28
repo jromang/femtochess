@@ -36,6 +36,7 @@ mod more;
 mod navigation;
 mod new_game;
 mod online;
+mod panel;
 mod phone;
 mod players;
 mod preferences;
@@ -54,6 +55,8 @@ mod time;
 mod training;
 mod updates;
 mod view;
+pub use femtochess_engines::panel::Display as PanelDisplay;
+pub use panel::{PanelAction, PanelView};
 mod vintage;
 mod voice;
 mod wifi;
@@ -342,7 +345,13 @@ impl Ui {
             Of::Puzzle(command) => self.puzzle_command(command, &mut touch),
             Of::Opening(command) => self.opening_command(command, &mut touch),
             // The application's own.
-            Of::Host(HostCommand::SaveProfile | HostCommand::ToggleWeb | HostCommand::Wake) => {}
+            Of::Host(
+                HostCommand::SaveProfile
+                | HostCommand::ToggleWeb
+                | HostCommand::Wake
+                | HostCommand::OpenPanel
+                | HostCommand::Panel(_),
+            ) => {}
         }
         touch.applied
     }

@@ -24,6 +24,69 @@ use femtochess_ui_model::{Command, View, VintageItem, VintageTab};
 
 use crate::support::{Card, Device, HANG, Setup, SharedStore, locked};
 
+#[test]
+#[ignore = "needs the Primo ROM"]
+fn manual_panel_shares_a_key_and_restores_the_guided_position() {
+    use femtochess_ui_model::PanelAction;
+    use femtochess_web::api::{Answer, Command as Asked, PanelInput, Question, WebError};
+    let card = Card::new("manual-panel");
+    card.manual_machine("nprimo");
+    let mut device = Setup::on(&card).play();
+    device.new_game_against(Opponent::Vintage);
+    device.until(Device::players_turn);
+    assert_eq!(device.state().panel, Some(true));
+    assert_eq!(device.state_for(true).panel, None);
+    device.touch(Command::OpenMore);
+    assert!(
+        matches!(device.view(),View::Game(v) if v.menu.iter().any(|r|r.command==Command::OpenPanel)),
+        "{:?}",
+        device.view()
+    );
+    device.touch(Command::OpenPanel);
+    assert!(device.session().suspended());
+    device.until_told(|d| matches!(d.view(),View::Panel(v) if v.display.is_some()));
+    let read = |d: &mut Device| {
+        let Ok(Answer::Panel(Some(state))) = d.ask(Question::Panel) else {
+            panic!("missing manual controls")
+        };
+        state
+    };
+    let ticket = read(&mut device).ticket;
+    let press = Asked::Panel {
+        ticket,
+        input: PanelInput::Down(0),
+    };
+    device.touch(Command::Panel(PanelAction::Down(2)));
+    assert!(matches!(
+        device.order(press.clone()),
+        Err(WebError::BoardBusy)
+    ));
+    assert_eq!(read(&mut device).held, Some(2));
+    device.pass(Duration::ZERO);
+    device.touch(Command::Panel(PanelAction::Up));
+    assert!(matches!(device.order(press), Err(WebError::StaleGame)));
+    device.until_told(|d| matches!(d.view(),View::Panel(v) if v.held.is_none()));
+    let ticket = read(&mut device).ticket;
+    device
+        .order(Asked::Panel {
+            ticket,
+            input: PanelInput::Down(0),
+        })
+        .expect("paired press");
+    device.touch(Command::Panel(PanelAction::Up));
+    assert_eq!(read(&mut device).held, Some(0));
+    device.pass(Duration::from_secs(5));
+    assert_eq!(read(&mut device).held, None);
+    device.play("e2e4");
+    device.pass(Duration::from_millis(500));
+    device.touch(Command::Panel(PanelAction::Close));
+    assert!(!device.session().suspended());
+    assert_eq!(device.plies(), 0);
+    device.show(&Board::new());
+    device.until(Device::players_turn);
+    assert_eq!(device.plies(), 0);
+}
+
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
 #[ignore = "needs the ROMs"]

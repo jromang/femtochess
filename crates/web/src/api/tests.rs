@@ -6,6 +6,18 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn a_panel_key_fits_the_command_depth_limit() {
+    let request=read::<CommandRequest>(br#"{"game":{"id":2,"ply":0,"fen":"start"},"command":{"panel":{"ticket":3,"input":{"down":1}}}}"#).expect("a single key");
+    assert!(matches!(
+        request.command,
+        Command::Panel {
+            ticket: 3,
+            input: PanelInput::Down(1)
+        }
+    ));
+}
+
+#[test]
 fn a_request_goes_no_deeper_than_its_types() {
     for shallow in [
         r#""undo""#,

@@ -10,6 +10,7 @@ use femtochess_core::board::Orientation;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::Board;
 use femtochess_platform::{AudioOut, AudioSource, ThreadClass, Threads};
+use femtochess_web::api::{Command, Reply};
 
 use crate::support::{Card, Cast, Device, HANG, Setup, locked};
 
@@ -80,7 +81,30 @@ impl Threads for LateVoice {
 #[test]
 #[ignore = "needs the fetched data"]
 fn the_engines_move_is_heard_its_cue_then_the_voice() {
-    let card = Card::new("heard");
+    hear_move(Route::Board);
+}
+
+enum Route {
+    Board,
+    Phone,
+    Returned,
+    Disconnected,
+}
+
+#[test]
+#[ignore = "needs the fetched data"]
+fn the_phone_takes_only_move_speech_until_it_stops_or_disconnects() {
+    for route in [Route::Phone, Route::Returned, Route::Disconnected] {
+        hear_move(route);
+    }
+}
+
+fn hear_move(route: Route) {
+    let card = Card::new(if matches!(route, Route::Board) {
+        "heard"
+    } else {
+        "heard-phone"
+    });
     card.add_engines();
     let voices = femtochess_test_support::data(voice::DIR);
     for entry in std::fs::read_dir(voices).expect("the voices") {
@@ -104,6 +128,14 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         ended,
     }));
     let mut device = setup.start();
+    if !matches!(route, Route::Board) {
+        assert_eq!(device.order(Command::TakeSpeech), Ok(Reply::Done));
+        match route {
+            Route::Disconnected => device.pass(std::time::Duration::from_secs(6)),
+            Route::Returned => assert_eq!(device.order(Command::ReturnSpeech), Ok(Reply::Done)),
+            _ => {}
+        }
+    }
     let mut source = locked(&given)
         .take()
         .expect("the loudspeaker plays the application's sounds");
@@ -127,7 +159,9 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
     let mut pack = Pack::open(file, &index).expect("the voice");
     let ids = voice::move_clips(device.session().game().current(), m);
     let said = pack.sentence(&ids, RATE).expect("read");
-    expected.extend(said.expect("said"));
+    if !matches!(route, Route::Phone) {
+        expected.extend(said.expect("said"));
+    }
     // Its thread ends once the application is gone, everything it was asked said.
     say.send(()).expect("the voice's thread waits");
     drop(device);

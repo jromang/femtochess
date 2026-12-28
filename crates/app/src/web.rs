@@ -25,6 +25,7 @@ use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError}
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
 
 use crate::activity::Activity;
+use crate::players::Change::{Add, Rename, Select};
 use crate::{App, engines, rom_cache};
 
 /// The longest game that a browser may hand over, in half-moves.
@@ -32,6 +33,8 @@ const LONGEST_LINE: usize = 512;
 
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
+    /// Renewed only while the paired tab can hear local play.
+    phone_until: Option<std::time::Duration>,
     duel: duel::Service,
     input: keyboard::Input,
     server: Option<Server>,
@@ -45,6 +48,7 @@ pub(super) struct Companion {
 impl Companion {
     pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
+            phone_until: None,
             duel: duel::Service::default(),
             input: keyboard::Input::Board,
             server: None,
@@ -102,7 +106,25 @@ pub(super) fn variation(fen: &str, moves: &str) -> Result<Game, WebError> {
 }
 
 impl App {
+    pub(super) fn phone_speaks(&self) -> bool {
+        self.web.phone_until.is_some_and(|until| self.now() < until)
+            && !self.session.remote()
+            && !self.session.browser_opponent()
+    }
+
+    fn take_speech(&mut self) -> Outcome {
+        self.not_online()?;
+        self.web.phone_until = Some(self.now().saturating_add(std::time::Duration::from_secs(5)));
+        Ok(Reply::Done)
+    }
+
+    fn return_speech(&mut self) -> Reply {
+        self.web.phone_until = None;
+        Reply::Done
+    }
+
     pub(super) fn toggle_web(&mut self) {
+        self.web.phone_until = None;
         self.board.end_test();
         if self.web.server.take().is_some() {
             self.stop_keyboard();
@@ -150,6 +172,9 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
+        if self.web.phone_until.is_some() && !self.phone_speaks() {
+            self.web.phone_until = None;
+        }
         self.poll_duel();
         self.follow_keyboard();
         let Some(server) = self.web.server.as_ref() else {
@@ -200,7 +225,7 @@ impl App {
                     if game.id != self.session.game_id() {
                         return Err(WebError::StaleGame);
                     }
-                } else {
+                } else if !matches!(*command, api::Command::ReturnSpeech) {
                     self.may_command(&game)?;
                     if self.session.browser_opponent()
                         && !matches!(*command, api::Command::EndInvitation)
@@ -360,6 +385,7 @@ impl App {
     /// Does a command, for the game as it is: [`App::may_command`] said so.
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
+        let mut player = |current: String, change| self.change_player(&current, change);
         let touch = match command {
             Asked::VintageTurn(turn) => return self.vintage_turn(turn),
             Asked::VintageStatus { ticket } => return self.vintage_status(ticket),
@@ -374,16 +400,12 @@ impl App {
             Asked::Invite { white } => return self.invite_player(white),
             Asked::EndInvitation => return self.end_invitation(),
             Asked::UseBoard => return self.use_board(),
+            Asked::TakeSpeech => return self.take_speech(),
+            Asked::ReturnSpeech => return Ok(self.return_speech()),
             Asked::EnterMove { notation } => return self.enter_move(&notation),
-            Asked::SelectPlayer { current, key } => {
-                return self.change_player(&current, crate::players::Change::Select(key));
-            }
-            Asked::AddPlayer { current, name } => {
-                return self.change_player(&current, crate::players::Change::Add(name));
-            }
-            Asked::RenamePlayer { current, name } => {
-                return self.change_player(&current, crate::players::Change::Rename(name));
-            }
+            Asked::SelectPlayer { current, key } => return player(current, Select(key)),
+            Asked::AddPlayer { current, name } => return player(current, Add(name)),
+            Asked::RenamePlayer { current, name } => return player(current, Rename(name)),
             Asked::Undo => self.is_running().map(|()| Command::Undo),
             Asked::SwitchSides => self.switch_sides(),
             Asked::MoveNow => self.move_now(),

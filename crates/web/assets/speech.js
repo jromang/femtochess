@@ -1,5 +1,7 @@
+import { command } from "./api.js";
 import { button, checkbox, node, notice, wrap } from "./dom.js";
 import { locale, t } from "./locale.js";
+import { store } from "./store.js";
 
 /** @import { State } from "./api-types.d.ts" */
 /** @import { MessageId } from "./locale.js" */
@@ -10,6 +12,58 @@ let volume = 0.8;
 let generation = 0;
 /** @type {HTMLInputElement | undefined} */
 let control;
+/** @type {HTMLInputElement | undefined} */
+let exclusive;
+/** The board keeps speaking until a local sample has actually finished.
+ * @type {"board" | "checking" | "phone"} */
+let output = "board";
+/** @type {number | undefined} */
+let renewAt;
+let sending = false;
+
+function refresh() {
+  if (!exclusive) return;
+  exclusive.checked = output !== "board";
+  exclusive.disabled = !enabled || volume === 0;
+}
+
+function release() {
+  const taken = output === "phone";
+  output = "board";
+  renewAt = undefined;
+  refresh();
+  // When the link is already gone the board falls back on its own timer.
+  if (taken && !sending && store.state) {
+    command("returnSpeech").catch((error) => console.warn(error));
+  }
+}
+
+/** Renew only on fresh positions. A suspended tab cannot silence the board indefinitely.
+ * @param {State} state */
+async function renew(state) {
+  if (output !== "phone" || sending || (renewAt !== undefined && performance.now() < renewAt))
+    return;
+  if (document.hidden || state.guest || state.online || state.invited !== undefined)
+    return release();
+  sending = true;
+  const { id, ply, fen } = state;
+  try {
+    await command("takeSpeech", { id, ply, fen });
+    renewAt = performance.now() + 2000;
+    if (output !== "phone") await command("returnSpeech", { id, ply, fen });
+  } catch (error) {
+    console.warn(error);
+    output = "board";
+    refresh();
+    notice(t("speech-handover-failed"));
+  } finally {
+    sending = false;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && output !== "board") silence();
+});
 
 /** @type {Record<string, MessageId>} */
 const pieces = {
@@ -46,10 +100,11 @@ export function silence() {
   if (control) control.checked = false;
   if (enabled) window.speechSynthesis?.cancel();
   enabled = false;
+  release();
 }
 
-/** @param {string} text */
-function say(text) {
+/** @param {string} text @param {()=>void} [finished] */
+function say(text, finished) {
   if (!text) return;
   const synth = window.speechSynthesis;
   const voice = synth
@@ -65,6 +120,9 @@ function say(text) {
   message.voice = voice;
   message.lang = voice.lang;
   message.volume = volume;
+  message.onend = () => {
+    if (current === generation) finished?.();
+  };
   message.onerror = () => {
     if (generation !== current) return;
     silence();
@@ -87,6 +145,7 @@ function say(text) {
 export function announce(previous, state) {
   if (!enabled) return;
   if (state.guest || state.online) return silence();
+  if (output === "phone") renew(state);
   if (!previous || previous.id !== state.id || state.ply < previous.ply) return;
   const words = [];
   if (state.ply === previous.ply + 1 && state.last && previous.pending !== state.last)
@@ -101,11 +160,24 @@ export function phoneAudio() {
   window.speechSynthesis?.getVoices();
   const toggle = checkbox(t("speech-enable"));
   control = toggle;
+  const handover = checkbox(t("speech-handover"));
+  exclusive = handover;
+  refresh();
+  handover.onchange = () => {
+    if (!handover.checked) return release();
+    output = "checking";
+    say(phrase("Nf3"), () => {
+      if (output !== "checking" || !store.state) return;
+      output = "phone";
+      renew(store.state);
+    });
+  };
   toggle.checked = enabled;
   toggle.onchange = () => {
     if (!toggle.checked) return silence();
     enabled = true;
     preview();
+    refresh();
   };
   function preview() {
     say(phrase("Nf3"));
@@ -118,12 +190,15 @@ export function phoneAudio() {
   slider.value = String(volume * 100);
   slider.oninput = () => {
     volume = slider.valueAsNumber / 100;
+    if (volume === 0) release();
+    refresh();
   };
   return wrap(
     "article",
     "",
     node("h3", t("speech-phone")),
     wrap("label", "", toggle, t("speech-enable")),
+    wrap("label", "", handover, t("speech-handover")),
     wrap("label", "", t("speech-volume"), slider),
     button(t("speech-preview"), preview),
     node("small", t("speech-local")),

@@ -349,6 +349,9 @@ export class Device {
     const { settings, state } = this;
     const { profiles } = settings;
     switch (command.op) {
+      case "takeSpeech":
+      case "returnSpeech":
+        return;
       case "saveProfile":
       case "deleteProfile": {
         const { op, name, replaces, profile } = command;

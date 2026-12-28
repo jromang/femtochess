@@ -53,6 +53,26 @@ test("a local preview and one announcement per move, including a pending reply",
   assert.equal(messages.length, 5);
 });
 
+test("the board keeps its voice until a local preview ends and takes it back at zero volume", async (t) => {
+  const { page, messages } = await paired(t);
+  const calls = () => page.device.log.filter((name) => name.endsWith("Speech"));
+  await page.fill("{speech-handover}", true);
+  assert.deepEqual(calls(), []);
+  messages.at(-1).onend();
+  await page.settle();
+  assert.deepEqual(calls(), ["takeSpeech"]);
+  page.device.push();
+  await page.settle();
+  assert.equal(calls().length, 1);
+  await page.advance(2500);
+  page.device.push();
+  await page.settle();
+  assert.equal(calls().length, 2);
+  await page.fill("{speech-volume}", "0");
+  assert.equal(calls().at(-1), "returnSpeech");
+  assert.equal(page.field("{speech-handover}").checked, false);
+});
+
 test("a remote voice never receives a move", async (t) => {
   const { page, messages } = await paired(t, false);
   page.says("#notice", "{speech-unavailable}");

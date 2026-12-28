@@ -12,6 +12,11 @@ use log::{info, warn};
 
 use crate::{OpenSpeaker, Overrides};
 
+pub(super) enum MoveVoice {
+    Speaker(Speak),
+    Phone,
+}
+
 /// The voice wanted.
 #[derive(Debug)]
 pub(crate) enum VoiceChoice {
@@ -115,7 +120,7 @@ impl Sound {
 
     /// Plays the announcement's cue, then says a move or the end; the player's own moves too with
     /// `speak`.
-    pub(crate) fn announce(&mut self, announcement: &Announcement, speak: Speak) {
+    pub(super) fn announce(&mut self, announcement: &Announcement, speak: MoveVoice) {
         if let Some(cue) = cue_for(announcement, self.level) {
             self.play(cue);
         }
@@ -123,8 +128,12 @@ impl Sound {
             return;
         }
         let ids = match announcement {
-            Announcement::EngineMove(played) => voice::move_clips(&played.before, played.m),
-            Announcement::Moved(played) if !played.by_engine && speak == Speak::Both => {
+            Announcement::EngineMove(played) if matches!(speak, MoveVoice::Speaker(_)) => {
+                voice::move_clips(&played.before, played.m)
+            }
+            Announcement::Moved(played)
+                if !played.by_engine && matches!(speak, MoveVoice::Speaker(Speak::Both)) =>
+            {
                 voice::move_clips(&played.before, played.m)
             }
             Announcement::GameOver(end) => voice::end_clips(*end),

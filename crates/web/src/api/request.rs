@@ -111,6 +111,8 @@ pub enum Command {
     StopBroadcast,
     UseKeyboard,
     UseBoard,
+    TakeSpeech,
+    ReturnSpeech,
     EnterMove {
         notation: String,
     },

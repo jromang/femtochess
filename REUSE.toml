@@ -91,6 +91,7 @@ path = [
     "crates/web/assets/theme.css",
     "crates/web/assets/training.js",
     "crates/web/assets/variations.js",
+    "crates/web/assets/voice.js",
     "crates/web/assets/locale/**",
     "crates/web/assets/views/**",
     "crates/web/locales/**",

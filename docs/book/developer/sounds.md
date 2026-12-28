@@ -28,7 +28,8 @@ is done on the device:
 | The thread that understands | `crates/app/src/hearing.rs` |
 | What is done of it, and the screens | `crates/ui-model/src/spoken.rs` |
 
-A small network for each language, `voice-commands/fr.bin` on the card (about 410 KB), tells which
+A small network for each language, `voice-commands/fr.bin` on the card (about 410 KB, from
+[jromanghf/femtochess-voice-commands](https://huggingface.co/jromanghf/femtochess-voice-commands)), tells which
 words were said, every 30 ms. The answer is then the likeliest of the phrases possible: the ways to say
 each legal move, and the orders. Two moves that are close are asked about; a phrase no likelier than
 silence is not understood. The words come from `tools/installer/voice/lines.json`, which the recording

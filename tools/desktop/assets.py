@@ -17,6 +17,7 @@ ITEMS = (
     "voice-en",
     "voice-fr",
     "voice-de",
+    "commands",
 )
 
 

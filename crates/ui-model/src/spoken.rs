@@ -575,7 +575,7 @@ impl Ui {
         }
         let why = self
             .missing(Part::Microphone)
-            .or_else(|| (!self.speaks_theirs()).then(|| text::voice_commands_not_yet(lang)));
+            .or_else(|| (!self.speaks_theirs()).then(|| text::voice_commands_missing(lang)));
         let value = match self.prefs.voice_commands {
             VoiceCommands::Off => text::voice_commands_off(lang),
             VoiceCommands::Touch => text::touch_to_speak(lang),

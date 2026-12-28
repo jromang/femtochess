@@ -6,7 +6,7 @@ use super::{Language, message};
 texts! {
     voice_commands = "voice-commands";
     /// Their row, greyed: the card has no network of the language.
-    voice_commands_not_yet = "voice-commands-not-yet";
+    voice_commands_missing = "voice-commands-missing";
     touch_to_speak = "touch-to-speak";
     touch_to_speak_about = "touch-to-speak-about";
     after_femto = "after-femto";

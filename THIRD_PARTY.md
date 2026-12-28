@@ -136,6 +136,7 @@ What the installer and the updates put on the card is pinned, file by file, in
 | Maia-3's weights | CSSLab, University of Toronto: [UofTCSSLab/Maia3-5M](https://huggingface.co/UofTCSSLab/Maia3-5M), converted | As published by the authors: the model's page refers to the code's repository, which is under the AGPL-3.0 |
 | Gaia's network | [jromang/gaiachess](https://github.com/jromang/gaiachess) | GPL-3.0-or-later |
 | Voices (`tools/voices` makes them into packs) | PicoChess at `827653a1`, recorded by its contributors: Alan Cooper, Christina ten Thij-Mucciaccio, Jan-Niclas Hartl, Luigi Vogliobene, Santiago Torres, DirkJan Dekker and others | As distributed by PicoChess |
+| Voice commands' networks (`tools/voice-commands` trains them) | FemtoChess: [jromanghf/femtochess-voice-commands](https://huggingface.co/jromanghf/femtochess-voice-commands), trained on synthetic voices, on the [Multilingual Spoken Words Corpus](https://huggingface.co/datasets/MLCommons/ml_spoken_words) (MLCommons) and on [FLEURS](https://huggingface.co/datasets/google/fleurs) (Google), both CC BY 4.0 | CC-BY-4.0 |
 | Opening books | PicoChess, release v4.2.0 | As distributed by PicoChess |
 | Opening names | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | CC0-1.0 |
 | Puzzles, and the games of the opening tree | [Lichess's open database](https://database.lichess.org) | CC0-1.0 |

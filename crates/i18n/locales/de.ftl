@@ -913,7 +913,7 @@ month-short-december = Dez.
 ## The voice commands: what the player says, at a touch of the microphone, and their settings
 
 voice-commands = Sprachbefehle
-voice-commands-not-yet = Noch nicht in dieser Sprache
+voice-commands-missing = Dateien fehlen auf der Karte
 touch-to-speak = Tippen und sprechen
 touch-to-speak-about = Hört nach jedem Tippen zu
 after-femto = Nach „Femto“

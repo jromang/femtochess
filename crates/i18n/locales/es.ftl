@@ -922,7 +922,7 @@ month-short-december = dic
 ## The voice commands: what the player says, at a touch of the microphone, and their settings
 
 voice-commands = Órdenes de voz
-voice-commands-not-yet = Aún no en este idioma
+voice-commands-missing = Faltan los archivos en la tarjeta
 touch-to-speak = Tocar para hablar
 touch-to-speak-about = El micrófono se abre a cada toque
 after-femto = Después de «Femto»

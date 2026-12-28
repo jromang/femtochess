@@ -14,7 +14,8 @@ SET_UP_POSITION = (241, 341)  # Set up the pieces: "Set up a position"
 SETUP_START = (366, 426)  # Set up a position: Start
 BAR_HINT = (54, 438)  # a game's bar: Hint, its first button
 BAR_NEW_GAME = (291, 438)  # and New game, its third
-STRONG = (266, 122)  # New game: Strong
+GAIA = (173, 122)  # Second of the four opponent tabs.
+WHITE = (57, 341)  # The scripted e3 and king moves require White.
 TUTOR_TAKE_BACK = (119, 422)  # the tutor's screen: Take back (its "Undo")
 # The tutor's mock-up's Ruy Lopez, White to play its fifth move.
 RUY = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5"
@@ -122,12 +123,13 @@ class TutorGame(Player):
             self.to("hinting")
         elif self.step == "after-hint":
             # The pieces at the start (a new game against Maia, from the board), then New game,
-            # Strong and Start on the screen: a game against Gaia.
+            # Gaia, White and Start on the screen.
             self.board("start")
             self.position_at = time.monotonic()
             self.later(5000, "New game", lambda: self.tap(BAR_NEW_GAME, "New game"))
-            self.later(7500, "Strong", lambda: self.tap(STRONG, "Strong"))
-            self.later(10000, "Start", lambda: self.tap(START, "Start"))
+            self.later(7500, "Gaia", lambda: self.tap(GAIA, "Gaia"))
+            self.later(10000, "White", lambda: self.tap(WHITE, "White"))
+            self.later(12500, "Start", lambda: self.tap(START, "Start"))
             self.to("to-gaia")
         elif self.step == "gaia":
             if self.gaia_moves:

@@ -1,5 +1,8 @@
 # One indexed Zstandard archive for the translations
 
+See [the production measurements](production.md) for the linked archive.
+The experiments below describe the prototype at the study revision `1067ac8e`.
+
 These measurements use the six complete Fluent files at `3d89bc4961da`. They
 preserve comments, layout, message identifiers, variables and all UTF-8 bytes.
 Desktop-only strings are already excluded by the firmware build.

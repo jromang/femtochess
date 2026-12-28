@@ -1,10 +1,10 @@
 //! Compresses the page's files and writes the table that `src/assets.rs` serves: every file of
 //! `assets/`, and those of the installer that the page shares.
 
-use flate2::{Compression, write::GzEncoder};
+use flate2::read::GzDecoder;
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{Error, Result, Write as _};
+use std::io::{Error, Read as _, Result};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
@@ -26,9 +26,23 @@ fn main() -> Result<()> {
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or_else(|| Error::other("no OUT_DIR"))?);
     let mut table = String::from("[\n");
     for (i, (served, path)) in files.iter().enumerate() {
-        let mut gz = GzEncoder::new(Vec::new(), Compression::best());
-        gz.write_all(&fs::read(path)?)?;
-        let body = gz.finish()?;
+        let source = fs::read(path)?;
+        let mut body = Vec::new();
+        zopfli::compress(
+            zopfli::Options::default(),
+            zopfli::Format::Gzip,
+            &source[..],
+            &mut body,
+        )?;
+        // The firmware serves these bytes straight from flash.
+        let mut decoded = Vec::with_capacity(source.len());
+        GzDecoder::new(&body[..]).read_to_end(&mut decoded)?;
+        if decoded != source {
+            return Err(Error::other(format!(
+                "gzip mismatch for {}",
+                path.display()
+            )));
+        }
         fs::write(out.join(format!("{i}.gz")), &body)?;
         let mut hash = DefaultHasher::new();
         body.hash(&mut hash);

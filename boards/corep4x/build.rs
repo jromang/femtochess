@@ -69,6 +69,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(packed_assets)");
     println!("cargo:rustc-check-cfg=cfg(esp_idf_cache_l2_cache_256kb)");
     println!("cargo:rerun-if-changed=pack.py");
+    println!("cargo:rerun-if-changed=../../crates/i18n/locales");
     idf.output();
     // The interface's thread restarts the board when it hangs (src/ffi/watchdog.rs).
     assert!(
@@ -96,9 +97,6 @@ fn main() {
             .expect("pack.py is beside build.rs");
         let gcc = std::mem::replace(&mut link.args[index], wrapper.display().to_string());
         link.args.push(format!("--femto-gcc={gcc}"));
-        if cfg!(feature = "assets-zstd") {
-            link.args.push("--femto-zstd".into());
-        }
     }
     link.output();
 }

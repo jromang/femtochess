@@ -1,5 +1,9 @@
 # CoreP4X firmware size, 28 December 2026
 
+For the integrated release and its memory cost, see the
+[production measurements for #371](production.md). The study below
+describes the earlier baseline and prototypes.
+
 At `3d89bc4961da` (0.3.0), the standard release application takes
 **14,531,344 of 16,646,144 bytes** in the factory partition (87.30%).
 That leaves 2,114,800 bytes (2.02 MiB). The full installation image also
@@ -205,6 +209,7 @@ of that work.
 
 ## Reproduce the inventory
 
+Use the study revision `1067ac8e` for the two historical configurations.
 From `boards/corep4x`, with GNU binutils, espflash and zstd on PATH.
 Run the following twice, adding `--features assets-zstd` to the build
 command on the second pass. Keep the first report before rebuilding.

@@ -74,8 +74,6 @@ stack-report = []
 # Development build. Run the full on-device campaign before starting the game.
 board-bench = ["femtochess-retro/board-bench", "dep:femtochess-engines", "dep:shakmaty"]
 bench-waits = ["board-bench", "femtochess-retro/bench-waits"]
-# Compare Zstandard with the default DEFLATE payload on the same board.
-assets-zstd = ["dep:ruzstd"]
 # A test sound at the boot (an A, 440 Hz, 600 ms: src/audio.rs), to check the loudspeaker; off by
 # default, so that a normal boot is silent.
 test-sound = []
@@ -102,9 +100,7 @@ workspace = true
 
 [dependencies]
 femtochess-engines = { path = "../../crates/engines", optional = true }
-miniz_oxide = "0.9"
-crc32fast = "1"
-ruzstd = { version = "0.9", optional = true }
+femtochess-i18n = { path = "../../crates/i18n" }
 femtochess-retro = { path = "../../crates/retro", features = ["m68k-p4", "h8-jit", "avr-jit", "sparc-jit", "arm-jit"] }
 log = "0.4"
 esp-idf-svc = "0.54.2"

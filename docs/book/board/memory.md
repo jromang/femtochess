@@ -81,7 +81,8 @@ ESP-IDF memory protection remains enabled. See the [physical board results](http
 for timings.
 
 **Current release budget.** The [restored resources](#compressed-resources)
-occupy 6.03 MiB of PSRAM. Gaia uses a 2 MiB transposition table on the board. The JIT
+occupy 6.03 MiB of reserved PSRAM for the rasters and tables, plus 615 KiB
+on the heap for the six Fluent sources. Gaia uses a 2 MiB transposition table on the board. The JIT
 reserves another 2 MiB. The desktop simulator keeps 8 MiB. In the JIT tutor test, an 8 MiB table required
 8.25 MiB contiguous while the largest available block was 6.75 MiB.
 The smaller tables leave space for both engines and the same allocation
@@ -250,9 +251,9 @@ block …`, before Rust's abort.
 
 ## Compressed resources
 
-Release builds use DEFLATE by default. To compare Zstandard, install the
-`zstd` command and add `--features assets-zstd`. Both variants retain all six
-fonts and the full character set. Debug builds skip packing.
+Release builds store a seekable Zstandard archive in flash. The host
+compresses at level 22 with explicit window limits. Debug builds
+skip packing. Both retain all six fonts and the full character set.
 
 [pack.py](https://github.com/jromang/femtochess/blob/main/boards/corep4x/pack.py) runs through ldproxy using the project's ESP-IDF GCC.
 A first link collects only the SDF byte arrays and five integer tables
@@ -263,16 +264,29 @@ sizes. A second link gives the arrays the same addresses in a PSRAM
 `NOLOAD` section and stores the compressed stream in flash. All pointers
 and instructions still use ordinary linker relocations.
 
-On boot [assets.rs](https://github.com/jromang/femtochess/blob/main/boards/corep4x/src/assets.rs) inflates directly into the reserved
-6,325,504 bytes of PSRAM, reverses the filter and checks a CRC32 over
-the 6,325,480 data bytes before any consumer runs. The tables stay in
+At boot [assets.rs](https://github.com/jromang/femtochess/blob/main/boards/corep4x/src/assets.rs)
+runs on the second core while the drivers start. It checks the seek table
+against the linker bounds, reads the header and restores the filtered
+data directly into the PSRAM reservation with a 512 KiB window.
+It reverses the filter and checks the CRC32 over all restored glyphs,
+alignment bytes and tables before any consumer runs. The tables stay in
 non-executable memory after the JIT arena. IDF excludes both
 from the heap. The build-local PMP configuration counts the heap from
 the end of this reservation. The linker fails if a new dependency changes
 a checked layout. Review the script when changing Slint, Rust or ESP-IDF.
 
+The other frames have a 128 KiB window limit. Each frame has a checksum.
+The third frame is a formatted dictionary whose content is the English
+Fluent file. The header lists the language codes in frame order.
+The task restores each translation using that dictionary, checks UTF-8
+and publishes all six sources at once. This spends the size of the
+unused languages in PSRAM to keep decompression and its scratch space
+out of gameplay, language changes and concurrent Web requests.
+The first request for a language moves its string into Fluent. The bundle
+and source accessor share that resource, including for English fallback.
+
 Run `python3 -B -m unittest test_pack` in `boards/corep4x` for the codec fixtures. From
 the repository root, `python3 tools/esp-emu/run.py --scenario tutor --no-radio`
-exercises Maia and Gaia together. Add `--assets-zstd` to change codec. After the CRC passes, the
+exercises Maia and Gaia together. After the checks pass, the
 application logs the compressed and restored sizes, elapsed time and heap
 watermarks.

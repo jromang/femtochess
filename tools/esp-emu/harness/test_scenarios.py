@@ -91,6 +91,22 @@ def test_the_game_takes_its_second_move_back_then_ends(clock: Clock) -> None:
     assert player.finished().passed
 
 
+def test_tutor_selects_the_second_opponent_and_plays_white(
+    clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    taps: list[tuple[int, int]] = []
+    player, _ = play(TutorGame)
+    monkeypatch.setattr(player, "tap", lambda xy, what: taps.append(xy))
+    player.to("after-hint")
+    player.line("game: d6 (d7d6) on the board, by the engine")
+    wait(player, clock, 13)
+    # Hit regions in the reference image screens/en/new-game-gaia.png.
+    _, opponent, colour, start = taps
+    assert 124 < opponent[0] < 222 and 80 < opponent[1] < 160
+    assert 16 < colour[0] < 96 and 300 < colour[1] < 380
+    assert start[1] > 392
+
+
 def test_a_step_that_never_comes_ends_the_run_as_failed(clock: Clock) -> None:
     player, _ = play(TutorGame)
     wait(player, clock, 5000)

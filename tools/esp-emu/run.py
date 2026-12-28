@@ -7,7 +7,6 @@
                        [--scenario tutor|game|short|crash|ethernet|update|release] [--release DIR]
                        [--no-int8]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
-                       [--assets-zstd]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -32,7 +31,7 @@ the board as they are announced:
   screen (Home's "or set up the pieces", "Set up a position", Start; the log counts its moves
   from 1); once the judge (Gaia beside Maia) sees the position to depth 10, Bb5??, Maia's answer
   left off the board, the tutor's screen, Take back and the board set back; O-O, its players'
-  share; a hint (Gaia beside Maia, Maia never read again), played; then New game, Strong, Start: a
+  share; a hint (Gaia beside Maia, Maia never read again), played; then New game, Gaia, White, Start: a
   game against Gaia with the tutor's own Maia beside it for the shares, 1. e3, 2. Ke2 and 3. Ke1
   (out of the opening tree), each once the judge sees the position to depth 10, and 3. Ke1, whose
   share is Maia's, once the tutor's Maia is built too (or after five minutes); the result declared
@@ -100,7 +99,8 @@ checked at the boot, Maia's passes, Gaia's evaluations and searches after the br
 with `--test-sound`, with the test sound (an A at the boot), whose pitch is measured; with
 `--no-int8`, the card holds Maia's f32 file only, which the firmware quantizes while it reads it.
 
-Needs: esp-emu 1.6.0 (`--esp-emu`, `$ESP_EMU`, or on the PATH; `install-esp-emu.sh` installs it),
+Needs the board's build environment (including the firmware Python group, boards/corep4x/README.md),
+esp-emu 1.6.0 (`--esp-emu`, `$ESP_EMU`, or on the PATH; `install-esp-emu.sh` installs it),
 Espressif's esp-emulator repository at v1.6.0 for its co-simulation tools (`--emu-tools`, cloned
 into the cache otherwise), the firmware's toolchain (`boards/corep4x/README.md`), Rust's
 wasm32-unknown-unknown target, mtools and mkfs.vfat, and uv (for Bumble). Every cargo build is

@@ -5,7 +5,11 @@ github.com/espressif/esp-emulator, v1.6.0): the release build's merged image, RO
 included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 for the radio.
 `tools/esp-emu/run.py` runs it headless, plays the user, and sums the [bring-up checklist](bring-up.md) up.
 
+From the repository root, with the [firmware build tools](https://github.com/jromang/femtochess/blob/main/boards/corep4x/README.md#building):
+
 ```sh
+uv sync --locked --only-group firmware --python 3.12
+. .venv/bin/activate
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0, checked against its hash, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
@@ -74,7 +78,7 @@ script reads to play the engine's moves on the e-board and to know when to move 
 | 11. SD card | passes: SPI, CS 50, detected, mounted | `--sd card.img,cs=50` | the card's speed (#48), a real card |
 | 12. Clock | passes: the system's time set from it | `corep4x-chips`'s clock, from the PC's time | the chip, its backup supply |
 | 13, 15. LCD, backlight | passes: the DSI bus, the DPI panel, the first frame shown | `frames.py`: the frames as the firmware draws them | the panel lit (its initialisation sequence is sent, not obeyed), the pixel clock, underruns |
-| 14. Touch | passes: its interrupt works; taps reach the screen (Play, Start; in the tutor's run Home's set-up, Set up a position, Start, Take back, Hint, New game, Strong) | `cst3530` | the real controller's report format and coordinates |
+| 14. Touch | passes: its interrupt works; taps reach the screen (Play, Start; in the tutor's run Home's set-up, Set up a position, Start, Take back, Hint, New game, Gaia, White) | `cst3530` | the real controller's report format and coordinates |
 | 16. USB host | starts, but no device can be attached (USB-OTG is a device only) | the `emu` feature's UART1 | the USB host driver and the e-boards on it (#47) |
 | 17. Sound | passes: ES8311, I2S 0 at 24 kHz; the cues and Maia's moves said, recorded (`--i2s-wav`) | `corep4x-chips`'s ES8311 identity | the codec's analog side, the amplifier, the loudspeaker |
 | 18. C6, Wi-Fi | passes: the link up 1.8 s after the reset, 2.13.1 on both sides, a scan; Improv on the USB console joins the emulator's network, DHCP, SNTP sets the clock, HTTPS 200 with the certificate bundle, mDNS | a second esp-emu with ESP-Hosted's slave (`--hosted`, `--hosted-reset-gpio 42`), its access point and user-mode network | the module's own firmware (#50), the antenna, real networks |

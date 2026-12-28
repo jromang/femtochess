@@ -96,7 +96,6 @@ def features(args: argparse.Namespace) -> str:
     return ",".join(
         ["emu"]
         + (["emu-ethernet"] if args.scenario == "ethernet" and not args.no_radio else [])
-        + (["assets-zstd"] if args.assets_zstd else [])
         + (["pie-check"] if args.pie_check else [])
         + (["test-sound"] if args.test_sound else [])
     )

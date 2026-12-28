@@ -834,7 +834,7 @@ month-short-december = dec
 ## The voice commands: what the player says, at a touch of the microphone, and their settings
 
 voice-commands = Spraakopdrachten
-voice-commands-not-yet = Nog niet in deze taal
+voice-commands-missing = Bestanden staan niet op de kaart
 touch-to-speak = Tikken en spreken
 touch-to-speak-about = De microfoon luistert na elke tik
 after-femto = Na ‘Femto’

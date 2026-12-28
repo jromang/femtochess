@@ -67,8 +67,10 @@ tempfile = "3"
 femtochess-random.workspace = true
 femtochess-engines.workspace = true
 femtochess-gaia.workspace = true
+femtochess-i18n.workspace = true
 femtochess-maia3.workspace = true
 femtochess-puzzles.workspace = true
+femtochess-voice-commands.workspace = true
 
 [lints]
 workspace = true

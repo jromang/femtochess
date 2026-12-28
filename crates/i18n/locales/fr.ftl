@@ -851,7 +851,7 @@ month-short-december = déc.
 ## The voice commands: what the player says, at a touch of the microphone, and their settings
 
 voice-commands = Commandes vocales
-voice-commands-not-yet = Pas encore dans cette langue
+voice-commands-missing = Fichiers absents de la carte
 touch-to-speak = Toucher pour parler
 touch-to-speak-about = Le micro s'ouvre à chaque appui
 after-femto = Après « Femto »

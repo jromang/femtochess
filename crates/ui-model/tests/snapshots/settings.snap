@@ -127,7 +127,7 @@ Settings(
             },
             SettingsRow {
                 label: "Voice commands",
-                value: "Not in this language yet",
+                value: "Files not on the card",
                 hint: "",
                 command: OpenVoiceCommands,
                 enabled: false,

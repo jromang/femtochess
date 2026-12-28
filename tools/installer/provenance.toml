@@ -129,3 +129,29 @@ unknown = [
 what = "PicoChess's voices (talker/voices)"
 url = "https://github.com/JohanSjoblom/picochess"
 revision = "827653a1cfe2187cfa7cb3dd8682ade2a56ef792"
+
+[[artifact]]
+items = ["commands"]
+revision = "fd0a39ff1f90e20826b8ce0baf00e083f3cb6e1b"
+made = "27 and 28 December 2026"
+tool_revision = "7196a37f"
+commands = [
+    "uv run tools/voice-commands/open_sounds.py VOICES/open LANGUAGE",
+    "uv run tools/voice-commands/train.py VOICES LANGUAGE MODEL.pt",
+    "uv run tools/voice-commands/train.py VOICES LANGUAGE MODEL.pt --export LANGUAGE.bin",
+]
+unknown = ["Whether a training gives the same bytes again."]
+
+[[artifact.inputs]]
+what = "Chess phrases and words said by synthetic voices, 24 to 27 December 2026"
+unpinned = "The sounds are kept out of this repository."
+
+[[artifact.inputs]]
+what = "Multilingual Spoken Words Corpus (MLCommons, CC BY 4.0)"
+url = "https://huggingface.co/datasets/MLCommons/ml_spoken_words"
+revision = "0bc9df68e92fd6bb54176bf7eb29e2b9e97cb218"
+
+[[artifact.inputs]]
+what = "FLEURS (Google, CC BY 4.0)"
+url = "https://huggingface.co/datasets/google/fleurs"
+revision = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"

@@ -1006,7 +1006,7 @@ month-short-december = Dec
 ## The voice commands: what the player says, at a touch of the microphone, and their settings
 
 voice-commands = Voice commands
-voice-commands-not-yet = Not in this language yet
+voice-commands-missing = Files not on the card
 touch-to-speak = Touch to speak
 touch-to-speak-about = It listens at each touch
 after-femto = After "Femto"

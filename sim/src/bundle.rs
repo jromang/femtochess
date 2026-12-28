@@ -47,6 +47,13 @@ pub(crate) fn install(card: &Path) -> io::Result<()> {
         "de-gust",
         "de-janniclas"
     );
+
+    macro_rules! commands {
+        ($($language:literal),*) => {
+            $(copy!(concat!("voice-commands/", $language, ".bin"));)*
+        };
+    }
+    commands!("de", "en", "es", "fr", "it", "nl");
     Ok(())
 }
 
@@ -144,6 +151,19 @@ mod tests {
             .pick(&wanted, &board, &|_| false, &mut random)
             .map_err(io::Error::other)?;
         assert!(puzzle.is_some_and(|p| p.rating.abs_diff(1500) < 100));
+        Ok(())
+    }
+
+    #[test]
+    fn voice_commands_are_ready_in_every_language() -> io::Result<()> {
+        use femtochess_voice_commands::{Network, path};
+        let card = tempfile::tempdir()?;
+        install(card.path())?;
+        for language in femtochess_i18n::Language::ALL {
+            let file = std::fs::File::open(card.path().join(path(language)))?;
+            let network = Network::read(file).map_err(io::Error::other)?;
+            assert_eq!(network.language(), language.code());
+        }
         Ok(())
     }
 

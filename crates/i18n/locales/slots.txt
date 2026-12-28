@@ -370,7 +370,7 @@ alone 420 × 32 regular × 1 · A line of the settings
     pairing search-again profile-save voice-off tutor-level-* tutor voice mode voice-title
     pairing-code
 alone 427 × 24 regular × 1 · Under it
-    voice-commands-not-yet human-time instant vintage-live vintage-real vintage-fast rating-lichess rating-none
+    voice-commands-missing human-time instant vintage-live vintage-real vintage-fast rating-lichess rating-none
     language-in-use language-name-* mode-* tutor-about-* tutor-in-use no-voices voice-in-use man
     woman no-books-on-card in-use in-use-not-found no-computer tap-to-pair tap-to-pair-again
     tap-to-cancel not-paired accept-on part-absent-* part-failed-* signed-in-as

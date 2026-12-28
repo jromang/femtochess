@@ -15,12 +15,14 @@ select the side to move and set castling rights on the touchscreen.
   Dutch, English, French, German, Italian or Spanish. PicoChess contributors recorded
   the voices. Listen to both
   sides, just your opponent, or play in silence.
-- **Voice commands** (in French first) let you play without an electronic board, on an
+- **Voice commands**, in the six languages, let you play without an electronic board, on an
   ordinary chessboard or blindfold. Touch the screen and say your move: "cavalier f3", or
   "cavalier Foxtrot 3", which is harder to mishear. The move is played at once and repeated;
   **Non, ce n'est pas ça** takes it back. You can also ask for a hint, the time left or where
   the queens are. With an electronic board, the voice takes questions and orders, and the
   pieces make the moves. Nothing you say leaves the device. See Settings › **Voice commands**.
+  The [installer](https://jromang.github.io/femtochess/) puts their files on the card. On a card already
+  filled, Settings › **Updates** offers them.
 - **Move now** hurries an opponent that thinks for too long: it plays the best move it has
   found. **Switch sides**, in the game's **…** menu, gives it your side of the position and
   you the other. The pieces stay where they are and each colour keeps its clock. Vintage

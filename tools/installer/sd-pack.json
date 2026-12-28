@@ -604,6 +604,50 @@
           "sha256": "867e5b2bdd0d9377dac36ce7d0d2323dc1a832cdf7ad2353cca7ad776ada9fef"
         }
       ]
+    },
+    {
+      "id": "commands",
+      "title": "Voice commands",
+      "detail": "small networks that understand moves and orders said aloud, in the six languages",
+      "default": true,
+      "files": [
+        {
+          "path": "voice-commands/de.bin",
+          "url": "https://huggingface.co/jromanghf/femtochess-voice-commands/resolve/fd0a39ff1f90e20826b8ce0baf00e083f3cb6e1b/de.bin",
+          "size": 423354,
+          "sha256": "db3c7c1e7043f1cd005c870bea281562f16b28296f39450bbc68abc189dc9b52"
+        },
+        {
+          "path": "voice-commands/en.bin",
+          "url": "https://huggingface.co/jromanghf/femtochess-voice-commands/resolve/fd0a39ff1f90e20826b8ce0baf00e083f3cb6e1b/en.bin",
+          "size": 422709,
+          "sha256": "2f15bab80d1d5a8325705a56e25280d1c681fb5e1e7fa00be9afd67f88d676b7"
+        },
+        {
+          "path": "voice-commands/es.bin",
+          "url": "https://huggingface.co/jromanghf/femtochess-voice-commands/resolve/fd0a39ff1f90e20826b8ce0baf00e083f3cb6e1b/es.bin",
+          "size": 422123,
+          "sha256": "9ce23e7181eda44860eeea56d9ac1f8a24f4db6d728a1fcdf57506739b73cf65"
+        },
+        {
+          "path": "voice-commands/fr.bin",
+          "url": "https://huggingface.co/jromanghf/femtochess-voice-commands/resolve/fd0a39ff1f90e20826b8ce0baf00e083f3cb6e1b/fr.bin",
+          "size": 423159,
+          "sha256": "6b068bb3a5a04e6c093be7e8f840365ade3680f1404c9d328b7b7b4f1395ca1a"
+        },
+        {
+          "path": "voice-commands/it.bin",
+          "url": "https://huggingface.co/jromanghf/femtochess-voice-commands/resolve/fd0a39ff1f90e20826b8ce0baf00e083f3cb6e1b/it.bin",
+          "size": 422136,
+          "sha256": "a6b9b582270fb1321b9ccffc36e874a863859d2d2cf9984ea7ed64e24d0c2d4c"
+        },
+        {
+          "path": "voice-commands/nl.bin",
+          "url": "https://huggingface.co/jromanghf/femtochess-voice-commands/resolve/fd0a39ff1f90e20826b8ce0baf00e083f3cb6e1b/nl.bin",
+          "size": 422724,
+          "sha256": "56bc496cdd9e566aa75edcc50c5992c2672fa0cb002a8977922dc94ca53f0ccb"
+        }
+      ]
     }
   ]
 }

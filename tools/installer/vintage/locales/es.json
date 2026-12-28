@@ -85,6 +85,12 @@
   "history": {
     "zxchess": "El programa BASIC enviaba las coordenadas al motor Z80. El reloj era un programa aparte de la cinta.",
     "zxchess1": "ZX Chess I y II de Artic leían las jugadas del usuario tecla a tecla en el ZX81.",
+    "spechess": "Sinclair vendía esta versión para el ZX Spectrum en cartucho.",
+    "m5chess": "Masterchess necesitaba una ampliación de memoria en el Sord M5. El jugador tecleaba las coordenadas de cada jugada.",
+    "msxchess": "El cartucho MSX de Sony ofrecía doce niveles. El jugador movía el cursor con las flechas.",
+    "segachss": "En Sega Chess, los menús y el motor de ajedrez compartían el Z80 de la Master System.",
+    "comchess": "Este prototipo de Atari 2600 es anterior a Video Chess. El manejo del joystick difiere del cartucho comercial.",
+    "videochs": "Video Chess usaba solo 128 bytes de RAM en la Atari 2600. Se admiten las dos versiones PAL y la edición NTSC.",
     "chessm31": "El PC mostraba el tablero y la tarjeta ARM ejecutaba The King, Gideon o Rebel.",
     "c7010": "El módulo Videopac ejecutaba Gambiet en su propio procesador NSC800.",
     "vicsarg2": "El VIC-20 ejecutaba Sargon II de Dan y Kathe Spracklen desde un cartucho.",

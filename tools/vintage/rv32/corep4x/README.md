@@ -3,6 +3,8 @@
 The [ChessMachine, cartridges and tapes campaign](additions369.md)
 compares the first two openings and six consecutive replies on each of
 39 additional programs. It also checks the five GGM modules on both hosts.
+The [console and home computer results](additions369.md#console-and-home-computer-cartridges)
+cover the eight Atari 2600, Master System, Spectrum, M5 and MSX cartridges.
 
 The [Almeria and motorised board measurements](additions364.md) compare
 the first two replies from each of eight additional programs, with the

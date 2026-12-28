@@ -13,8 +13,9 @@ Each machine is described once, in [`catalogue/`](../../catalogue):
 policy` checks the manifest (each reference leads somewhere, nothing is left over) and compares the
 three files.
 
-See [cartridges, tapes and ARM images](home-computers.md) for additional
-system ROMs, supported input devices and the scope of each driver.
+See [cartridges, tapes and ARM images](home-computers.md) for the Atari 2600,
+Master System and home computer drivers, their input devices, system ROM
+requirements and limitations.
 
 ## Adding a machine
 

@@ -222,15 +222,25 @@ pub fn on_card(lang: Language, programs: usize) -> String {
 
 /// A maker's line: "41 programs · 22 on the card".
 pub fn maker_programs(lang: Language, programs: usize, on_card: usize) -> String {
-    format!(
-        "{} · {}",
-        message!(lang, "maker-programs", count = Arg::Count(programs as u64)),
-        message!(
-            lang,
-            "maker-programs-on-card",
-            count = Arg::Count(on_card as u64)
-        )
-    )
+    maker_labels(lang)(programs, on_card)
+}
+
+/// Most makers have no ROM on a new card. Translate that count once per view.
+pub(crate) fn maker_labels(lang: Language) -> impl Fn(usize, usize) -> String {
+    let empty = std::cell::OnceCell::new();
+    let available =
+        move |n: usize| message!(lang, "maker-programs-on-card", count = Arg::Count(n as u64));
+    move |programs, on_card| {
+        let total = message!(lang, "maker-programs", count = Arg::Count(programs as u64));
+        let count;
+        let installed = if on_card == 0 {
+            empty.get_or_init(|| available(0))
+        } else {
+            count = available(on_card);
+            &count
+        };
+        [total.as_str(), " · ", installed].concat()
+    }
 }
 
 /// The heading of a maker's programs without their ROM: "Not on the card · 19".

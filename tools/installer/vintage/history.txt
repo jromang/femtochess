@@ -113,3 +113,9 @@ supchess
 aqchess
 zxchess1
 zxchess
+spechess
+m5chess
+msxchess
+segachss
+comchess
+videochs

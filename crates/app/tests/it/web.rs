@@ -19,6 +19,125 @@ use serde_json::Value;
 use crate::support::{Card, Device, Lichess, Setup, Silent, network_of};
 
 #[test]
+#[ignore = "needs 200 MiB free on the simulated SD card"]
+fn large_card_import_is_streamed_and_an_invalid_download_is_removed() {
+    use femtochess_web::api::RomImport;
+    use femtochess_web::library::imports::{self, Event};
+    use std::sync::atomic::AtomicBool;
+    let card = Card::new("web-large-import");
+    let files = femtochess_storage::FolderFiles::new(card.to_path_buf());
+    const SIZE: u32 = 200 << 20;
+    let input = std::io::repeat(0).take(u64::from(SIZE));
+    let mut bytes = 0;
+    let result = imports::import(input, &files, &AtomicBool::new(false), |event| {
+        if let Event::Progress(RomImport::Downloading(n)) = event {
+            assert!(n >= bytes && n - bytes <= 65536);
+            bytes = n;
+        }
+    });
+    assert_eq!(bytes, SIZE);
+    assert!(matches!(result, Err(WebError::InvalidRom)));
+    let folder = files.folder("engines/retro").expect("temporary folder");
+    assert!(folder.names().expect("archive names").next().is_none());
+}
+
+#[test]
+fn a_card_import_validates_the_address_and_can_be_cancelled_from_the_screen() {
+    use crate::support::{FakeUpdate, Releases, connected, updating};
+    use femtochess_web::api::RomImport;
+    let card = Card::new("web-import");
+    let releases = Releases::publish();
+    let mut setup = updating(&card, &releases, &FakeUpdate::of("0.1.0"));
+    setup.config.updates.automatic = false;
+    let mut device = connected(setup, &releases);
+    let start = |url: &str| Asked::ImportRoms { url: url.into() };
+    for bad in [
+        "http://some.test/file",
+        "https://user:pass@some.test/",
+        "https://127.0.0.1/a",
+        "https://some.test:8443/a",
+        "https://some.test:99999/a",
+        "https://some.test:abc/a",
+    ] {
+        assert!(matches!(
+            device.order(start(bad)),
+            Err(WebError::InvalidRomLink)
+        ));
+    }
+    let stall = releases.stall(Releases::NOTES_URL);
+    device.order(start(Releases::NOTES_URL)).expect("accepted");
+    stall.until_read();
+    assert!(matches!(device.view(), View::Updates(_)));
+    assert!(matches!(
+        device.order(start(Releases::NOTES_URL)),
+        Err(WebError::BoardBusy)
+    ));
+    device.touch(Command::CancelUpdate);
+    stall.cut();
+    device.until_told(|d| matches!(d.view(),View::Updates(view) if view.actions.len()==1));
+    assert_eq!(
+        device.ask(Question::RomImport),
+        Ok(Answer::RomImport(RomImport::Cancelled))
+    );
+    device.touch(Command::CloseSettings);
+    assert!(!matches!(device.view(), View::Updates(_)));
+}
+
+#[test]
+#[ignore = "needs the rebel5 ROM archive"]
+fn a_direct_import_verifies_the_set_keeps_duplicates_and_rejects_a_broken_copy() {
+    use crate::support::{FakeUpdate, Releases, connected, updating};
+    use femtochess_retro::rom;
+    use femtochess_web::api::RomImport;
+    let card = Card::new("web-archive");
+    let releases = Releases::publish();
+    let mut setup = updating(&card, &releases, &FakeUpdate::of("0.1.0"));
+    setup.config.updates.automatic = false;
+    let mut device = connected(setup, &releases);
+    let file = femtochess_test_support::rom_archive("rebel5");
+    let entry = rom::KnownRom {
+        file: "nested.zip",
+        ..*rom::set_files("rebel5").next().expect("rebel5 has a chip")
+    };
+    let mut nested = rom::set_zip(&[(&entry, &file)]);
+    let mut import = |bytes: &[u8]| {
+        drop(releases.serve(Releases::NOTES_URL, bytes));
+        device
+            .order(Asked::ImportRoms {
+                url: Releases::NOTES_URL.into(),
+            })
+            .expect("accepted");
+        device.until_told(|d| matches!(d.view(),View::Updates(view) if view.actions.len()==1));
+        device.ask(Question::RomImport).expect("report")
+    };
+    assert!(
+        matches!(import(&nested),Answer::RomImport(RomImport::Finished{installed,..}) if installed.contains(&"rebel5".into()))
+    );
+    assert!(
+        matches!(import(&nested),Answer::RomImport(RomImport::Finished{existing,..}) if existing.contains(&"rebel5".into()))
+    );
+    nested[64] ^= 1;
+    assert!(matches!(
+        import(&nested),
+        Answer::RomImport(RomImport::Failed(WebError::InvalidRom))
+    ));
+    let files = femtochess_storage::FolderFiles::new(card.to_path_buf());
+    let folder = files.folder("engines/retro").expect("set folder");
+    let mut installed = Vec::new();
+    folder
+        .open("rebel5.zip")
+        .expect("original remains")
+        .read_to_end(&mut installed)
+        .expect("readable archive");
+    assert!(rom::load_set(&installed, "rebel5").is_ok());
+    assert!(folder.names().expect("archive names").all(|n| {
+        !std::path::Path::new(&n.expect("name"))
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("part"))
+    }));
+}
+
+#[test]
 fn vintage_availability_refreshes_after_a_verified_import() {
     use femtochess_web::api::{Availability, Program};
     let card = Card::new("web-vintage-scan");

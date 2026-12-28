@@ -4,7 +4,13 @@
 /**
  * What the board is asked whatever the game, and changes nothing.
  */
-export type Question = { "diagnostics": { before: number | null, } } | "progress" | { "isLegal": { fen: string, } } | { "levels": { program: string, } } | { "programs": { offset: number, } } | { "updates": { page: number, language: string, } };
+export type Question = "panel" | "romImport" | { "diagnostics": { before: number | null, } } | "progress" | { "isLegal": { fen: string, } } | { "levels": { program: string, } } | { "programs": { offset: number, } } | { "updates": { page: number, language: string, } };
+
+export type PanelInput = { "down": number } | "up" | { "level": number } | "reset" | "close";
+
+export type PanelState = { ticket: number, display: PanelDisplay, keys: Array<string>, levels: number | null, held: number | null, speed: string, };
+
+export type PanelDisplay = "starting" | "failed" | { "digits": [number, number, number, number] } | { "lines": [string, string] };
 
 export type Calibration = "certabo";
 
@@ -41,7 +47,7 @@ band: boolean, };
 /**
  * What the player does from the page.
  */
-export type Command = { "invite": { white: boolean, } } | "endInvitation" | { "shareDiagram": Lesson } | "stopDiagram" | { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "authoriseBroadcast" | { "prepareBroadcast": { title: string, round: string, delaySeconds: number, } } | "stopBroadcast" | "useKeyboard" | "useBoard" | "takeSpeech" | "returnSpeech" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
+export type Command = "openPanel" | { "panel": { ticket: number, input: PanelInput, } } | { "importRoms": { url: string, } } | "cancelRomImport" | { "invite": { white: boolean, } } | "endInvitation" | { "shareDiagram": Lesson } | "stopDiagram" | { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "authoriseBroadcast" | { "prepareBroadcast": { title: string, round: string, delaySeconds: number, } } | "stopBroadcast" | "useKeyboard" | "useBoard" | "takeSpeech" | "returnSpeech" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
 /**
  * The profile it takes the place of.
  */
@@ -86,7 +92,7 @@ export type LogPage = { entries: Array<LogEntry>, warnings: Array<LogEntry>, bef
  * The answer to a [`Question`] or a [`Command`], under the name of what was asked, so that the
  * page's types find it. A command that is not here answers nothing.
  */
-export type Answer = { "vintageTurn": number } | { "vintageStatus": VintageReply | null } | { "diagnostics": LogPage } | { "isLegal": boolean } | { "levels": Array<string> } | { "programs": Array<Program> } | { "progress": Progress } | { "updates": Updates } | { "explore": number } | { "exploreStatus": Exploration } | { "review": number } | { "reviewStatus": Verdict | null };
+export type Answer = { "panel": PanelState | null } | { "romImport": RomImport } | { "vintageTurn": number } | { "vintageStatus": VintageReply | null } | { "diagnostics": LogPage } | { "isLegal": boolean } | { "levels": Array<string> } | { "programs": Array<Program> } | { "progress": Progress } | { "updates": Updates } | { "explore": number } | { "exploreStatus": Exploration } | { "review": number } | { "reviewStatus": Verdict | null };
 
 /**
  * The body of a refusal.
@@ -113,7 +119,7 @@ best: string | null, elapsedMs: number, };
 /**
  * Why a request is refused. The page has a message for each (`assets/errors.js`).
  */
-export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "invalidBroadcast" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "invalidMark" | "gameOver" | "staleTrial" | "vintageFailure" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
+export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "invalidBroadcast" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "invalidMark" | "gameOver" | "staleTrial" | "vintageFailure" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom" | "invalidRomLink" | "downloadFailed";
 
 /**
  * The player's files: a collection, never a path.
@@ -157,6 +163,8 @@ export type Record = { name: string, };
  */
 export type Rom = { set: string, };
 
+export type RomImport = "idle" | { "downloading": number } | { "scanning": { entries: number, chips: number, } } | { "installing": { done: number, total: number, } } | { "finished": { installed: Array<string>, existing: Array<string>, } } | "cancelled" | { "failed": WebError };
+
 export type Permission = "live" | "library" | "progress" | "catalogue";
 
 export type ReaderChange = { "grant": Permission } | { "revoke": Permission };
@@ -197,7 +205,7 @@ keyboard?: boolean,
 /**
  * Whose input the invitation accepts. Omitted from games without an invited player.
  */
-invited?: boolean, broadcast?: Broadcast,
+invited?: boolean, broadcast?: Broadcast, panel?: boolean,
 /**
  * Local library and revision, visible to the paired browser only.
  */

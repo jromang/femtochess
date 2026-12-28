@@ -82,6 +82,11 @@ new-game: NewGame
   → Game [Announce]: Start
   → Home: CloseNewGame
   → Lichess: OpenLichess
+new-game-pair: NewGame
+  → Clock: OpenClock
+  → Game [Announce]: Start
+  → Home: CloseNewGame
+  → Lichess: OpenLichess
 new-game-gaia: NewGame
   → Clock: OpenClock
   → Game [Search, Announce, preferences]: Start

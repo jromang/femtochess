@@ -1,15 +1,30 @@
 import {
+  ask,
   command,
   invitation,
   invite,
   pgn as readPgn,
+  seen,
   spectatorQr,
   spectatorToken,
 } from "../api.js";
 import { clockText, correctionText, draw, moveList } from "../board.js";
 import { Chess } from "../chess.js";
 import { submitInvited, visiting } from "../connection.js";
-import { $, button, download, input, joined, modal, node, panel, row, title } from "../dom.js";
+import {
+  $,
+  button,
+  download,
+  input,
+  joined,
+  modal,
+  node,
+  onceClosed,
+  panel,
+  row,
+  run,
+  title,
+} from "../dom.js";
 import { t } from "../locale.js";
 import { corrections } from "../position.js";
 import { underway } from "../router.js";
@@ -18,7 +33,7 @@ import { showAnnotations, startReview, stopLesson } from "./replay.js";
 import { setup } from "./setup.js";
 import { exploreVariations } from "./variations.js";
 
-/** @import { State } from "../api-types.d.ts" */
+/** @import { State, PanelInput, PanelDisplay, PanelState } from "../api-types.d.ts" */
 /** @import { MessageId } from "../locale.js" */
 
 /** @type {Record<Exclude<State["phase"], "end">, MessageId>} */
@@ -205,6 +220,10 @@ function shareInvitation(token) {
 /** What the player may ask of the game. @param {State} s */
 function commands(s) {
   const controls = row();
+  if (s.panel) {
+    controls.append(button(t("panel-open"), machinePanel));
+    if (s.paused) return controls;
+  }
   /** @type {(id: MessageId, op: "resume" | "pause" | "undo" | "moveNow" | "switchSides") => HTMLButtonElement} */
   const control = (id, op) => button(t(id), () => command(op));
   if (s.paused) controls.append(control("resume", "resume"));
@@ -217,6 +236,129 @@ function commands(s) {
   }
   controls.append(button(t("explore-variations"), () => exploreVariations(s.fen)));
   return controls;
+}
+
+/** @param {PanelDisplay} display */
+function machineDisplay(display) {
+  if (display === "starting") return node("p", t("panel-starting"));
+  if (display === "failed") return node("p", t("panel-failed"));
+  if ("lines" in display) return node("pre", display.lines.join("\n"), "machine-lcd");
+  const digits = node("div", "", "machine-digits");
+  for (const mask of display.digits) {
+    const digit = node("span");
+    for (let i = 0; i < 7; i++) digit.append(node("i", "", mask & (1 << i) ? "lit" : ""));
+    digits.append(digit);
+  }
+  return digits;
+}
+
+/** Capture one pointer until its release, including a release outside the key. A keyboard
+ * activation sends the same two edges. The release always follows the acknowledged press.
+ * @param {string} label @param {number} index
+ * @param {(input:PanelInput)=>Promise<unknown>} send */
+function machineKey(label, index, send) {
+  const key = node("button", label, "quiet");
+  key.type = "button";
+  /** @type {number|undefined} */
+  let pointer;
+  /** @type {Promise<unknown>|undefined} */
+  let pressed;
+  key.onpointerdown = (event) => {
+    if (pointer !== undefined || event.button !== 0) return;
+    key.setPointerCapture(event.pointerId);
+    pointer = event.pointerId;
+    pressed = send({ down: index });
+    const pending = pressed;
+    run(() => pending);
+  };
+  key.onlostpointercapture = (event) => {
+    if (pointer !== event.pointerId || !pressed) return;
+    pointer = undefined;
+    const pending = pressed;
+    pressed = undefined;
+    run(async () => {
+      await pending;
+      await send("up");
+    });
+  };
+  key.onclick = (event) => {
+    if (event.detail === 0 && pointer === undefined)
+      run(async () => {
+        await send({ down: index });
+        await send("up");
+      });
+  };
+  return key;
+}
+
+async function machinePanel() {
+  const anchor = seen();
+  let state = await ask("panel");
+  if (!state) {
+    await command("openPanel", anchor);
+    state = await ask("panel");
+  }
+  if (!state) return;
+  const lcd = node("div"),
+    status = node("small"),
+    keys = node("div", "", "machine-keys");
+  const stop = new AbortController();
+  let drawnKeys = "";
+  /** @param {number} ticket @param {PanelInput} input */
+  async function press(ticket, input) {
+    const updated = await command({ panel: { ticket, input } }, anchor);
+    if (stop.signal.aborted || state?.ticket !== ticket) return;
+    state = updated;
+    if (state) drawPanel(state);
+  }
+  /** @param {PanelState} current */
+  function drawPanel(current) {
+    const { ticket, display, levels, held } = current;
+    const keypad = JSON.stringify([ticket, levels, current.keys]);
+    lcd.replaceChildren(machineDisplay(display));
+    status.textContent = current.speed;
+    reset.disabled = held !== null || typeof display === "string";
+    for (const [i, key] of Array.from(keys.children).entries())
+      key.classList.toggle("held", held === i);
+    if (drawnKeys === keypad) return;
+    drawnKeys = keypad;
+    /** @param {PanelInput} input */
+    const send = (input) => press(ticket, input);
+    keys.replaceChildren(
+      ...(levels === null
+        ? current.keys.map((label, i) => machineKey(label, i, send))
+        : Array.from({ length: levels }, (_, i) =>
+            button(String(i + 1), () => send({ level: i + 1 })),
+          )),
+    );
+  }
+  const reset = button(t("panel-reset"), async () => {
+    if (state && confirm(t("panel-confirm"))) await press(state.ticket, "reset");
+  });
+  const close = button(
+    t("panel-guided"),
+    async () => {
+      if (state) await command({ panel: { ticket: state.ticket, input: "close" } }, anchor);
+      $("modal").close();
+    },
+    "",
+  );
+  modal(title(t("panel-open")), status, lcd, keys, row(reset, close));
+  onceClosed(() => stop.abort());
+  while (!stop.signal.aborted) {
+    if (!state) {
+      $("modal").close();
+      return;
+    }
+    drawPanel(state);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (!stop.signal.aborted) {
+      /** @type {PanelState|null} */
+      const last = state;
+      const fresh = await ask("panel");
+      if (last === state) state = fresh;
+    }
+  }
 }
 
 /** @param {State} state */
@@ -337,6 +479,7 @@ async function live() {
     s.keyboard,
     s.invited,
     s.broadcast,
+    s.panel,
     s.lesson,
     lessonOpen,
     s.fen,

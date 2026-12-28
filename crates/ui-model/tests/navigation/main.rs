@@ -32,6 +32,8 @@ const COMMANDS: &[Command] = {
         C::ResumeInterrupted,
         C::ForgetInterrupted,
         C::OpenNewGame,
+        C::TwoPlayers,
+        C::ToggleBroadcast,
         C::CloseNewGame,
         C::Opponent(Opponent::HumanLike),
         C::Opponent(Opponent::Strong),
@@ -100,6 +102,7 @@ const COMMANDS: &[Command] = {
         C::OpenProfiles,
         C::OpenPlayers,
         C::OpenSharing,
+        C::AuthoriseBroadcast,
         C::ChooseSharing(femtochess_ui_model::ShareMode::Ask),
         C::ShareGame,
         C::PickPlayer(0),
@@ -123,6 +126,8 @@ const COMMANDS: &[Command] = {
         C::OpenWifi,
         C::OpenWeb,
         C::ToggleWeb,
+        C::OpenPanel,
+        C::Panel(femtochess_ui_model::PanelAction::Close),
         C::PickWebTheme(1),
         C::WebLevel(2, "none"),
         C::OpenComputers,
@@ -138,6 +143,7 @@ const COMMANDS: &[Command] = {
         C::Hint,
         C::MoveNow,
         C::OpenMore,
+        C::ShowBroadcast,
         C::CloseMore,
         C::SwitchSides,
         C::SwitchBack,
@@ -391,6 +397,7 @@ fn new_game_opens_on_its_own_screen() {
 /// The way back that a screen draws: its title's arrow, or its button. None at the root.
 fn way_back(view: &View) -> Option<Command> {
     Some(match view {
+        View::Panel(_) => Command::Panel(femtochess_ui_model::PanelAction::Close),
         View::Home(_)
         | View::Game(_)
         | View::EngineMove(_)

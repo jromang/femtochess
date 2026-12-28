@@ -150,6 +150,7 @@ impl App {
             services,
             updates,
             web,
+            panel: crate::panel::Controller::default(),
             variations: variations::Explorer::default(),
             threads,
             capabilities,

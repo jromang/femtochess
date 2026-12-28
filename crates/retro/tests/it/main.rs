@@ -63,6 +63,7 @@ mod motorised;
 mod nmicro;
 mod novag6301;
 mod novagh8;
+mod panel;
 mod polgar;
 mod primo;
 mod prodigy;

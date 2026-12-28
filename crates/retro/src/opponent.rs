@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::Duration;
 
+use femtochess_engines::panel::{Failure, Panel};
 use femtochess_engines::{Engine, EngineError, Limits, SearchResult, StopFlag};
 use log::{info, warn};
 use shakmaty::{Chess, Color, Move, Position, Square};
@@ -17,6 +18,10 @@ use crate::rom::VerifiedSet;
 
 /// A machine as an engine plays it: just switched on, its pieces in the starting position.
 pub trait Program: Hands + Send + 'static {
+    fn into_panel(self) -> Result<Box<dyn Panel>, Failure> {
+        Err(Failure::Unsupported)
+    }
+
     /// The models of the machine's family.
     type Model: Catalogued;
     /// A level, as the hands set it on the machine.
@@ -149,6 +154,18 @@ fn failure(why: FollowError) -> EngineError {
 }
 
 impl<M: Program> Engine for Opponent<M> {
+    fn open_panel(&mut self, position: &Chess) -> Result<Box<dyn Panel>, Failure> {
+        let machine = if let Some(machine) = self.follower.snapshot(position) {
+            machine
+        } else if position == &Chess::default() {
+            switched_on(&mut self.fresh, &mut self.awake, &self.level, &|| false)()
+                .map_err(|_| Failure::Halted)?
+        } else {
+            return Err(Failure::Position);
+        };
+        machine.into_panel()
+    }
+
     fn name(&self) -> &str {
         self.name
     }

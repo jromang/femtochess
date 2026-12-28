@@ -31,6 +31,7 @@ use femtochess_wifi::service::{Setup, State as WifiState};
 use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
 use crate::tutor::{Heard, Lines, News};
+mod panels;
 mod spoken;
 
 use crate::{Command, Found, HostEffect, HostEvent, Ui, View, VintageTab, view};
@@ -543,8 +544,11 @@ const HOME: [Sample; 11] = [
     }),
 ];
 
-const PLAY: [Sample; 17] = [
+const PLAY: [Sample; 18] = [
     ("new-game", |l| at(l, [Command::OpenNewGame])),
+    ("new-game-pair", |l| {
+        at(l, [Command::OpenNewGame, Command::TwoPlayers])
+    }),
     ("new-game-gaia", |l| {
         at(
             l,
@@ -974,14 +978,16 @@ const SETTINGS: [Sample; 23] = [
     }),
 ];
 
-/// The names of the samples, in order.
+/// The samples reachable with Table commands, in order.
 pub fn names() -> Vec<&'static str> {
     all().map(|(name, _)| name).collect()
 }
 
 /// Every sample in `language`: its name and what it shows.
 pub fn views(language: Language) -> impl Iterator<Item = (&'static str, View)> {
-    all().map(move |(name, scene)| (name, scene(language).view()))
+    all()
+        .map(move |(name, scene)| (name, scene(language).view()))
+        .chain(panels::views(language))
 }
 
 fn all() -> impl Iterator<Item = Sample> {

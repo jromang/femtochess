@@ -412,6 +412,19 @@ impl<M> Follower<M> {
 }
 
 impl<M: Hands> Follower<M> {
+    pub(crate) fn snapshot(&self, position: &Chess) -> Option<M> {
+        let last = self
+            .known
+            .last()
+            .filter(|known| known.waits && known.position == *position)?;
+        Some(
+            self.live
+                .as_ref()
+                .map_or(&last.machine, |live| &live.machine)
+                .clone(),
+        )
+    }
+
     fn remember(&mut self, position: Chess, mut machine: M, waits: bool) {
         // A normal takeback may keep recent transposition entries. Timed
         // replays need the exact original guest RAM, including that cache.

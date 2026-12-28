@@ -18,7 +18,7 @@ use self::catalogue::{ALIASES, FILES};
 pub use self::catalogue::{CARTRIDGES, KNOWN, MACHINES};
 pub use self::verified::{SetError, VerifiedSet, load_set, load_set_with};
 use crate::zip::{LARGEST, entries, unpack};
-pub use crate::zip::{crc32, from_zip};
+pub use crate::zip::{archive, crc32, from_zip};
 
 /// A ROM file FemtoChess knows: its MAME set, the file's name in it, and its hashes. A set may
 /// have several files, listed in the order the machine reads them.
@@ -111,7 +111,7 @@ pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + use<> {
 }
 
 /// How deep zips may nest (a collection of MAME sets is a zip of zips).
-const DEPTH: usize = 4;
+pub const DEPTH: usize = 4;
 /// What the zips within a file may unpack to in all, for each of its bytes and besides: a few
 /// kilobytes made on purpose would otherwise hold petabytes.
 const UNPACKED: (usize, usize) = (64, 4 * LARGEST);
@@ -492,6 +492,44 @@ mod tests {
         assert_eq!(from_zip(&zip, known.crc32), Some(rom));
         assert_eq!(from_zip(&zip, 0x1234_5678), None);
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    }
+
+    #[test]
+    fn card_archives_verify_stored_and_deflated_nested_zips_before_descent() {
+        use std::io::Cursor;
+        let payload = vec![0x52; 3 * 1024 * 1024];
+        for deflate in [false, true] {
+            let nested = zip_of(&[("part.bin", &payload)], false);
+            let zip = zip_of(&[("../../fake.zip", &nested), ("empty", &[])], deflate);
+            let mut reader = Cursor::new(&zip);
+            let mut index = archive::Directory::open(&mut reader).expect("a ZIP32 collection");
+            let item = index
+                .next_member(&mut reader)
+                .expect("directory")
+                .expect("first member");
+            assert!(item.nested);
+            let mut copy = Vec::new();
+            let digest = item.extract(&mut reader, &mut copy).expect("valid CRC");
+            assert_eq!(copy, nested);
+            assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(&nested)));
+            assert_eq!(
+                index
+                    .next_member(&mut reader)
+                    .expect("directory")
+                    .expect("empty entry")
+                    .size,
+                0
+            );
+            assert!(index.next_member(&mut reader).expect("end").is_none());
+            let mut damaged = zip;
+            damaged[56] ^= 1;
+            assert!(
+                item.extract(&mut Cursor::new(&damaged), &mut std::io::sink())
+                    .is_err()
+            );
+            damaged.pop();
+            assert!(archive::Directory::open(&mut Cursor::new(&damaged)).is_err());
+        }
     }
 
     #[test]

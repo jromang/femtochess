@@ -34,6 +34,7 @@ fn over(id: u64, winner: Color) -> FinishedGame {
         recorded: false,
         end: Some(GameEnd::Resignation { loser: !winner }),
         online: false,
+        two_players: false,
     }
 }
 

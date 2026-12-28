@@ -45,7 +45,7 @@ impl App {
                 .opening(s)
                 .map(|o| format!("{} · {}", o.eco, o.name)),
             last: g.last_san().map(|san| san.to_string()),
-            opponent: if s.browser_opponent() {
+            opponent: if s.browser_opponent() || s.two_players() {
                 self.invited_name()
             } else {
                 self.opponent().to_string()
@@ -57,6 +57,7 @@ impl App {
             invited: s.browser_opponent().then(|| s.browser_turn()),
             keyboard: None,
             broadcast: None,
+            panel: None,
             player_name: if spectator || s.remote() {
                 None
             } else {
@@ -101,6 +102,7 @@ impl App {
     fn add_players_state(&self, state: &mut State) {
         let s = &self.session;
         state.keyboard = self.keyboard_available().then(|| self.keyboard_active());
+        state.panel = Some(self.panel.active() || self.can_open_panel());
         state.broadcast = self.ui.broadcast_status(s).map(|status| {
             use femtochess_ui_model::BroadcastStatus;
             match status {

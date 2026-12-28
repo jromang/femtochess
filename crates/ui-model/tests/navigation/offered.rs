@@ -68,6 +68,7 @@ fn on_the_game(view: &View) -> Option<Vec<Command>> {
             commands
         }
         View::EngineMove(v) => v.undo.iter().map(|action| action.command).collect(),
+        View::Panel(_) => vec![C::Panel(femtochess_ui_model::PanelAction::Close)],
         View::FixBoard(_) | View::PhoneApp(_) => Vec::new(),
         View::Interrupted(v) => of_actions(&v.actions),
         View::Tutor(v) => of_actions(&v.actions),
@@ -127,6 +128,10 @@ fn before_a_game(view: &View) -> Option<Vec<Command>> {
                 .zip(&v.opponents)
                 .filter(|(_, c)| c.enabled);
             let mut commands: Vec<Command> = offered.map(|(o, _)| C::Opponent(*o)).collect();
+            commands.push(C::TwoPlayers);
+            if v.broadcast.is_some() {
+                commands.push(C::ToggleBroadcast);
+            }
             commands.extend(COLORS.map(C::Color));
             commands.extend([C::CloseNewGame, C::Weaker, C::Stronger]);
             if v.program.is_empty() && v.machine.is_none() {

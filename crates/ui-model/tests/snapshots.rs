@@ -52,6 +52,7 @@ fn kind(view: &View) -> &'static str {
         View::Voice(_) => "Voice",
         View::Updates(_) => "Updates",
         View::Game(_) => "Game",
+        View::Panel(_) => "Panel",
         View::EngineMove(_) => "EngineMove",
         View::FixBoard(_) => "FixBoard",
         View::Games(_) => "Games",
@@ -65,7 +66,7 @@ fn every_kind_of_screen_has_a_sample() {
     let shown: BTreeSet<&str> = samples::views(Language::En)
         .map(|(_, view)| kind(&view))
         .collect();
-    assert_eq!(shown.len(), 34, "missing among {shown:?}");
+    assert_eq!(shown.len(), 35, "missing among {shown:?}");
 }
 
 #[test]

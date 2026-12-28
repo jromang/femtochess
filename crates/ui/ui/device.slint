@@ -16,6 +16,7 @@ import { EngineMoveData, EngineMoveScreen } from "screens/engine-move.slint";
 import { FixBoardData, FixBoardScreen } from "screens/fix-board.slint";
 import { InterruptedData, InterruptedScreen } from "screens/interrupted.slint";
 import { NewGameData, NewGameScreen } from "screens/new-game.slint";
+import { PanelData, PanelScreen } from "screens/panel.slint";
 import { ClockData, ClockScreen } from "screens/clock.slint";
 import { SetValueData, SetValueScreen } from "screens/set-value.slint";
 import { VintageMakerData, VintageScreens, VintageTabsData, VintageVersionsData } from "screens/vintage.slint";
@@ -75,6 +76,7 @@ export component DeviceWindow inherits Window {
     in property <FixBoardData> fix-board;
     in property <InterruptedData> interrupted;
     in property <NewGameData> new-game;
+    in property <PanelData> panel;
     in property <ClockData> clock;
     in property <SetValueData> set-value;
     in property <VintageTabsData> vintage-tabs;
@@ -161,6 +163,7 @@ export component DeviceWindow inherits Window {
     if root.screen == ScreenId.interrupted: InterruptedScreen {
         game: root.interrupted;
     }
+    if root.screen == ScreenId.panel: PanelScreen { panel:root.panel; }
     if root.screen == ScreenId.new-game: NewGameScreen {
         game: root.new-game;
     }

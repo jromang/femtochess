@@ -58,6 +58,9 @@ fn declarations() -> String {
         text: HEADER.to_owned(),
     };
     all.add::<Question>()
+        .add::<super::super::PanelInput>()
+        .add::<super::super::PanelState>()
+        .add::<super::super::PanelDisplay>()
         .add::<super::super::Calibration>()
         .add::<super::super::Broadcast>()
         .add::<super::super::EngineSearch>()
@@ -89,6 +92,7 @@ fn declarations() -> String {
         .add::<PersonalKind>()
         .add::<Record>()
         .add::<Rom>()
+        .add::<crate::api::RomImport>()
         .add::<crate::api::Permission>()
         .add::<crate::api::ReaderChange>()
         .add::<crate::api::Access>()

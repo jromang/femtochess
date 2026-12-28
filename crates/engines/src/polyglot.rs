@@ -217,6 +217,13 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         self.engine.idle()
     }
 
+    fn open_panel(
+        &mut self,
+        position: &Chess,
+    ) -> Result<Box<dyn crate::panel::Panel>, crate::panel::Failure> {
+        self.engine.open_panel(position)
+    }
+
     fn hurried_by(&mut self, hurry: &crate::StopFlag) -> bool {
         self.engine.hurried_by(hurry)
     }

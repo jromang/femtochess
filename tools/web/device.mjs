@@ -63,6 +63,7 @@ export class Device {
   repertoires = new Map();
   config = new Map([["rating.toml", "games = 3\n"]]);
   roms = new Map();
+  romImport = "idle";
   /** Chips known in place of those of roms.json. */
   known = null;
   sockets = [];
@@ -307,6 +308,8 @@ export class Device {
 
   #answer({ op, fen, program, offset, before }) {
     switch (op) {
+      case "romImport":
+        return this.romImport;
       case "diagnostics":
         return {
           before: before === null ? 3 : null,
@@ -351,6 +354,9 @@ export class Device {
     const { settings, state } = this;
     const { profiles } = settings;
     switch (command.op) {
+      case "importRoms":
+        this.romImport = { finished: { installed: ["mm4"], existing: [] } };
+        return;
       case "takeSpeech":
       case "returnSpeech":
         return;

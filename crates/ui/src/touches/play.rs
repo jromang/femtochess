@@ -2,6 +2,7 @@
 
 use femtochess_core::preferences::{self, Opponent};
 use femtochess_core::shakmaty::Color;
+use femtochess_ui_model::PanelAction;
 use femtochess_ui_model::{Command, RowSide, View, VintageItem, VintageRow, VintageTab};
 use slint::ComponentHandle as _;
 
@@ -13,6 +14,12 @@ use crate::{
 };
 
 pub(super) fn connect(d: &DeviceWindow, touches: &Touches) {
+    let panel = d.global::<crate::PanelTouches>();
+    panel.on_down(touches.pick(|i| Some(Command::Panel(PanelAction::Down(i)))));
+    panel.on_up(touches.on(Command::Panel(PanelAction::Up)));
+    panel.on_more(touches.on(Command::Panel(PanelAction::More)));
+    panel.on_reset(touches.on(Command::Panel(PanelAction::Reset)));
+    panel.on_close(touches.on(Command::Panel(PanelAction::Close)));
     home(d, touches);
     game(d, touches);
     new_game(d, touches);
@@ -77,10 +84,14 @@ fn game(d: &DeviceWindow, touches: &Touches) {
 fn new_game(d: &DeviceWindow, touches: &Touches) {
     let new_game = d.global::<NewGameTouches>();
     new_game.on_back(touches.on(Command::CloseNewGame));
+    new_game.on_toggle_broadcast(touches.on(Command::ToggleBroadcast));
     new_game.on_open_settings(touches.on(Command::OpenSettings));
     new_game.on_open_lichess(touches.on(Command::OpenLichess));
     new_game.on_pick_opponent(touches.pick(|i| {
         let opponents = [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
+        if i == opponents.len() {
+            return Some(Command::TwoPlayers);
+        }
         opponents.get(i).map(|&o| Command::Opponent(o))
     }));
     new_game.on_pick_color(touches.pick(|i| COLORS.get(i).map(|&c| Command::Color(c))));

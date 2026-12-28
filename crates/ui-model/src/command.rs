@@ -170,6 +170,7 @@ commands! {
         MoveNow,
         /// The game's other actions, in a menu.
         OpenMore,
+        ShowBroadcast,
         CloseMore,
         /// The opponent takes the player's side, and plays.
         SwitchSides,
@@ -209,6 +210,8 @@ commands! {
     NewGame: NewGameCommand {
         /// Leaves the New game screen without starting.
         CloseNewGame,
+        TwoPlayers,
+        ToggleBroadcast needs Wifi,
         Opponent(opponent: Opponent),
         Weaker,
         Stronger,
@@ -317,6 +320,7 @@ commands! {
         Profile(touch: crate::ProfileTouch),
         PickPlayer(player: usize),
         ChooseSharing(mode: crate::ShareMode),
+        AuthoriseBroadcast needs Wifi,
         PickWebTheme(index: usize),
         /// A book of the page shown.
         PickBook(book: usize),
@@ -471,6 +475,8 @@ commands! {
     Host: HostCommand {
         SaveProfile,
         ToggleWeb needs Wifi,
+        OpenPanel,
+        Panel(action: crate::PanelAction),
         /// A touch on the clock at rest: it only wakes the screen.
         Wake,
     }

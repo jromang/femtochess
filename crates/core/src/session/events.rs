@@ -267,4 +267,6 @@ pub struct FinishedGame {
     pub end: Option<GameEnd>,
     /// Played online, against a remote opponent.
     pub online: bool,
+    /// Both players made their moves on this board.
+    pub two_players: bool,
 }

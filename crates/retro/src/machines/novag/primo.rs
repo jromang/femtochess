@@ -27,7 +27,9 @@ use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
+use crate::panel::{Controls, Manual};
 use crate::rom::VerifiedSet;
+use femtochess_engines::panel::{Display, Failure, Panel};
 
 models! {
     /// The machines of this driver, by their MAME set.
@@ -329,10 +331,9 @@ impl Machine {
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let (row, bit) = key.row_bit();
-        self.core.board.keys[row & 1] |= bit;
+        self.key(key, true);
         self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.board.keys[row & 1] &= !bit;
+        self.key(key, false);
         self.run(seconds / 3.0, stop)
     }
 
@@ -561,7 +562,69 @@ impl Hands for Machine {
     }
 }
 
+impl Controls for Machine {
+    type Key = Key;
+    const KEYS: &'static [Key] = &[
+        Key::Knight,
+        Key::Level,
+        Key::Queen,
+        Key::Hint,
+        Key::Clear,
+        Key::Go,
+        Key::TraceBack,
+        Key::TraceForward,
+        Key::Restore,
+        Key::Color,
+        Key::Verify,
+        Key::Random,
+        Key::Bishop,
+        Key::Rook,
+        Key::King,
+    ];
+    const LABELS: &'static [&'static str] = &[
+        "key-info",
+        "key-level",
+        "key-sound",
+        "hint",
+        "clear",
+        "key-go",
+        "key-back",
+        "key-forward",
+        "key-restore",
+        "key-colour",
+        "key-verify",
+        "random",
+        "key-easy",
+        "key-mate",
+        "key-referee",
+    ];
+    const LEVELS: u8 = 48;
+
+    fn key(&mut self, key: Key, down: bool) {
+        let (row, bit) = key.row_bit();
+        if down {
+            self.core.board.keys[row & 1] |= bit;
+        } else {
+            self.core.board.keys[row & 1] &= !bit;
+        }
+    }
+    fn reset(&mut self) -> Result<(), Halt> {
+        self.press(Key::NewGame, TAP, &|| false)
+    }
+    fn level_square(&mut self, square: Square) -> Result<(), Halt> {
+        self.press_square(square, TAP, &|| false)?;
+        self.press(Key::Go, TAP, &|| false)
+    }
+    fn display(&mut self) -> Display {
+        Display::Digits(self.lcd())
+    }
+}
+
 impl Program for Machine {
+    fn into_panel(self) -> Result<Box<dyn Panel>, Failure> {
+        Ok(Box::new(Manual::new(self)))
+    }
+
     type Model = Model;
     type Level = u8;
 

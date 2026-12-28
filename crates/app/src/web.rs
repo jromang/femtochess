@@ -2,6 +2,7 @@
 //! touchscreen's.
 
 mod duel;
+mod imports;
 mod keyboard;
 mod lesson;
 mod opponent;
@@ -34,6 +35,7 @@ const LONGEST_LINE: usize = 512;
 
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
+    imports: imports::Imports,
     /// Renewed only while the paired tab can hear local play.
     phone_until: Option<std::time::Duration>,
     duel: duel::Service,
@@ -50,6 +52,7 @@ pub(super) struct Companion {
 impl Companion {
     pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
+            imports: imports::Imports::default(),
             phone_until: None,
             duel: duel::Service::default(),
             lesson: None,
@@ -127,6 +130,7 @@ impl App {
     }
 
     pub(super) fn toggle_web(&mut self) {
+        self.web.imports.stop();
         self.web.phone_until = None;
         self.board.end_test();
         if self.web.server.take().is_some() {
@@ -176,6 +180,7 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
+        self.poll_imports();
         self.expire_lesson();
         if self.web.phone_until.is_some() && !self.phone_speaks() {
             self.web.phone_until = None;
@@ -255,7 +260,10 @@ impl App {
                     if game.id != self.session.game_id() {
                         return Err(WebError::StaleGame);
                     }
-                } else if !matches!(*command, api::Command::ReturnSpeech) {
+                } else if !matches!(
+                    *command,
+                    api::Command::ReturnSpeech | api::Command::CancelRomImport
+                ) {
                     self.may_command(&game)?;
                     if self.session.browser_opponent()
                         && !matches!(*command, api::Command::EndInvitation)
@@ -279,6 +287,9 @@ impl App {
                 Ok(Reply::Done)
             }
             Job::MayMoveRoms => {
+                if self.web.imports.busy() {
+                    return Err(WebError::BoardBusy);
+                }
                 self.may_change_card()?;
                 Ok(Reply::Done)
             }
@@ -381,6 +392,11 @@ impl App {
 
     fn web_answer(&self, question: Question) -> Outcome {
         let answer = match question {
+            Question::Panel => Answer::Panel(self.panel_state()),
+            Question::RomImport => {
+                self.not_online()?;
+                Answer::RomImport(self.web.imports.status.clone())
+            }
             Question::Diagnostics { before } => {
                 Answer::Diagnostics(crate::diagnostics::page(before)?)
             }
@@ -415,8 +431,28 @@ impl App {
     /// Does a command, for the game as it is: [`App::may_command`] said so.
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
+        if self.panel.active()
+            && !matches!(
+                command,
+                Asked::Panel { .. }
+                    | Asked::StopBroadcast
+                    | Asked::ReturnSpeech
+                    | Asked::StopDiagram
+            )
+        {
+            return Err(WebError::BoardBusy);
+        }
+        self.dispatch_web(command)
+    }
+
+    fn dispatch_web(&mut self, command: api::Command) -> Outcome {
+        use api::Command as Asked;
         let mut player = |current: String, change| self.change_player(&current, change);
         let touch = match command {
+            Asked::OpenPanel => return self.open_panel().map(|()| Reply::Done),
+            Asked::Panel { ticket, input } => return self.web_panel(ticket, input),
+            Asked::ImportRoms { url } => return self.import_roms(url),
+            Asked::CancelRomImport => return Ok(self.cancel_import()),
             Asked::VintageTurn(turn) => return self.vintage_turn(turn),
             Asked::VintageStatus { ticket } => return self.vintage_status(ticket),
             Asked::AuthoriseBroadcast => return self.broadcast(ShareNews::AuthoriseBroadcast),
@@ -455,7 +491,6 @@ impl App {
                 moves,
                 confirmed,
             } => return self.analyse_from(&replayed(&fen, &moves)?, confirmed),
-
             Asked::SaveProfile {
                 revision,
                 name,
@@ -463,7 +498,6 @@ impl App {
                 profile,
             } => return self.save_profile(revision, &name, replaces.as_deref(), &profile),
             Asked::DeleteProfile { revision, name } => return self.delete_profile(revision, &name),
-
             Asked::SetLanguage { language } => settings::language(&language),
             Asked::SetTimeZone { zone } => settings::time_zone(&zone),
             Asked::SetTutor { tutor } => Ok(Command::SetTutor(words::tutor_level(tutor))),
@@ -477,21 +511,14 @@ impl App {
             Asked::NextScreenOff => Ok(Command::NextScreenOff),
             Asked::NextClockAtRest => Ok(Command::NextClockAtRest),
             Asked::ToggleFavourite { program } => settings::favourite(&program),
-
             Asked::FlashLights => return self.flash_lights(),
             Asked::OpenWifi => available(self.services.wifi().is_some(), Command::OpenWifi),
             Asked::ForgetNetwork { ssid } => return self.forget_network(ssid),
             Asked::SignOut { account } => return self.sign_out_account(account),
             Asked::UseComputer { id } => return self.choose_computer(id),
             Asked::ForgetComputer { id } => return self.forget_computer(id),
-            Asked::OpenLichess => available(
-                self.services.lichess().is_some(),
-                Command::OpenLichessAccount,
-            ),
-            Asked::OpenComputers => {
-                available(self.services.computers().is_some(), Command::OpenComputers)
-            }
-
+            Asked::OpenLichess => self.open_account(),
+            Asked::OpenComputers => self.open_computers(),
             Asked::OpenUpdates { revision } => self.open_updates(revision),
             Asked::CheckUpdates { revision } => self.update(revision, Command::CheckUpdates),
             Asked::VerifyItem { revision, id } => return self.verify_item(revision, id),
@@ -502,7 +529,6 @@ impl App {
                 offer,
                 selected,
             } => return self.choose_offer(revision, offer, selected),
-
             Asked::Explore {
                 trial,
                 fen,
@@ -521,6 +547,17 @@ impl App {
     }
 
     // ---- The game ----
+
+    fn open_computers(&self) -> Result<Command, WebError> {
+        available(self.services.computers().is_some(), Command::OpenComputers)
+    }
+
+    fn open_account(&self) -> Result<Command, WebError> {
+        available(
+            self.services.lichess().is_some(),
+            Command::OpenLichessAccount,
+        )
+    }
 
     fn is_running(&self) -> Result<(), WebError> {
         if self.session.suspended() {

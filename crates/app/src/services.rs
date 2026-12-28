@@ -47,6 +47,7 @@ enum Link {
 
 /// Those whose thread started: the screens offer nothing of the others.
 struct Started {
+    http: Arc<dyn femtochess_platform::Http>,
     lichess: Option<Lichess>,
     computers: Option<Computers>,
     wifi: Option<Wifi>,
@@ -109,7 +110,7 @@ impl Services {
         let secrets = &self.secrets;
         let lichess = Lichess::start(
             threads.clone(),
-            network.http,
+            network.http.clone(),
             secrets(),
             femtochess_lichess::signin::PORT,
             Some(network.local.clone()),
@@ -123,10 +124,15 @@ impl Services {
             Wifi::start(threads.as_ref(), wifi, secrets, port)
         });
         Started {
+            http: network.http,
             lichess: there("Lichess", lichess),
             computers: there("the computers", computers),
             wifi: wifi.and_then(|wifi| there("Wi-Fi", wifi)),
         }
+    }
+
+    pub(crate) fn http(&self) -> Option<Arc<dyn femtochess_platform::Http>> {
+        self.all().map(|services| services.http.clone())
     }
 
     fn all(&self) -> Option<&Started> {

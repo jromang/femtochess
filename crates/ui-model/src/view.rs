@@ -20,6 +20,7 @@ use crate::{
 /// The screen to show.
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
+    Panel(crate::PanelView),
     /// The root when no game is in progress (#176).
     Home(HomeView),
     /// Home's "or set up the pieces": waiting for the starting position.

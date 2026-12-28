@@ -52,6 +52,18 @@ impl Ui {
         }
         let lang = self.language();
         let mut rows = Vec::new();
+        if matches!(
+            self.broadcast_status(session),
+            Some(crate::BroadcastStatus::Live(_))
+        ) {
+            rows.push(MenuRow {
+                icon: MenuIcon::Guest,
+                label: lang.text("broadcast-live"),
+                detail: lang.text("broadcast-stop"),
+                command: Command::ShowBroadcast,
+                on: None,
+            });
+        }
         if session.can_switch_sides() && self.switches_sides() {
             rows.push(MenuRow {
                 icon: MenuIcon::Switch,
@@ -71,7 +83,7 @@ impl Ui {
             command: Command::OpenSetup,
             on: None,
         });
-        if !self.visitor() {
+        if !self.visitor() && !session.two_players() {
             rows.push(MenuRow {
                 icon: MenuIcon::Guest,
                 label: text::guest_plays(lang),
@@ -285,6 +297,7 @@ mod tests {
             switches: vec![0, 3],
             end: None,
             online: false,
+            two_players: false,
         };
         let mut notes = Vec::new();
         ui.note_switches(&finished, &mut notes);

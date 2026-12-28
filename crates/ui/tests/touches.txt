@@ -76,8 +76,8 @@ new-game
     OpenClock: 28
     OpenLichess: 15
     OpenSettings: 9
-    Opponent(HumanLike): 28
-    Opponent(Strong): 24
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
     Opponent(Vintage): 20
     SetElo(1010): 1
     SetElo(1117): 1
@@ -99,7 +99,21 @@ new-game
     SetElo(903): 1
     Start: 72
     Stronger: 9
+    TwoPlayers: 16
     Weaker: 9
+new-game-pair
+    CloseNewGame: 9
+    Color(Black): 12
+    Color(Random): 16
+    Color(White): 12
+    OpenClock: 28
+    OpenLichess: 15
+    OpenSettings: 9
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
+    Opponent(Vintage): 20
+    Start: 72
+    TwoPlayers: 16
 new-game-gaia
     CloseNewGame: 9
     Color(Black): 12
@@ -108,10 +122,11 @@ new-game-gaia
     OpenClock: 28
     OpenLichess: 15
     OpenSettings: 9
-    Opponent(HumanLike): 28
-    Opponent(Strong): 20
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
     Opponent(Vintage): 20
     Start: 72
+    TwoPlayers: 16
 new-game-vintage
     CloseNewGame: 9
     Color(Black): 9
@@ -120,11 +135,12 @@ new-game-vintage
     OpenLichess: 15
     OpenSettings: 9
     OpenVintagePicker: 72
-    Opponent(HumanLike): 28
-    Opponent(Strong): 20
-    Opponent(Vintage): 20
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
+    Opponent(Vintage): 24
     Start: 21
     Stronger: 9
+    TwoPlayers: 16
     Weaker: 9
 vintage-picker
     CloseVintagePicker: 9
@@ -563,6 +579,28 @@ spoken-settings
     SetVoiceCommands(Touch): 60
 spoken-what-to-say
     CloseSettings: 9
+panel-digits
+    Panel(Close): 33
+    Panel(Down(0)): 12
+    Panel(Down(1)): 12
+    Panel(Down(2)): 12
+    Panel(Down(3)): 12
+    Panel(Down(4)): 12
+    Panel(Down(5)): 12
+    Panel(More): 18
+    Panel(Reset): 18
+    Panel(Up): 72
+panel-text
+    Panel(Close): 33
+    Panel(Down(0)): 12
+    Panel(Down(1)): 12
+    Panel(Down(2)): 12
+    Panel(Down(3)): 12
+    Panel(Down(4)): 12
+    Panel(Down(5)): 12
+    Panel(More): 18
+    Panel(Reset): 18
+    Panel(Up): 72
 home-no-board
     Analyse: 40
     OpenGames: 36
@@ -618,8 +656,8 @@ new-game-offline
     Color(White): 12
     OpenClock: 28
     OpenSettings: 9
-    Opponent(HumanLike): 28
-    Opponent(Strong): 24
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
     Opponent(Vintage): 20
     SetElo(1010): 1
     SetElo(1117): 1
@@ -640,6 +678,7 @@ new-game-offline
     SetElo(796): 1
     SetElo(903): 1
     Stronger: 9
+    TwoPlayers: 16
     Weaker: 9
 new-game-module
     CloseNewGame: 9
@@ -650,11 +689,12 @@ new-game-module
     OpenLichess: 15
     OpenSettings: 9
     OpenVintagePicker: 54
-    Opponent(HumanLike): 28
-    Opponent(Strong): 20
-    Opponent(Vintage): 20
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
+    Opponent(Vintage): 24
     Start: 28
     Stronger: 9
+    TwoPlayers: 16
     Weaker: 9
 new-game-no-rom
     CloseNewGame: 9
@@ -664,9 +704,10 @@ new-game-no-rom
     OpenLichess: 15
     OpenSettings: 9
     OpenVintagePicker: 72
-    Opponent(HumanLike): 28
-    Opponent(Strong): 20
-    Opponent(Vintage): 20
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
+    Opponent(Vintage): 24
+    TwoPlayers: 16
 clock-own
     ClockMode(0): 9
     ClockMode(1): 12

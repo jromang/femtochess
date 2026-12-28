@@ -1,0 +1,99 @@
+// The physical keypad is independent of the guided board.
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { FlatButton, MainButton } from "../components/buttons.slint";
+
+export struct PanelKey { label: string, held: bool }
+export struct PanelData {
+    title: string, speed: string, status: string,
+    more: string, reset: string, close: string,
+    keys: [PanelKey], lines: string, digits: [[bool]],
+}
+export global PanelTouches {
+    callback down(int);
+    callback up();
+    callback more();
+    callback reset();
+    callback close();
+}
+
+component Digit inherits Rectangle {
+    in property <[bool]> lit;
+    width: 52px;
+    height: 88px;
+    for i in 7: Rectangle {
+        property <bool> horizontal: i == 0 || i == 3 || i == 6;
+        width: self.horizontal ? 34px : 6px;
+        height: self.horizontal ? 6px : 34px;
+        x: self.horizontal ? 9px : (i < 3 ? 46px : 0px);
+        y: i == 0 ? 0px : (i == 3 ? 82px : (i == 6 ? 41px : (i == 1 || i == 5 ? 7px : 47px)));
+        background: root.lit[i] ? Theme.amber : Theme.surface;
+    }
+}
+
+export component PanelScreen inherits VerticalLayout {
+    in property <PanelData> panel;
+    padding: Space.large;
+    spacing: Space.small;
+    HorizontalLayout {
+        height: 42px;
+        spacing: Space.small;
+        Text { text: root.panel.title; color: Theme.text; font-size: TextSize.body; overflow: elide; }
+        Text { text: root.panel.speed; color: Theme.blue; font-size: TextSize.fine; horizontal-alignment: right; }
+    }
+    Rectangle {
+        height: 108px;
+        border-radius: Radius.control;
+        background: root.panel.digits.length > 0 ? Theme.amber-ground : Theme.chosen;
+        HorizontalLayout {
+            alignment: center;
+            padding-top: Space.snug;
+            padding-bottom: Space.snug;
+            spacing: Space.large;
+            for digit in root.panel.digits: Digit { lit: digit; }
+        }
+        Text {
+            text: root.panel.lines;
+            color: Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-family: Theme.mono;
+            font-size: TextSize.program;
+            letter-spacing: Space.tight;
+        }
+    }
+    Rectangle {
+        for i in 6: Rectangle {
+            visible: i < root.panel.keys.length;
+            width: (parent.width - Space.small * 2) / 3;
+            height: (parent.height - Space.small) / 2;
+            x: Math.mod(i, 3) * (self.width + Space.small);
+            y: i < 3 ? 0px : self.height + Space.small;
+            border-radius: Radius.control;
+            background: touch.pressed || root.panel.keys[i].held ? Theme.chosen : Theme.surface;
+            Text {
+                text: root.panel.keys[i].label;
+                font-size: TextSize.fine;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            touch := TouchArea {
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down { PanelTouches.down(i); }
+                    if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { PanelTouches.up(); }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        height: 56px;
+        Text { text: root.panel.status; color: Theme.muted; font-size: TextSize.fine; wrap: word-wrap; vertical-alignment: center; }
+        FlatButton { text: root.panel.more; clicked => { PanelTouches.more(); } }
+    }
+    HorizontalLayout {
+        height: 72px;
+        spacing: Space.small;
+        FlatButton { text: root.panel.reset; clicked => { PanelTouches.reset(); } }
+        MainButton { text: root.panel.close; clicked => { PanelTouches.close(); } }
+    }
+}

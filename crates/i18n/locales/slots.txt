@@ -14,6 +14,29 @@
 # The test measures every message in the six languages. A variable counts with a usual value,
 # which the test gives; what stands beside a message is taken off its width.
 
+alone 340 × 24 semibold × 1 · Vintage keypad
+    panel-open
+alone 224 × 20 regular × 2 · Controller
+    panel-local panel-web panel-confirm panel-starting panel-failed
+alone 206 × 24 semibold × 1 · Panel actions
+    panel-more panel-yes panel-reset panel-guided
+alone 142 × 20 regular × 1 · Hardware keys
+    key-info key-level key-sound key-go key-back key-forward key-restore key-colour key-verify key-easy key-mate key-referee key-sound-info key-display key-left key-right key-yes key-no key-best key-priority key-duo key-book key-moves key-list key-board
+alone 96 × 24 semibold × 1 · Local game
+    pair-tab
+alone 448 × 32 semibold × 1 · Shared board
+    pair-game
+alone 448 × 20 regular × 2 · Shared board
+    pair-detail
+alone 144 × 22 semibold × 1 · Broadcast
+    cast-on cast-off
+alone 404 × 32 semibold × 1 · Import title
+    rom-import
+alone 416 × 26 semibold × 2 · Archive progress
+    rom-fetch rom-install rom-cancelled rom-invalid rom-large rom-failed rom-finished rom-existing
+alone 196 × 23 semibold × 1 · Hide the transfer
+    rom-hide
+
 alone 480 × 21 regular × 1 · Starting: the stage under the bar
     boot-tables boot-engine boot-openings
 alone 390 × 21 regular × 1 · Starting: before "25/25"

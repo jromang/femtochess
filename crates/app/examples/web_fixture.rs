@@ -75,6 +75,10 @@ fn main() {
             lines = Some(standard_input());
             real_time(Setup::on(&card)).play()
         }
+        Some(set @ ("nprimo" | "diablo68")) => {
+            card.manual_machine(set);
+            real_time(Setup::on(&card)).play()
+        }
         Some("broadcast") => {
             lines = Some(standard_input());
             card.add_engines();

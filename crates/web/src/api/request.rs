@@ -33,6 +33,8 @@ pub struct VintageTurn {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Question {
+    Panel,
+    RomImport,
     Diagnostics {
         before: Option<u32>,
     },
@@ -85,6 +87,15 @@ pub struct Comparison {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
+    OpenPanel,
+    Panel {
+        ticket: u32,
+        input: super::PanelInput,
+    },
+    ImportRoms {
+        url: String,
+    },
+    CancelRomImport,
     Invite {
         white: bool,
     },

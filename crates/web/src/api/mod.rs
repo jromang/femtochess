@@ -40,6 +40,39 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 /// them holds.
 const DEPTH: usize = 4;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PanelInput {
+    Down(u8),
+    Up,
+    Level(u8),
+    Reset,
+    Close,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PanelDisplay {
+    Starting,
+    Failed,
+    Digits([u8; 4]),
+    Lines([String; 2]),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PanelState {
+    pub ticket: u32,
+    pub display: PanelDisplay,
+    pub keys: Vec<String>,
+    pub levels: Option<u8>,
+    pub held: Option<usize>,
+    pub speed: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -49,12 +82,37 @@ pub struct VintageReply {
     pub elapsed_ms: u32,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum RomImport {
+    #[default]
+    Idle,
+    Downloading(u32),
+    Scanning {
+        entries: u32,
+        chips: u32,
+    },
+    Installing {
+        done: u32,
+        total: u32,
+    },
+    Finished {
+        installed: Vec<String>,
+        existing: Vec<String>,
+    },
+    Cancelled,
+    Failed(WebError),
+}
+
 /// The answer to a [`Question`] or a [`Command`], under the name of what was asked, so that the
 /// page's types find it. A command that is not here answers nothing.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Answer {
+    Panel(Option<PanelState>),
+    RomImport(RomImport),
     VintageTurn(u32),
     VintageStatus(Option<VintageReply>),
     Diagnostics(LogPage),

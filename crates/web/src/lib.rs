@@ -4,7 +4,7 @@ pub mod api;
 mod assets;
 mod connection;
 mod http;
-mod library;
+pub mod library;
 mod personal;
 mod readers;
 mod routes;

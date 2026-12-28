@@ -30,6 +30,12 @@ alone 448 × 20 regular × 2 · Shared board
     pair-detail
 alone 144 × 22 semibold × 1 · Broadcast
     cast-on cast-off
+alone 404 × 32 semibold × 1 · Import title
+    rom-import
+alone 416 × 26 semibold × 2 · Archive progress
+    rom-fetch rom-install rom-cancelled rom-invalid rom-large rom-failed rom-finished rom-existing
+alone 196 × 23 semibold × 1 · Hide the transfer
+    rom-hide
 
 alone 480 × 21 regular × 1 · Starting: the stage under the bar
     boot-tables boot-engine boot-openings

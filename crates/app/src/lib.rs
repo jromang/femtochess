@@ -505,6 +505,9 @@ impl App {
             self.tell(HostEvent::Activity);
             return;
         }
+        if self.import_command(command) {
+            return;
+        }
         if command == Command::ToggleWeb {
             self.toggle_web();
             return;

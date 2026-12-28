@@ -34,6 +34,7 @@ pub struct VintageTurn {
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Question {
     Panel,
+    RomImport,
     Diagnostics {
         before: Option<u32>,
     },
@@ -91,6 +92,10 @@ pub enum Command {
         ticket: u32,
         input: super::PanelInput,
     },
+    ImportRoms {
+        url: String,
+    },
+    CancelRomImport,
     Invite {
         white: bool,
     },

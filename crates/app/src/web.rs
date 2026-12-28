@@ -2,6 +2,7 @@
 //! touchscreen's.
 
 mod duel;
+mod imports;
 mod keyboard;
 mod lesson;
 mod opponent;
@@ -34,6 +35,7 @@ const LONGEST_LINE: usize = 512;
 
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
+    imports: imports::Imports,
     /// Renewed only while the paired tab can hear local play.
     phone_until: Option<std::time::Duration>,
     duel: duel::Service,
@@ -50,6 +52,7 @@ pub(super) struct Companion {
 impl Companion {
     pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
+            imports: imports::Imports::default(),
             phone_until: None,
             duel: duel::Service::default(),
             lesson: None,
@@ -127,6 +130,7 @@ impl App {
     }
 
     pub(super) fn toggle_web(&mut self) {
+        self.web.imports.stop();
         self.web.phone_until = None;
         self.board.end_test();
         if self.web.server.take().is_some() {
@@ -176,6 +180,7 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
+        self.poll_imports();
         self.expire_lesson();
         if self.web.phone_until.is_some() && !self.phone_speaks() {
             self.web.phone_until = None;
@@ -255,7 +260,10 @@ impl App {
                     if game.id != self.session.game_id() {
                         return Err(WebError::StaleGame);
                     }
-                } else if !matches!(*command, api::Command::ReturnSpeech) {
+                } else if !matches!(
+                    *command,
+                    api::Command::ReturnSpeech | api::Command::CancelRomImport
+                ) {
                     self.may_command(&game)?;
                     if self.session.browser_opponent()
                         && !matches!(*command, api::Command::EndInvitation)
@@ -279,6 +287,9 @@ impl App {
                 Ok(Reply::Done)
             }
             Job::MayMoveRoms => {
+                if self.web.imports.busy() {
+                    return Err(WebError::BoardBusy);
+                }
                 self.may_change_card()?;
                 Ok(Reply::Done)
             }
@@ -382,6 +393,10 @@ impl App {
     fn web_answer(&self, question: Question) -> Outcome {
         let answer = match question {
             Question::Panel => Answer::Panel(self.panel_state()),
+            Question::RomImport => {
+                self.not_online()?;
+                Answer::RomImport(self.web.imports.status.clone())
+            }
             Question::Diagnostics { before } => {
                 Answer::Diagnostics(crate::diagnostics::page(before)?)
             }
@@ -436,6 +451,8 @@ impl App {
         let touch = match command {
             Asked::OpenPanel => return self.open_panel().map(|()| Reply::Done),
             Asked::Panel { ticket, input } => return self.web_panel(ticket, input),
+            Asked::ImportRoms { url } => return self.import_roms(url),
+            Asked::CancelRomImport => return Ok(self.cancel_import()),
             Asked::VintageTurn(turn) => return self.vintage_turn(turn),
             Asked::VintageStatus { ticket } => return self.vintage_status(ticket),
             Asked::AuthoriseBroadcast => return self.broadcast(ShareNews::AuthoriseBroadcast),

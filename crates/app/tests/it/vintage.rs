@@ -87,6 +87,44 @@ fn manual_panel_shares_a_key_and_restores_the_guided_position() {
     assert_eq!(device.plies(), 0);
 }
 
+#[test]
+#[ignore = "needs the Primo ROM"]
+fn manual_panel_waits_for_a_card_import_even_if_progress_is_hidden() {
+    use crate::support::{FakeUpdate, Releases, connected, updating};
+    use femtochess_web::api::{Command as Asked, WebError};
+
+    let card = Card::new("panel-import");
+    card.manual_machine("nprimo");
+    let releases = Releases::publish();
+    let mut setup = updating(&card, &releases, &FakeUpdate::of("0.1.0"));
+    setup.config.updates.automatic = false;
+    let mut device = connected(setup, &releases);
+    device.show(&Board::new());
+    device.until(Device::players_turn);
+    assert_eq!(device.state().panel, Some(true));
+    let stall = releases.stall(Releases::NOTES_URL);
+    device
+        .order(Asked::ImportRoms {
+            url: Releases::NOTES_URL.into(),
+        })
+        .expect("an import before the first move");
+    stall.until_read();
+    device.touch(Command::CloseSettings);
+    assert_eq!(device.state().panel, Some(false));
+    assert!(matches!(
+        device.order(Asked::OpenPanel),
+        Err(WebError::NotNow)
+    ));
+    device.order(Asked::CancelRomImport).expect("cancel import");
+    stall.cut();
+    let deadline = Instant::now() + HANG;
+    while device.state().panel != Some(true) {
+        assert!(Instant::now() < deadline, "import still active");
+        device.pass(Duration::ZERO);
+        std::thread::yield_now();
+    }
+}
+
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
 #[ignore = "needs the ROMs"]

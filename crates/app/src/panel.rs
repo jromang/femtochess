@@ -192,7 +192,7 @@ impl App {
     }
 
     pub(super) fn can_open_panel(&self) -> bool {
-        self.session.can_switch_sides() && self.manual_game()
+        !self.importing_roms() && self.session.can_switch_sides() && self.manual_game()
     }
 
     pub(super) fn open_panel(&mut self) -> Result<(), WebError> {

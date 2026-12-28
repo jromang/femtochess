@@ -70,6 +70,16 @@ pair-game = Dos jugadores
 pair-detail = Jugad ambos colores en el tablero.
 cast-off = Emitir
 cast-on = En directo
+rom-import = Importar ROM
+rom-fetch = Descarga en la tarjeta SD
+rom-install = Instalando programas
+rom-cancelled = Importación cancelada
+rom-invalid = Ningún conjunto completo válido
+rom-large = Se superó el límite del archivo
+rom-failed = Descarga interrumpida
+rom-finished = Importación finalizada
+rom-existing = ya presentes
+rom-hide = Ocultar
 close = Cerrar
 undo = Deshacer
 # Opens the position setup.

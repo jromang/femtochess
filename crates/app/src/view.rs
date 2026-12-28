@@ -11,6 +11,9 @@ impl App {
         if let Some(panel) = self.panel_view() {
             return View::Panel(panel);
         }
+        if let Some(view) = self.import_view() {
+            return view;
+        }
         if self.session.browser_opponent() || self.session.two_players() {
             return ui_model::view(&self.session, &self.ui, &self.invited_name(), self.now());
         }

@@ -1,5 +1,13 @@
 # Study in the browser
 
+## Share a diagram with spectators
+
+1. In **Games → Replay**, choose **Guess the next move** and open the diagram controls. Type a square such as `f3` or an arrow such as `f2f3` and press Enter for each mark.
+2. Choose **Share diagram**. Anyone with the spectator link can choose **Shared diagram** to see a snapshot of the position and its marks. The snapshot leaves out comments, the continuation and the answer. You can edit the marks privately and share again to replace the snapshot.
+3. Spectators can switch back to the live game at any time. Choose **Stop sharing** in the diagram controls or in live play to end the lesson for everyone.
+
+The snapshot expires after two minutes. A move in the live game, a change of game or player, or switching off Web also ends sharing. Diagrams are unavailable during online play.
+
 ## Import a public Lichess link
 
 1. Open **Games → Lichess** and paste the link to a public game, study or individual chapter. Choose **Preview**. The browser requests the [Lichess PGN export](https://lichess.org/api#tag/Studies/operation/studyAllChaptersPgn) over HTTPS, without sending cookies, the pairing token or a private player suffix. The board does not need Internet access for the import.

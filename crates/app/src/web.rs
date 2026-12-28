@@ -3,6 +3,7 @@
 
 mod duel;
 mod keyboard;
+mod lesson;
 mod opponent;
 mod settings;
 mod state;
@@ -25,6 +26,7 @@ use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError}
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
 
 use crate::activity::Activity;
+use crate::players::Change::{Add, Rename, Select};
 use crate::{App, engines, rom_cache};
 
 /// The longest game that a browser may hand over, in half-moves.
@@ -33,6 +35,7 @@ const LONGEST_LINE: usize = 512;
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
     duel: duel::Service,
+    lesson: Option<lesson::Shared>,
     input: keyboard::Input,
     server: Option<Server>,
     /// Where it listens: 0, any free port.
@@ -46,6 +49,7 @@ impl Companion {
     pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
             duel: duel::Service::default(),
+            lesson: None,
             input: keyboard::Input::Board,
             server: None,
             port: port.unwrap_or(femtochess_web::PORT),
@@ -105,6 +109,7 @@ impl App {
     pub(super) fn toggle_web(&mut self) {
         self.board.end_test();
         if self.web.server.take().is_some() {
+            self.web.lesson = None;
             self.stop_keyboard();
             self.stop_invitation();
             self.tell(HostEvent::Sharing(ShareNews::StopBroadcast));
@@ -150,6 +155,7 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
+        self.expire_lesson();
         self.poll_duel();
         self.follow_keyboard();
         let Some(server) = self.web.server.as_ref() else {
@@ -198,7 +204,16 @@ impl App {
                 self.player_directory(Some(&player))?;
                 self.web_answer(Question::Progress)
             }
-            Job::State { spectator } => Ok(Reply::State(Box::new(self.web_state(spectator)))),
+            Job::State { spectator } => {
+                self.expire_lesson();
+                let mut state = self.web_state(spectator);
+                state.lesson = self
+                    .web
+                    .lesson
+                    .as_ref()
+                    .map(|shared| shared.diagram.clone());
+                Ok(Reply::State(Box::new(state)))
+            }
             Job::Opponent { game, played } => self.invited_player(game, played),
             Job::Settings => Ok(Reply::Settings(Box::new(self.web_settings()))),
             Job::Pgn => {
@@ -208,7 +223,10 @@ impl App {
             Job::Ask(question) => self.web_answer(question),
             Job::Command { game, command } => {
                 // A move or a disconnected board must never prevent revoking consent.
-                if matches!(*command, api::Command::StopBroadcast) {
+                if matches!(
+                    *command,
+                    api::Command::StopBroadcast | api::Command::StopDiagram
+                ) {
                     if game.id != self.session.game_id() {
                         return Err(WebError::StaleGame);
                     }
@@ -372,6 +390,7 @@ impl App {
     /// Does a command, for the game as it is: [`App::may_command`] said so.
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
+        let mut player = |current: String, change| self.change_player(&current, change);
         let touch = match command {
             Asked::VintageTurn(turn) => return self.vintage_turn(turn),
             Asked::VintageStatus { ticket } => return self.vintage_status(ticket),
@@ -385,17 +404,13 @@ impl App {
             Asked::UseKeyboard => return self.use_keyboard(),
             Asked::Invite { white } => return self.invite_player(white),
             Asked::EndInvitation => return self.end_invitation(),
+            Asked::ShareDiagram(diagram) => return self.share_diagram(diagram),
+            Asked::StopDiagram => return Ok(self.stop_diagram()),
             Asked::UseBoard => return self.use_board(),
             Asked::EnterMove { notation } => return self.enter_move(&notation),
-            Asked::SelectPlayer { current, key } => {
-                return self.change_player(&current, crate::players::Change::Select(key));
-            }
-            Asked::AddPlayer { current, name } => {
-                return self.change_player(&current, crate::players::Change::Add(name));
-            }
-            Asked::RenamePlayer { current, name } => {
-                return self.change_player(&current, crate::players::Change::Rename(name));
-            }
+            Asked::SelectPlayer { current, key } => return player(current, Select(key)),
+            Asked::AddPlayer { current, name } => return player(current, Add(name)),
+            Asked::RenamePlayer { current, name } => return player(current, Rename(name)),
             Asked::Undo => self.is_running().map(|()| Command::Undo),
             Asked::SwitchSides => self.switch_sides(),
             Asked::MoveNow => self.move_now(),

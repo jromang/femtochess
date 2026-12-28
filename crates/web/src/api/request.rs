@@ -89,6 +89,8 @@ pub enum Command {
         white: bool,
     },
     EndInvitation,
+    ShareDiagram(super::Lesson),
+    StopDiagram,
     SelectPlayer {
         current: String,
         key: String,

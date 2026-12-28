@@ -14,7 +14,7 @@ import { t } from "../locale.js";
 import { corrections } from "../position.js";
 import { underway } from "../router.js";
 import { game, store } from "../store.js";
-import { startReview } from "./replay.js";
+import { showAnnotations, startReview, stopLesson } from "./replay.js";
 import { setup } from "./setup.js";
 import { exploreVariations } from "./variations.js";
 
@@ -31,9 +31,11 @@ const phases = {
 
 /** The last drawing of the live game, so that nothing moves while nothing changes. */
 let drawn = { key: "" };
+let lessonOpen = false;
 
 /** The live game, which follows the board. */
 export function play() {
+  lessonOpen = false;
   drawn = { key: "" };
   underway.refresh = live;
   return live();
@@ -74,6 +76,19 @@ document.addEventListener("keydown", (event) => {
 
 /** @param {State} s */
 function position(s) {
+  const shared = s.guest && !s.online && s.lesson;
+  if (!shared) lessonOpen = false;
+  $("topSide").hidden = $("bottomSide").hidden = lessonOpen;
+  if (shared && lessonOpen) {
+    draw(shared.fen);
+    showAnnotations(shared.marks);
+    panel.replaceChildren(
+      title(t("lesson-title")),
+      node("p", joined(...shared.marks)),
+      row(button(t("live-game"), toggleLesson), button(t("flip"), flip)),
+    );
+    return;
+  }
   const placement = s.expected || s.fen;
   const changes = corrections(placement, s);
   draw(placement, null, { changes, marked: s.highlight });
@@ -94,10 +109,7 @@ function position(s) {
   if (s.connected === false) panel.append(node("p", t("board-disconnected")));
   panel.append(
     row(
-      button(t("flip"), () => {
-        store.reversed = !store.reversed;
-        return live();
-      }),
+      button(t("flip"), flip),
       button(t("clock"), () => {
         document.body.classList.add("clock");
         // Without full screen, which a browser may refuse, the clocks still fill the page.
@@ -105,6 +117,16 @@ function position(s) {
       }),
     ),
   );
+}
+
+function flip() {
+  store.reversed = !store.reversed;
+  return live();
+}
+
+function toggleLesson() {
+  lessonOpen = !lessonOpen;
+  return live();
 }
 
 /** @param {State} s */
@@ -315,6 +337,8 @@ async function live() {
     s.keyboard,
     s.invited,
     s.broadcast,
+    s.lesson,
+    lessonOpen,
     s.fen,
     s.expected,
     s.actual,
@@ -332,6 +356,11 @@ async function live() {
   const drawing = { key };
   drawn = drawing;
   position(s);
+  if (s.lesson && !s.online && !visiting && !lessonOpen) {
+    panel.append(
+      s.guest ? button(t("lesson-title"), toggleLesson) : button(t("lesson-stop"), stopLesson),
+    );
+  }
   if (visiting) return moveSource(s);
   if (s.guest || s.online) return;
   if (s.invited !== undefined) {

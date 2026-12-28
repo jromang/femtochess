@@ -154,6 +154,10 @@ async function receive(state) {
 
 /** @param {string} key */
 function lose(key) {
+  if (store.state?.guest && store.state.lesson) {
+    delete store.state.lesson;
+    underway.refresh?.();
+  }
   if (store.tab === "Practice") {
     underway.refresh = null;
     $("workspace").hidden = true;

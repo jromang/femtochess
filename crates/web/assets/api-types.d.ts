@@ -41,7 +41,7 @@ band: boolean, };
 /**
  * What the player does from the page.
  */
-export type Command = { "invite": { white: boolean, } } | "endInvitation" | { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "authoriseBroadcast" | { "prepareBroadcast": { title: string, round: string, delaySeconds: number, } } | "stopBroadcast" | "useKeyboard" | "useBoard" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
+export type Command = { "invite": { white: boolean, } } | "endInvitation" | { "shareDiagram": Lesson } | "stopDiagram" | { "selectPlayer": { current: string, key: string, } } | { "addPlayer": { current: string, name: string, } } | { "renamePlayer": { current: string, name: string, } } | "authoriseBroadcast" | { "prepareBroadcast": { title: string, round: string, delaySeconds: number, } } | "stopBroadcast" | "useKeyboard" | "useBoard" | { "enterMove": { notation: string, } } | "undo" | "switchSides" | "moveNow" | "pause" | "resume" | { "practice": { confirmed: Confirmation, } } | { "start": { profile: Profile, } } | { "play": { fen: string, moves: string, confirmed: Confirmation, } } | { "analyse": { fen: string, moves: string, confirmed: Confirmation, } } | { "saveProfile": { revision: number, name: string,
 /**
  * The profile it takes the place of.
  */
@@ -113,7 +113,7 @@ best: string | null, elapsedMs: number, };
 /**
  * Why a request is refused. The page has a message for each (`assets/errors.js`).
  */
-export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "invalidBroadcast" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "gameOver" | "staleTrial" | "vintageFailure" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
+export type WebError = "accessEnded" | "wrongPin" | "notUnderstood" | "noAnswer" | "onlineGame" | "invalidBroadcast" | "phoneInUse" | "interruptedGame" | "staleGame" | "gamePaused" | "gameInProgress" | "notNow" | "boardBusy" | "boardDisconnected" | "boardMismatch" | "illegalMove" | "notAvailable" | "notOffered" | "missingPart" | "noEngine" | "staleUpdate" | "invalidPosition" | "invalidMoves" | "invalidMark" | "gameOver" | "staleTrial" | "vintageFailure" | "staleProfiles" | "stalePlayer" | "invalidPlayerName" | "tooManyPlayers" | "temporaryGuest" | "invalidProfileName" | "nameTaken" | "tooManyProfiles" | "noCard" | "cardFailed" | "transferFailed" | "fileNotFound" | "fileExists" | "fileChanged" | "fileTooLarge" | "invalidFileName" | "invalidGames" | "invalidRepertoire" | "invalidRecord" | "invalidRom";
 
 /**
  * The player's files: a collection, never a path.
@@ -189,7 +189,7 @@ last: string | null, opponent: string,
 /**
  * The player's side.
  */
-human: Side, online: boolean, guest: boolean,
+human: Side, online: boolean, guest: boolean, lesson?: Lesson,
 /**
  * Omitted for spectators and for activities that do not accept local moves.
  */
@@ -230,6 +230,11 @@ pending?: string,
  * The engine's lines. None during an online game.
  */
 lines?: Array<string>, reviewReady?: boolean, practiceReady?: boolean, };
+
+/**
+ * One lesson position. The score sheet and the solution stay in the teacher's browser.
+ */
+export type Lesson = { fen: string, marks: Array<string>, };
 
 /**
  * A side, as its place in the lists: White is 0.

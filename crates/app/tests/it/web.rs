@@ -360,6 +360,45 @@ fn disconnecting_needs_recent_local_consent_for_the_same_account() {
 }
 
 #[test]
+fn a_shared_lesson_expires_and_never_plays_a_move() {
+    let card = Card::new("web-lesson");
+    let mut device = Setup::without_board(&card).start();
+    let original = device.anchor();
+    let lesson = femtochess_web::api::Lesson {
+        fen: original.fen.clone(),
+        marks: vec!["e4".into(), "e2e4".into()],
+    };
+    let share = Asked::ShareDiagram(lesson.clone());
+    assert_eq!(device.order(share.clone()), Ok(Reply::Done));
+    assert_eq!(device.state_for(true).lesson.as_ref(), Some(&lesson));
+    assert!(matches!(
+        device.web(Job::LocalState),
+        Ok(Reply::State(state)) if state.lesson.is_none()
+    ));
+    for bad in ["e2e2", "i7", "f9", "a1b", "é4", "e2e4!"] {
+        let mut invalid = lesson.clone();
+        invalid.marks.push(bad.into());
+        assert_eq!(
+            device.order(Asked::ShareDiagram(invalid)),
+            Err(WebError::InvalidMark)
+        );
+    }
+    let mut invalid = lesson.clone();
+    invalid.fen.clear();
+    assert_eq!(
+        device.order(Asked::ShareDiagram(invalid)),
+        Err(WebError::InvalidPosition)
+    );
+    assert_eq!(device.state_for(true).lesson, Some(lesson));
+    assert_eq!(device.order(Asked::StopDiagram), Ok(Reply::Done));
+    assert!(device.state_for(true).lesson.is_none());
+    assert_eq!(device.order(share), Ok(Reply::Done));
+    device.pass(std::time::Duration::from_secs(121));
+    assert!(device.state_for(true).lesson.is_none());
+    assert_eq!(device.anchor(), original);
+}
+
+#[test]
 fn web_observers_stale_commands_and_online_games_are_read_only() {
     let card = Card::new("web-safety");
     let mut setup = Setup::without_board(&card);
@@ -388,7 +427,14 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     assert_eq!(device.order_for(&seen, french.clone()), Ok(Reply::Done));
     assert_eq!(device.ui().language(), Language::Fr);
 
+    let share = Asked::ShareDiagram(femtochess_web::api::Lesson {
+        fen: device.anchor().fen,
+        marks: vec!["b4".into()],
+    });
+    assert_eq!(device.order(share.clone()), Ok(Reply::Done));
     device.play_online();
+    assert!(device.state_for(true).lesson.is_none());
+    assert_eq!(device.order(share), Err(WebError::OnlineGame));
     let online = device.state();
     assert!(online.online);
     assert_eq!(online.lines, None);

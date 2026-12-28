@@ -8,6 +8,7 @@ def teaching(browser: Browser) -> None:
     raw = '[White "Ada"]\n[Black "Cam"]\n[Result "0-1"]\n\n1. f3 {Hidden note} e5 2. g4 Qh4# 0-1'
     with fixture() as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
+        guest = browser.new_page(locale="en-US", viewport={"width": 360, "height": 800})
         panel = page.locator("#panel")
         page.set_default_timeout(10000)
 
@@ -43,6 +44,22 @@ def teaching(browser: Browser) -> None:
                 mark.press("Enter")
             expect(page.locator("#board canvas")).to_have_count(1)
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            link = page.evaluate("""async () =>
+                location.origin + "/#watch=" + await (await import("/api.js")).spectatorToken()""")
+            guest.goto(link)
+            click("Share diagram")
+            guest.get_by_role("button", name="Shared diagram", exact=True).click()
+            expect(guest.locator("#board canvas")).to_have_count(1)
+            expect(guest.locator("#topSide")).to_be_hidden()
+            assert guest.evaluate("""async () => {
+                const {lesson} = (await import('/store.js')).game();
+                return Object.keys(lesson).sort().join() === 'fen,marks' &&
+                  lesson.marks.join() === 'f3,f2f3';
+            }""")
+            assert guest.evaluate("document.body.scrollWidth <= innerWidth")
+            click("Stop sharing")
+            expect(guest.locator("#board canvas")).to_have_count(0)
+            expect(guest.locator("#topSide")).to_be_visible()
             with page.expect_download() as diagram:
                 click("PNG")
             assert diagram.value.path().read_bytes().startswith(b"\x89PNG")
@@ -60,6 +77,7 @@ def teaching(browser: Browser) -> None:
                 click("PGN")
             assert before.value.path().read_bytes() == after.value.path().read_bytes()
         finally:
+            guest.close()
             page.close()
 
 

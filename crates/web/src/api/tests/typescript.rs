@@ -94,6 +94,7 @@ fn declarations() -> String {
         .add::<crate::api::Access>()
         .add::<Key>();
     all.add::<State>()
+        .add::<crate::api::Lesson>()
         .add::<Side>()
         .add::<Phase>()
         .add::<Settings>()

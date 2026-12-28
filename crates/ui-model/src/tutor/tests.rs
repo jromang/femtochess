@@ -366,6 +366,7 @@ fn a_mistake_then_keep_it() {
         human: Color::White,
         end: None,
         online: false,
+        two_players: false,
     };
     let annotations = ui.tutor_annotations(&finished);
     assert_eq!(annotations.len(), 1);

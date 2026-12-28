@@ -30,6 +30,11 @@ black = Negras
 random = Al azar
 start = Empezar
 cancel = Cancelar
+pair-tab = Dúo
+pair-game = Dos jugadores
+pair-detail = Jugad ambos colores en el tablero.
+cast-off = Emitir
+cast-on = En directo
 close = Cerrar
 undo = Deshacer
 # Opens the position setup.

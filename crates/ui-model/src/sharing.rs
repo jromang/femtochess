@@ -112,7 +112,7 @@ impl Sharing {
 }
 
 impl Ui {
-    fn share_identity(&self) -> Option<(&str, &str)> {
+    pub(crate) fn share_identity(&self) -> Option<(&str, &str)> {
         let Account::SignedIn { user } = &self.lichess.account else {
             return None;
         };
@@ -147,7 +147,7 @@ impl Ui {
     pub(crate) fn sharing_settings(&self) -> SettingsView {
         let lang = self.language();
         let identity = self.share_identity();
-        let rows = [ShareMode::Never, ShareMode::Ask, ShareMode::Always]
+        let mut rows: Vec<_> = [ShareMode::Never, ShareMode::Ask, ShareMode::Always]
             .into_iter()
             .map(|mode| {
                 let value = if self.share_mode() == mode {
@@ -164,6 +164,11 @@ impl Ui {
                 row
             })
             .collect();
+        rows.push(SettingsRow::new(
+            lang.text("broadcast-sign-in"),
+            text::LICHESS.into(),
+            Command::AuthoriseBroadcast,
+        ));
         SettingsView {
             title: lang.text("share-title"),
             rows,
@@ -284,7 +289,10 @@ impl Ui {
 
     pub(crate) fn share_touch(&mut self, confirm: bool, touch: &mut Touch<'_>) {
         let dialog = std::mem::take(&mut self.sharing.dialog);
-        if !confirm || self.game_in_progress(touch.session) {
+        if !confirm
+            || (self.game_in_progress(touch.session)
+                && !matches!(dialog, Dialog::BroadcastLink { .. }))
+        {
             return;
         }
         let identity = self.share_identity();
@@ -316,7 +324,11 @@ impl Ui {
     }
 
     pub(crate) fn sharing_view(&self, session: &Session) -> Option<LichessView> {
-        if !self.sharing.visible() || self.game_in_progress(session) || self.phone_mode() {
+        if !self.sharing.visible()
+            || (self.game_in_progress(session)
+                && !matches!(self.sharing.dialog, Dialog::BroadcastLink { .. }))
+            || self.phone_mode()
+        {
             return None;
         }
         let lang = self.language();

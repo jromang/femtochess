@@ -117,6 +117,21 @@ impl Sharing {
 }
 
 impl Ui {
+    pub(crate) fn authorise_broadcast(&mut self) {
+        if self.share_identity().is_some() {
+            self.sharing.dialog = Dialog::Authorise;
+        }
+    }
+
+    pub(crate) fn show_broadcast(&mut self, session: &Session) {
+        if let Some(BroadcastStatus::Live(address)) = self.broadcast_status(session) {
+            self.sharing.dialog = Dialog::BroadcastLink {
+                qr: Qr::new(&address),
+                address,
+            };
+        }
+    }
+
     pub(crate) fn expire_broadcast(&mut self, session: &Session) {
         let cancelled = match &self.sharing.live {
             Stage::Ready { owner, .. }
@@ -138,6 +153,7 @@ impl Ui {
 
     fn matches_broadcast(&self, session: &Session, owner: &Identity) -> bool {
         session.game_id() == owner.game
+            && !session.browser_opponent()
             && !session.remote()
             && !session.replaying()
             && matches!(session.mode(), Mode::Normal | Mode::Brain)
@@ -171,6 +187,7 @@ impl Ui {
                     && session.game().ply_count() == 0
                     && !session.suspended()
                     && !session.remote()
+                    && !session.browser_opponent()
                     && !session.replaying()
                     && !session.watching()
                     && !self.guest_plays(session)
@@ -186,7 +203,7 @@ impl Ui {
         }
     }
 
-    pub(super) fn offer_broadcast(
+    pub(crate) fn offer_broadcast(
         &mut self,
         session: &Session,
         title: String,

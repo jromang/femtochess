@@ -32,6 +32,11 @@ black = Nero
 random = Casuale
 start = Inizia
 cancel = Annulla
+pair-tab = Duo
+pair-game = Due giocatori
+pair-detail = Gioca entrambi i colori sulla scacchiera.
+cast-off = Trasmetti
+cast-on = Live attiva
 close = Chiudi
 undo = Annulla
 # A button that opens the set-up screen ("Disporre i pezzi").

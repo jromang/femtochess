@@ -198,6 +198,7 @@ impl From<&NewGameView> for NewGameData {
         NewGameData {
             title: v.title.as_str().into(),
             online: v.online.as_str().into(),
+            broadcast: v.broadcast.as_deref().unwrap_or_default().into(),
             opponents: choices(&v.opponents),
             kind,
             level: MaiaLevelData {

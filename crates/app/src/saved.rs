@@ -67,7 +67,7 @@ impl App {
         // The player's rating when it is known; a guest has none.
         let (name, rating) = self.ui.signed(finished.id);
         let you = (name.to_string(), rating);
-        let opponent = if finished.online && !self.session.remote() {
+        let opponent = if finished.two_players || finished.online && !self.session.remote() {
             (self.invited_name(), None)
         } else {
             (self.roster.name().to_string(), self.roster.maia_elo())
@@ -96,7 +96,7 @@ impl App {
             time_control: cadence.pgn(),
             eco: opening.as_ref().map(|o| o.eco.clone()),
             opening: opening.map(|o| o.name),
-            engine: local.then_some(!finished.human),
+            engine: (local && !finished.two_players).then_some(!finished.human),
             aids: local.then(|| {
                 let used = finished.aids.to_text();
                 if used.is_empty() { "none".into() } else { used }

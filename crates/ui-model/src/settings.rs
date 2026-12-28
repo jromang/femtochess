@@ -138,6 +138,7 @@ impl Ui {
             (PageCommand::ChooseSharing(mode), SettingsPage::Sharing) => {
                 self.choose_sharing(mode, applied);
             }
+            (PageCommand::AuthoriseBroadcast, SettingsPage::Sharing) => self.authorise_broadcast(),
             (PageCommand::PickWebTheme(index), SettingsPage::Web) => {
                 if let Some(&theme) = femtochess_core::preferences::WebTheme::ALL.get(index)
                     && theme != self.prefs.web_theme
@@ -187,6 +188,7 @@ impl Ui {
                 | PageCommand::PickWebTheme(_)
                 | PageCommand::PickPlayer(_)
                 | PageCommand::ChooseSharing(_)
+                | PageCommand::AuthoriseBroadcast
                 | PageCommand::PickBook(_)
                 | PageCommand::TimeZoneRegion(_),
                 _,

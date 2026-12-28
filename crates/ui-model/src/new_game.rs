@@ -18,6 +18,8 @@ use crate::{Choice, Language, Ui, View, VintageRow, cadence, text, vintage};
 /// The New game screen while it is open: what the game would be, and the screen over it.
 #[derive(Clone, Debug)]
 pub(crate) struct NewGame {
+    pair: bool,
+    broadcast: bool,
     /// The preferences as the game's start would leave them.
     pub(crate) draft: Preferences,
     pub(crate) over: Over,
@@ -38,6 +40,8 @@ pub(crate) enum Over {
 impl NewGame {
     pub(crate) fn new(draft: Preferences) -> NewGame {
         NewGame {
+            pair: false,
+            broadcast: false,
             draft,
             over: Over::Nothing,
         }
@@ -79,6 +83,7 @@ impl NewGame {
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewGameView {
     pub title: String,
+    pub broadcast: Option<String>,
     pub opponents: Vec<Choice>,
     pub elo: String,
     pub elo_unit: String,
@@ -124,8 +129,8 @@ pub(crate) fn new_game_view(
         .flatten()
         .filter(|_| !missing);
     let opponents = [
-        (Opponent::HumanLike, text::human_like(lang)),
-        (Opponent::Strong, text::strong(lang)),
+        (Opponent::HumanLike, text::MAIA.into()),
+        (Opponent::Strong, text::GAIA.into()),
         (Opponent::Vintage, text::vintage(lang)),
     ];
     let colors = [
@@ -135,6 +140,7 @@ pub(crate) fn new_game_view(
     ];
     NewGameView {
         title: text::new_game_title(lang),
+        broadcast: None,
         opponents: opponents
             .into_iter()
             .map(|(o, label)| Choice {
@@ -220,8 +226,19 @@ impl Ui {
         let draft = &mut new_game.draft;
         match command {
             NewGameCommand::CloseNewGame => self.stack.new_game = None,
+            NewGameCommand::TwoPlayers => new_game.pair = true,
+            NewGameCommand::ToggleBroadcast => {
+                new_game.broadcast = !new_game.broadcast;
+                if new_game.broadcast && !new_game.pair {
+                    draft.color = ColorChoice::White;
+                }
+            }
             NewGameCommand::Opponent(opponent) => {
                 if offers {
+                    new_game.pair = false;
+                    if new_game.broadcast {
+                        draft.color = ColorChoice::White;
+                    }
                     draft.opponent = opponent;
                 }
             }
@@ -240,7 +257,13 @@ impl Ui {
             NewGameCommand::Weaker => new_game.step(own, false),
             NewGameCommand::Stronger => new_game.step(own, true),
             NewGameCommand::SetElo(elo) => standing::slide(draft, own, elo),
-            NewGameCommand::Color(color) => draft.color = color,
+            NewGameCommand::Color(color) => {
+                draft.color = color;
+                // An engine playing White could move before the owner confirms publication.
+                if !new_game.pair && color != ColorChoice::White {
+                    new_game.broadcast = false;
+                }
+            }
             NewGameCommand::OpenVintagePicker => {
                 if draft.opponent == Opponent::Vintage {
                     let picker = Picker::open(draft, &self.card.vintages);
@@ -255,18 +278,20 @@ impl Ui {
             }
             NewGameCommand::Start => {
                 // Not without the program's ROM.
-                let missing = draft.opponent == Opponent::Vintage
+                let missing = !new_game.pair
+                    && draft.opponent == Opponent::Vintage
                     && !self.card.vintages.contains(&draft.vintage);
                 if !missing && let Some(new_game) = self.stack.new_game.take() {
-                    self.start(new_game.draft, touch);
+                    self.start(new_game, touch);
                 }
             }
         }
     }
 
     /// Starts the game that New game set.
-    fn start(&mut self, mut draft: Preferences, touch: &mut Touch<'_>) {
+    fn start(&mut self, game: NewGame, touch: &mut Touch<'_>) {
         let (session, now) = (&mut *touch.session, touch.now);
+        let mut draft = game.draft;
         // The opponent the device cannot offer now stays chosen, the human-like one playing in
         // its place.
         if draft.opponent == self.plays() && !self.offers(self.prefs.opponent) {
@@ -282,20 +307,39 @@ impl Ui {
             ColorChoice::Random if self.random.draw() & 1 == 0 => Color::White,
             ColorChoice::Random => Color::Black,
         };
-        session.set_cadence(draft.game_cadence());
-        touch.applied.preferences_changed = draft != self.prefs;
-        self.prefs = draft;
-        // The mode New game started with (from Home: a game against the opponent).
-        if session.mode() != self.prefs.mode {
+        self.sharing.stop_broadcast();
+        if game.pair {
             self.close_analysis();
-            touch.applied.effects = session.set_mode(self.prefs.mode, now);
+            session.set_cadence(draft.cadence);
+            touch.applied.effects = session.pair_game(human, now);
+        } else {
+            session.set_cadence(draft.game_cadence());
+            touch.applied.preferences_changed = draft != self.prefs;
+            self.prefs = draft;
+            // The mode New game started with (from Home: a game against the opponent).
+            if session.mode() != self.prefs.mode {
+                self.close_analysis();
+                touch.applied.effects = session.set_mode(self.prefs.mode, now);
+            }
+            touch.applied.effects.extend(session.new_game(human, now));
         }
         self.analysing_once = false;
-        touch.applied.effects.extend(session.new_game(human, now));
         // Its level is the one New game showed.
         self.rating.begun(session.game_id());
         self.lead_by_voice(session);
         self.show_game();
+        if game.broadcast {
+            self.offer_broadcast(
+                session,
+                text::NAME.into(),
+                format!(
+                    "{} {}",
+                    text::new_game_title(self.language()),
+                    session.game_id()
+                ),
+                0,
+            );
+        }
     }
 
     pub(crate) fn picker_command(&mut self, command: PickerCommand, touch: &mut Touch<'_>) {
@@ -373,8 +417,28 @@ impl Ui {
                 // No way to Lichess without the network.
                 if self.missing(Part::Wifi).is_some() {
                     view.online = String::new();
+                } else if self.share_identity().is_some() {
+                    view.broadcast = Some(lang.text(if new_game.broadcast {
+                        "cast-on"
+                    } else {
+                        "cast-off"
+                    }));
                 }
-                if draft.opponent == Opponent::HumanLike {
+                view.opponents.push(Choice {
+                    label: lang.text("pair-tab"),
+                    selected: new_game.pair,
+                    enabled: true,
+                });
+                if new_game.pair {
+                    for choice in view.opponents.iter_mut().take(3) {
+                        choice.selected = false;
+                    }
+                    view.machine = None;
+                    view.program = lang.text("pair-game");
+                    view.program_detail = lang.text("pair-detail");
+                    view.can_start = true;
+                    view.program_missing = false;
+                } else if draft.opponent == Opponent::HumanLike {
                     view.player = self.beside_maia(lang, draft);
                 }
                 View::NewGame(view)

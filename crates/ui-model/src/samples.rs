@@ -543,8 +543,11 @@ const HOME: [Sample; 11] = [
     }),
 ];
 
-const PLAY: [Sample; 17] = [
+const PLAY: [Sample; 18] = [
     ("new-game", |l| at(l, [Command::OpenNewGame])),
+    ("new-game-pair", |l| {
+        at(l, [Command::OpenNewGame, Command::TwoPlayers])
+    }),
     ("new-game-gaia", |l| {
         at(
             l,

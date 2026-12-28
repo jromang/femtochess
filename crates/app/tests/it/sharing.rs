@@ -16,6 +16,56 @@ fn choose(device: &mut Device, mode: ShareMode) {
 }
 
 #[test]
+fn two_players_can_broadcast_and_revoke_from_the_device() {
+    let card = Card::new("broadcast-pair");
+    let server = Lichess::default();
+    let mut device = signed_in(&card, &SharedStore::default(), &server);
+    for accept in [false, true] {
+        device.touch(Command::OpenNewGame);
+        device.touch(Command::TwoPlayers);
+        assert!(matches!(device.view(), View::NewGame(v) if v.broadcast.is_some()));
+        device.touch(Command::ToggleBroadcast);
+        device.touch(Command::Start);
+        assert!(device.session().two_players());
+        assert_eq!(device.state().broadcast, Some(Broadcast::Confirm));
+        assert_eq!(server.tournaments(), 0);
+        device.touch(if accept {
+            Command::LichessAction
+        } else {
+            Command::CloseLichess
+        });
+    }
+    device.until_lichess(|d| matches!(d.view(), View::Lichess(v) if v.qr.is_some()));
+    assert_eq!(server.tournaments(), 1);
+    device.touch(Command::CloseLichess);
+    device.play("e2e4");
+    device.until(|d| d.plies() == 1);
+    device.play("e7e5");
+    device.until(|d| d.plies() == 2);
+    device.until_told(|_| {
+        server
+            .scores()
+            .iter()
+            .any(|score| score.contains("1. e4 e5"))
+    });
+    assert!(
+        server
+            .scores()
+            .iter()
+            .all(|score| !score.contains("Type \"program\""))
+    );
+    device.touch(Command::OpenMore);
+    assert!(
+        matches!(device.view(), View::Game(v) if v.menu.iter().any(|row| row.command == Command::ShowBroadcast))
+    );
+    device.touch(Command::ShowBroadcast);
+    assert!(matches!(device.view(), View::Lichess(v) if v.qr.is_some()));
+    device.touch(Command::LichessAction);
+    assert_eq!(device.state().broadcast, None);
+    assert!(device.players_turn());
+}
+
+#[test]
 fn live_games_require_a_separate_device_confirmation_and_stop_on_request() {
     let card = Card::new("broadcast");
     let server = Lichess::default();

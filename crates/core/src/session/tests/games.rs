@@ -14,6 +14,23 @@ use crate::game::GameEnd;
 use crate::session::{Effect, Phase, Session, Settings};
 use shakmaty::Square;
 
+#[test]
+fn shared_board_takes_both_colours_without_a_search() {
+    let mut s = on_the_board();
+    assert!(work(s.pair_game(Color::White, T(0))).is_empty());
+    for (time, uci) in [(1000, "e2e4"), (2000, "e7e5")] {
+        let board = codes(&board_after(&s, uci));
+        assert!(work(s.on_board(&board, T(time))).is_empty());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert!(!s.can_switch_sides());
+        assert!(work(s.hint()).is_empty());
+    }
+    assert_eq!(s.game().ply_count(), 2);
+    s.undo(T(3000));
+    assert_eq!(s.game().ply_count(), 1);
+    assert!(s.two_players());
+}
+
 /// The engine takes White on the player's turn and plays; the pieces, the screen's bottom
 /// and the clocks stay as they are; the player's moves are Black's from then on.
 #[test]

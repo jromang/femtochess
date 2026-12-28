@@ -61,6 +61,30 @@ impl Session {
         self.play.kind == Kind::Browser
     }
 
+    pub fn two_players(&self) -> bool {
+        self.play.kind == Kind::Pair
+    }
+
+    /// A shared board uses the same move detection and clocks for both colours.
+    pub fn pair_game(&mut self, human: Color, now: Duration) -> Vec<Effect> {
+        if self.play.online() || self.browser_opponent() {
+            return Vec::new();
+        }
+        let mut effects = self.begin(Play::new(
+            Kind::Pair,
+            Game::new(),
+            human,
+            self.settings.cadence,
+        ));
+        self.settings.mode = Mode::Normal;
+        self.set_note(Note::NewGame, now);
+        self.announce(Announcement::NewGame);
+        self.play.sync = true;
+        effects.extend(self.continue_play(now));
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
     /// The board player faces a human who plays the other colour from a browser.
     pub fn invite_browser(&mut self, human: Color, now: Duration) -> Vec<Effect> {
         if self.play.online() || self.suspended || self.watching() || self.replaying() {
@@ -193,6 +217,7 @@ impl Session {
     /// Whether the player may switch sides: on their turn, against the engine.
     pub fn can_switch_sides(&self) -> bool {
         self.play.phase == Phase::HumanToMove
+            && !self.two_players()
             && !self.play.remote()
             && !self.browser_opponent()
             && !self.suspended
@@ -263,9 +288,13 @@ impl Session {
             Phase::WaitingForStart => return Vec::new(),
             Phase::EngineThinking | Phase::EngineMoveToPlay(_) | Phase::Replayed => 1,
             // Both sides are the player's.
-            Phase::HumanToMove if self.watching() => 1,
+            Phase::HumanToMove if self.watching() || self.two_players() => 1,
             Phase::HumanToMove => 2,
-            Phase::Over(_) if self.play.game.current().turn() == self.play.human => 2,
+            Phase::Over(_)
+                if !self.two_players() && self.play.game.current().turn() == self.play.human =>
+            {
+                2
+            }
             Phase::Over(_) => 1,
         };
         // Before the game goes on: a replay says its next move once the board is right.
@@ -292,7 +321,12 @@ impl Session {
 
     /// The player gives up a local game.
     pub fn resign(&mut self, now: Duration) -> Vec<Effect> {
-        self.end_by_player(Some(!self.play.human), now)
+        let side = if self.two_players() {
+            self.play.game.current().turn()
+        } else {
+            self.play.human
+        };
+        self.end_by_player(Some(!side), now)
     }
 
     /// The player has the local game drawn, as with the two kings in the centre of an e-board.
@@ -398,7 +432,7 @@ impl Session {
         if self.suspended {
             // The engine and the clock wait for [`Session::resume`].
             self.play.clock.stop(now);
-            self.play.phase = if self.watching() || turn == self.play.human {
+            self.play.phase = if self.two_players() || self.watching() || turn == self.play.human {
                 Phase::HumanToMove
             } else {
                 Phase::EngineThinking
@@ -406,7 +440,8 @@ impl Session {
             return Vec::new();
         }
         // The engine is not on its clock while it takes up the game.
-        let takes_up = !self.play.followed
+        let takes_up = !self.two_players()
+            && !self.play.followed
             && !self.watching()
             && !self.play.remote()
             && !self.browser_opponent();
@@ -415,7 +450,11 @@ impl Session {
         } else {
             self.play.clock.stop(now);
         }
-        if self.watching() {
+        if self.two_players() {
+            self.play.phase = Phase::HumanToMove;
+            self.play.work = Work::Idle;
+            Vec::new()
+        } else if self.watching() {
             // The player plays both sides; the engine analyses, and misses the moves of its own.
             self.play.phase = Phase::HumanToMove;
             self.play.followed = self.play.game.ply_count() == 0;
@@ -531,6 +570,7 @@ impl Session {
             recorded: !self.play.loaded.is_empty(),
             end,
             online: self.play.remote() || self.browser_opponent(),
+            two_players: self.two_players(),
         }
     }
 

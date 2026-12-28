@@ -97,6 +97,20 @@ new-game: NewGame
   Wi-Fi lost for good: NewGame → Home
   the sound lost for good: NewGame → Home
   the game shown to a browser: Game
+new-game-pair: NewGame
+  the pieces at the start: NewGame → Home
+  the board empty, then at the start: NewGame → Home
+  a move from the start: NewGame → Game
+  the board lost: NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: NewGame → Home
+  an online game: Game
+  signed out of Lichess: NewGame → Home
+  Lichess out of reach: NewGame → Home
+  Wi-Fi lost for good: NewGame → Home
+  the sound lost for good: NewGame → Home
+  the game shown to a browser: Game
 new-game-gaia: NewGame
   the pieces at the start: NewGame → Home
   the board empty, then at the start: NewGame → Home

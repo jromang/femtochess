@@ -127,6 +127,10 @@ fn before_a_game(view: &View) -> Option<Vec<Command>> {
                 .zip(&v.opponents)
                 .filter(|(_, c)| c.enabled);
             let mut commands: Vec<Command> = offered.map(|(o, _)| C::Opponent(*o)).collect();
+            commands.push(C::TwoPlayers);
+            if v.broadcast.is_some() {
+                commands.push(C::ToggleBroadcast);
+            }
             commands.extend(COLORS.map(C::Color));
             commands.extend([C::CloseNewGame, C::Weaker, C::Stronger]);
             if v.program.is_empty() && v.machine.is_none() {

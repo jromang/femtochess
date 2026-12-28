@@ -13,6 +13,7 @@ set-up: SetUp → Home
 rest: Rest → Home
 interrupted: Interrupted → Home
 new-game: NewGame → Home
+new-game-pair: NewGame → Home
 new-game-gaia: NewGame → Home
 new-game-vintage: NewGame → Home
 vintage-picker: Vintage · Tabs → NewGame → Home

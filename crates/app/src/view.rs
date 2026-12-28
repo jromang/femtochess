@@ -8,7 +8,7 @@ use crate::App;
 impl App {
     /// The view on the screen.
     pub fn view(&self) -> View {
-        if self.session.browser_opponent() {
+        if self.session.browser_opponent() || self.session.two_players() {
             return ui_model::view(&self.session, &self.ui, &self.invited_name(), self.now());
         }
         ui_model::view(&self.session, &self.ui, self.opponent(), self.now())

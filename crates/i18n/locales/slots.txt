@@ -14,6 +14,15 @@
 # The test measures every message in the six languages. A variable counts with a usual value,
 # which the test gives; what stands beside a message is taken off its width.
 
+alone 96 × 24 semibold × 1 · Local game
+    pair-tab
+alone 448 × 32 semibold × 1 · Shared board
+    pair-game
+alone 448 × 20 regular × 2 · Shared board
+    pair-detail
+alone 144 × 22 semibold × 1 · Broadcast
+    cast-on cast-off
+
 alone 480 × 21 regular × 1 · Starting: the stage under the bar
     boot-tables boot-engine boot-openings
 alone 390 × 21 regular × 1 · Starting: before "25/25"

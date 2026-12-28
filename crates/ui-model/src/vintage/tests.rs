@@ -77,10 +77,15 @@ fn the_makers_of_several_programs_then_the_others() {
         .iter()
         .map(|&f| PROGRAMS[families()[f].parent].set)
         .collect();
-    assert!(
-        sets.contains(&"turochamp") && sets.contains(&"chmate"),
-        "{sets:?}"
-    );
+    assert!(sets.contains(&"turochamp"), "{sets:?}");
+    let commodore = makers
+        .iter()
+        .find(|maker| maker.name == "Commodore")
+        .expect("Chessmate and VIC-20 Sargon II share a maker");
+    for set in ["chmate", "vicsarg2"] {
+        let family = family_of(set);
+        assert!(commodore.families.iter().any(|&f| &families()[f] == family));
+    }
     // Every program in one group.
     let count: usize = makers.iter().map(|m| m.families.len()).sum();
     assert_eq!(count, families().len());

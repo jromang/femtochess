@@ -66,6 +66,11 @@ key-book = Boek
 key-moves = Zetten
 key-list = Lijst
 key-board = Bord
+pair-tab = Duo
+pair-game = Twee spelers
+pair-detail = Speel beide kleuren op het bord.
+cast-off = Uitzenden
+cast-on = Live aan
 close = Sluiten
 # Takes the last move back: PicoChess's "zet terug".
 undo = Zet terug

@@ -84,10 +84,14 @@ fn game(d: &DeviceWindow, touches: &Touches) {
 fn new_game(d: &DeviceWindow, touches: &Touches) {
     let new_game = d.global::<NewGameTouches>();
     new_game.on_back(touches.on(Command::CloseNewGame));
+    new_game.on_toggle_broadcast(touches.on(Command::ToggleBroadcast));
     new_game.on_open_settings(touches.on(Command::OpenSettings));
     new_game.on_open_lichess(touches.on(Command::OpenLichess));
     new_game.on_pick_opponent(touches.pick(|i| {
         let opponents = [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
+        if i == opponents.len() {
+            return Some(Command::TwoPlayers);
+        }
         opponents.get(i).map(|&o| Command::Opponent(o))
     }));
     new_game.on_pick_color(touches.pick(|i| COLORS.get(i).map(|&c| Command::Color(c))));

@@ -15,6 +15,7 @@ export struct NewGameData {
     title: string,
     // The way to Lichess.
     online: string,
+    broadcast: string,
     opponents: [ChoiceData],
     kind: OpponentKind,
     level: MaiaLevelData,
@@ -32,6 +33,7 @@ export global NewGameTouches {
     callback back();
     callback open-settings();
     callback open-lichess();
+    callback toggle-broadcast();
     callback pick-opponent(int);
     callback pick-color(int);
     callback open-clock();
@@ -58,7 +60,11 @@ export component NewGameScreen inherits VerticalLayout {
             }
         }
         // Lichess, when the device has a network.
-        if root.game.online != "": BarLink {
+        if root.game.broadcast != "": BarLink {
+            text: root.game.broadcast;
+            clicked => { NewGameTouches.toggle-broadcast(); }
+        }
+        if root.game.online != "" && root.game.broadcast == "": BarLink {
             text: root.game.online + " ›";
             clicked => {
                 NewGameTouches.open-lichess();

@@ -161,6 +161,7 @@ impl Ui {
                 }
             }
             GameCommand::OpenMore => self.asked = Asked::Menu(HomeAt::of(session)),
+            GameCommand::ShowBroadcast => self.show_broadcast(session),
             GameCommand::AskWho => self.ask_who(),
             // Closed by any touch.
             GameCommand::CloseMore | GameCommand::CloseWho => {}
@@ -373,7 +374,7 @@ fn actions(lang: Language, session: &Session, ui: &Ui, hurry: bool, now: Duratio
             ];
             if hurry {
                 actions.insert(0, Action::new(text::move_now(lang), Command::MoveNow));
-            } else if ui.offers(Opponent::Strong) && !over {
+            } else if ui.offers(Opponent::Strong) && !over && !session.two_players() {
                 actions.insert(0, Action::new(text::hint(lang), Command::Hint));
             }
             actions

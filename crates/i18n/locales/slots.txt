@@ -22,6 +22,14 @@ alone 206 × 24 semibold × 1 · Panel actions
     panel-more panel-yes panel-reset panel-guided
 alone 142 × 20 regular × 1 · Hardware keys
     key-info key-level key-sound key-go key-back key-forward key-restore key-colour key-verify key-easy key-mate key-referee key-sound-info key-display key-left key-right key-yes key-no key-best key-priority key-duo key-book key-moves key-list key-board
+alone 96 × 24 semibold × 1 · Local game
+    pair-tab
+alone 448 × 32 semibold × 1 · Shared board
+    pair-game
+alone 448 × 20 regular × 2 · Shared board
+    pair-detail
+alone 144 × 22 semibold × 1 · Broadcast
+    cast-on cast-off
 
 alone 480 × 21 regular × 1 · Starting: the stage under the bar
     boot-tables boot-engine boot-openings

@@ -135,7 +135,10 @@ impl Session {
     /// engine's or the player's). Not during an online game; once it is over, for the next.
     pub fn set_mode(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
         let online = self.play.online();
-        if online || self.browser_opponent() && self.play.playing() || mode == self.settings.mode {
+        if online
+            || (self.browser_opponent() || self.two_players()) && self.play.playing()
+            || mode == self.settings.mode
+        {
             return Vec::new();
         }
         let was_watching = self.watching();
@@ -178,6 +181,7 @@ impl Session {
     /// The player asks for a hint on their turn, against the engine. Never online.
     pub fn hint(&mut self) -> Vec<Effect> {
         if self.play.remote()
+            || self.two_players()
             || self.browser_opponent()
             || self.play.phase != Phase::HumanToMove
             || self.watching()

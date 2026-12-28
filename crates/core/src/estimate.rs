@@ -283,6 +283,7 @@ mod tests {
                 recorded: false,
                 end: Some(GameEnd::Draw),
                 online: false,
+                two_players: false,
             }
         };
         assert_eq!(uncounted(&game(10), false), None);

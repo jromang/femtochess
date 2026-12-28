@@ -47,7 +47,11 @@ impl Ui {
     fn around<'a>(&'a self, session: &'a Session) -> Around<'a> {
         Around {
             session,
-            level: self.prefs.tutor,
+            level: if session.two_players() {
+                TutorLevel::Off
+            } else {
+                self.prefs.tutor
+            },
             phone: self.phone_mode(),
             tree: self.card.tree.as_ref(),
             sources: self.tutor_sources(session),

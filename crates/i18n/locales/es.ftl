@@ -65,6 +65,11 @@ key-book = Libro
 key-moves = Jugadas
 key-list = Lista
 key-board = Tablero
+pair-tab = Dúo
+pair-game = Dos jugadores
+pair-detail = Jugad ambos colores en el tablero.
+cast-off = Emitir
+cast-on = En directo
 close = Cerrar
 undo = Deshacer
 # Opens the position setup.

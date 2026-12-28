@@ -94,8 +94,9 @@ pub const DTZ: &str = "DTZ";
 pub const UNKNOWN_TIME: &str = "--:--";
 
 /// "Maia 1500".
+pub const MAIA: &str = "Maia";
 pub fn maia(elo: u32) -> String {
-    format!("Maia {elo}")
+    format!("{MAIA} {elo}")
 }
 
 /// A program's strength, from the catalogue: "≈2040".

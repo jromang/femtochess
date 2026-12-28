@@ -177,6 +177,9 @@ impl Ui {
         if let Asked::WhoPlayed(_) = self.asked {
             self.asked = Asked::Nothing;
         }
+        if finished.two_players {
+            return false;
+        }
         let opponent = self.rated_opponent();
         self.rating
             .game_over(finished, opponent, session.watching())

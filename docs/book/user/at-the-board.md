@@ -33,3 +33,28 @@ select the side to move and set castling rights on the touchscreen.
   Games are saved as PGN on the microSD card, with opening names and ECO codes.
 - **Between games** the display doubles as a clock. Choose the time zone, how soon
   the clock appears and when the backlight turns off.
+
+## Two people at one board
+
+Select **New game → Duo**. Choose the colour of the player whose profile is active and
+the clock, then press **Start**. Both players move the pieces on the same board. The
+other player appears as a guest. There is no engine reply, hint, tutor or rating change.
+Undo takes back one move. Finish the game before switching off. A Duo game cannot be
+resumed after a power cut.
+
+## Broadcast a local game
+
+Sign in to Lichess. In **Settings → Send to Lichess → Allow broadcasting**, review the
+extra permission to edit studies. Sign in again to grant it. A normal sign-in alone
+does not grant that permission.
+
+On **New game**, choose **Broadcast** before **Start**. Against an engine the player
+takes White so the first move can wait for confirmation. Choosing Black or a random
+colour against an engine cancels the request. With **Duo**, either colour works.
+
+The device asks again before publishing. **Go live** creates an unlisted broadcast
+without a delay. Anyone with its link can read the names and moves. Share the QR code
+only with people you trust. Close the code to play. During play, open **… → Lichess
+broadcast** to show the code again or stop sending moves. Stopping cannot recall a
+score already sent. Use the paired browser before the first move to set a custom title,
+round name and delay. Online games are excluded.

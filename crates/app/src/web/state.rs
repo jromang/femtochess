@@ -45,7 +45,7 @@ impl App {
                 .opening(s)
                 .map(|o| format!("{} · {}", o.eco, o.name)),
             last: g.last_san().map(|san| san.to_string()),
-            opponent: if s.browser_opponent() {
+            opponent: if s.browser_opponent() || s.two_players() {
                 self.invited_name()
             } else {
                 self.opponent().to_string()

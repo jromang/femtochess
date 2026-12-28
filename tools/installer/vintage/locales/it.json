@@ -83,7 +83,17 @@
     "elapsed": "Turochamp non ha una frequenza di clock di riferimento. I tempi in millisecondi indicano la durata totale di ogni chiamata fino alla risposta."
   },
   "history": {
-    "chessm31": "Il PC caricava The King 2.2 di Johan de Koning dal dischetto e mostrava la scacchiera. Il processore ARM della scheda DR calcolava le mosse usando il proprio megabyte di memoria.",
+    "zxchess": "Il programma BASIC passava le coordinate al motore Z80. Sulla cassetta era presente un programma separato per l’orologio.",
+    "zxchess1": "Sul modello ZX81, ZX Chess I e II di Artic leggevano le mosse del giocatore un tasto alla volta.",
+    "chessm31": "Il PC mostrava la scacchiera mentre la scheda ARM eseguiva The King, Gideon o Rebel.",
+    "c7010": "Il modulo Videopac eseguiva Gambiet sul proprio processore NSC800.",
+    "vicsarg2": "Sul VIC-20 Sargon II di Dan e Kathe Spracklen si avviava da cartuccia.",
+    "a8chess": "Con la cartuccia Parker Brothers si sceglievano le case con il joystick Atari.",
+    "a8comp": "Nella cartuccia Atari del 1979 si confermava la mossa del computer con il pulsante del joystick.",
+    "schach": "Sul Channel F si confermava la mossa ruotando la manopola.",
+    "zx1k": "Il programma di David Horne occupava solo 1 KiB. FemtoChess avvia la ricerca dalla posizione corrente per entrambi i colori.",
+    "supchess": "L’interfaccia BASIC passava le mosse al codice macchina Z80 e offriva nove livelli.",
+    "aqchess": "L’Aquarius offriva otto livelli di gioco. La cartuccia richiede la ROM di sistema S2.",
     "turochamp": "Nel 1952 Alan Turing giocò una partita eseguendo a mano le regole di calcolo che aveva scritto con David Champernowne quattro anni prima.",
     "microchess": "I primi acquirenti ricevevano il programma su carta. Prima di giocare dovevano digitarlo sulla tastiera del KIM-1.",
     "chmate": "Peter Jennings adattò il programma del KIM-1 a un computer dedicato agli scacchi. Novag lo vendette anche con il nome Chess Champion MK II.",

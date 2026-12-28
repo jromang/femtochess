@@ -42,11 +42,17 @@ ChessCard square codes. The host checks the result against the legal moves.
 ## Compiling the first search
 
 The application occupies RAM. A gradual discovery of its code during the
-first search leads to repeated translation of earlier pages. To identify
-the initial set of pages, start a fresh interpreter at depth 3 for each
-of 1.Na3, 1.g4, 1.d4, 1.e4 and 1.Nf3. Record the user-mode PC before
-each instruction up to the final reply. Divide each address by 256 and
-merge adjacent page numbers. The five runs visited 186 application pages.
+first search leads to repeated translation of earlier pages. The original
+The King 2.2 measurements below used 186 pages visited on 1.Na3, 1.g4,
+1.d4, 1.e4 and 1.Nf3.
+
+The [translation profiles](../../crates/retro/src/machines/tasc/chessmachine/pages.rs)
+cover all 21 ARM images. To collect a profile, run the interpreter at
+depth 3 from a fresh start for each of the 20 legal first moves. Also run
+six consecutive replies to the player used in the reference games.
+Record the application PC before each instruction up to the final reply.
+Divide each address by 256 and merge adjacent page numbers. Revisions
+with the same layout share the union of their pages.
 
 The host suggests those ranges to the first translation. The compiler
 reads the actual instructions in RAM and retains its write guards. It
@@ -74,12 +80,21 @@ containing the resulting `chessm31.zip`.
 ```sh
 node --test tools/installer/chessmachine.test.mjs
 cargo test -p femtochess-retro --test it arm::chessmachine -- --ignored
-cargo test -p femtochess-retro --lib --features jit-check tests::jit::games::chessmachine -- --ignored
+cargo test -p femtochess-retro --release --lib --features jit-check -- --ignored --exact tests::jit::games::chessmachine
+cargo test -p femtochess-retro --release --lib --features jit-check -- --ignored --exact tests::jit::games::chessmachine_profiles
 BENCH_FEATURES=arm bash tools/vintage/rv32/build.sh "$PWD/target/rv32"
 python3 tools/vintage/rv32/run.py target/rv32 "$FEMTOCHESS_ROMS" chessm31 --references
 ```
 
+Run `tests::jit::games::chessmachine_profiles` in its own process for the
+comparison with the interpreter. It obtains all the reference replies
+before installing the RV32 test platform. Each image plays 1.Na3 and
+2.d4, then takes back the second move and answers 2.Nf3.
+
 ## CoreP4X results
+
+See the [comparison of the other twenty ARM images](rv32/corep4x/additions369.md)
+for the effect of preparing the translation at startup.
 
 On 27 December 2026 a CoreP4X v3.2 at 400 MHz with 256 KiB of L2 ran
 three trials of the release benchmark in Fast mode. Each trial started

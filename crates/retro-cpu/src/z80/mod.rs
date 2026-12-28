@@ -193,6 +193,20 @@ impl Default for Cpu {
 }
 
 impl Cpu {
+    /// State on entry to a machine-code program loaded by the host.
+    pub fn at_entry(entry: u16, stack: u16) -> Self {
+        Self {
+            pc: entry,
+            sp: stack,
+            ..Self::new()
+        }
+    }
+
+    /// Address at which a host firmware service can take over.
+    pub fn program_counter(&self) -> u16 {
+        self.pc
+    }
+
     /// The CPU at power-on, as MAME starts it: the registers clear but for IX and IY (0xffff)
     /// and the zero flag; interrupts disabled, IM 0, PC 0.
     pub fn new() -> Cpu {
@@ -389,17 +403,17 @@ impl Cpu {
     }
 
     /// The pair BC.
-    pub(crate) fn bc(&self) -> u16 {
+    pub fn bc(&self) -> u16 {
         u16::from_be_bytes([self.regs[B], self.regs[C]])
     }
 
     /// The pair DE.
-    pub(crate) fn de(&self) -> u16 {
+    pub fn de(&self) -> u16 {
         u16::from_be_bytes([self.regs[D], self.regs[E]])
     }
 
     /// The pair HL.
-    pub(crate) fn hl(&self) -> u16 {
+    pub fn hl(&self) -> u16 {
         u16::from_be_bytes([self.regs[H], self.regs[L]])
     }
 
@@ -419,7 +433,7 @@ impl Cpu {
     }
 
     /// Sets HL.
-    pub(crate) fn set_hl(&mut self, value: u16) {
+    pub fn set_hl(&mut self, value: u16) {
         [self.regs[H], self.regs[L]] = value.to_be_bytes();
     }
 

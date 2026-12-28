@@ -83,7 +83,17 @@
     "elapsed": "Turochamp has no reference processor clock. The times in milliseconds cover the entire call for each reply."
   },
   "history": {
-    "chessm31": "The PC loaded Johan de Koning’s The King 2.2 from the floppy disk and displayed the board. The ARM processor on the DR card searched for moves using its own megabyte of memory.",
+    "zxchess": "The BASIC program passed a line of coordinates to the Z80 engine. The separate chess clock on the tape was optional.",
+    "zxchess1": "Artic’s ZX Chess I and II read the player’s moves one key at a time on the ZX81.",
+    "chessm31": "The PC displayed the board while the ARM card ran The King, Gideon or Rebel.",
+    "c7010": "The Videopac module used its own NSC800 processor to run Gambiet.",
+    "vicsarg2": "Dan and Kathe Spracklen’s Sargon II ran from a cartridge on the VIC-20.",
+    "a8chess": "The Parker Brothers cartridge let players select squares with the Atari joystick.",
+    "a8comp": "Atari’s 1979 cartridge used the joystick button to confirm the computer’s move.",
+    "schach": "On the Channel F, a twist of the controller confirmed a move.",
+    "zx1k": "David Horne’s program fitted in 1 KiB. FemtoChess starts its search from the current board for either colour.",
+    "supchess": "The BASIC interface passed moves to Z80 machine code and offered nine levels.",
+    "aqchess": "The Aquarius offered eight skill levels. The cartridge requires the S2 system ROM.",
     "turochamp": "In 1952 Alan Turing played a game by working through the rules he and David Champernowne had written on paper four years earlier.",
     "microchess": "Early buyers received a printed listing. They had to key the program into the KIM-1 before they could play.",
     "chmate": "Peter Jennings brought his KIM-1 program to a dedicated machine. Novag also sold it as the Chess Champion MK II.",

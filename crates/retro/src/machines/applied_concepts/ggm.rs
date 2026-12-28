@@ -132,25 +132,40 @@ impl Hardware for Io {
 
 enum Key {
     Number(u8),
+    Rank,
     Level,
     Colour,
     Enter,
 }
 
 #[derive(Clone)]
+enum Socket {
+    Standard,
+    Opening { main: Arc<[u8]> },
+    Endgame { module: Arc<[u8]> },
+}
+
+#[derive(Clone)]
 pub(crate) struct Machine {
     model: Model,
     core: Core<Io>,
+    socket: Socket,
+    elapsed: u64,
 }
 
 debug_by_time!(Machine);
 
 impl Machine {
     pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
-        let mut mem = Memory::new(Arc::from(set.bytes()), 0x1000);
+        Self::boot(model, Arc::from(set.bytes()))
+    }
+
+    fn boot(model: Model, rom: Arc<[u8]>) -> Machine {
+        let length = rom.len();
+        let mut mem = Memory::new(rom, 0x1000);
         for base in [0x0000, 0x1000, 0x2000, 0x3000] {
             mem.map.ram(base, base + 0x7ff, |a| usize::from(a & 0x7ff));
-            if model == Model::Steinitz {
+            if model == Model::Steinitz || length == 0x4000 {
                 mem.map
                     .ram(base + 0x800, base + 0xfff, |a| usize::from(a & 0xfff));
             }
@@ -158,6 +173,13 @@ impl Machine {
         if model == Model::Steinitz {
             mem.map.rom(0x4000, 0x7fff, |a| usize::from(a - 0x4000));
             mem.map.rom(0xe000, 0xffff, |a| usize::from(a - 0xa000));
+        } else if length == 0x4000 || length == 0x3000 {
+            // Gruenfeld-S has a 4 KiB chip repeated in the first window.
+            mem.map
+                .rom(0x6000, 0x7fff, |a| usize::from(a) & (length - 0x2001));
+            mem.map.rom(0xe000, 0xffff, |a| {
+                usize::from(a - 0xe000) + length - 0x2000
+            });
         } else {
             for base in [0x4000, 0xc000] {
                 mem.map
@@ -175,7 +197,28 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Chip::Nmos, mem, io),
+            socket: Socket::Standard,
+            elapsed: 0,
         }
+    }
+
+    fn exchange(&mut self, rom: Arc<[u8]>, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // RANK saves the board in battery-backed RAM. The MEM switch
+        // leaves that RAM powered and skips the cold-start CA1 pulse.
+        self.press(Key::Rank, stop)?;
+        let mut next = Self::boot(self.model, rom);
+        next.core.mem_mut().ram[..0x800].copy_from_slice(&self.core.mem().ram[..0x800]);
+        next.core.io_mut().ca1_falls = u64::MAX;
+        next.elapsed = self.elapsed + self.core.cycles();
+        *self = next;
+        self.run(4., stop)
+    }
+
+    fn endgame(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if let Socket::Endgame { module } = &self.socket {
+            self.exchange(module.clone(), stop)?;
+        }
+        Ok(())
     }
 
     fn press(&mut self, key: Key, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -183,6 +226,7 @@ impl Machine {
             Key::Number(n) => (usize::from(n / 5), n % 5),
             Key::Level => (3, 0),
             Key::Colour => (2, 1),
+            Key::Rank => (2, 2),
             Key::Enter => (3, 4),
         };
         self.core.io_mut().keys[row] = 1 << bit;
@@ -237,12 +281,15 @@ impl Clocked for Machine {
     }
 
     fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / CLOCK as f64
+        (self.elapsed + self.core.cycles()) as f64 / CLOCK as f64
     }
 }
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if position.board().occupied().count() <= 8 {
+            self.endgame(stop)?;
+        }
         if m.promotion().is_some_and(|role| role != Role::Queen) {
             return Err(Halt::Refused);
         }
@@ -264,6 +311,19 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<Shown, FollowError> {
+        if let Socket::Opening { main } = &self.socket {
+            let main = main.clone();
+            let wait = longest.min(6.);
+            match keypad::answer(self, position, wait, stop) {
+                Err(FollowError::Silent) if longest > wait => {
+                    // The saved position already includes the player's move.
+                    // COLOUR here can cancel a fast reply from Morphy.
+                    self.exchange(main, stop)?;
+                    return keypad::answer(self, position, longest - wait, stop);
+                }
+                result => return result,
+            }
+        }
         keypad::answer(self, position, longest, stop)
     }
 }
@@ -278,6 +338,23 @@ impl Program for Machine {
 
     fn first_level(&self) -> u8 {
         self.model.first()
+    }
+
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        if !matches!(self.model, Model::Morphy | Model::Sandy) {
+            return false;
+        }
+        let module = Arc::from(cartridge.bytes());
+        match cartridge.set() {
+            "gruen" | "gruens" => {
+                let main = self.core.mem().rom.clone();
+                *self = Self::boot(self.model, module);
+                self.socket = Socket::Opening { main };
+            }
+            "capa" | "capaa" | "capas" => self.socket = Socket::Endgame { module },
+            _ => return false,
+        }
+        true
     }
 
     fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -295,5 +372,69 @@ impl Program for Machine {
             self.run(KEY, stop)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shakmaty::uci::UciMove;
+
+    fn load(set: &str) -> VerifiedSet {
+        let archive = femtochess_test_support::rom_archive(set);
+        crate::rom::load_set(&archive, set).expect(set)
+    }
+
+    fn turn(machine: &mut Machine, position: &mut Chess, token: &str) -> UciMove {
+        let m = token
+            .parse::<UciMove>()
+            .expect("a coordinate move")
+            .to_move(position)
+            .expect("a legal move");
+        machine.play(position, m, &|| false).expect(token);
+        position.play_unchecked(m);
+        let reply = machine
+            .answer_within(position, 60., &|| false)
+            .expect(token);
+        assert!(position.is_legal(reply.m));
+        position.play_unchecked(reply.m);
+        UciMove::from_standard(reply.m)
+    }
+
+    #[test]
+    #[ignore = "needs Morphy and the Gruenfeld modules"]
+    fn out_of_book_after_the_sicilian() {
+        for set in ["gruen", "gruens"] {
+            let mut machine = Machine::new(Model::Morphy, &load("morphy"));
+            assert!(machine.insert(&load(set)));
+            machine.begin(machine.first_level(), &|| false).expect(set);
+            let mut position = Chess::default();
+            assert_eq!(
+                turn(&mut machine, &mut position, "e2e4").to_string(),
+                "c7c5"
+            );
+            assert_eq!(
+                turn(&mut machine, &mut position, "a2a3").to_string(),
+                "g8f6"
+            );
+            turn(&mut machine, &mut position, "h2h3");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the GGM ROMs"]
+    fn cartridges_continue_the_game() {
+        for set in ["gruen", "gruens", "capa", "capaa", "capas"] {
+            let mut machine = Machine::new(Model::Morphy, &load("morphy"));
+            assert!(machine.insert(&load(set)));
+            machine.begin(1, &|| false).expect(set);
+            let mut position = Chess::default();
+            turn(&mut machine, &mut position, "a2a3");
+            // Switch while a game is already in RAM, without waiting
+            // for both sides to exchange twelve pieces.
+            machine.endgame(&|| false).expect(set);
+            turn(&mut machine, &mut position, "h2h3");
+            turn(&mut machine, &mut position, "b2b3");
+        }
     }
 }

@@ -33,6 +33,7 @@
 
 # The cartridges a socket takes, in the picker's order.
 [sockets]
+ggm = ["gruen", "gruens", "capa", "capaa", "capas"]
 sensory = ["cb9", "cb16", "cb16a", "dvc", "eoa", "eob", "eoc", "eod", "eoe"]
 # Several Encyclopedia volumes stop answering after 1.e4 Nf6 2.Nf3 on the Elite family: these books
 # stay on the Sensory machines.
@@ -157,6 +158,26 @@ name = "Mephisto College"
 [[cartridge]]
 set = "cbo"
 name = "Challenger Book Openings"
+
+[[cartridge]]
+set = "gruen"
+name = "Gruenfeld"
+
+[[cartridge]]
+set = "gruens"
+name = "Gruenfeld-S"
+
+[[cartridge]]
+set = "capa"
+name = "Capablanca (set 1)"
+
+[[cartridge]]
+set = "capaa"
+name = "Capablanca (set 2)"
+
+[[cartridge]]
+set = "capas"
+name = "Capablanca-S"
 
 # The machines.
 
@@ -2071,6 +2092,7 @@ maker = "Applied Concepts"
 author = "Applied Concepts"
 elo = 1450
 levels = "morphy"
+socket = "ggm"
 keys = ["sides"]
 
 [[machine]]
@@ -2081,6 +2103,7 @@ maker = "Applied Concepts"
 author = "Applied Concepts"
 elo = 1450
 levels = "sandy"
+socket = "ggm"
 keys = ["sides"]
 
 [[machine]]
@@ -5458,3 +5481,369 @@ author = "J. de Koning"
 levels = "depth_1_4"
 first_level = 3
 keys = ["sides"]
+
+[[machine]]
+set = "cmking05o"
+name = "ChessMachine DR The King 0.5 (June)"
+year = 1991
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmking05"
+name = "ChessMachine DR The King 0.5"
+year = 1991
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmking10"
+name = "ChessMachine DR The King 1.0"
+year = 1991
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmking20"
+name = "ChessMachine DR The King 2.0"
+year = 1992
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmking220"
+name = "ChessMachine DR The King 2.20"
+year = 1993
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmking254"
+name = "ChessMachine DR The King 2.54"
+year = 1995
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmtking220"
+name = "ChessMachine DR The King 2.20 Tasc R30"
+year = 1993
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmtking223"
+name = "ChessMachine DR The King 2.23 Tasc R30"
+year = 1993
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmtking250"
+name = "ChessMachine DR The King 2.50 Tasc R30"
+year = 1995
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmsrisc103"
+name = "ChessMachine DR The King 1.99 Saitek RISC 2500 1.03"
+year = 1992
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmsrisc104"
+name = "ChessMachine DR The King 1.99 Saitek RISC 2500 1.04"
+year = 1992
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmmontreux"
+name = "ChessMachine DR The King 2.1 Mephisto Montreux"
+year = 1994
+maker = "Tasc"
+author = "J. de Koning"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmmrisc0"
+name = "ChessMachine DR Rebel 0.20 Mephisto RISC 1.0"
+year = 1992
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmmrisc1"
+name = "ChessMachine DR Rebel 0.21 Mephisto RISC 1.2"
+year = 1992
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmmrisc2"
+name = "ChessMachine DR Rebel 2.31 Mephisto RISC II"
+year = 1993
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmgideon17"
+name = "ChessMachine DR Gideon 1.7"
+year = 1991
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmgideon21"
+name = "ChessMachine DR Gideon 2.1"
+year = 1991
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmgide21n"
+name = "ChessMachine DR Gideon 2.1+ (1 MiB)"
+year = 1992
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmgideon30"
+name = "ChessMachine DR Gideon 3.0"
+year = 1992
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "cmgideon31"
+name = "ChessMachine DR Gideon 3.1 Madrid"
+year = 1992
+maker = "Tasc"
+author = "E. Schröder"
+family = "chessm31"
+levels = "depth_1_4"
+first_level = 3
+keys = ["sides"]
+
+[[machine]]
+set = "c7010"
+name = "Videopac C7010 Chess Module"
+year = 1982
+maker = "Philips"
+author = "W. Rens"
+levels = "c7010"
+
+[[machine]]
+set = "vicsarg2"
+name = "VIC-20 Sargon II"
+year = 1982
+maker = "Commodore"
+author = "D. & K. Spracklen"
+levels = "vicsarg2"
+
+[[machine]]
+set = "a8chess"
+name = "Atari 800 Chess"
+year = 1983
+maker = "Parker Brothers"
+levels = "factory_10s"
+
+[[machine]]
+set = "a8comp"
+name = "Atari 800 Computer Chess"
+year = 1979
+maker = "Atari"
+levels = "factory_10s"
+
+[[machine]]
+set = "schach"
+name = "Channel F Schach"
+year = 1979
+maker = "SABA"
+levels = "factory_30s"
+
+[[machine]]
+set = "zx1k"
+name = "ZX81 1K ZX Chess"
+year = 1982
+maker = "Artic"
+author = "D. Horne"
+levels = "factory_10s"
+
+[[machine]]
+set = "zx1ks"
+name = "ZX81 1K ZX Chess (Sinclair)"
+year = 1982
+maker = "Sinclair Research"
+author = "D. Horne"
+family = "zx1k"
+levels = "factory_10s"
+
+[[machine]]
+set = "supchesss"
+name = "ZX81 Super Chess (Softsync)"
+year = 1982
+maker = "Softsync"
+family = "supchess"
+levels = "superchess"
+
+[[machine]]
+set = "supchess"
+name = "ZX81 Super Chess"
+year = 1982
+maker = "CP Software"
+levels = "superchess"
+
+[[machine]]
+set = "aqchess"
+name = "Aquarius Chess"
+year = 1983
+maker = "Mattel Electronics"
+levels = "aquarius"
+
+[[machine]]
+set = "zxchess1"
+name = "ZX81 ZX Chess I"
+year = 1981
+maker = "Artic"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchess2i"
+name = "ZX81 ZX Chess II (I.P.S.)"
+year = 1982
+maker = "International Publishing & Software"
+family = "zxchess1"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchess2im"
+name = "ZX81 ZX Chess II (Improved)"
+year = 1981
+maker = "Artic"
+family = "zxchess1"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchess2"
+name = "ZX81 ZX Chess II"
+year = 1981
+maker = "Artic"
+family = "zxchess1"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchess"
+name = "ZX81 Chess"
+year = 1981
+maker = "Sinclair Research"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchessmg"
+name = "ZX81 Chess (Mikro-Gen)"
+year = 1982
+maker = "Mikro-Gen"
+family = "zxchess"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchessmgo"
+name = "ZX81 Chess (Orange)"
+year = 1981
+maker = "Mikro-Gen"
+family = "zxchess"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchesstx"
+name = "ZX81 Chess (Timex)"
+year = 1982
+maker = "Timex"
+family = "zxchess"
+levels = "zx_depth"
+
+[[machine]]
+set = "zxchessty"
+name = "ZX81 Chess (Typed)"
+year = 1981
+maker = "Sinclair Research"
+family = "zxchess"
+levels = "zx_depth"

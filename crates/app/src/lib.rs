@@ -474,10 +474,12 @@ impl App {
                 Effect::Announce(announcement) => {
                     log_announcement(&announcement);
                     // Without an e-board, the player hears what was understood of them.
-                    let speak = if self.ui.led_by_voice(&self.session) {
-                        Speak::Both
+                    let speak = if self.phone_speaks() {
+                        sound::MoveVoice::Phone
+                    } else if self.ui.led_by_voice(&self.session) {
+                        sound::MoveVoice::Speaker(Speak::Both)
                     } else {
-                        self.ui.preferences().speak
+                        sound::MoveVoice::Speaker(self.ui.preferences().speak)
                     };
                     self.sound.announce(&announcement, speak);
                 }

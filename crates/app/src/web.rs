@@ -34,6 +34,8 @@ const LONGEST_LINE: usize = 512;
 
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
+    /// Renewed only while the paired tab can hear local play.
+    phone_until: Option<std::time::Duration>,
     duel: duel::Service,
     lesson: Option<lesson::Shared>,
     input: keyboard::Input,
@@ -48,6 +50,7 @@ pub(super) struct Companion {
 impl Companion {
     pub(super) fn new(port: Option<u16>, offered: &mut rom_cache::Offered) -> Companion {
         Companion {
+            phone_until: None,
             duel: duel::Service::default(),
             lesson: None,
             input: keyboard::Input::Board,
@@ -106,7 +109,25 @@ pub(super) fn variation(fen: &str, moves: &str) -> Result<Game, WebError> {
 }
 
 impl App {
+    pub(super) fn phone_speaks(&self) -> bool {
+        self.web.phone_until.is_some_and(|until| self.now() < until)
+            && !self.session.remote()
+            && !self.session.browser_opponent()
+    }
+
+    fn take_speech(&mut self) -> Outcome {
+        self.not_online()?;
+        self.web.phone_until = Some(self.now().saturating_add(std::time::Duration::from_secs(5)));
+        Ok(Reply::Done)
+    }
+
+    fn return_speech(&mut self) -> Reply {
+        self.web.phone_until = None;
+        Reply::Done
+    }
+
     pub(super) fn toggle_web(&mut self) {
+        self.web.phone_until = None;
         self.board.end_test();
         if self.web.server.take().is_some() {
             self.web.lesson = None;
@@ -156,6 +177,9 @@ impl App {
 
     pub(super) fn poll_web(&mut self) {
         self.expire_lesson();
+        if self.web.phone_until.is_some() && !self.phone_speaks() {
+            self.web.phone_until = None;
+        }
         self.poll_duel();
         self.follow_keyboard();
         let Some(server) = self.web.server.as_ref() else {
@@ -230,7 +254,7 @@ impl App {
                     if game.id != self.session.game_id() {
                         return Err(WebError::StaleGame);
                     }
-                } else {
+                } else if !matches!(*command, api::Command::ReturnSpeech) {
                     self.may_command(&game)?;
                     if self.session.browser_opponent()
                         && !matches!(*command, api::Command::EndInvitation)
@@ -407,6 +431,8 @@ impl App {
             Asked::ShareDiagram(diagram) => return self.share_diagram(diagram),
             Asked::StopDiagram => return Ok(self.stop_diagram()),
             Asked::UseBoard => return self.use_board(),
+            Asked::TakeSpeech => return self.take_speech(),
+            Asked::ReturnSpeech => return Ok(self.return_speech()),
             Asked::EnterMove { notation } => return self.enter_move(&notation),
             Asked::SelectPlayer { current, key } => return player(current, Select(key)),
             Asked::AddPlayer { current, name } => return player(current, Add(name)),

@@ -2,7 +2,7 @@
 //! interlock. Wiring after MAME miltonbradley/grandmaster.cpp and
 //! fidelity/phantom.cpp at e26608f1 (BSD-3-Clause, hap and Sandro Ronco).
 
-use super::{Model, Panel};
+use super::Panel;
 use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
 use crate::cpu::run::m6502::{Chip, Core, Hardware};
 use crate::devices::gantry::{Drive, Layout};
@@ -12,7 +12,7 @@ const CLOCK: u32 = 4_915_200;
 const MASTER: u32 = 1_790_000;
 
 #[derive(Clone, Debug)]
-enum Circuit {
+pub(super) enum Circuit {
     Grand,
     Phantom,
     Chesster { second: u8, sample: u64 },
@@ -34,8 +34,8 @@ const Y: u8 = 2;
 const TIMER: u8 = 4;
 
 impl Wiring {
-    pub(super) fn core(model: Model, set: &VerifiedSet) -> Core<Self> {
-        let grand = model == Model::Grand;
+    pub(super) fn core(circuit: Circuit, set: &VerifiedSet) -> Core<Self> {
+        let grand = matches!(circuit, Circuit::Grand);
         let mut mem = Memory::new(set.bytes().into(), if grand { 2048 } else { 8192 });
         if grand {
             for base in [0, 0x8000] {
@@ -47,17 +47,10 @@ impl Wiring {
             mem.map.ram(0, 0x1fff, usize::from);
             mem.map.rom(0x8000, 0xffff, |a| usize::from(a - 0x8000));
         }
-        let (circuit, layout) = match model {
-            Model::Grand => (Circuit::Grand, Layout::GrandMaster),
-            Model::Chesster => (
-                Circuit::Chesster {
-                    second: 0,
-                    sample: 512,
-                },
-                Layout::Chesster,
-            ),
-            Model::Phantom => (Circuit::Phantom, Layout::Phantom),
-            Model::Mirage => unreachable!("Mirage uses the H8 board"),
+        let layout = match circuit {
+            Circuit::Grand => Layout::GrandMaster,
+            Circuit::Chesster { .. } => Layout::Chesster,
+            Circuit::Phantom => Layout::Phantom,
         };
         let wiring = Self {
             panel: Panel::new(layout, if grand { MASTER } else { CLOCK }),

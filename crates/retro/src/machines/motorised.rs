@@ -63,9 +63,16 @@ pub struct Machine {
 
 impl Machine {
     pub fn new(model: Model, set: &VerifiedSet) -> Self {
+        use drive65::{Circuit, Wiring};
+        let mos = |circuit| Processor::Mos(Box::new(Wiring::core(circuit, set)));
         let core = match model {
             Model::Mirage => Processor::Hitachi(Box::new(mirage::core(set))),
-            _ => Processor::Mos(Box::new(drive65::Wiring::core(model, set))),
+            Model::Grand => mos(Circuit::Grand),
+            Model::Phantom => mos(Circuit::Phantom),
+            Model::Chesster => mos(Circuit::Chesster {
+                second: 0,
+                sample: 512,
+            }),
         };
         Self { model, core }
     }

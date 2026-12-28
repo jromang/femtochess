@@ -1,5 +1,4 @@
-// What the player does on each page, over a simulated board: page.mjs opens the scripts, device.mjs
-// answers them. Run `npm ci --prefix tools/web` once, for happy-dom.
+// page.mjs opens the scripts over the board in device.mjs. Run `npm ci --prefix tools/web` first.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -10,6 +9,7 @@ import { checkConnections } from "./connections.mjs";
 import { Device, START, watching } from "./device.mjs";
 import { checkDiagnostics } from "./diagnostics.mjs";
 import { Page } from "./page.mjs";
+import "./vintage.test.mjs";
 
 /** A page, closed with the test, which fails for any error but those of `page.expected`. */
 async function open(t, options) {

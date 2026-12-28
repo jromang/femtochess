@@ -183,30 +183,36 @@ export async function spectatorQr() {
 /** @param {string} host @param {string} key */
 export const clubSocket = (host, key) => new WebSocket(`ws://${host}/api/v1/club`, key);
 
-/** @type {Promise<Api.Program[]> | null} */
-let programs = null;
+/** Each view can stop at the current page. Two views share any read already in flight.
+ * @type {Map<number,Promise<Api.Program[]>>} */
+let programs = new Map();
 
-async function readPrograms() {
-  const all = [];
+export async function* cataloguePages() {
+  const pages = programs;
   for (let offset = 0; ; offset += PROGRAMS) {
-    const batch = await ask({ programs: { offset } });
-    all.push(...batch);
-    if (batch.length < PROGRAMS) return all;
+    let request = pages.get(offset);
+    if (!request) {
+      request = ask({ programs: { offset } }).catch((error) => {
+        pages.delete(offset);
+        throw error;
+      });
+      pages.set(offset, request);
+    }
+    const batch = await request;
+    yield batch;
+    if (batch.length < PROGRAMS) return;
   }
 }
 
-/** The vintage programs, asked for once: until `forgetPrograms`, after a ROM is installed. */
-export function catalogue() {
-  programs ??= readPrograms().catch((error) => {
-    programs = null;
-    throw error;
-  });
-  return programs;
+export async function catalogue() {
+  const all = [];
+  for await (const batch of cataloguePages()) all.push(...batch);
+  return all;
 }
 export function forgetPrograms() {
-  programs = null;
+  programs = new Map();
 }
-export const hasPrograms = () => programs !== null;
+export const hasPrograms = () => programs.size > 0;
 
 /** @param {Api.Program} program */
 export const playable = ({ availability }) =>

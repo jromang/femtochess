@@ -1,4 +1,4 @@
-import { catalogue, command, playable, settings } from "../api.js";
+import { cataloguePages, command, playable, settings } from "../api.js";
 import { button, choose, input, joined, node, page, row, wrap } from "../dom.js";
 import { pair } from "../duel.js";
 import { locale, t } from "../locale.js";
@@ -25,7 +25,8 @@ async function collection(pending) {
   let { favourites } = await settings();
   if (!pending.isConnected) return;
   /** @type {Program[]} */
-  let machines = [];
+  const machines = [];
+  let complete = false;
   const search = input(t("search")),
     list = node("div", "", "grid");
   const states = {
@@ -70,9 +71,10 @@ async function collection(pending) {
       row(star, ...play),
     );
   }
-  function filtered() {
+  /** @param {Program[]} [items] */
+  function filtered(items = machines) {
     const words = search.value.toLowerCase();
-    return machines.filter(
+    return items.filter(
       (m) =>
         (cpu.select.value === "all" || m.processor === cpu.select.value) &&
         (select.value === "all" ||
@@ -84,7 +86,7 @@ async function collection(pending) {
   }
   function render() {
     const found = filtered();
-    random.disabled = !found.some(playable);
+    random.disabled = !complete || !found.some(playable);
     list.replaceChildren(...found.map(card));
   }
   function playAny() {
@@ -97,11 +99,19 @@ async function collection(pending) {
   random.disabled = true;
   pending.before(row(search, label, cpu.label, button(t("import"), romImporter, ""), random));
   pending.after(list);
-  machines = await catalogue();
-  if (!pending.isConnected) return;
-  if (pair.every((id) => machines.some((m) => m.id === id && m.availability === "builtIn")))
-    pending.before(button(t("duel"), () => tournament(machines)));
+  const duel = button(t("duel"), () => tournament(machines));
+  for await (const batch of cataloguePages()) {
+    if (!pending.isConnected) return;
+    machines.push(...batch);
+    list.append(...filtered(batch).map(card));
+    if (
+      !duel.isConnected &&
+      pair.every((id) => machines.some((m) => m.id === id && m.availability === "builtIn"))
+    )
+      pending.before(duel);
+  }
+  complete = true;
   const processors = new Set(machines.flatMap((m) => (m.processor ? [m.processor] : [])));
   for (const name of [...processors].sort()) cpu.select.add(new Option(name, name));
-  render();
+  random.disabled = !filtered().some(playable);
 }

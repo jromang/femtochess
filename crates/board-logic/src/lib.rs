@@ -2,6 +2,7 @@
 //! `boards/corep4x` calls and which are tested on the PC. The calls to ESP-IDF, and the `unsafe`
 //! they need, stay in the board's crate.
 
+pub mod assets;
 pub mod crash;
 pub mod frame;
 pub mod heap;

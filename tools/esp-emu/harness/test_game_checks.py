@@ -23,7 +23,7 @@ def failed(checks: list[Check]) -> list[str]:
 
 START = """\
 I (90) femtochess::emu: threads: 40 ended (true), 0 bytes of internal RAM not given back
-I (1188) femtochess::assets: DEFLATE assets: 1 -> 5 bytes in 417 ms
+I (1188) femtochess::assets: Zstd assets: 1 -> 5 bytes in 417 ms
 I (1198) femtochess: Maia's int8 kernels on the PIE installed (#155)
 I (1198) femtochess: Gaia's P4-B kernels on the PIE installed (#83)
 I (8000) femtochess::start: the application started in 8.0s, its engine built in 4.9s
@@ -33,10 +33,10 @@ I (9000) femtochess::touch: touch: its interrupt works (GPIO 1)
 
 
 def test_the_start_needs_each_of_its_lines() -> None:
-    assert failed(start_checks(Log(START), Played("game"))) == []
+    assert failed(start_checks(Log(START))) == []
     no_board = START.replace("board: connected", "board: searched")
-    assert failed(start_checks(Log(no_board), Played("game"))) == ["the e-board on UART1"]
-    assert failed(start_checks(Log(START), Played("game", zstd=True))) == [
+    assert failed(start_checks(Log(no_board))) == ["the e-board on UART1"]
+    assert failed(start_checks(Log(START.replace("Zstd", "DEFLATE")))) == [
         "resources restored and CRC verified"
     ]
 

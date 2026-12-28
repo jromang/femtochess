@@ -14,6 +14,13 @@ import tempfile
 import zlib
 from pathlib import Path
 
+import pyzstd as z
+
+LOCALES = Path(__file__).resolve().parents[2] / "crates/i18n/locales"
+LEVEL = 22
+SMALL_LOG = 17
+BOOT_LOG = 19
+
 TABLES = {
     "9gaiachess8bitboard10ROOK_TABLE": 819200,
     "9gaiachess8bitboard12BISHOP_TABLE": 41984,
@@ -80,7 +87,7 @@ def script(source: str, packed: bool) -> str:
     )
 
 
-def encode(data: bytes, metrics: bytes, base: int, glyph_end: int, zstd: bool) -> bytes:
+def filtered(data: bytes, metrics: bytes, base: int, glyph_end: int) -> tuple[bytes, bytes]:
     # i-slint-common BitmapGlyph on RV32: five i16s, padding, (ptr, len).
     # Read the actual dimensions instead of assuming a font size or order.
     glyphs = []
@@ -101,20 +108,61 @@ def encode(data: bytes, metrics: bytes, base: int, glyph_end: int, zstd: bool) -
         cursor += w * h + 1
     if not cursor or cursor + base != glyph_end:
         raise ValueError("missing SDF data")
-    if zstd:
-        stream = subprocess.check_output(["zstd", "-q", "-19", "--zstd=wlog=17", "-c"], input=delta)
-    else:
-        stream = zlib.compress(delta, 9)
-    return struct.pack("<II", zlib.crc32(data), len(rows)) + rows + stream
+    return struct.pack("<II", zlib.crc32(data), len(rows)) + rows, bytes(delta)
+
+
+def sources() -> dict[str, bytes]:
+    # The dictionary is the first language. Keep the others in a reproducible order.
+    paths = sorted(LOCALES.glob("*.ftl"), key=lambda p: (p.stem != "en", p.stem))
+    return {path.stem: path.read_bytes() for path in paths}
+
+
+def encode(
+    path: Path, header: bytes, delta: bytes, texts: dict[str, bytes], *, level: int = LEVEL
+) -> None:
+    if next(iter(texts), None) != "en" or any(
+        len(code) != 2 or not code.isascii() or not code.isalpha() or not code.islower()
+        for code in texts
+    ):
+        raise ValueError("expected English followed by two-letter language codes")
+    samples = [
+        text[i : i + 2048] for _, text in sorted(texts.items()) for i in range(0, len(text), 2048)
+    ]
+    english = texts["en"]
+    dictionary = z.finalize_dict(
+        z.ZstdDict(english, is_raw=True), samples, len(english) + 1024, level
+    )
+    if not dictionary.dict_content.endswith(english):
+        raise ValueError("dictionary lost its English content")
+    # Append mode replaces the seek table. Each group can use different
+    # compression settings without constructing a private container format.
+    directory = header + "".join(texts).encode("ascii")
+    if max(map(len, [directory, dictionary.dict_content, *texts.values()])) > 1 << SMALL_LOG:
+        raise ValueError("a resource exceeds the firmware's small-frame limit")
+    options: dict[int, int] = {
+        z.CParameter.compressionLevel: level,
+        z.CParameter.windowLog: SMALL_LOG,
+        z.CParameter.checksumFlag: 1,
+    }
+    with z.SeekableZstdFile(path, "wb", level_or_option=options) as archive:
+        archive.write(directory)
+    boot = options.copy()
+    boot[z.CParameter.windowLog] = BOOT_LOG
+    with z.SeekableZstdFile(path, "ab", level_or_option=boot) as archive:
+        archive.write(delta)
+    with z.SeekableZstdFile(path, "ab", level_or_option=options) as archive:
+        archive.write(dictionary.dict_content)
+    with z.SeekableZstdFile(path, "ab", level_or_option=options, zstd_dict=dictionary) as archive:
+        for code, text in texts.items():
+            if code != "en":
+                archive.write(text)
+                archive.flush(archive.FLUSH_FRAME)
 
 
 def link(args: list[str], work: Path) -> None:
     gcc_arg = next(a for a in args if a.startswith("--femto-gcc="))
     args.remove(gcc_arg)
     gcc = gcc_arg.split("=", 1)[1]
-    zstd = "--femto-zstd" in args
-    if zstd:
-        args.remove("--femto-zstd")
     source = Path("esp-idf/esp_system/ld/sections.ld").read_text()
     ld = work / "sections.ld"
     args[args.index("sections.ld")] = str(ld)
@@ -148,9 +196,9 @@ def link(args: list[str], work: Path) -> None:
     metrics = section(".flash.rodata")[
         syms["__metrics_start"] - offset : syms["__metrics_end"] - offset
     ]
-    blob = encode(data, metrics, base, syms["__glyph_end"], zstd)
+    header, delta = filtered(data, metrics, base, syms["__glyph_end"])
     path = work / "data.bin"
-    path.write_bytes(blob)
+    encode(path, header, delta, sources())
     obj = work / "data.o"
     subprocess.run(
         [gcc, "-march=rv32imafc", "-mabi=ilp32f", "-c", "-x", "assembler", "-o", obj, "-"],
@@ -172,7 +220,7 @@ def link(args: list[str], work: Path) -> None:
             raise ValueError(f"resource layout changed for {key}")
     if final["_esp_libc_clock_array_start"] % 4:
         raise ValueError("misaligned IDF clock array")
-    if final["__packed_end"] - final["__packed_start"] != len(blob):
+    if final["__packed_end"] - final["__packed_start"] != path.stat().st_size:
         raise ValueError("incomplete asset payload")
 
 

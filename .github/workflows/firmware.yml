@@ -52,6 +52,14 @@ jobs:
           cargo install --locked ldproxy --version 0.3.5
           cargo install --locked espflash --version 4.7.0
       - run: rustup target add wasm32-unknown-unknown
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.26
+          enable-cache: false
+      - run: |
+          uv sync --locked --only-group firmware --python 3.12
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - run: cargo test --locked -p femtochess-board-logic --test assets -- --ignored
       # Espressif's release, checked against the hash in the script.
       - run: tools/esp-emu/install-esp-emu.sh "$RUNNER_TEMP/esp-emu"
       - run: tools/esp-emu/run.py --esp-emu "$RUNNER_TEMP/esp-emu/esp-emu" --scenario short --no-radio

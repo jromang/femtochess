@@ -34,6 +34,8 @@ ts-rs = { version = "12", features = ["no-serde-warnings"] }
 
 [build-dependencies]
 flate2.workspace = true
+# Apache-2.0. Only the build script compresses files.
+zopfli = { version = "0.8.3", default-features = false, features = ["std", "gzip"] }
 
 [lints]
 workspace = true

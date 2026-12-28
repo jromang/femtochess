@@ -14,6 +14,12 @@ mod variables;
 const ENGLISH: &str = "locales/en.ftl";
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // Match the board's linker. Host build dependencies (including the font
+    // generator) still need the original sources even when cross-compiling.
+    println!("cargo:rustc-check-cfg=cfg(packed_assets)");
+    if std::env::var("CARGO_CFG_TARGET_OS")? == "espidf" && std::env::var("PROFILE")? == "release" {
+        println!("cargo:rustc-cfg=packed_assets");
+    }
     println!("cargo:rerun-if-changed={ENGLISH}");
     println!("cargo:rerun-if-changed=src/variables.rs");
     let source = std::fs::read_to_string(ENGLISH)?;

@@ -21,7 +21,7 @@
 //!   ever parsed.
 
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::types::{FluentNumber, FluentNumberOptions};
@@ -54,6 +54,7 @@ struct Locale {
     /// Its own name, as the language's row lists it: "English", "Français".
     name: &'static str,
     /// Its Fluent file.
+    #[cfg(not(packed_assets))]
     source: &'static str,
     /// Its decimal separator: a point in English, a comma in French, German, Dutch, Spanish
     /// and Italian.
@@ -63,6 +64,7 @@ struct Locale {
     grouping: usize,
 }
 
+#[cfg(not(packed_assets))]
 macro_rules! messages {
     ($file:literal) => {{
         #[cfg(not(feature = "desktop"))]
@@ -82,6 +84,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::En,
         code: "en",
         name: "English",
+        #[cfg(not(packed_assets))]
         source: messages!("en.ftl"),
         decimal: '.',
         grouping: 1,
@@ -90,6 +93,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::Fr,
         code: "fr",
         name: "Français",
+        #[cfg(not(packed_assets))]
         source: messages!("fr.ftl"),
         decimal: ',',
         grouping: 1,
@@ -98,6 +102,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::De,
         code: "de",
         name: "Deutsch",
+        #[cfg(not(packed_assets))]
         source: messages!("de.ftl"),
         decimal: ',',
         grouping: 1,
@@ -106,6 +111,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::Nl,
         code: "nl",
         name: "Nederlands",
+        #[cfg(not(packed_assets))]
         source: messages!("nl.ftl"),
         decimal: ',',
         grouping: 1,
@@ -114,6 +120,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::Es,
         code: "es",
         name: "Español",
+        #[cfg(not(packed_assets))]
         source: messages!("es.ftl"),
         decimal: ',',
         grouping: 2,
@@ -122,6 +129,7 @@ const LOCALES: [Locale; 6] = [
         language: Language::It,
         code: "it",
         name: "Italiano",
+        #[cfg(not(packed_assets))]
         source: messages!("it.ftl"),
         decimal: ',',
         grouping: 2,
@@ -131,7 +139,30 @@ const LOCALES: [Locale; 6] = [
 /// The thousands separator of every language: a no-break space (#178).
 const THOUSANDS: char = '\u{a0}';
 
-type Bundle = FluentBundle<FluentResource>;
+type Bundle = FluentBundle<&'static FluentResource>;
+
+// Each decoded String moves into its FluentResource on first use. Both the
+// bundle and source() borrow that same resource for the life of the device.
+type Resource = LazyLock<FluentResource, Box<dyn FnOnce() -> FluentResource + Send + Sync>>;
+static FILES: OnceLock<[Resource; LOCALES.len()]> = OnceLock::new();
+
+fn deferred(source: impl FnOnce() -> String + Send + Sync + 'static) -> Resource {
+    LazyLock::new(Box::new(move || {
+        FluentResource::try_new(source()).unwrap_or_else(|(resource, errors)| {
+            debug_assert!(false, "invalid Fluent file: {errors:?}");
+            resource
+        })
+    }))
+}
+
+/// Publish all validated sources together, in Language::ALL order, before
+/// the first screen or network service starts.
+pub fn install_sources(files: [String; LOCALES.len()]) {
+    assert!(
+        FILES.set(files.map(|s| deferred(move || s))).is_ok(),
+        "the asset task publishes the languages once"
+    );
+}
 
 /// Each language's bundle, built on its first use.
 static BUNDLES: [OnceLock<Bundle>; LOCALES.len()] = [const { OnceLock::new() }; LOCALES.len()];
@@ -194,7 +225,22 @@ impl Language {
 
     /// Its Fluent file, as embedded.
     pub fn source(self) -> &'static str {
-        self.locale().source
+        #[cfg(not(packed_assets))]
+        if FILES.get().is_none() {
+            return self.locale().source;
+        }
+        self.resource().source()
+    }
+
+    fn resource(self) -> &'static FluentResource {
+        #[cfg(not(packed_assets))]
+        let files = FILES
+            .get_or_init(|| Language::ALL.map(|l| deferred(move || l.locale().source.to_owned())));
+        #[cfg(packed_assets)]
+        let files = FILES
+            .get()
+            .expect("the asset task installs the languages before their first use");
+        &files[self as usize]
     }
 
     fn bundle(self) -> &'static Bundle {
@@ -403,12 +449,7 @@ fn build(locale: &Locale) -> Bundle {
         (_, 2) => number::<_, ',', 2>,
         _ => number::<_, ',', 1>,
     }));
-    let resource =
-        FluentResource::try_new(locale.source.to_string()).unwrap_or_else(|(resource, errors)| {
-            debug_assert!(false, "{}.ftl: {errors:?}", locale.code);
-            resource
-        });
-    if let Err(errors) = bundle.add_resource(resource) {
+    if let Err(errors) = bundle.add_resource(locale.language.resource()) {
         debug_assert!(false, "{}.ftl: {errors:?}", locale.code);
     }
     bundle
@@ -466,7 +507,7 @@ mod tests {
             if let Err((_, errors)) = fluent_syntax::parser::parse(language.source()) {
                 panic!("{code}.ftl: {errors:?}");
             }
-            let mut bundle = Bundle::new_concurrent(Vec::new());
+            let mut bundle = FluentBundle::new_concurrent(Vec::new());
             let resource = FluentResource::try_new(language.source().to_string())
                 .unwrap_or_else(|(_, errors)| panic!("{code}.ftl: {errors:?}"));
             if let Err(errors) = bundle.add_resource(resource) {

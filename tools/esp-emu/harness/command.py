@@ -73,11 +73,6 @@ def options(notes: str | None) -> argparse.ArgumentParser:
     )
     ap.add_argument("--pie-check", action="store_true", help="with the pie-check feature")
     ap.add_argument(
-        "--assets-zstd",
-        action="store_true",
-        help="use Zstandard for the firmware resources (default DEFLATE)",
-    )
-    ap.add_argument(
         "--test-sound",
         action="store_true",
         help="with the test-sound feature (an A, 440 Hz, at the boot), its pitch measured",
@@ -96,8 +91,6 @@ def arguments(notes: str | None) -> argparse.Namespace:
     """The options given, and whether they go together."""
     ap = options(notes)
     args = ap.parse_args()
-    if args.assets_zstd and args.scenario not in ("game", "short", "tutor"):
-        ap.error("--assets-zstd needs --scenario game, short or tutor")
     if args.na3 and not args.vintage68k:
         ap.error("--na3 needs --vintage")
     if args.vintage68k and (args.scenario != "game" or not args.vintage68k.is_file()):

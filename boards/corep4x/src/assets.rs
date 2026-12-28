@@ -35,62 +35,34 @@ impl Unpacking {
 
 fn run() {
     #[cfg(packed_assets)]
-    crate::ffi::assets::unpack_with(restore);
-}
-
-#[cfg(all(packed_assets, not(feature = "assets-zstd")))]
-fn unpack(input: &[u8], output: &mut [u8]) {
-    let n = miniz_oxide::inflate::decompress_slice_iter_to_slice(
-        output,
-        std::iter::once(input),
-        true,
-        false,
-    )
-    .expect("invalid DEFLATE assets");
-    assert_eq!(n, output.len());
-}
-
-#[cfg(all(packed_assets, feature = "assets-zstd"))]
-fn unpack(input: &[u8], output: &mut [u8]) {
-    use std::io::Read;
-    let mut decoder = ruzstd::decoding::StreamingDecoder::new(input).expect("Zstd frame");
-    decoder.read_exact(output).expect("invalid Zstd assets");
-    assert_eq!(decoder.read(&mut [0]).expect("Zstd trailer"), 0);
-}
-
-#[cfg(packed_assets)]
-fn word(bytes: &[u8]) -> u32 {
-    u32::from_le_bytes(bytes[..4].try_into().expect("asset header"))
-}
-
-#[cfg(packed_assets)]
-fn restore(packed: &[u8], data: &mut [u8]) {
-    let start = std::time::Instant::now();
-    let (header, bytes) = packed.split_at(8);
-    let (rows, stream) = bytes.split_at(word(&header[4..]) as usize);
-    unpack(stream, data);
-    // Each SDF glyph has one extra byte after its raster. Leave it intact.
-    let mut rest = &mut data[..];
-    for [width, height] in rows.as_chunks::<2>().0 {
-        let width = usize::from(*width);
-        let area = width * usize::from(*height);
-        let (glyph, next) = rest.split_at_mut(area + 1);
-        for i in width..area {
-            glyph[i] = glyph[i].wrapping_add(glyph[i - width]);
-        }
-        rest = next;
+    if let Err(error) = crate::ffi::assets::unpack_with(restore) {
+        log::error!("restoring assets: {error}");
     }
-    assert_eq!(crc32fast::hash(data), word(header), "restored asset CRC");
+}
+
+#[cfg(packed_assets)]
+fn restore(packed: &[u8], data: &mut [u8], glyph_bytes: usize) -> Result<(), Error> {
+    use femtochess_i18n::{Language, install_sources};
+
+    let start = std::time::Instant::now();
+    let languages =
+        femtochess_board_logic::assets::restore(packed, data, glyph_bytes, Language::ALL.len())?;
+    let mut sources = Language::ALL.map(|_| String::new());
+    let mut size = data.len();
+    for (language, source) in Language::ALL.into_iter().zip(&mut sources) {
+        *source = languages.read(language.code())?;
+        size += source.len();
+    }
+    drop(languages);
+    install_sources(sources);
     log::info!(
-        "{} assets: {} -> {} bytes in {} ms, {} KiB PSRAM free",
-        if cfg!(feature = "assets-zstd") {
-            "Zstd"
-        } else {
-            "DEFLATE"
-        },
+        "Zstd assets: {} -> {} bytes in {} ms, {} KiB PSRAM free",
         packed.len(),
-        data.len(),
+        size,
         start.elapsed().as_millis(),
         tasks::free_psram() / 1024
     );
+    #[cfg(any(feature = "emu", feature = "stack-report"))]
+    tasks::report("asset restoration");
+    Ok(())
 }

@@ -14,17 +14,24 @@ workspace is built for the PC. The logic crates of `crates/` are shared by path.
 ## Building
 
 Needs the pinned nightly (`rust-toolchain.toml`, installed by rustup when first used, with
-`rust-src`), Python 3, CMake, Ninja, Git, and:
+`rust-src`), Python 3.12, uv, CMake, Ninja, Git, and:
 
 ```sh
 cargo install --locked ldproxy espflash
 ```
 
-Then, from this folder:
+The release linker uses pyzstd and backports-zstd from the repository's
+locked `firmware` dependency group. Activate it once per shell, from this
+folder (also before running the emulator or the installer build):
 
 ```sh
+(cd ../.. && uv sync --locked --only-group firmware --python 3.12)
+. ../../.venv/bin/activate
 cargo build --release
 ```
+
+The Web build uses the Rust Zopfli crate on the build machine. The device
+serves the resulting gzip files from flash. Neither build tool runs on the board.
 
 The standard CoreP4X firmware includes the JIT for 68k, H8, H8S, AVR8,
 SPARClite and [ARM2/ARM60](../../tools/vintage/rv32/arm.md). Releases and esp-emu use the same [protected memory layout](../../tools/vintage/rv32/sram.md).
@@ -76,6 +83,7 @@ or `cargo run --release`. For everyone else, `tools/installer/` flashes it from 
 |---|---|
 | The firmware's lints | `cargo xtask firmware`, from the repository root |
 | The compressed resources' codec | `python3 -B -m unittest test_pack` |
+| The production packer with the Rust decoder | From the root, `cargo test -p femtochess-board-logic --test assets -- --ignored` |
 | The touch panel's faults | `cc -std=c11 tests/touch.c -o /tmp/test-touch && /tmp/test-touch` |
 | The cache monitor's handler, in QEMU | `python3 tests/cache/run.py target` |
 | The whole firmware, without a board | `../../tools/esp-emu/run.py` ([In Espressif's emulator](../../docs/book/board/emulator.md)) |

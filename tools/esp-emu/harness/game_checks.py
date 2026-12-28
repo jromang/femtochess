@@ -24,7 +24,6 @@ class Played:
     int8: bool = True
     pie_check: bool = False
     test_sound: bool = False
-    zstd: bool = False
     genius: bool = False
     # The vintage machine's set, and whether it was played with 1. Na3.
     vintage: str | None = None
@@ -38,16 +37,14 @@ class Played:
             int8=not args.no_int8,
             pie_check=args.pie_check,
             test_sound=args.test_sound,
-            zstd=args.assets_zstd,
             genius=args.genius is not None,
             vintage=args.vintage68k.stem if args.vintage68k else None,
             na3=args.na3,
         )
 
 
-def start_checks(log: Log, played: Played) -> list[Check]:
+def start_checks(log: Log) -> list[Check]:
     """The firmware up, its e-board and its touch panel."""
-    codec = "Zstd" if played.zstd else "DEFLATE"
     # A tap's interrupt may come after the tick that read the panel first: the line that it
     # works, if it ever does.
     touch = log.found(r"its interrupt works[^\n]*") or log.found(
@@ -56,7 +53,7 @@ def start_checks(log: Log, played: Played) -> list[Check]:
     return [
         crash(log),
         threads(log),
-        log.says("resources restored and CRC verified", rf"{codec} assets: [^\n]*"),
+        log.says("resources restored and CRC verified", r"Zstd assets: [^\n]*"),
         log.says("application started", r"the application started in [^\n]*"),
         log.says("PIE kernels installed", r"Maia's int8 kernels on the PIE installed[^\n]*"),
         log.says("Gaia's PIE kernels installed", r"Gaia's P4-B kernels on the PIE installed[^\n]*"),
@@ -227,7 +224,7 @@ def checks(out: pathlib.Path, played: Played, user: Player, dump: str | None) ->
     """The run's checks, from what it left in `out`."""
     log = Log((out / "p4.log").read_text(errors="replace"))
     short = played.scenario == "short"
-    found = [*bring_up(log, played.radio), user.finished(), *start_checks(log, played)]
+    found = [*bring_up(log, played.radio), user.finished(), *start_checks(log)]
     if played.pie_check:
         found += pie_checks(log, played)
     if short:

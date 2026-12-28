@@ -12,7 +12,11 @@ crc32fast.workspace = true
 femtochess-platform.workspace = true
 femtochess-sdpack.workspace = true
 log.workspace = true
+ruzstd = "0.9.1"
 thiserror.workspace = true
+
+[dev-dependencies]
+femtochess-i18n.workspace = true
 
 [lints]
 workspace = true

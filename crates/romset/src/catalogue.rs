@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 540] = [
+pub static MACHINES: [KnownMachine; 548] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -112,6 +112,7 @@ pub static MACHINES: [KnownMachine; 540] = [
     KnownMachine { set: "cncchess2", archive: "cncchess2", name: "Computer Chess (Conic) 1980", cartridges: &[] },
     KnownMachine { set: "cncchess2x", archive: "cncchess2x", name: "Computer Chess (Conic, modified) 1980", cartridges: &[] },
     KnownMachine { set: "cncchess3", archive: "cncchess3", name: "Computer Chess 7013 (Conic) 1981", cartridges: &[] },
+    KnownMachine { set: "comchess", archive: "comchess", name: "Atari 2600 Computer Chess (prototype) 1978", cartridges: &[] },
     KnownMachine { set: "compan", archive: "compan", name: "Chess Companion 1982", cartridges: &[] },
     KnownMachine { set: "compan2", archive: "compan2", name: "Chess Companion II 1983", cartridges: &[] },
     KnownMachine { set: "compan3", archive: "compan3", name: "Companion III 1986", cartridges: &[] },
@@ -297,6 +298,7 @@ pub static MACHINES: [KnownMachine; 540] = [
     KnownMachine { set: "lyon32_oc", archive: "lyon32_oc", name: "Lyon 32 Bit (24 MHz) 1990", cartridges: &[] },
     KnownMachine { set: "lyon32t", archive: "lyon32t", name: "Lyon 68030 1990", cartridges: &[] },
     KnownMachine { set: "lyon32t8", archive: "lyon32t8", name: "TM Lyon 1990", cartridges: &[] },
+    KnownMachine { set: "m5chess", archive: "m5chess", name: "Sord M5 Masterchess", cartridges: &[] },
     KnownMachine { set: "master", archive: "master", name: "Chess King Master 1983", cartridges: &[] },
     KnownMachine { set: "mchess", archive: "mchess", name: "Computer Chess 1980", cartridges: &[] },
     KnownMachine { set: "mega4", archive: "mega4", name: "Mega IV 1988", cartridges: &[] },
@@ -359,6 +361,7 @@ pub static MACHINES: [KnownMachine; 540] = [
     KnownMachine { set: "mrisc", archive: "mrisc", name: "Mephisto RISC 1.2 1992", cartridges: &[] },
     KnownMachine { set: "mrisc2", archive: "mrisc2", name: "Mephisto RISC II 1994", cartridges: &[] },
     KnownMachine { set: "mrisca", archive: "mrisca", name: "Mephisto RISC 1.0 1992", cartridges: &[] },
+    KnownMachine { set: "msxchess", archive: "msxchess", name: "MSX Computer Chess 1984", cartridges: &[] },
     KnownMachine { set: "nmicro", archive: "nmicro", name: "Micro Chess 1981", cartridges: &[] },
     KnownMachine { set: "nmicro2", archive: "nmicro2", name: "Micro II 1982", cartridges: &[] },
     KnownMachine { set: "nprimo", archive: "nprimo", name: "Primo 1987", cartridges: &[] },
@@ -450,6 +453,7 @@ pub static MACHINES: [KnownMachine; 540] = [
     KnownMachine { set: "sdiamond", archive: "sdiamond", name: "Star Diamond 2003", cartridges: &[] },
     KnownMachine { set: "sdtor", archive: "sdtor", name: "Dominator 2.05 1989", cartridges: &[] },
     KnownMachine { set: "sdtora", archive: "sdtora", name: "Dominator 2.04 1989", cartridges: &[] },
+    KnownMachine { set: "segachss", archive: "segachss", name: "Master System Sega Chess 1991", cartridges: &[] },
     KnownMachine { set: "senterp", archive: "senterp", name: "Super Enterprise 1986", cartridges: &[] },
     KnownMachine { set: "senterpc", archive: "senterpc", name: "Super Enterprise 210.C 1986", cartridges: &[] },
     KnownMachine { set: "sexperta", archive: "sexperta", name: "Super Expert A 1988", cartridges: &[] },
@@ -479,6 +483,7 @@ pub static MACHINES: [KnownMachine; 540] = [
     KnownMachine { set: "smondial2", archive: "smondial2", name: "Super Mondial II 1989", cartridges: &["college"] },
     KnownMachine { set: "smondialab", archive: "smondialab", name: "Super Mondial (AB) 1986", cartridges: &[] },
     KnownMachine { set: "smondialb", archive: "smondialb", name: "Super Mondial (B) 1986", cartridges: &[] },
+    KnownMachine { set: "spechess", archive: "spechess", name: "ZX Spectrum Chess 1983", cartridges: &[] },
     KnownMachine { set: "sphinx40", archive: "sphinx40", name: "Sphinx 40 1987", cartridges: &[] },
     KnownMachine { set: "sroyal", archive: "sroyal", name: "Sphinx Royal 1988", cartridges: &[] },
     KnownMachine { set: "ssapphire", archive: "ssapphire", name: "Star Sapphire 2003", cartridges: &[] },
@@ -528,6 +533,9 @@ pub static MACHINES: [KnownMachine; 540] = [
     KnownMachine { set: "vcc", archive: "vcc", name: "Voice Chess Challenger 1979", cartridges: &[] },
     KnownMachine { set: "vcca", archive: "vcca", name: "Voice Chess Challenger A 1979", cartridges: &[] },
     KnownMachine { set: "vicsarg2", archive: "vicsarg2", name: "VIC-20 Sargon II 1982", cartridges: &[] },
+    KnownMachine { set: "videochs", archive: "videochs", name: "Atari 2600 Video Chess 1979", cartridges: &[] },
+    KnownMachine { set: "videochse", archive: "videochse", name: "Atari 2600 Video Chess (PAL) 1979", cartridges: &[] },
+    KnownMachine { set: "videochse1", archive: "videochse1", name: "Atari 2600 Video Chess (PAL, set 2) 1979", cartridges: &[] },
     KnownMachine { set: "vsc", archive: "vsc", name: "Voice Sensory Chess Challenger 1980", cartridges: &[] },
     KnownMachine { set: "y301xl", archive: "y301xl", name: "301 XL 1988", cartridges: &[] },
     KnownMachine { set: "y416xl", archive: "y416xl", name: "416 XL 1989", cartridges: &[] },
@@ -588,7 +596,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1010] = [
+pub static KNOWN: [KnownRom; 1018] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -1599,10 +1607,18 @@ pub static KNOWN: [KnownRom; 1010] = [
     KnownRom { set: "zxchessmgo", name: "ZX81 Chess (Orange) 1981", file: "Chess(Orange).A.tzx", size: 8529, crc32: 0x0fe7013a, sha256: hex32("c62fd3452be09f807538281effe16454d8bff124515b1f04af40420c71e671d6") },
     KnownRom { set: "zxchesstx", name: "ZX81 Chess (Timex) 1982", file: "Chess(Timex).tzx", size: 10227, crc32: 0x8f6bfdc7, sha256: hex32("484201b3067e6edd3b762c473eb14f79e7a409c5d32d3fc9a938d438c517d016") },
     KnownRom { set: "zxchessty", name: "ZX81 Chess (Typed) 1981", file: "Chess(Typed).A.tzx", size: 8529, crc32: 0x77e34686, sha256: hex32("fbeff5d7f8e530f67ce399befae2bce658af5863158585f764ec52cd3b1ef610") },
+    KnownRom { set: "spechess", name: "ZX Spectrum Chess 1983", file: "chess.rom", size: 16384, crc32: 0x08c6a8c6, sha256: hex32("9a8c3600011acb2c446f7fbc2ba2385f521fa5577a09e0eed1602bbe638dba72") },
+    KnownRom { set: "m5chess", name: "Sord M5 Masterchess", file: "masterchess (19xx)(-).bin", size: 12288, crc32: 0xc10a6e96, sha256: hex32("4a05f0ee0012d90459e0886bbe148ff71ab1ef02e619142b0a9b86e1b3cfe781") },
+    KnownRom { set: "msxchess", name: "MSX Computer Chess 1984", file: "chess (japan).rom", size: 16384, crc32: 0x11eed1c7, sha256: hex32("3d974510dda5e724e2f4af63fda1be9eb0706fbf852757da9d201d5a62463e0e") },
+    KnownRom { set: "segachss", name: "Master System Sega Chess 1991", file: "sega chess (europe).bin", size: 262144, crc32: 0xa8061aef, sha256: hex32("72faefe3fad4a662c62c27e76c4a15a8ff9c947a9848f89f4fa1bacbc59df8d8") },
+    KnownRom { set: "comchess", name: "Atari 2600 Computer Chess (prototype) 1978", file: "computer chess (07-07-1978) (atari, larry wagner, bob whitehead) (prototype).bin", size: 4096, crc32: 0x0c44d49a, sha256: hex32("417a1345a9d3094ec7fc4c5eb03ef6fec5fe6fbcece32b7bed1e3f1d7e43d6f6") },
+    KnownRom { set: "videochs", name: "Atari 2600 Video Chess 1979", file: "video chess (1979) (atari, larry wagner, bob whitehead - sears) (cx2645 - 49-75181).bin", size: 4096, crc32: 0xb6226a54, sha256: hex32("d44f2a115393b0a6cbcd5398d62369e652f3670a9ee585883d183e740edad0f7") },
+    KnownRom { set: "videochse", name: "Atari 2600 Video Chess (PAL) 1979", file: "video chess (1979) (atari, larry wagner, bob whitehead) (cx2645) (pal).bin", size: 4096, crc32: 0x6b71b32d, sha256: hex32("4b08c204ec409cc18328e38c1a8021013ab547be5fcd089814080f919bed7ddf") },
+    KnownRom { set: "videochse1", name: "Atari 2600 Video Chess (PAL, set 2) 1979", file: "video chess (unknown) (pal).bin", size: 4096, crc32: 0x4a6ea71c, sha256: hex32("bf6af5143cd9b4bcd34faaeafb192f442e02a8f5ff150cf3ca204d11e1f50507") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 541] = [
+pub(super) static FILES: [(&str, u16, u16); 549] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -1718,6 +1734,7 @@ pub(super) static FILES: [(&str, u16, u16); 541] = [
     ("cncchess2x", 890, 891),
     ("cncchess3", 845, 847),
     ("college", 937, 938),
+    ("comchess", 1014, 1015),
     ("compan", 173, 174),
     ("compan2", 174, 175),
     ("compan3", 722, 723),
@@ -1906,6 +1923,7 @@ pub(super) static FILES: [(&str, u16, u16); 541] = [
     ("lyon32_oc", 899, 900),
     ("lyon32t", 433, 434),
     ("lyon32t8", 434, 435),
+    ("m5chess", 1011, 1012),
     ("master", 727, 728),
     ("mchess", 435, 436),
     ("mega4", 436, 437),
@@ -1968,6 +1986,7 @@ pub(super) static FILES: [(&str, u16, u16); 541] = [
     ("mrisc", 820, 825),
     ("mrisc2", 830, 835),
     ("mrisca", 825, 830),
+    ("msxchess", 1012, 1013),
     ("nmicro", 523, 524),
     ("nmicro2", 524, 525),
     ("nprimo", 525, 526),
@@ -2054,6 +2073,7 @@ pub(super) static FILES: [(&str, u16, u16); 541] = [
     ("sdiamond", 788, 789),
     ("sdtor", 604, 605),
     ("sdtora", 605, 606),
+    ("segachss", 1013, 1014),
     ("senterp", 606, 607),
     ("senterpc", 607, 608),
     ("sexperta", 608, 611),
@@ -2083,6 +2103,7 @@ pub(super) static FILES: [(&str, u16, u16); 541] = [
     ("smondial2", 657, 658),
     ("smondialab", 658, 659),
     ("smondialb", 659, 660),
+    ("spechess", 1010, 1011),
     ("sphinx40", 660, 662),
     ("sroyal", 791, 792),
     ("ssapphire", 789, 790),
@@ -2128,6 +2149,9 @@ pub(super) static FILES: [(&str, u16, u16); 541] = [
     ("vcc", 702, 705),
     ("vcca", 705, 708),
     ("vicsarg2", 981, 982),
+    ("videochs", 1015, 1016),
+    ("videochse", 1016, 1017),
+    ("videochse1", 1017, 1018),
     ("vsc", 708, 711),
     ("y301xl", 711, 712),
     ("y416xl", 712, 713),

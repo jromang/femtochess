@@ -6,7 +6,7 @@ native = ["turochamp"]
 [family]
 "6502" = [
     "a8chess", "a8comp", "arbv2", "boris25", "cc2150", "ccmk5", "ccmk6",
-    "chmate", "cncchess2", "cncchess2x", "cncchess3", "compan", "conc", "conca",
+    "chmate", "cncchess2", "cncchess2x", "cncchess3", "comchess", "compan", "conc", "conca",
     "concams", "concams5", "concams8", "concgla", "concglap", "concglapa", "concvicp",
     "const", "const36", "const36a", "constq", "corona", "coronaa", "coronab",
     "coronax", "csc", "csce", "cscet", "csss", "fexcel", "fexcel12",
@@ -16,7 +16,7 @@ native = ["turochamp"]
     "sargon25", "sargon35", "schess", "simultano", "simultanoa", "ssensor4", "sstar28k",
     "ssystem3", "ssystem4", "steinitz", "stratos", "stratosa", "strong", "super9cc",
     "supercon", "tking", "tkinga", "tkingb", "tkingx", "tstar432", "tstar432a",
-    "tstar432b", "vicsarg2",
+    "tstar432b", "vicsarg2", "videochs", "videochse", "videochse1",
 ]
 "65C02" = [
     "academy", "academyd", "academyg", "academyga", "academygb", "academytt", "bup",
@@ -121,9 +121,10 @@ native = ["turochamp"]
 ]
 "Z80" = [
     "aqchess", "avcc", "c7010", "cc10", "cc10a", "cc7", "cc7a",
-    "ch2001", "chessmst", "chessmsta", "chessmstdm", "fscc8", "lc80e", "master",
+    "ch2001", "chessmst", "chessmsta", "chessmstdm", "fscc8", "lc80e", "m5chess",
+    "master", "msxchess",
     "poly880s", "regence", "robotadv", "savant", "savant2", "sc2", "sc2a",
-    "slc1", "slc1a", "supchess", "supchesss", "vcc", "vcca", "vsc",
+    "segachss", "slc1", "slc1a", "spechess", "supchess", "supchesss", "vcc", "vcca", "vsc",
     "zx1k", "zx1ks", "zxchess", "zxchess1", "zxchess2", "zxchess2i", "zxchess2im",
     "zxchessmg", "zxchessmgo", "zxchesstx", "zxchessty",
 ]

@@ -1955,3 +1955,33 @@ zx_depth = [
     { option = "5", depth = 5 },
     { option = "6", depth = 6 },
 ]
+
+# Nominal game clocks for the keyboard levels on the two Masterchess ports.
+masterchess = [
+    { option = "0", move = 1 },
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 20 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 90 },
+    { option = "7", move = 120 },
+    { option = "8", move = 180 },
+    { option = "9", move = 300 },
+]
+
+# Nominal game clocks for Sony's twelve cursor settings.
+msxchess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 20 },
+    { option = "5", move = 30 },
+    { option = "6", move = 45 },
+    { option = "7", move = 60 },
+    { option = "8", move = 90 },
+    { option = "9", move = 120 },
+    { option = "10", move = 180 },
+    { option = "11", move = 240 },
+    { option = "12", move = 300 },
+]

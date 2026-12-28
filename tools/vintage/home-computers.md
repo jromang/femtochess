@@ -17,6 +17,11 @@ uses during play. They do not render the original television picture or menus.
 | SABA Channel F | `schach` | The F8 starts at the cartridge entry point. The driver operates the controller and reads the board in cartridge RAM. |
 | Commodore VIC-20 | `vicsarg2` | Sargon II reads moves through KERNAL GETIN. Use the 8 KiB cartridge. |
 | Atari 800 | `a8chess`, `a8comp` | The two 6502 programs use different joystick, keyboard and console switch interfaces. |
+| Atari 2600 | `comchess` | Computer Chess (1978 prototype). The driver selects the human controller with the difficulty switch and moves the two cursors with the joystick. Promotions are unsupported. |
+| Atari 2600 | `videochs`, `videochse`, `videochse1` | Video Chess, NTSC and two PAL editions. The driver reads the flashing move and uses the appropriate clock for each region. |
+| Sega Master System | `segachss` | The European Sega Chess cartridge runs with PAL frame interrupts. The driver leaves the options menu and submits moves to the cartridge's command dispatcher. |
+| ZX Spectrum and Sord M5 | `spechess`, `m5chess` | The two programs read file and rank keys. Both offer levels 0 to 9. The M5 date is unknown and uses the Spectrum year for sorting only. |
+| MSX | `msxchess` | Sony Computer Chess. The driver uses cursor keys for levels 1 to 12 and for move entry in either board orientation. |
 | Mattel Aquarius | `aqchess` | Supply both the 8 KiB S2 system ROM (`aq_s2.u2`) and the 16 KiB cartridge (`chess.bin`). The firmware scans the keyboard. |
 | ZX81, 1 KiB | `zx1k`, `zx1ks` | The driver writes the position into the display file and calls the tape's search routine for either colour. This skips the preset opening. The programs have limited support for special moves. |
 | ZX81, 16 KiB | `supchess`, `supchesss` | The driver calls Super Chess through the same machine-code entry points as its BASIC front end. |
@@ -25,6 +30,11 @@ uses during play. They do not render the original television picture or menus.
 
 The ZX81 drivers accept the TZX files in the manifest. They start at the
 program's machine-code entry points and need no separate ZX81 system ROM.
+
+The Spectrum, M5 and MSX cartridges also work without a separate system
+ROM. The drivers handle the keyboard calls and skip video and sound services.
+The Atari 2600 and Master System drivers use the cartridge's default level.
+On these five systems the driver refuses player underpromotions.
 
 ## Applied Concepts Great Game Machine
 

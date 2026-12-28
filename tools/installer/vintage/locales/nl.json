@@ -85,6 +85,12 @@
   "history": {
     "zxchess": "Het BASIC-programma gaf de coördinaten door aan de Z80. De schaakklok stond als apart programma op de cassette.",
     "zxchess1": "ZX Chess I en II van Artic lazen de zetten van de speler op de ZX81 toets voor toets in.",
+    "spechess": "Sinclair verkocht deze versie voor de ZX Spectrum op cartridge.",
+    "m5chess": "Op de Sord M5 had Masterchess extra geheugen nodig. De speler typte de coördinaten van elke zet.",
+    "msxchess": "De MSX-cartridge van Sony bood twaalf niveaus. De speler stuurde de cursor met de pijltjestoetsen.",
+    "segachss": "Bij Sega Chess deelden de menu’s en het schaakprogramma de Z80 van het Master System.",
+    "comchess": "Dit prototype voor de Atari 2600 is ouder dan Video Chess. De joystick werkt anders dan op de uitgebrachte cartridge.",
+    "videochs": "Video Chess gebruikte slechts 128 bytes RAM op de Atari 2600. Beide PAL-versies en de NTSC-versie worden ondersteund.",
     "chessm31": "De pc toonde het bord en de ARM-kaart draaide The King, Gideon of Rebel.",
     "c7010": "De Videopac-module draaide Gambiet op een eigen NSC800-processor.",
     "vicsarg2": "Sargon II van Dan en Kathe Spracklen draaide op de VIC-20 vanaf een cartridge.",

@@ -5847,3 +5847,69 @@ year = 1981
 maker = "Sinclair Research"
 family = "zxchess"
 levels = "zx_depth"
+
+[[machine]]
+set = "spechess"
+name = "ZX Spectrum Chess"
+year = 1983
+maker = "Sinclair Research"
+author = "Psion Software"
+levels = "masterchess"
+
+[[machine]]
+set = "m5chess"
+name = "Sord M5 Masterchess"
+# Sort with the Spectrum edition of the same program. The M5 date is unknown.
+year = 1983
+dated = false
+levels = "masterchess"
+
+[[machine]]
+set = "msxchess"
+name = "MSX Computer Chess"
+year = 1984
+maker = "Sony"
+author = "B.U.G."
+levels = "msxchess"
+
+[[machine]]
+set = "segachss"
+name = "Master System Sega Chess"
+year = 1991
+maker = "Sega"
+author = "Ideal Concepts"
+levels = "factory_10s"
+
+[[machine]]
+set = "comchess"
+name = "Atari 2600 Computer Chess (prototype)"
+year = 1978
+maker = "Atari"
+author = "L. Wagner, B. Whitehead"
+levels = "factory_30s"
+
+[[machine]]
+set = "videochs"
+name = "Atari 2600 Video Chess"
+year = 1979
+maker = "Atari"
+author = "L. Wagner, B. Whitehead"
+levels = "factory_30s"
+
+[[machine]]
+set = "videochse"
+name = "Atari 2600 Video Chess (PAL)"
+year = 1979
+maker = "Atari"
+author = "L. Wagner, B. Whitehead"
+family = "videochs"
+levels = "factory_30s"
+
+[[machine]]
+set = "videochse1"
+name = "Atari 2600 Video Chess (PAL, set 2)"
+year = 1979
+maker = "Atari"
+author = "L. Wagner, B. Whitehead"
+family = "videochs"
+levels = "factory_30s"

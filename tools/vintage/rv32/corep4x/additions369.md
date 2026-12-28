@@ -85,3 +85,33 @@ second move so the last two replies exercised the endgame program.
 Those replies can differ between runs. Normal play switches at eight
 pieces or fewer. The test checks the exchange and subsequent search
 without playing down to that material threshold.
+
+## Console and home computer cartridges
+
+The [eight-cartridge run](p4-369-consoles.csv) on 28 December 2026 used
+the same board, Fast mode and opening protocol, based on `cc3665b8`.
+The 64 replies matched the PC run move for move. The emulated durations
+of each phase agreed to within one microsecond. Search took 43.5 seconds
+on the P4 for 324.2 emulated seconds, an aggregate 7.45×. The slowest
+individual search ran at 5.76× on the MSX after 5.Qf3.
+
+| Set | Minimum speed | Median speed | Longest search on the P4 |
+|---|---:|---:|---:|
+| `spechess` | 7.25× | 7.64× | 0.696 s |
+| `m5chess` | 7.62× | 8.11× | 0.509 s |
+| `msxchess` | 5.76× | 5.79× | 1.091 s |
+| `segachss` | 6.20× | 6.23× | 0.815 s |
+| `comchess` | 8.16× | 8.28× | 0.710 s |
+| `videochs` | 7.80× | 7.85× | 1.195 s |
+| `videochse` | 7.81× | 7.84× | 1.316 s |
+| `videochse1` | 7.81× | 7.83× | 1.324 s |
+
+These are eight samples per set at the default level. The input phase
+includes joystick travel and waiting for Sega Chess to finish announcing
+the previous move. Search includes the cartridge's own work until the
+driver can identify a legal reply. The two independent openings also
+report the complete request time in `go_us`.
+
+The diagnostic image grew from 14,471,600 bytes in the GGM run to
+14,604,912 bytes with the new drivers and catalogue. These images include
+the USB benchmark harness and different lists of sets.

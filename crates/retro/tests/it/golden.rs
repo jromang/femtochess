@@ -131,12 +131,36 @@ fn measure_one_machine() {
     }
 }
 
+/// A restored position must resume at the appropriate input loop even
+/// on cartridges that alternate between display and search.
+#[test]
+#[ignore = "needs the ROMs"]
+fn cartridges_resume_after_takeback() {
+    for set in [
+        "comchess", "videochs", "segachss", "msxchess", "spechess", "m5chess",
+    ] {
+        let roms = roms::load(set);
+        let mut engine = machines::engine(&roms).expect("a cartridge engine");
+        crate::support::keyed::takeback(&mut |position, history| {
+            let reply = engine.go(position, history, &Limits::default());
+            Some(
+                reply
+                    .unwrap_or_else(|| panic!("{set} at {position:?}"))
+                    .best,
+            )
+        });
+    }
+}
+
 /// The machines whose level is set by many presses of a key: every level offered to the player is
 /// set, and the machine opens the game at it.
 #[test]
 #[ignore = "needs the ROMs"]
 fn every_level_offered_is_played() {
-    for set in ["slegend", "kchal", "kchala", "regency", "prisma", "chessac"] {
+    for set in [
+        "slegend", "kchal", "kchala", "regency", "prisma", "chessac", "spechess", "m5chess",
+        "msxchess",
+    ] {
         let roms = roms::load(set);
         for level in vintage_levels(set) {
             let mut engine = machines::engine(&roms).expect("a machine");

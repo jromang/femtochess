@@ -172,7 +172,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Conic",
+                    name: "Atari",
                     detail: "3 programs · none on the card",
                     elo: "",
                     side: More,
@@ -185,7 +185,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Yeno",
+                    name: "Conic",
                     detail: "3 programs · none on the card",
                     elo: "",
                     side: More,
@@ -198,8 +198,8 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Artic",
-                    detail: "2 programs · none on the card",
+                    name: "Yeno",
+                    detail: "3 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
@@ -211,7 +211,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "BREA",
+                    name: "Artic",
                     detail: "2 programs · none on the card",
                     elo: "",
                     side: More,
@@ -224,7 +224,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Chess King",
+                    name: "BREA",
                     detail: "2 programs · none on the card",
                     elo: "",
                     side: More,
@@ -237,7 +237,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Commodore",
+                    name: "Chess King",
                     detail: "2 programs · none on the card",
                     elo: "",
                     side: More,
@@ -250,7 +250,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "DataCash Systems",
+                    name: "Commodore",
                     detail: "2 programs · none on the card",
                     elo: "",
                     side: More,
@@ -263,7 +263,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Elektor",
+                    name: "DataCash Systems",
                     detail: "2 programs · none on the card",
                     elo: "",
                     side: More,
@@ -276,7 +276,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Elektronika",
+                    name: "Elektor",
                     detail: "2 programs · none on the card",
                     elo: "",
                     side: More,
@@ -289,14 +289,40 @@ Vintage(
             ),
             Row(
                 VintageRow {
+                    name: "Elektronika",
+                    detail: "2 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        20,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Sinclair Research",
+                    detail: "2 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        21,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
                     name: "Others",
-                    detail: "20 programs · 2 on the card",
+                    detail: "21 programs · 2 on the card",
                     elo: "",
                     side: More,
                     selected: false,
                     missing: false,
                     command: OpenVintageMaker(
-                        20,
+                        22,
                     ),
                 },
             ),

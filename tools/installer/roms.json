@@ -9091,6 +9091,78 @@
       "crc32": "77e34686",
       "sha1": "5d785ac7af08d094fcc9470c26230cb6a584e8d5",
       "sha256": "fbeff5d7f8e530f67ce399befae2bce658af5863158585f764ec52cd3b1ef610"
+    },
+    {
+      "set": "spechess",
+      "name": "ZX Spectrum Chess 1983",
+      "file": "chess.rom",
+      "size": 16384,
+      "crc32": "08c6a8c6",
+      "sha1": "bba6d31ff54d3009cc61ae767973aab492bb104c",
+      "sha256": "9a8c3600011acb2c446f7fbc2ba2385f521fa5577a09e0eed1602bbe638dba72"
+    },
+    {
+      "set": "m5chess",
+      "name": "Sord M5 Masterchess",
+      "file": "masterchess (19xx)(-).bin",
+      "size": 12288,
+      "crc32": "c10a6e96",
+      "sha1": "5dd24aae17c3a293ae91ef5086c1c4f3e59263ed",
+      "sha256": "4a05f0ee0012d90459e0886bbe148ff71ab1ef02e619142b0a9b86e1b3cfe781"
+    },
+    {
+      "set": "msxchess",
+      "name": "MSX Computer Chess 1984",
+      "file": "chess (japan).rom",
+      "size": 16384,
+      "crc32": "11eed1c7",
+      "sha1": "2c0c71c549738d668518db317dd70aecefd4aa72",
+      "sha256": "3d974510dda5e724e2f4af63fda1be9eb0706fbf852757da9d201d5a62463e0e"
+    },
+    {
+      "set": "segachss",
+      "name": "Master System Sega Chess 1991",
+      "file": "sega chess (europe).bin",
+      "size": 262144,
+      "crc32": "a8061aef",
+      "sha1": "2c386825dce99b340084b28bdf90fb4ee7107317",
+      "sha256": "72faefe3fad4a662c62c27e76c4a15a8ff9c947a9848f89f4fa1bacbc59df8d8"
+    },
+    {
+      "set": "comchess",
+      "name": "Atari 2600 Computer Chess (prototype) 1978",
+      "file": "computer chess (07-07-1978) (atari, larry wagner, bob whitehead) (prototype).bin",
+      "size": 4096,
+      "crc32": "0c44d49a",
+      "sha1": "dbc0c0451dee44425810e04df8f1d26d1c2d3993",
+      "sha256": "417a1345a9d3094ec7fc4c5eb03ef6fec5fe6fbcece32b7bed1e3f1d7e43d6f6"
+    },
+    {
+      "set": "videochs",
+      "name": "Atari 2600 Video Chess 1979",
+      "file": "video chess (1979) (atari, larry wagner, bob whitehead - sears) (cx2645 - 49-75181).bin",
+      "size": 4096,
+      "crc32": "b6226a54",
+      "sha1": "043ef523e4fcb9fc2fc2fda21f15671bf8620fc3",
+      "sha256": "d44f2a115393b0a6cbcd5398d62369e652f3670a9ee585883d183e740edad0f7"
+    },
+    {
+      "set": "videochse",
+      "name": "Atari 2600 Video Chess (PAL) 1979",
+      "file": "video chess (1979) (atari, larry wagner, bob whitehead) (cx2645) (pal).bin",
+      "size": 4096,
+      "crc32": "6b71b32d",
+      "sha1": "c7c792c91f9fa7c3e291d0e0f0dd71a7181369a5",
+      "sha256": "4b08c204ec409cc18328e38c1a8021013ab547be5fcd089814080f919bed7ddf"
+    },
+    {
+      "set": "videochse1",
+      "name": "Atari 2600 Video Chess (PAL, set 2) 1979",
+      "file": "video chess (unknown) (pal).bin",
+      "size": 4096,
+      "crc32": "4a6ea71c",
+      "sha1": "9dd387b0ea2b96de89699ae66f54adf9d67367b8",
+      "sha256": "bf6af5143cd9b4bcd34faaeafb192f442e02a8f5ff150cf3ca204d11e1f50507"
     }
   ]
 }

@@ -10,6 +10,9 @@ OUT/sources.jsonl a line for each: what is said, by which voice, from which serv
 that a source can be taken out of the training. A file already there is not asked for again, and
 nothing is asked for beyond what a month gives for nothing.
 
+Google now and then answers a very short word ("oui", "ja", "e") with silence: it is asked again,
+written otherwise, and a silent file already there is made again.
+
 Each voice says every word and command, and its own MOVES moves drawn from all those that can be
 said: the more different moves the better.
 """
@@ -23,6 +26,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from array import array
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
@@ -50,6 +54,10 @@ COUNTRIES = {
     "es": {"es-US": 3, "es-ES": None},
     "it": {"it-IT": None},
 }
+# How a word is written, one try after another, until it is heard.
+WAYS = ("{}", "{} !", "« {} »", "{}.", "{} !", "« {} »", "{}", "{} !")
+# Under this, on 1, the loudest of a file is silence: a voice's is over 0.1.
+SILENT = 0.04
 RADIO = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel"]
 
 
@@ -109,6 +117,13 @@ def spoken(text: str, digits: list[str]) -> str:
         .replace("  ", " ")
         .strip()
     )
+
+
+def is_silent(wav: bytes) -> bool:
+    """Whether nothing is heard in a WAV file of Google's (16 bits, one channel)."""
+    at = wav.find(b"data") + 8
+    samples = array("h", wav[at : at + (len(wav) - at) // 2 * 2])
+    return max((abs(s) for s in samples), default=0) < SILENT * 32768
 
 
 def choose(found: list[dict], language: str) -> list[Voice]:
@@ -190,7 +205,7 @@ def main() -> None:
             for text in [said_by[-1 - i]] if options.trial else said_by:
                 name = re.sub(r"\W+", "-", text.lower()).strip("-") + ".wav"
                 path = options.out / language / voice[0] / name
-                if not path.exists():
+                if not path.exists() or is_silent(path.read_bytes()):
                     said = spoken(text, lines["digits"])
                     todo.append((text, said, voice, path))
                     asked[priced(voice[0])] += len(said)
@@ -217,15 +232,22 @@ def main() -> None:
     def make(job: tuple[str, str, Voice, Path]) -> None:
         nonlocal done
         text, said, (name, country, gender), path = job
-        answer = ask(
-            secret,
-            "text:synthesize",
-            {
-                "input": {"text": said},
-                "voice": {"name": name, "languageCode": country},
-                "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE},
-            },
-        )
+        for way in WAYS:
+            answer = ask(
+                secret,
+                "text:synthesize",
+                {
+                    "input": {"text": way.format(said)},
+                    "voice": {"name": name, "languageCode": country},
+                    "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE},
+                },
+            )
+            wav = base64.b64decode(answer["audioContent"])
+            if not is_silent(wav):
+                break
+        else:
+            print(f"still silent: {path}", flush=True)
+            return
         source = {
             "file": str(path.relative_to(options.out)),
             "text": text,
@@ -238,7 +260,7 @@ def main() -> None:
         with lock:
             path.parent.mkdir(parents=True, exist_ok=True)
             part = path.with_suffix(".part")
-            part.write_bytes(base64.b64decode(answer["audioContent"]))
+            part.write_bytes(wav)
             with open(options.out / "sources.jsonl", "a") as f:
                 f.write(json.dumps(source, ensure_ascii=False) + "\n")
             part.rename(path)

@@ -52,6 +52,7 @@ from torch.nn.utils.fusion import fuse_conv_bn_eval
 
 sys.path.insert(0, str(Path(__file__).parent))
 import check
+from synth import SILENT
 
 LINES = Path(__file__).parent.parent / "installer/voice/lines.json"
 RATE, HOP, SIZE, BANDS = 16_000, 160, 512, 40
@@ -210,6 +211,13 @@ def hear_all(root: Path, files: Iterable[Path]) -> Heard:
     return [(str(p.relative_to(root)), hear(*soundfile.read(p, dtype="float32"))) for p in files]
 
 
+def is_heard(path: Path) -> bool:
+    """Not one of the silent files that a synthetic voice gives now and then: brought to the level
+    of the others, its noise would be learnt as the word."""
+    sound, _ = soundfile.read(path, dtype="float32")
+    return np.abs(sound).max(initial=0) >= SILENT
+
+
 def load_google(root: Path, language: str, cache: Path) -> list[tuple[str, str, np.ndarray]]:
     """(voice, text, bands), without the words that came out cut."""
     google = root / "google"
@@ -217,7 +225,9 @@ def load_google(root: Path, language: str, cache: Path) -> list[tuple[str, str, 
     sources = {s["file"]: s for s in sources if s["file"].startswith(language + "/")}
     heard = remembered(
         cache / f"google-{language}.npz",
-        lambda: hear_all(google, [google / f for f in sources if (google / f).exists()]),
+        lambda: hear_all(
+            google, [p for p in (google / f for f in sources) if p.exists() and is_heard(p)]
+        ),
     )
     found = [(sources[f]["voice"], sources[f]["text"], bands) for f, bands in heard]
     usual = defaultdict(list)
@@ -545,7 +555,8 @@ def write_sounds(options: argparse.Namespace, words: Words, kept: list[str]) -> 
     google = options.voices / "google"
     for line in (google / "sources.jsonl").read_text().splitlines():
         source = json.loads(line)
-        if source["file"].startswith(options.language + "/") and source["voice"] in kept:
+        mine = source["file"].startswith(options.language + "/") and source["voice"] in kept
+        if mine and is_heard(google / source["file"]):
             add_phrase(
                 "synthetic",
                 source["text"],

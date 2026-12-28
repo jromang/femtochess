@@ -24,6 +24,7 @@ fn snapshot() -> Reply {
         human: Side::Black,
         online: false,
         guest: true,
+        lesson: None,
         keyboard: None,
         invited: Some(true),
         broadcast: None,

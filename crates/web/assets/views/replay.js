@@ -1,3 +1,4 @@
+import { command } from "../api.js";
 import { diagram, draw, moveList, overlay, pieceLabel } from "../board.js";
 import { Chess } from "../chess.js";
 import {
@@ -168,6 +169,25 @@ function exercise(moves, players, go) {
   return guess;
 }
 
+/** @param {string[]} marks */
+function annotations(marks) {
+  const circles = marks.filter((mark) => mark.length === 2);
+  /** @type {import("../variations.js").Arrow[]} */
+  const arrows = marks.filter((mark) => mark.length === 4).map((mark) => [mark, DRAWN]);
+  return { circles, arrows };
+}
+
+/** @param {string[]} marks */
+export function showAnnotations(marks) {
+  const { arrows, circles } = annotations(marks);
+  overlay(arrows, circles);
+}
+
+export async function stopLesson() {
+  await command("stopDiagram");
+  notice(t("lesson-stopped"));
+}
+
 /** @param {string} fen */
 function teachingDiagram(fen) {
   const section = node("details");
@@ -180,11 +200,24 @@ function teachingDiagram(fen) {
   list.setAttribute("aria-live", "polite");
   /** @type {Set<string>} */
   const marks = new Set();
-  const circles = () => [...marks].filter((m) => m.length === 2);
-  /** @returns {import("../variations.js").Arrow[]} */
-  const arrows = () => [...marks].filter((m) => m.length === 4).map((m) => [m, DRAWN]);
+  const stop = button(t("lesson-stop"), stopLesson);
+  const share = button(t("lesson-share"), async () => {
+    share.disabled = true;
+    try {
+      await command({ shareDiagram: { fen, marks: [...marks] } });
+      stop.hidden = false;
+      notice(t("lesson-shared"));
+    } finally {
+      share.disabled = false;
+    }
+  });
+  const refresh = () => {
+    stop.hidden = !store.state?.lesson;
+  };
+  underway.refresh = refresh;
+  refresh();
   function paint() {
-    overlay(arrows(), circles());
+    showAnnotations([...marks]);
     list.textContent = [...marks].join(" · ");
     field.value = "";
     field.focus();
@@ -211,8 +244,13 @@ function teachingDiagram(fen) {
         marks.clear();
         paint();
       }),
-      button("PNG", () => diagram(fen, arrows(), circles())),
+      button("PNG", () => {
+        const { arrows, circles } = annotations([...marks]);
+        return diagram(fen, arrows, circles);
+      }),
     ),
+    node("p", t("lesson-audience"), "muted"),
+    row(share, stop),
   );
   return section;
 }

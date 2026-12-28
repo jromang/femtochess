@@ -53,6 +53,7 @@ impl App {
             human: side(s.human()),
             online: s.remote(),
             guest: spectator,
+            lesson: None,
             invited: s.browser_opponent().then(|| s.browser_turn()),
             keyboard: None,
             broadcast: None,

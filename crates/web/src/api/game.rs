@@ -1,6 +1,14 @@
 //! The live game, which the board sends to every browser that follows it.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+/// One lesson position. The score sheet and the solution stay in the teacher's browser.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Lesson {
+    pub fen: String,
+    pub marks: Vec<String>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -68,6 +76,9 @@ pub struct State {
     pub human: Side,
     pub online: bool,
     pub guest: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub lesson: Option<Lesson>,
     /// Omitted for spectators and for activities that do not accept local moves.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]

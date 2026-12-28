@@ -62,6 +62,8 @@ pub enum WebError {
     InvalidPosition,
     #[error("the moves cannot be replayed")]
     InvalidMoves,
+    #[error("a diagram mark is not a square or an arrow")]
+    InvalidMark,
     #[error("the game is over in the position")]
     GameOver,
     #[error("the trial has ended, or another took its place")]
@@ -130,6 +132,7 @@ impl WebError {
             | WebError::InvalidPosition
             | WebError::InvalidBroadcast
             | WebError::InvalidMoves
+            | WebError::InvalidMark
             | WebError::InvalidProfileName
             | WebError::InvalidPlayerName
             | WebError::InvalidFileName

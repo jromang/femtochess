@@ -91,6 +91,7 @@ fn declarations() -> String {
         .add::<Rom>()
         .add::<Key>();
     all.add::<State>()
+        .add::<crate::api::Lesson>()
         .add::<Side>()
         .add::<Phase>()
         .add::<Settings>()

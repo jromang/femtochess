@@ -1,4 +1,4 @@
-//! Linked ARM26 regions. A page becomes a candidate only after execution.
+//! Linked ARM26 regions. Pages come from a program profile or live execution.
 //! All native stores check the page map. A write to translated text exits
 //! before modifying any register and the slow bus invalidates that image.
 use super::{Arc, Board, Core, N, Port, ROM, Z};
@@ -34,6 +34,21 @@ struct Region {
     text: u32,
 }
 impl Cache {
+    /// Seed the first translation of a downloaded image. These pages still
+    /// go through the normal write guards and invalidation on a store.
+    pub(super) fn seed_ram(&mut self, size: usize, code: &[std::ops::Range<usize>]) {
+        let region = &mut self.regions[0];
+        if !region.pages.is_empty() {
+            return;
+        }
+        region.pages.resize(size.min(MAX_TEXT) >> PAGE, 0);
+        for span in code {
+            if let Some(pages) = region.pages.get_mut(span.start >> PAGE..span.end >> PAGE) {
+                pages.fill(1);
+            }
+        }
+    }
+
     // A takeback can only reuse its own mapping. Keep one strong owner
     // per bank so old plies cannot fill the board's executable arena.
     pub(super) fn park(&mut self) {
@@ -73,7 +88,7 @@ impl<P: Port> Core<P> {
         let cache = &mut self.native.code;
         let region = &mut cache.regions[usize::from(rom)];
         let page = (offset >> PAGE) as usize;
-        if region.pages.is_empty() {
+        if region.precise.is_empty() {
             region
                 .pages
                 .resize(mem.len().min(MAX_TEXT).div_ceil(1 << PAGE), 0);

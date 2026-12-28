@@ -55,7 +55,9 @@ Almeria's 68020 search starts at `0xe3000`, so the guard needs eight
 checks writes at both ends of each region. The catalogue uses this build's
 opening times for the eight new opponents.
 
-The [final opening run](p4-364-repeat.csv) matched all 16 RV32 replies.
+For these eight opponents the [final opening run](p4-364-repeat.csv)
+matched all 16 RV32 replies. The CSV files also contain the separate
+[ChessMachine measurements](../../chessmachine.md#corep4x-results).
 The slowest startup was 1.60×, move entry 2.19× and search 1.76×.
 The board then played [one continuous game per set](p4-364-games.csv).
 The four motorised machines answered Nf3, g3, Bg2, O-O and d3 at their
@@ -134,11 +136,10 @@ The separate 1.44 MB FAT12 disk image `chessm31.img` contains a PC installer.
 Its README identifies Johan de Koning's **The King 2.2**. It lists SR cards
 with 128 or 512 KiB, DR with 1 MiB and the external EC on the parallel port.
 The installer groups `CHESS.GRP` and `RISC.GRP` both have an `MDS1` header.
-No standalone engine from this disk has been verified on FemtoChess.
+The disk was outside the scope of these CoreP4X measurements.
 
 The [Mephisto RISC](../../../../crates/retro/src/machines/mephisto/polgar/risc.rs)
 already has an ARM2 and a four-wire link. Its G65SC02 front panel downloads
 its own engine. The four boot PROMs shared with `mrisc2` do not supply the
-PC program. Running the disk version requires a compatible installation
-and a host that can load the program, drive the ISA or parallel interface
-and exchange moves. The disk stays outside the ROM catalogue.
+PC program. The [ChessMachine DR host](../../chessmachine.md) loads the
+two ARM programs from the disk and exchanges moves in shared memory.

@@ -11,6 +11,7 @@ use interpreted::Cache;
 pub use jit::check_blocks;
 #[cfg(all(test, feature = "jit-check"))]
 pub(crate) use jit::check_bounds;
+pub use module::{LoadedModule, Message};
 #[cfg(feature = "arm-jit")]
 use native::{Cache, Native};
 pub use pages::Pages;
@@ -18,6 +19,7 @@ use registers::Registers;
 use std::sync::Arc;
 
 mod exec;
+mod module;
 mod pages;
 mod registers;
 
@@ -180,11 +182,14 @@ impl<P: Port> Core<P> {
         self.history.save(&mut self.ram);
         self.native.park();
     }
-    pub fn run(&mut self, clocks: u32) -> Result<u32, Halt> {
+    fn restore(&mut self) {
         if self.ram.is_empty() {
             self.history.restore(&mut self.ram);
             self.native.resume();
         }
+    }
+    pub fn run(&mut self, clocks: u32) -> Result<u32, Halt> {
+        self.restore();
         let mut native = Native::start(self, &mut ());
         let mut used = 0;
         while used < clocks {

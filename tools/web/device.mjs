@@ -34,6 +34,7 @@ const PROGRAMS = [
     processor: "65C02",
     availability: "complete",
     levels: ["1 · 5 s", "2 · 15 s", "3 · 30 s"],
+    first_level: 2,
     modules: ["hg440"],
   },
   {
@@ -315,6 +316,7 @@ export class Device {
         };
       case "programs":
         return PROGRAMS.slice(offset, offset + 32).map(({ levels, ...p }) => ({
+          first_level: 1,
           ...p,
           archive: p.id,
         }));

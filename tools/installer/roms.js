@@ -1,4 +1,6 @@
 // Shared by the HTTPS installer and the local, offline web interface.
+import { chessMachineImages, diskCrc, diskSize } from "./chessmachine.js";
+
 /** SHA-256 of bytes, in hex. */
 export async function sha256Hex(bytes) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -197,20 +199,26 @@ async function unpackEntry(r, entry) {
  * itself, or in a zip, a zip in a zip…; each checked by its SHA-256, one copy each. */
 export async function scanRoms(source, known, depth = 4, digest = sha256Hex) {
   const found = new Map();
-  const matches = async (bytes) => {
+  const floppy = known.some((k) => k.set === "chessm31");
+  const add = async (bytes) => {
     const candidates = known.filter((k) => k.size === bytes.length);
-    if (!candidates.length) return null;
+    if (!candidates.length) return false;
     const sum = await digest(bytes);
-    return candidates.find((k) => k.sha256 === sum) ?? null;
+    const rom = candidates.find((k) => k.sha256 === sum);
+    if (rom && !found.has(rom.sha256)) found.set(rom.sha256, { rom, bytes });
+    return !!rom;
+  };
+  const addDisk = async (bytes) => {
+    const images = await chessMachineImages(bytes, digest);
+    for (const image of images) await add(image);
+    return images.length > 0;
   };
   const look = async (r, depth) => {
+    if (floppy && r.size === diskSize) {
+      if (await addDisk(await r.read(0, r.size))) return;
+    }
     if (known.some((k) => k.size === r.size)) {
-      const bytes = await r.read(0, r.size);
-      const rom = await matches(bytes);
-      if (rom) {
-        if (!found.has(rom.sha256)) found.set(rom.sha256, { rom, bytes });
-        return;
-      }
+      if (await add(await r.read(0, r.size))) return;
     }
     if (depth === 0) return;
     for (const entry of await zipEntries(r)) {
@@ -220,10 +228,12 @@ export async function scanRoms(source, known, depth = 4, digest = sha256Hex) {
       } else if (entry.name.toLowerCase().endsWith(".zip") && entry.size <= 64 << 20) {
         const inner = await unpackEntry(r, entry);
         if (inner) await look(reader(inner), depth - 1);
+      } else if (floppy && entry.size === diskSize && entry.crc === diskCrc) {
+        const disk = await unpackEntry(r, entry);
+        if (disk) await addDisk(disk);
       } else if (known.some((k) => k.size === entry.size && parseInt(k.crc32, 16) === entry.crc)) {
         const bytes = await unpackEntry(r, entry);
-        const rom = bytes && (await matches(bytes));
-        if (rom && !found.has(rom.sha256)) found.set(rom.sha256, { rom, bytes });
+        if (bytes) await add(bytes);
       }
     }
   };
@@ -238,7 +248,7 @@ export async function scanFiles(files, known, onProgress = () => {}, digest = sh
   const worth =
     files.length === 1
       ? files
-      : files.filter((f) => known.some((k) => k.size === f.size) || /\.zip$/i.test(f.name ?? ""));
+      : files.filter((f) => f.size === diskSize || known.some((k) => k.size === f.size) || /\.zip$/i.test(f.name ?? ""));
   const found = new Map();
   const contents = new Set(known.map((k) => k.sha256)).size;
   for (const [i, file] of worth.entries()) {

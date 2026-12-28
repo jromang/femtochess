@@ -279,7 +279,7 @@ class NewGame {
           "level",
           t("level"),
           levels.map((text, i) => [i + 1, text]),
-          same ? first.level : 1,
+          same ? first.level : item.first_level,
         ),
       );
     const module = same ? first.module : "auto";

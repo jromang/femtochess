@@ -37,6 +37,7 @@ fn vintage_availability_refreshes_after_a_verified_import() {
     let builtin = program(&mut device, "microchess");
     assert_eq!(builtin.availability, Availability::BuiltIn);
     assert_eq!(builtin.processor, Some("6502"));
+    assert_eq!(program(&mut device, "chessm31").first_level, 3);
     assert_eq!(
         program(&mut device, "mm4").availability,
         Availability::Missing

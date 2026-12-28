@@ -73,6 +73,7 @@ games! {
     h8s: "ssapphire", Both;
     avr: "avrmax", Both;
     arm: "risc2500", Both;
+    chessmachine: "chessm31", Both;
     sparclite: "osa_sparc", Both;
     m68000: "fdes2265", Both;
     m68000_with_half_a_megabyte: "berl16", Both;

@@ -1236,6 +1236,24 @@
       "sha256": "dd9a6c07fa804cc7a048545128bca03bc812cf7017b72a20b1f495cbc27502da"
     },
     {
+      "set": "chessm31",
+      "name": "Tasc ChessMachine DR (The King 2.2) 1993",
+      "file": "DR.BIN",
+      "size": 2896,
+      "crc32": "a03128f9",
+      "sha1": "5e9acf79c9f716003c584699b37307dbcd0a7696",
+      "sha256": "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945"
+    },
+    {
+      "set": "chessm31",
+      "name": "Tasc ChessMachine DR (The King 2.2) 1993",
+      "file": "IMAGE.BIN",
+      "size": 61356,
+      "crc32": "5de55a85",
+      "sha1": "2d084ae943394f75ff12b36ab0443cdecec69952",
+      "sha256": "3062b2254efcd8bc88a1c45cbab1bd6275123241002d7f4b905f736365624a7e"
+    },
+    {
       "set": "chessmst",
       "name": "Chess-Master 1984",
       "file": "bm001.d204",

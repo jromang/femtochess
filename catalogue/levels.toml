@@ -12,7 +12,7 @@
 # They are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), MicroChess's its
 # manual's, measured on the emulator where a comment says so. After a change: cargo xtask generate
 
-chesscard = [
+depth_1_4 = [
     { option = "1", depth = 1 },
     { option = "2", depth = 2 },
     { option = "3", depth = 3 },

@@ -209,6 +209,8 @@ pub struct Program {
     pub year: u16,
     pub elo: Option<u16>,
     pub processor: Option<&'static str>,
+    /// The one-based default when the player switches to this machine.
+    pub first_level: u8,
     pub availability: Availability,
     /// The cartridges on the card that it takes.
     pub modules: Vec<&'static str>,

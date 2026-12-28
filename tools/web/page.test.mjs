@@ -279,6 +279,7 @@ test("a vintage opponent shows its levels and modules in place of the clock", as
     ["microchess", "mm4"],
   );
   await page.fill(machines, "mm4");
+  assert.equal(page.field("{level}").value, "2");
   assert.equal(
     page.$$("#sheet label").filter((l) => l.textContent.startsWith(page.said("{time-control}")))[0]
       .hidden,

@@ -554,6 +554,13 @@ files = [
 ]
 
 [[rom]]
+set = "chessm31"
+files = [
+    { file = "DR.BIN", size = 2896, crc32 = "a03128f9", sha1 = "5e9acf79c9f716003c584699b37307dbcd0a7696", sha256 = "6ba13c935c0f910537bbb1ff03202c079cfcc49186738423d09757b5b8024945" },
+    { file = "IMAGE.BIN", size = 61356, crc32 = "5de55a85", sha1 = "2d084ae943394f75ff12b36ab0443cdecec69952", sha256 = "3062b2254efcd8bc88a1c45cbab1bd6275123241002d7f4b905f736365624a7e" },
+]
+
+[[rom]]
 set = "chessmst"
 files = [
     { file = "bm001.d204", size = 8192, crc32 = "6be28876", sha1 = "fd7d77b471e7792aef3b2b3f7ff1de4cdafc94c9", sha256 = "0616609ddfa310a62b86214f28e636b13856a7fad44c4d3282a946835bc4337b" },

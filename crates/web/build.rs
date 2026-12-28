@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 const INSTALLER: &str = "../../tools/installer";
-const SHARED: [&str; 3] = ["roms.js", "roms.json", "sources.js"];
+const SHARED: [&str; 4] = ["roms.js", "roms.json", "chessmachine.js", "sources.js"];
 
 fn main() -> Result<()> {
     println!("cargo:rerun-if-changed=assets");

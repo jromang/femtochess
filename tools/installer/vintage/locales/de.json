@@ -44,7 +44,7 @@
     "another": "Wählen Sie ein weiteres Gerät aus.",
     "ratings": "Die Elo-Schätzwerte stammen aus Randys PicoChess-Katalog. Ein Strich steht für einen unbekannten Wert. Elo-Filter schließen Geräte ohne Wertung aus.",
     "speed": "P4 zeigt die niedrigere der beiden Suchgeschwindigkeiten nach 1.Sa3 und 1.g4. Das Maximum ist der höhere Wert. Bei 2× emuliert das Gerät zwei Sekunden in einer Sekunde Echtzeit.",
-    "measurements": "Am 23. Dezember 2026 liefen alle 494 Programme auf demselben CoreP4X mit 400 MHz, 256 KiB L2-Cache und derselben Testfirmware. Jeder Zug eröffnete eine neue Partie im Schnellmodus auf der Standardstufe ohne Zusatzmodul. Buchzüge können sehr hohe Werte ergeben. Zwei Antworten erlauben keine Vorhersage für eine ganze Partie. Am 27. Dezember wurden acht weitere Programme mit denselben Eröffnungen getestet.",
+    "measurements": "Am 23. Dezember 2026 liefen alle 494 Programme auf demselben CoreP4X mit 400 MHz, 256 KiB L2-Cache und derselben Testfirmware. Jeder Zug eröffnete eine neue Partie im Schnellmodus auf der Standardstufe ohne Zusatzmodul. Buchzüge können sehr hohe Werte ergeben. Zwei Antworten erlauben keine Vorhersage für eine ganze Partie. Am 27. Dezember wurden neun weitere Programme mit denselben Eröffnungen getestet.",
     "raw": "Messdaten",
     "docs": "Gerätedokumentation",
     "bytes": "Byte",
@@ -83,6 +83,7 @@
     "elapsed": "Für Turochamp gibt es keine Referenztaktfrequenz. Die Zeit in Millisekunden umfasst jeweils den gesamten Aufruf bis zur Antwort."
   },
   "history": {
+    "chessm31": "Der PC lud Johan de Konings The King 2.2 von Diskette und zeigte das Schachbrett an. Der ARM-Prozessor auf der DR-Karte berechnete die Züge mit einem eigenen Megabyte Arbeitsspeicher.",
     "turochamp": "1952 spielte Alan Turing eine Partie, indem er die vier Jahre zuvor mit David Champernowne entworfenen Rechenregeln von Hand ausführte.",
     "microchess": "Die ersten Käufer erhielten das Programm als Ausdruck. Vor der ersten Partie mussten sie es über die Tastatur des KIM-1 eingeben.",
     "chmate": "Peter Jennings passte sein KIM-1-Programm für einen eigenen Schachcomputer an. Novag verkaufte das Gerät auch als Chess Champion MK II.",

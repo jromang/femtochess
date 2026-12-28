@@ -366,7 +366,11 @@ export type Program = { id: string,
 /**
  * The set of the ROM archive that it needs.
  */
-archive: string, name: string, maker: string, author: string, year: number, elo: number | null, processor: string | null, availability: Availability,
+archive: string, name: string, maker: string, author: string, year: number, elo: number | null, processor: string | null,
+/**
+ * The one-based default when the player switches to this machine.
+ */
+first_level: number, availability: Availability,
 /**
  * The cartridges on the card that it takes.
  */

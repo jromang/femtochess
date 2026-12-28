@@ -44,7 +44,7 @@
     "another": "Cochez une autre machine.",
     "ratings": "Les Elo sont des estimations issues du catalogue de Randy pour PicoChess. Un tiret indique une valeur inconnue. Les filtres Elo excluent ces valeurs.",
     "speed": "La colonne P4 indique la plus basse des deux vitesses de recherche mesurées après 1.Ca3 et 1.g4. La valeur maximale correspond à la plus rapide des deux recherches. À 2×, la machine émule deux secondes en une seconde réelle.",
-    "measurements": "Le 23 décembre 2026, les 494 programmes ont tourné sur le même CoreP4X à 400 MHz avec 256 Kio de cache L2 et le même firmware de test. Chaque coup a ouvert une nouvelle partie en mode rapide, au niveau par défaut, sans cartouche. Une réponse du livre d’ouvertures peut donner un rapport très élevé. Ces deux coups ne prédisent pas la vitesse sur une partie entière. Le 27 décembre, huit autres programmes ont été testés sur les mêmes ouvertures.",
+    "measurements": "Le 23 décembre 2026, les 494 programmes ont tourné sur le même CoreP4X à 400 MHz avec 256 Kio de cache L2 et le même firmware de test. Chaque coup a ouvert une nouvelle partie en mode rapide, au niveau par défaut, sans cartouche. Une réponse du livre d’ouvertures peut donner un rapport très élevé. Ces deux coups ne prédisent pas la vitesse sur une partie entière. Le 27 décembre, neuf autres programmes ont été testés sur les mêmes ouvertures.",
     "raw": "Mesures brutes",
     "docs": "Documentation des machines",
     "bytes": "octets",
@@ -83,6 +83,7 @@
     "elapsed": "Turochamp n’a pas de fréquence de référence. Les durées en millisecondes indiquent le temps total pour obtenir chaque réponse."
   },
   "history": {
+    "chessm31": "Le PC chargeait The King 2.2 de Johan de Koning depuis la disquette et affichait l’échiquier. Le processeur ARM de la carte DR calculait les coups dans son propre mégaoctet de mémoire.",
     "turochamp": "En 1952, Alan Turing a joué une partie en exécutant lui-même, sur papier, les règles de calcul conçues quatre ans plus tôt avec David Champernowne.",
     "microchess": "Les premiers acheteurs recevaient le programme imprimé. Ils devaient le saisir sur le clavier du KIM-1 avant de pouvoir jouer.",
     "chmate": "Avec le Chessmate, Peter Jennings a adapté son MicroChess du KIM-1 à un appareil consacré aux échecs. Novag le proposait aussi sous le nom de Chess Champion MK II.",

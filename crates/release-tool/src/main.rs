@@ -424,8 +424,7 @@ fn run_release(options: &Options) -> Result<()> {
         manifest
             .release
             .as_ref()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
+            .map_or_default(ToString::to_string),
         manifest.items.len(),
         megabytes(bytes)
     );
@@ -584,8 +583,7 @@ mod tests {
         let error = |image: &[u8], bootloader: &[u8]| {
             check_image(image, bootloader)
                 .err()
-                .map(|e| e.to_string())
-                .unwrap_or_default()
+                .map_or_default(|e| e.to_string())
         };
         // Saved without our bootloader: espflash's own range, up to v1.99.
         let e = error(&app_image(0, 199), &bootloader);
@@ -625,8 +623,7 @@ mod tests {
 
     fn mode(path: &Path) -> u32 {
         path.metadata()
-            .map(|m| m.permissions().mode() & 0o777)
-            .unwrap_or_default()
+            .map_or_default(|m| m.permissions().mode() & 0o777)
     }
 
     #[test]
@@ -673,8 +670,7 @@ mod tests {
         std::fs::write(&path, format!("{secret}\n{secret}\n")).unwrap_or_else(|e| panic!("{e}"));
         let error = read_signing_key(&path)
             .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
+            .map_or_default(|e| e.to_string());
         assert!(error.contains("not a key file"), "{error}");
         assert!(!error.contains(&secret[..16]));
         let _ = std::fs::remove_dir_all(&dir);
@@ -776,9 +772,7 @@ mod tests {
             sign(Path::new(TEST_PRIVATE_KEY), &latest, None).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(signature, dir.join("latest.json.sig"));
         assert_eq!(
-            std::fs::read(&signature)
-                .map(|s| s.len())
-                .unwrap_or_default(),
+            std::fs::read(&signature).map_or_default(|s| s.len()),
             64,
             "raw bytes"
         );
@@ -825,7 +819,7 @@ mod tests {
         };
         let error = |firmware: Option<&Path>| {
             let signed = sign(&key, &latest, firmware);
-            signed.err().map(|e| e.to_string()).unwrap_or_default()
+            signed.err().map_or_default(|e| e.to_string())
         };
 
         let emulators = esp_image::app_image(300, 399, &[image::TEST_BUILD_MARK]);

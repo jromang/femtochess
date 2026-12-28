@@ -17,7 +17,7 @@ pub(super) fn show_analysis(d: &DeviceWindow, v: &AnalysisView) {
         moves: l.moves.as_str().into(),
     });
     let lichess = v.lichess.as_ref();
-    let known = lichess.map(|s| s.rows.as_slice()).unwrap_or_default();
+    let known = lichess.map_or_default(|s| s.rows.as_slice());
     let rows = list(known, |r| LichessRowData {
         label: r.label.as_str().into(),
         text: r.text.as_str().into(),

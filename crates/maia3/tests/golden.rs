@@ -60,8 +60,7 @@ fn check(model: &Model, records: &[Record]) -> Stats {
         let best = |key: fn(&(String, f32, f32)) -> f32| {
             ours.iter()
                 .max_by(|a, b| key(a).total_cmp(&key(b)))
-                .map(|m| m.0.clone())
-                .unwrap_or_default()
+                .map_or_default(|m| m.0.clone())
         };
         let (ours_best, ref_best) = (best(|m| m.1), best(|m| m.2));
         if ours_best != ref_best {

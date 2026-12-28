@@ -452,7 +452,7 @@ fn program_row(i: usize, draft: &Preferences, missing: bool, side: RowSide) -> V
     VintageRow {
         name: name(i).to_string(),
         detail: year_and_author(p),
-        elo: p.elo.map(text::about_elo).unwrap_or_default(),
+        elo: p.elo.map_or_default(text::about_elo),
         side,
         selected: draft.vintage == p.set,
         missing,

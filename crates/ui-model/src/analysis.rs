@@ -367,8 +367,7 @@ pub(crate) fn kibitz(lang: Language, position: &Chess, analysis: &Analysis) -> S
     let eval = analysis
         .lines
         .first()
-        .map(|l| eval_text(l.score, position.turn()))
-        .unwrap_or_default();
+        .map_or_default(|l| eval_text(l.score, position.turn()));
     match tablebase(analysis) {
         Some(Some(dtz)) => format!("{eval} · {} {dtz}", text::DTZ),
         Some(None) => format!("{eval} · {}", text::SYZYGY),
@@ -387,8 +386,7 @@ pub(crate) fn analysis_view(
     AnalysisView {
         eval: analysis
             .and_then(|a| a.lines.first())
-            .map(|l| eval_text(l.score, turn))
-            .unwrap_or_default(),
+            .map_or_default(|l| eval_text(l.score, turn)),
         engine: engine_line(lang, analysis),
         to_move: match turn {
             Color::White => text::white_to_move(lang),
@@ -397,23 +395,21 @@ pub(crate) fn analysis_view(
         white_share: analysis
             .and_then(|a| a.lines.first())
             .map_or(0.5, |l| white_share(l.score, turn)),
-        lines: analysis
-            .map(|a| {
-                a.lines
-                    .iter()
-                    .map(|l| AnalysisLine {
-                        score: eval_text(l.score, turn),
-                        moves: match l.score {
-                            // The tables' moves, one each, with their distance to zeroing.
-                            Some(Score::Tablebase { dtz: Some(dtz), .. }) => {
-                                format!("{}  {} {dtz}", line_text(position, &l.moves, 1), text::DTZ)
-                            }
-                            _ => line_text(position, &l.moves, 8),
-                        },
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        lines: analysis.map_or_default(|a| {
+            a.lines
+                .iter()
+                .map(|l| AnalysisLine {
+                    score: eval_text(l.score, turn),
+                    moves: match l.score {
+                        // The tables' moves, one each, with their distance to zeroing.
+                        Some(Score::Tablebase { dtz: Some(dtz), .. }) => {
+                            format!("{}  {} {dtz}", line_text(position, &l.moves, 1), text::DTZ)
+                        }
+                        _ => line_text(position, &l.moves, 8),
+                    },
+                })
+                .collect()
+        }),
         lichess,
         actions,
     }

@@ -100,8 +100,7 @@ pub(crate) fn position_view<S: Script>(
 fn last_marks<S: Script>(exercise: &Exercise<S>) -> Vec<(Square, Mark)> {
     let last = exercise.game().moves().last();
     last.and_then(|&m| from_to(m))
-        .map(|(from, to)| vec![(from, Mark::Last), (to, Mark::Last)])
-        .unwrap_or_default()
+        .map_or_default(|(from, to)| vec![(from, Mark::Last), (to, Mark::Last)])
 }
 
 /// The board lost, or with pieces to put right: to be titled by the caller when a position is to
@@ -159,9 +158,7 @@ pub(crate) fn show_move<S: Script>(
         Color::Black => text::black(lang),
     };
     view.headline = figurine(&SanPlus::from_move(position.clone(), m).to_string(), turn);
-    view.from_to = squares
-        .map(|(from, to)| format!("{from} → {to}"))
-        .unwrap_or_default();
+    view.from_to = squares.map_or_default(|(from, to)| format!("{from} → {to}"));
     view.text = text::spoken(lang, position, m);
 }
 

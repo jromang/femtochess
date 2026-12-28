@@ -402,8 +402,7 @@ pub(crate) fn game_view(
     let rating = |color: Color| {
         online
             .and_then(|game| game.player(color).rating)
-            .map(|r| r.to_string())
-            .unwrap_or_default()
+            .map_or_default(|r| r.to_string())
     };
     // Against the engine, the player's side, which can change: theirs is not always the one in
     // front of them.

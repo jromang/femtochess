@@ -386,8 +386,7 @@ fn furnish(screens: &mut Screens, records: &mut Records, player_files: &mut Read
     }
     player_files.use_files(files.clone());
     let books = card::whole(files, books::INI)
-        .map(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)))
-        .unwrap_or_default();
+        .map_or_default(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)));
     info!("opening books: {}", books.len());
     screens.tell(HostEvent::Found(Found::Books(books)));
     OpenFiles::new(tree, puzzles)

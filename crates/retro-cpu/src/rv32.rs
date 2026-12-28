@@ -8,20 +8,13 @@ use femtochess_rv32::{Binary, Stats};
 use femtochess_rv32::{Code, Error, Header};
 use std::sync::{Arc, OnceLock};
 
-#[cfg(all(feature = "jit-check", any(test, feature = "test-platform")))]
+#[cfg(feature = "jit-check")]
 #[path = "rv32/tests/host.rs"]
 pub mod host;
 #[cfg(feature = "rv32-bench")]
 mod profile;
 mod tier;
-#[cfg(all(
-    any(test, feature = "test-platform"),
-    feature = "m68k-jit",
-    feature = "h8-jit",
-    feature = "avr-jit",
-    feature = "sparc-jit",
-    feature = "arm-jit"
-))]
+#[cfg(feature = "jit-words")]
 #[path = "rv32/tests/words.rs"]
 pub mod words;
 pub(crate) use tier::Seed;
@@ -361,13 +354,7 @@ pub fn install_regions(install: Install) {
 mod tests {
     use super::*;
 
-    #[cfg(all(
-        feature = "m68k-jit",
-        feature = "h8-jit",
-        feature = "avr-jit",
-        feature = "sparc-jit",
-        feature = "arm-jit"
-    ))]
+    #[cfg(feature = "jit-words")]
     mod opcodes;
     #[cfg(feature = "jit-check")]
     mod programs;

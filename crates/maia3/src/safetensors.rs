@@ -137,15 +137,12 @@ impl<R: Read + Seek> Reader<R> {
         if info["dtype"] != dtype {
             return Err(LoadError::Format(format!("`{name}` is not {dtype}")));
         }
-        let found: Vec<usize> = info["shape"]
-            .as_array()
-            .map(|dims| {
-                dims.iter()
-                    .map(|d| d.as_u64().and_then(|d| usize::try_from(d).ok()))
-                    .map(|d| d.unwrap_or(usize::MAX))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let found: Vec<usize> = info["shape"].as_array().map_or_default(|dims| {
+            dims.iter()
+                .map(|d| d.as_u64().and_then(|d| usize::try_from(d).ok()))
+                .map(|d| d.unwrap_or(usize::MAX))
+                .collect()
+        });
         if found != shape {
             return Err(LoadError::Shape {
                 name: name.into(),

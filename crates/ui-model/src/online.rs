@@ -385,8 +385,7 @@ impl Ui {
             rating: challenge
                 .challenger
                 .rating
-                .map(|r| r.to_string())
-                .unwrap_or_default(),
+                .map_or_default(|r| r.to_string()),
             detail,
             color: match challenge.color {
                 ColorWish::White => text::you_play_black(lang),

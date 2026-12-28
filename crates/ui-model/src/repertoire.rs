@@ -606,8 +606,7 @@ impl Ui {
             subject: progress
                 .source
                 .as_ref()
-                .map(|s| self.source_name(s))
-                .unwrap_or_default(),
+                .map_or_default(|s| self.source_name(s)),
             choose: Command::ChooseRepertoire,
             choices: [
                 TrainingChoice::new(
@@ -739,8 +738,8 @@ impl Ui {
         let plies = game.ply_count();
         let mut view = position_view(session, line, back);
         let opening = self.card.openings.of_game(game.positions());
-        let name = opening.map(|o| o.name.clone()).unwrap_or_default();
-        let eco = opening.map(|o| o.eco.clone()).unwrap_or_default();
+        let name = opening.map_or_default(|o| o.name.clone());
+        let eco = opening.map_or_default(|o| o.eco.clone());
         let leave = Action::new(text::opening_leave(lang), back);
         match line.stage() {
             Stage::Reply(m) => {

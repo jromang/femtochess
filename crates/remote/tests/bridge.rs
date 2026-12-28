@@ -51,7 +51,7 @@ fn fake_engine(heard: Heard) -> (std::io::PipeWriter, BufReader<std::io::PipeRea
                     true
                 }
                 ["position", rest @ ..] => {
-                    position = parse_position(rest).map(|p| p.0).unwrap_or_default();
+                    position = parse_position(rest).map_or_default(|p| p.0);
                     true
                 }
                 ["go", rest @ ..] => {

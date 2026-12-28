@@ -627,8 +627,7 @@ impl Ui {
             board: board_view(position.board(), open.facing, &marks, &[], None),
             caption: progress(open.ply, game.ply_count()),
             headline: last
-                .map(|i| line_text(&game.positions()[i], &game.moves()[i..=i], 1))
-                .unwrap_or_default(),
+                .map_or_default(|i| line_text(&game.positions()[i], &game.moves()[i..=i], 1)),
             mark: sign(annotation.and_then(|a| a.nag)).to_string(),
             // The text's font has no arrow (the tutor's "+0.2 → −2.3").
             text: comment
@@ -707,8 +706,7 @@ impl Ui {
                     headline: figurine(&san.to_string(), mover),
                     from_to: from
                         .zip(to)
-                        .map(|(from, to)| format!("{from} → {to}"))
-                        .unwrap_or_default(),
+                        .map_or_default(|(from, to)| format!("{from} → {to}")),
                     text: text::spoken(lang, position, m),
                     actions: take_over(),
                     ..view
@@ -717,7 +715,7 @@ impl Ui {
             _ => ReplayView {
                 tone: Tone::Step,
                 title: text::replay_end(lang),
-                headline: open.map(|o| result(&o.record)).unwrap_or_default(),
+                headline: open.map_or_default(|o| result(&o.record)),
                 text: match (game.end(), open) {
                     (_, Some(open)) if !open.record.complete => text::replay_cut(lang),
                     _ => String::new(),

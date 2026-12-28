@@ -201,12 +201,10 @@ impl Tablebases {
                 .map(|entry| dir.join(entry.name))
                 .collect(),
             // What else is wrong with `dir` shows as its files are read.
-            None => std::fs::read_dir(dir)
-                .map(|entries| {
-                    let folder = |e: &std::fs::DirEntry| e.path().is_dir();
-                    entries.flatten().filter(folder).map(|e| e.path()).collect()
-                })
-                .unwrap_or_default(),
+            None => std::fs::read_dir(dir).map_or_default(|entries| {
+                let folder = |e: &std::fs::DirEntry| e.path().is_dir();
+                entries.flatten().filter(folder).map(|e| e.path()).collect()
+            }),
         };
         let mut tables = Tablebase::with_filesystem(files.clone());
         let mut count = 0;

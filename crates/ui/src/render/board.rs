@@ -13,9 +13,8 @@ const CORRECTIONS: usize = 3;
 
 impl From<&BoardView> for BoardData {
     fn from(board: &BoardView) -> BoardData {
-        let figure = |figure: Option<char>| -> SharedString {
-            figure.map(String::from).unwrap_or_default().into()
-        };
+        let figure =
+            |figure: Option<char>| -> SharedString { figure.map_or_default(String::from).into() };
         BoardData {
             squares: list(&board.squares, |s| SquareData {
                 col: i32::from(s.col),
@@ -33,7 +32,7 @@ impl From<&BoardView> for BoardData {
                 },
             }),
             has_arrow: board.arrow.is_some(),
-            arrow: board.arrow.map(arrow_path).unwrap_or_default(),
+            arrow: board.arrow.map_or_default(arrow_path),
         }
     }
 }

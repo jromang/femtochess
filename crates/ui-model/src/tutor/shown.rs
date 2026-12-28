@@ -183,8 +183,7 @@ impl Ui {
         let (board, line, is_threat) = match (threat, better) {
             (Some(t), _) => {
                 let marks: Vec<_> = squares(m)
-                    .map(|(f, t)| vec![(f, SquareMark::Last), (t, SquareMark::Last)])
-                    .unwrap_or_default();
+                    .map_or_default(|(f, t)| vec![(f, SquareMark::Last), (t, SquareMark::Last)]);
                 let san = SanPlus::from_move(after.clone(), t).to_string();
                 (
                     crate::board::board_view(after.board(), side, &marks, &[], squares(t)),
@@ -216,14 +215,12 @@ impl Ui {
             san: figurine(&san, mover),
             reason: verdict
                 .reason
-                .map(|r| text::tutor_reason(lang, r))
-                .unwrap_or_default(),
+                .map_or_default(|r| text::tutor_reason(lang, r)),
             line,
             players: self
                 .tutor
                 .share(ply)
-                .map(|s| players_text(lang, s))
-                .unwrap_or_default(),
+                .map_or_default(|s| players_text(lang, s)),
             actions: vec![
                 Action::new(text::tutor_take_back(lang), Command::Undo),
                 Action::new(text::tutor_keep(lang), Command::KeepMove),

@@ -157,6 +157,12 @@ export type Record = { name: string, };
  */
 export type Rom = { set: string, };
 
+export type Permission = "live" | "library" | "progress" | "catalogue";
+
+export type ReaderChange = { "grant": Permission } | { "revoke": Permission };
+
+export type Access = { version: number, permission: Permission, pageSize: number | null, };
+
 /**
  * The key that a browser gives with each request.
  */
@@ -531,7 +537,7 @@ share: number | null,
 best: string | null, };
 
 /** What `GET /api/v1/…` answers. */
-export type Readable = "state" | "settings" | "pgn" | "invitation" | "opponent" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
+export type Readable = "readers" | "state" | "settings" | "pgn" | "invitation" | "opponent" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
 
 /** What `POST /api/v1/…` takes. */
-export type Writable = "opponent" | "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";
+export type Writable = "readers" | "opponent" | "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";

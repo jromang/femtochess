@@ -8,6 +8,7 @@
 mod diagnostics;
 mod error;
 mod game;
+mod readers;
 mod request;
 mod settings;
 mod study;
@@ -17,6 +18,7 @@ mod tests;
 pub use diagnostics::{Diagnostic, LogEntry, LogPage, Severity, Subsystem};
 pub use error::{ErrorBody, WebError};
 pub use game::{Broadcast, Calibration, Phase, Side, State};
+pub use readers::{Access, Permission, ReaderChange};
 pub use request::{
     Anchor, Command, CommandRequest, Comparison, Confirmation, Folder, OpponentMove, Page,
     Personal, PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,

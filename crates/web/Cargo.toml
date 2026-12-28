@@ -27,6 +27,7 @@ femtochess-storage.workspace = true
 
 [dev-dependencies]
 femtochess-test-support.workspace = true
+tempfile = "3"
 # The page's types, written from the Rust ones by a test: nothing of it is in the firmware.
 # (It says that it skips the serde attributes that change no type.)
 ts-rs = { version = "12", features = ["no-serde-warnings"] }

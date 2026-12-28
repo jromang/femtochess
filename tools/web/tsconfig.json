@@ -17,6 +17,6 @@
       "@noble/hashes/*": ["./node_modules/@noble/hashes/*"]
     }
   },
-  "include": ["../../crates/web/assets"],
+  "include": ["../../crates/web/assets", "reader-api.mjs"],
   "exclude": ["../../crates/web/assets/chess.js", "../../crates/web/assets/hash.min.js"]
 }

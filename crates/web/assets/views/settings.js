@@ -1,10 +1,11 @@
-import { ask, command, settings } from "../api.js";
+import { ask, changeReader, command, readers, settings } from "../api.js";
 import {
   button,
   choose,
   download,
   iconButton,
   input,
+  joined,
   node,
   notice,
   page,
@@ -20,7 +21,7 @@ import { game, store } from "../store.js";
 import { backups } from "./backup.js";
 import { updateDialog } from "./updates.js";
 
-/** @import { Choice, Command, Settings } from "../api-types.d.ts" */
+/** @import { Choice, Command, Permission, Settings } from "../api-types.d.ts" */
 
 const GIB = 1024 ** 3;
 
@@ -183,7 +184,64 @@ function system(p) {
       button(t("updates"), () => updateDialog(updates)),
     ),
     ...connections(p),
+    readerKeys(p),
   );
+}
+
+/** @param {Settings} p */
+function readerKeys(p) {
+  const box = node("details");
+  const list = node("div");
+  const personal = p.player && !p.player.startsWith("guest.");
+  /** @type {Record<Permission,string>} */
+  const names = {
+    live: t("live-game"),
+    library: t("reader-library"),
+    progress: t("reader-progress"),
+    catalogue: t("reader-catalogue"),
+  };
+  /** @param {Permission} scope @param {boolean} active */
+  function control(scope, active) {
+    const secret = node("div");
+    const action = button("", async () => {
+      action.disabled = true;
+      try {
+        const key = await changeReader(active ? { revoke: scope } : { grant: scope });
+        active = !!key;
+        if (key && secret.isConnected) {
+          const field = input(t("reader-secret"), key.token);
+          field.readOnly = true;
+          field.autocomplete = "off";
+          field.onclick = () => field.select();
+          secret.replaceChildren(node("p", t("reader-secret")), field);
+          field.select();
+        } else secret.replaceChildren();
+      } finally {
+        refresh();
+      }
+    });
+    function refresh() {
+      action.textContent = t(active ? "reader-revoke" : "reader-grant");
+      action.setAttribute("aria-label", joined(names[scope], action.textContent));
+      action.disabled = !active && !personal && (scope === "library" || scope === "progress");
+    }
+    refresh();
+    return wrap("div", "", row(node("strong", names[scope]), action), secret);
+  }
+  box.append(node("summary", t("reader-title")), node("p", t("reader-warning")), list);
+  let generation = 0;
+  box.ontoggle = () => {
+    const opened = ++generation;
+    list.replaceChildren();
+    if (box.open)
+      run(async () => {
+        const active = await readers();
+        if (opened !== generation || !box.isConnected) return;
+        const scopes = /** @type {Permission[]} */ (Object.keys(names));
+        list.replaceChildren(...scopes.map((scope) => control(scope, active.includes(scope))));
+      });
+  };
+  return box;
 }
 
 async function history() {

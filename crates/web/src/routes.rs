@@ -59,6 +59,10 @@ const fn post(name: &'static str, longest: usize, answer: Handler) -> Route {
 
 /// Every address of the API but the live socket's.
 pub(crate) const ROUTES: &[Route] = &[
+    get("readers", |worker, _| worker.readers.active()),
+    post("readers", MAX_QUESTION, |worker, call| {
+        worker.change_reader(api::read(&call.body.whole()?)?, player(call))
+    }),
     get("state", |worker, _| {
         worker.tell(Job::State { spectator: false })
     }),
@@ -265,10 +269,17 @@ fn player(call: &Call<'_>) -> Option<String> {
 
 /// Resolve the tree once per transfer. A switch on the device cannot redirect an upload.
 fn files(worker: &Worker, call: &Call<'_>) -> Result<FolderFiles, WebError> {
+    directory(
+        worker,
+        Job::PlayerFiles {
+            current: player(call),
+        },
+    )
+}
+
+pub(super) fn directory(worker: &Worker, job: Job) -> Result<FolderFiles, WebError> {
     let card = worker.card().ok_or(WebError::NoCard)?;
-    match worker.ask(Job::PlayerFiles {
-        current: player(call),
-    })? {
+    match worker.ask(job)? {
         api::Reply::Directory(Some(path)) => Ok(card.beneath(&path)?),
         api::Reply::Directory(None) => Ok(card.clone()),
         _ => Err(WebError::NoAnswer),

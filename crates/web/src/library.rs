@@ -15,7 +15,7 @@ pub(crate) const MAX_FILE: usize = 16 * 1024 * 1024;
 /// The ROMs' folder.
 pub(super) const ROMS: &str = "engines/retro";
 /// The files of a page of the list.
-const PAGE: usize = 64;
+pub(crate) const PAGE: usize = 64;
 
 /// A folder of the card.
 pub(super) fn directory(card: Option<&FolderFiles>, folder: &str) -> Result<Folder, WebError> {

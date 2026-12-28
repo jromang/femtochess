@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::api::{ErrorBody, WebError};
 
 /// The game, the player's files and the keys are kept by no browser.
-const PRIVATE: &[(&str, &str)] = &[("Cache-Control", "no-store")];
+pub(super) const PRIVATE: &[(&str, &str)] = &[("Cache-Control", "no-store")];
 
 /// How long a browser that is still sending may take to read why it was refused.
 const LINGERS: Duration = Duration::from_secs(1);

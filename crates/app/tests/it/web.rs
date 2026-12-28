@@ -368,6 +368,10 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     let lichess = Lichess::default();
     setup.network = Some(network_of(Silent, lichess.clone()));
     let mut device = setup.start();
+    assert_eq!(
+        device.web(Job::LocalState),
+        Ok(Reply::State(Box::new(device.state_for(true))))
+    );
     let french = Asked::SetLanguage {
         language: "fr".into(),
     };
@@ -390,6 +394,13 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     assert_eq!(online.lines, None);
     assert_eq!(device.ask(Question::Progress), Err(WebError::OnlineGame));
     assert_eq!(device.web(Job::Pgn), Err(WebError::OnlineGame));
+    assert_eq!(device.web(Job::LocalState), Err(WebError::OnlineGame));
+    assert_eq!(
+        device.web(Job::LocalFiles {
+            player: "1.0".into()
+        }),
+        Err(WebError::OnlineGame)
+    );
     let State { fen, paused, .. } = online;
     let confirmed = Confirmation { paused };
     for command in [

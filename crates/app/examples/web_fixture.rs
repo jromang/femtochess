@@ -12,6 +12,7 @@
 //! - `personal`: a card with everything a backup takes, and something it must leave;
 //! - `practice`: the e-board follows the standard input, a move (`e2e4`) or a position (`fen …`)
 //!   a line;
+//! - `speech`: the same board with a synthetic Ogg Opus voice on the card;
 //! - `variation`: Maia and Gaia (stand-ins), and an opening tree;
 //! - `occupancy`: an e-board that knows where pieces stand, not which;
 //! - `updates`: release 0.2.0 to download.
@@ -67,7 +68,10 @@ fn main() {
             add_personal(&card);
             real_time(Setup::on(&card)).play()
         }
-        Some("practice") => {
+        Some("practice" | "speech") => {
+            if scenario.as_deref() == Some("speech") {
+                add_voice(&card).expect("the fixture can encode a mono Opus stream");
+            }
             lines = Some(standard_input());
             real_time(Setup::on(&card)).play()
         }
@@ -154,6 +158,38 @@ fn standard_input() -> Receiver<String> {
         }
     });
     lines
+}
+
+fn add_voice(card: &Card) -> Result<(), Box<dyn std::error::Error>> {
+    use femtochess_audio::voice;
+    use opus_pure::{Application, OggOpusWriter, OpusEncoder, OpusHead};
+
+    let pack = "en-test";
+    let (sound, index) = voice::paths(pack);
+    let mut encoder = OpusEncoder::new(16_000, 1, Application::Audio)?;
+    let head = OpusHead::for_encoder(&encoder, 16_000);
+    let mut writer = OggOpusWriter::new(Vec::new(), head)?;
+    let tone: Vec<f32> = (0..320)
+        .map(|i| (i as f32 * std::f32::consts::TAU / 40.).sin() * 0.1)
+        .collect();
+    let mut packet = vec![0; opus_pure::MAX_PACKET_BYTES];
+    for _ in 0..50 {
+        let n = encoder.encode(&tone, tone.len(), &mut packet)?;
+        writer.write_packet(&packet[..n])?;
+    }
+    let clips: std::collections::BTreeMap<_, _> = voice::all_clip_ids()
+        .into_iter()
+        .map(|id| (id, [100, 200]))
+        .collect();
+    let metadata =
+        serde_json::json!({"version":1,"language":"en","voice":"test","name":"Test","clips":clips});
+    card.write(&sound, writer.finish()?);
+    card.write(&index, serde_json::to_vec(&metadata)?);
+    card.prefer(&Preferences {
+        voice: Some(pack.into()),
+        ..Preferences::default()
+    });
+    Ok(())
 }
 
 fn add_progress(card: &Card) {

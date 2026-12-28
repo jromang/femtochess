@@ -62,6 +62,7 @@ pub enum Job {
         spectator: bool,
     },
     Settings,
+    Voice,
     /// A link scoped to a single match. Only a spectator snapshot or one move is available.
     Opponent {
         game: u64,
@@ -401,8 +402,8 @@ impl Worker {
             } else {
                 (route.answer)(self, &mut call)
             };
-            http::answer(&s, outcome)?;
-            call.body.is_pending()
+            let pending = call.body.is_pending();
+            return self.connections.reply(s, outcome, pending, is_owner);
         } else {
             http::not_found(&s)?;
             length > began.len()
@@ -726,7 +727,7 @@ mod tests {
             Folder::Games,
             "a.pgn",
         )
-        .map(Content::Games);
+        .map(Content::games);
         http::answer(&s, file).expect("sent");
         drop(s);
         let answer = reader.join().expect("reader");

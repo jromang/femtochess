@@ -97,6 +97,28 @@ impl App {
         self.request_connection(ConnectionChange::ForgetComputer { id, name })
     }
 
+    pub(super) fn web_voice(&self) -> Outcome {
+        self.not_online()?;
+        if self.session.browser_opponent() {
+            return Err(WebError::NotAvailable);
+        }
+        let pack = self
+            .ui
+            .preferences()
+            .voice
+            .as_ref()
+            .ok_or(WebError::MissingPart)?;
+        if !self.ui.voice_packs().contains(&pack.as_str()) {
+            return Err(WebError::MissingPart);
+        }
+        let (sound, index) = femtochess_audio::voice::paths(pack);
+        Ok(Reply::Voice {
+            pack: pack.clone(),
+            sound,
+            index,
+        })
+    }
+
     pub(super) fn web_settings(&self) -> Settings {
         let p = self.ui.preferences();
         let language = self.ui.language();

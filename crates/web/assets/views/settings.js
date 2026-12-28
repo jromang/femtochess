@@ -370,7 +370,13 @@ function players(p, current) {
 export async function preferences() {
   const p = await settings();
   if (store.tab !== "Settings") return;
-  const groups = [general(p), playing(p), ...(p.audio ? [audio(p)] : []), phoneAudio(), system(p)];
+  const groups = [
+    general(p),
+    playing(p),
+    ...(p.audio ? [audio(p)] : []),
+    phoneAudio(p.voices.find((v) => v.id === p.voice)),
+    system(p),
+  ];
   if (p.player) groups.unshift(players(p, p.player));
   page.append(wrap("div", "grid", ...groups, diagnostics(p)));
 }

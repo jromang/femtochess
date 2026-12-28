@@ -38,7 +38,7 @@ def binary() -> str:
 @contextmanager
 def fixture(scenario: str | None = None) -> Generator[Any]:
     """The address of a device in this scenario, with its board's input in "practice"."""
-    practice = scenario in ("practice", "broadcast")
+    practice = scenario in ("practice", "broadcast", "speech")
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), str(Path(temp) / "card"), *([scenario] if scenario else [])],
@@ -50,7 +50,10 @@ def fixture(scenario: str | None = None) -> Generator[Any]:
             for line in proc.stdout or ():
                 if line.startswith("WEB_FIXTURE "):
                     url = line.split()[1]
-                    yield (url, proc.stdin) if practice else url
+                    if scenario == "speech":
+                        yield url, proc.stdin, Path(temp) / "card" / "voices"
+                    else:
+                        yield (url, proc.stdin) if practice else url
                     return
             raise RuntimeError("The device did not start")
         finally:

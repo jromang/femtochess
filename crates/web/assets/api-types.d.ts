@@ -542,7 +542,7 @@ share: number | null,
 best: string | null, };
 
 /** What `GET /api/v1/…` answers. */
-export type Readable = "readers" | "state" | "settings" | "pgn" | "invitation" | "opponent" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
+export type Readable = "readers" | "state" | "settings" | "voice" | "pgn" | "invitation" | "opponent" | "guest-qr" | "guest" | "games" | "repertoires" | "file" | "personal" | "record" | "rom";
 
 /** What `POST /api/v1/…` takes. */
 export type Writable = "readers" | "opponent" | "pair" | "ask" | "command" | "train" | "games" | "repertoires" | "record" | "rom";

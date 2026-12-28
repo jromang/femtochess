@@ -67,6 +67,7 @@ pub(crate) const ROUTES: &[Route] = &[
         worker.tell(Job::State { spectator: false })
     }),
     get("settings", |worker, _| worker.tell(Job::Settings)),
+    get("voice", voice),
     get("pgn", |worker, _| worker.tell(Job::Pgn)),
     get("invitation", |worker, _| {
         let link = worker.invitation.as_ref().ok_or(WebError::AccessEnded)?;
@@ -313,7 +314,45 @@ fn read_file(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     if !library::allowed(&name) {
         return Err(WebError::InvalidFileName);
     }
-    library::open(Some(&files(worker, call)?), folder, &name).map(Content::Games)
+    library::open(Some(&files(worker, call)?), folder, &name).map(Content::games)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VoiceRequest {
+    pack: String,
+    part: VoicePart,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum VoicePart {
+    Index,
+    Sound,
+}
+
+/// Check the selection again on both reads, in case the speaker changed mid-transfer.
+fn voice(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
+    let request: VoiceRequest = api::read_query(call.query)?;
+    let api::Reply::Voice { pack, sound, index } = worker.ask(Job::Voice)? else {
+        return Err(WebError::NoAnswer);
+    };
+    if request.pack != pack {
+        return Err(WebError::NotOffered);
+    }
+    let (path, limit, mime) = match request.part {
+        VoicePart::Index => (index, 32 * 1024, "application/json"),
+        VoicePart::Sound => (sound, 2 * 1024 * 1024, "audio/ogg"),
+    };
+    let (folder, name) = path.split_once('/').ok_or(WebError::InvalidFileName)?;
+    if name.contains(['/', '\\', ':', '\0']) || pack.is_empty() {
+        return Err(WebError::InvalidFileName);
+    }
+    let file = library::opened(&library::directory(worker.card(), folder)?, name)?;
+    if file.length() > limit {
+        return Err(WebError::FileTooLarge);
+    }
+    Ok(Content::File(file, mime))
 }
 
 fn upload(worker: &mut Worker, call: &mut Call<'_>, folder: Folder) -> Outcome {

@@ -1,21 +1,29 @@
 import { command } from "./api.js";
 import { button, checkbox, node, notice, wrap } from "./dom.js";
+import { Refusal } from "./errors.js";
 import { locale, t } from "./locale.js";
 import { store } from "./store.js";
+import { Voice } from "./voice.js";
 
-/** @import { State } from "./api-types.d.ts" */
+/** @import { State, Choice } from "./api-types.d.ts" */
 /** @import { MessageId } from "./locale.js" */
 
 // A permission for this paired tab only. Don't silence the device on a lost connection.
 let enabled = false;
 let volume = 0.8;
 let generation = 0;
+/** @type {string | undefined} */
+let selected;
+/** @type {Voice | undefined} */
+let playback;
 /** @type {HTMLInputElement | undefined} */
 let control;
 /** @type {HTMLInputElement | undefined} */
 let exclusive;
-/** The board keeps speaking until a local sample has actually finished.
- * @type {"board" | "checking" | "phone"} */
+/** @type {HTMLButtonElement | undefined} */
+let sample;
+/** Each sample needs its own identity in case the listener cancels and retries.
+ * @type {"board" | symbol | "phone"} */
 let output = "board";
 /** @type {number | undefined} */
 let renewAt;
@@ -24,7 +32,11 @@ let sending = false;
 function refresh() {
   if (!exclusive) return;
   exclusive.checked = output !== "board";
-  exclusive.disabled = !enabled || volume === 0;
+  exclusive.disabled = !enabled || volume === 0 || Boolean(playback?.loading);
+  if (sample) {
+    sample.disabled = Boolean(playback?.loading);
+    sample.textContent = t(playback?.loading ? "speech-loading" : "speech-preview");
+  }
 }
 
 function release() {
@@ -62,7 +74,7 @@ async function renew(state) {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && output !== "board") silence();
+  if (document.hidden && (output !== "board" || playback)) silence();
 });
 
 /** @type {Record<string, MessageId>} */
@@ -75,11 +87,11 @@ const pieces = {
 };
 
 /** Only speak the parts of a SAN move. No arbitrary text from a game or the network.
- * @param {string} san */
-function phrase(san) {
+ * @param {string} san @param {string} [before] */
+export function phrase(san, before) {
   const match =
     /^(?:(O-O(?:-O)?)|([KQRBN]?)([a-h]?[1-8]?)(x?)([a-h])([1-8])(?:=([QRBN]))?)([+#]?)$/.exec(san);
-  if (!match) return "";
+  if (!match) return null;
   const [, castle, role, from, capture, file, rank, promotion, suffix] = match;
   const words = castle
     ? [t(castle === "O-O" ? "say-short" : "say-long")]
@@ -92,20 +104,66 @@ function phrase(san) {
         promotion && t(pieces[promotion]),
       ];
   if (suffix) words.push(t(suffix === "#" ? "say-mate" : "say-check"));
-  return words.filter(Boolean).join(" ");
+  // The SD voice has two intonations for words which may end a sentence.
+  const clips = [];
+  const ending = suffix ? ".mid" : ".end";
+  if (castle) clips.push((castle === "O-O" ? "castle_short" : "castle_long") + ending);
+  else {
+    if (role) clips.push(`piece.${role}`);
+    for (const c of from) clips.push((/[a-h]/.test(c) ? "file." : "rank.") + c);
+    if (capture) clips.push("takes");
+    const ep = !role && capture && before?.split(" ")[3] === file + rank;
+    clips.push(`sq.${file}${rank}${promotion || ep ? ".mid" : ending}`);
+    if (ep) clips.push(`en_passant${ending}`);
+    if (promotion) clips.push(`promo.${promotion}${ending}`);
+  }
+  if (suffix) clips.push(suffix === "#" ? "mate" : "check");
+  return { text: words.filter(Boolean).join(" "), clips };
 }
 
 export function silence() {
   generation++;
   if (control) control.checked = false;
-  if (enabled) window.speechSynthesis?.cancel();
+  if (playback) playback.close();
+  else if (enabled || window.speechSynthesis?.speaking) window.speechSynthesis?.cancel();
+  playback = undefined;
   enabled = false;
   release();
 }
 
-/** @param {string} text @param {()=>void} [finished] */
-function say(text, finished) {
-  if (!text) return;
+/** @param {ReturnType<typeof phrase>[]} moves @param {()=>void} [finished] */
+function say(moves, finished) {
+  const parts = moves.filter((m) => m !== null);
+  if (!parts.length) return;
+  const current = generation;
+  const done = () => {
+    if (current === generation) finished?.();
+  };
+  if (selected) {
+    /** @param {unknown} error */
+    const fail = (error) => {
+      if (current !== generation) return;
+      console.warn(error);
+      silence();
+      notice(t(error instanceof Refusal ? error.id : "speech-card-failed"));
+    };
+    try {
+      playback ??= new Voice(selected, () => fail(new Refusal("speech-failed")));
+      playback.volume = volume;
+      refresh();
+      playback
+        .play(
+          parts.flatMap((m) => m.clips),
+          done,
+        )
+        .then(refresh)
+        .catch(fail);
+    } catch (error) {
+      fail(error);
+    }
+    return;
+  }
+  const text = parts.map((m) => m.text).join(". ");
   const synth = window.speechSynthesis;
   const voice = synth
     ?.getVoices()
@@ -115,14 +173,11 @@ function say(text, finished) {
     notice(t("speech-unavailable"));
     return;
   }
-  const current = generation;
   const message = new window.SpeechSynthesisUtterance(text);
   message.voice = voice;
   message.lang = voice.lang;
   message.volume = volume;
-  message.onend = () => {
-    if (current === generation) finished?.();
-  };
+  message.onend = done;
   message.onerror = () => {
     if (generation !== current) return;
     silence();
@@ -143,31 +198,54 @@ function say(text, finished) {
  * @param {State} state
  */
 export function announce(previous, state) {
-  if (!enabled) return;
-  if (state.guest || state.online) return silence();
+  if (state.guest || state.online || state.invited !== undefined) {
+    if (enabled || playback) silence();
+    return;
+  }
+  if (!enabled || playback?.loading) return;
   if (output === "phone") renew(state);
   if (!previous || previous.id !== state.id || state.ply < previous.ply) return;
   const words = [];
   if (state.ply === previous.ply + 1 && state.last && previous.pending !== state.last)
-    words.push(phrase(state.last));
+    words.push(phrase(state.last, previous.fen));
   if (state.pending && (previous.pending !== state.pending || previous.ply !== state.ply))
-    words.push(phrase(state.pending));
-  say(words.filter(Boolean).join(". "));
+    words.push(phrase(state.pending, state.fen));
+  say(words);
 }
 
-export function phoneAudio() {
+/** @param {Choice} [pack] */
+export function phoneAudio(pack) {
+  if (selected && selected !== pack?.id) {
+    silence();
+    selected = undefined;
+  }
+  const source = checkbox(t("speech-card"));
+  source.checked = Boolean(selected);
+  source.onchange = () => {
+    const active = enabled;
+    silence();
+    selected = source.checked ? pack?.id : undefined;
+    if (active) {
+      enabled = true;
+      preview();
+      refresh();
+    }
+  };
   // Start loading the local list before the user taps Preview.
   window.speechSynthesis?.getVoices();
   const toggle = checkbox(t("speech-enable"));
   control = toggle;
   const handover = checkbox(t("speech-handover"));
+  const play = button(t("speech-preview"), preview);
+  sample = play;
   exclusive = handover;
   refresh();
   handover.onchange = () => {
     if (!handover.checked) return release();
-    output = "checking";
-    say(phrase("Nf3"), () => {
-      if (output !== "checking" || !store.state) return;
+    const checking = Symbol();
+    output = checking;
+    say([phrase("Nf3")], () => {
+      if (output !== checking || !store.state) return;
       output = "phone";
       renew(store.state);
     });
@@ -180,7 +258,7 @@ export function phoneAudio() {
     refresh();
   };
   function preview() {
-    say(phrase("Nf3"));
+    say([phrase("Nf3")]);
     toggle.checked = enabled;
   }
   const slider = node("input");
@@ -190,17 +268,19 @@ export function phoneAudio() {
   slider.value = String(volume * 100);
   slider.oninput = () => {
     volume = slider.valueAsNumber / 100;
+    if (playback) playback.volume = volume;
     if (volume === 0) release();
     refresh();
   };
   return wrap(
     "article",
-    "",
+    "phone-audio",
     node("h3", t("speech-phone")),
+    ...(pack ? [wrap("label", "", source, `${t("speech-card")} · ${pack.name}`)] : []),
     wrap("label", "", toggle, t("speech-enable")),
     wrap("label", "", handover, t("speech-handover")),
     wrap("label", "", t("speech-volume"), slider),
-    button(t("speech-preview"), preview),
+    play,
     node("small", t("speech-local")),
   );
 }

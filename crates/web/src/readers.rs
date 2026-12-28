@@ -167,8 +167,8 @@ impl Worker {
         query: &str,
     ) -> io::Result<()> {
         match self.read_for(permission, path, query) {
-            Ok(Content::Games(file)) => {
-                self.readers.download = Some(Sending::games(stream, file)?);
+            Ok(Content::File(file, mime)) => {
+                self.readers.download = Some(Sending::file(stream, file, mime)?);
                 Ok(())
             }
             outcome => http::answer(&stream, outcome),
@@ -215,7 +215,7 @@ impl Worker {
                 if file.length() > library::MAX_FILE as u64 {
                     return Err(WebError::FileTooLarge);
                 }
-                Ok(Content::Games(file))
+                Ok(Content::games(file))
             }
             _ => Err(WebError::AccessEnded),
         }

@@ -43,9 +43,11 @@ To forget a network, sign out, switch engine or remove a pairing, confirm on the
 
 ## Play and study
 
-To hear local moves through headphones, open **Settings → On this phone**. Try **Play a sample**, set the volume and enable **Announce moves**. This tab uses an installed voice in the browser’s language. Remote voices are excluded. A new tab, a reload or an online game requires enabling speech again.
+To hear local moves through headphones, open **Settings → On this phone**. Try **Play a sample**, set the volume and enable **Announce moves**. By default, the tab uses an installed voice in the browser’s language. Remote voices are excluded. A new tab, a reload or an online game requires enabling speech again.
 
-Choose **Speak moves on this phone only** to avoid hearing the same move twice. Keep the tab visible. The device hands over move announcements after the local sample finishes. It keeps its other cues and its saved voice settings. Hiding the tab, turning speech off or setting phone volume to zero releases the handover. If the connection drops, the device resumes its own move announcements within five seconds. A move during that interval may go unheard. Missed moves are not replayed.
+To hear the same voice as the device, select a voice on the device and tick **Use the voice from the SD card** on the paired page. Its name appears beside the option. The first sample loads the voice into this tab, so allow a few seconds. Keep the tab visible. If your browser cannot play the recording, clear the option and enable announcements again to use an installed voice.
+
+Choose **Speak moves on this phone only** to avoid hearing the same move twice. The device hands over move announcements after the sample finishes. It keeps its other cues and its saved voice settings. Hiding the tab, changing the voice source, turning speech off or setting phone volume to zero releases the handover. If the connection drops, the device resumes its own move announcements within five seconds. A move during that interval may go unheard. Missed moves are not replayed.
 
 Open **Spectator link** to show a QR code for the current game. Share it only with people you trust on the same local network. Stop FemtoChess Web on the device to revoke the link.
 

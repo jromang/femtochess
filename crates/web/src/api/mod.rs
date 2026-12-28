@@ -87,6 +87,13 @@ pub enum Reply {
     /// Only for the worker. The original player's tree is the card itself.
     #[serde(skip)]
     Directory(Option<String>),
+    /// Only for the worker. The browser never supplies a path on the card.
+    #[serde(skip)]
+    Voice {
+        pack: String,
+        sound: String,
+        index: String,
+    },
     /// It is done, and there is nothing to say.
     Done,
     State(Box<State>),

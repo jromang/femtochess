@@ -26,9 +26,7 @@ class Opening(Player):
     first = FIRST
 
     def line(self, text: str) -> None:
-        if "emu: the e-board on UART1" in text:
-            self.board("start")
-        elif ": the application started in" in text:
+        if ": the application started in" in text:
             if self.radio:
                 self.join()
         elif ": the first screen drawn in" in text:

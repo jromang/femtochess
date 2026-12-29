@@ -96,9 +96,13 @@ class User:
 class Player(User):
     """A user with the e-board."""
 
+    initial_position = "start"
+
     def __init__(self, p4: Process, eboard: Process, ctrl: int, radio: bool) -> None:
         super().__init__()
         self.p4, self.eboard, self.ctrl, self.radio = p4, eboard, ctrl, radio
+        # Have the pieces in place before the USB reader asks for its first dump.
+        self.board(self.initial_position)
 
     def board(self, command: str) -> None:
         self.eboard.send(command + "\n")

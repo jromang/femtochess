@@ -391,21 +391,12 @@ struct EBoard {
 impl EBoard {
     /// Step 16: the USB host, then the reader. It looks for Bluetooth boards too, once `bluetooth`
     /// has them (step 19).
-    #[cfg(not(feature = "emu"))]
     fn start(board: &Board, bluetooth: &Arc<OnceLock<Boards>>) -> Option<EBoard> {
         let host = usb::bring_up(board)?;
         EBoard::read_by(|events, requests| {
             let bluetooth = Arc::clone(bluetooth);
             usb::spawn_reader(&host, board.voltmeter(), bluetooth, events, requests)
         })
-    }
-
-    /// Built for esp-emu: the e-board on UART1, esp-emu's USB being a device only. The host starts
-    /// all the same.
-    #[cfg(feature = "emu")]
-    fn start(board: &Board, _bluetooth: &Arc<OnceLock<Boards>>) -> Option<EBoard> {
-        let _ = usb::bring_up(board);
-        EBoard::read_by(emu::spawn_reader)
     }
 
     fn read_by(

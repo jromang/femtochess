@@ -7,6 +7,7 @@ import pytest
 from harness.checks import Check, Log
 from harness.game_checks import (
     Played,
+    game_checks,
     maia_kept,
     opponent_checks,
     pie_checks,
@@ -27,6 +28,8 @@ I (1188) femtochess::assets: Zstd assets: 1 -> 5 bytes in 417 ms
 I (1198) femtochess: Maia's int8 kernels on the PIE installed (#155)
 I (1198) femtochess: Gaia's P4-B kernels on the PIE installed (#83)
 I (8000) femtochess::start: the application started in 8.0s, its engine built in 4.9s
+I (8020) usb: attached: address 1, full speed, 04d8:000a
+I (8070) femtochess::usb: e-board: USB e-board opened: 04d8:000a at address 1; CDC-ACM: line 9600 8N1 done, DTR on, RTS on done, read back 9600 8N1
 I (8100) femtochess_app: board: connected, "FemtoChess emulated board"
 I (9000) femtochess::touch: touch: its interrupt works (GPIO 1)
 """
@@ -34,8 +37,21 @@ I (9000) femtochess::touch: touch: its interrupt works (GPIO 1)
 
 def test_the_start_needs_each_of_its_lines() -> None:
     assert failed(start_checks(Log(START))) == []
+    assert failed(start_checks(Log(START.replace("04d8:000a", "303a:4001")))) == [
+        "USB enumeration",
+        "CDC-ACM serial port",
+    ]
+    assert failed(start_checks(Log(START.replace("8N1 done", "8N1 FAILED")))) == [
+        "CDC-ACM serial port"
+    ]
     no_board = START.replace("board: connected", "board: searched")
-    assert failed(start_checks(Log(no_board))) == ["the e-board on UART1"]
+    assert failed(start_checks(Log(no_board))) == ["the e-board on USB"]
+    assert failed(start_checks(Log(START.replace("read back 9600", "read back 4800")))) == [
+        "CDC-ACM serial port"
+    ]
+    assert failed(start_checks(Log(START + "e-board: CDC-ACM: a USB transfer failed"))) == [
+        "USB transfers"
+    ]
     assert failed(start_checks(Log(START.replace("Zstd", "DEFLATE")))) == [
         "resources restored and CRC verified"
     ]
@@ -46,6 +62,12 @@ I (11000) femtochess_app: game: a new game
 I (12000) femtochess_app: game: e4 (e2e4) on the board, by the player
 I (12500) femtochess_app: game: the engine plays e5 (e7e5), to be played on the board
 """
+
+
+def test_the_game_needs_the_draw_declared_on_the_board() -> None:
+    game = SHORT + "game: 1 move(s) taken back\ngame: over, "
+    assert failed(game_checks(Log(game + "Draw"))) == []
+    assert failed(game_checks(Log(game + "WhiteWins"))) == ["game: over"]
 
 
 def frames(out: pathlib.Path, *times: int) -> None:

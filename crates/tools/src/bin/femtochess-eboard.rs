@@ -1,7 +1,6 @@
 //! An e-board for the firmware under Espressif's emulator (`tools/esp-emu/`, #190): the board on
-//! the far end of the emulated chip's UART1, which `esp-emu --uart1-tcp HOST:PORT` serves on a TCP
-//! socket. Built with the firmware's `emu` feature, the firmware reads its e-board there, in place
-//! of the USB host's port, with the same 9600 8N1 bytes.
+//! the far end of the USB host's CDC-ACM device. The emulator serves its serial bytes on a TCP
+//! socket (`--usb-device cdc-acm:tcp:HOST:PORT`, with the board's vendor and product IDs).
 //!
 //! - Emulated (the default): the simulator's emulated board (`femtochess_eboard_proto`'s
 //!   `BoardEmulator`), answering the firmware's commands as a real one, its pieces moved by
@@ -56,14 +55,14 @@ fn main() -> Result<(), Error> {
         }
     }
     let stream = connect(&address)?;
-    println!("connected to the emulator's UART1 at {address}");
+    println!("connected to the emulator's CDC-ACM port at {address}");
     match real {
         Some(device) => bridge(stream, &device),
         None => emulate(stream),
     }
 }
 
-/// The emulator's UART1, retried while the emulator starts.
+/// The emulator's CDC-ACM socket, retried while the emulator starts.
 fn connect(address: &str) -> Result<TcpStream, Error> {
     for _ in 0..CONNECT_TRIES {
         if let Ok(stream) = TcpStream::connect(address) {
@@ -72,7 +71,7 @@ fn connect(address: &str) -> Result<TcpStream, Error> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(format!("{address}: no emulator's UART1").into())
+    Err(format!("{address}: no CDC-ACM socket").into())
 }
 
 fn lock(board: &Mutex<BoardEmulator>) -> MutexGuard<'_, BoardEmulator> {
@@ -160,7 +159,7 @@ fn emulate(stream: TcpStream) -> Result<(), Error> {
             loop {
                 let n = match stream.as_ref().read(&mut buf) {
                     Ok(0) | Err(_) => {
-                        println!("the emulator closed UART1");
+                        println!("the emulator closed the CDC-ACM socket");
                         #[expect(clippy::exit, reason = "nothing is left to play with")]
                         std::process::exit(0);
                     }
@@ -172,7 +171,7 @@ fn emulate(stream: TcpStream) -> Result<(), Error> {
                 let mut board = lock(&board);
                 board.receive(&buf[..n]);
                 if let Err(e) = flush(&mut board, &stream) {
-                    println!("UART1: {e}");
+                    println!("CDC-ACM: {e}");
                 }
             }
         });
@@ -373,7 +372,7 @@ fn bridge(stream: TcpStream, device: &str) -> Result<(), Error> {
     loop {
         let n = from_firmware.as_ref().read(&mut buf)?;
         if n == 0 {
-            println!("the emulator closed UART1");
+            println!("the emulator closed the CDC-ACM socket");
             break;
         }
         for &byte in &buf[..n] {

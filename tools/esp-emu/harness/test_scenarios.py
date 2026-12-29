@@ -61,7 +61,6 @@ MOVE = "game: the engine plays {} ({}), to be played on the board"
 
 def test_the_short_run_ends_with_the_engines_answer(clock: Clock) -> None:
     player, board = play(ShortGame)
-    player.line("emu: the e-board on UART1 (GPIO 20 out)")
     player.line("femtochess::start: the first screen drawn in 5ms")
     wait(player, clock, 2)
     assert board.sent == ["start\n"], "the game's screen is not there yet"
@@ -85,9 +84,9 @@ def test_the_game_takes_its_second_move_back_then_ends(clock: Clock) -> None:
         "game: over, Draw",
     ):
         player.line(line)
-    moves = ["move e7e5\n", "move d2d4\n", "back\n", "move g1f3\n", "move b8c6\n"]
-    assert board.sent[:5] == moves
-    assert str(board.sent[5]).startswith("setup ")
+    moves = ["start\n", "move e7e5\n", "move d2d4\n", "back\n", "move g1f3\n", "move b8c6\n"]
+    assert board.sent[:6] == moves
+    assert str(board.sent[6]).startswith("setup ")
     assert player.finished().passed
 
 

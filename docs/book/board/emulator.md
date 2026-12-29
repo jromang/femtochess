@@ -1,7 +1,7 @@
 # In Espressif's emulator (esp-emu, #190)
 
 Before the board, the whole firmware runs in Espressif's emulator, esp-emu (Apache-2.0,
-github.com/espressif/esp-emulator, v1.6.0): the release build's merged image, ROM and bootloader
+github.com/espressif/esp-emulator, v1.7.0): the release build's merged image, ROM and bootloader
 included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 for the radio.
 `tools/esp-emu/run.py` runs it headless, plays the user, and sums the [bring-up checklist](bring-up.md) up.
 
@@ -10,7 +10,7 @@ From the repository root, with the [firmware build tools](https://github.com/jro
 ```sh
 uv sync --locked --only-group firmware --python 3.12
 . .venv/bin/activate
-tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0, checked against its hash, once
+tools/esp-emu/install-esp-emu.sh     # esp-emu 1.7.0, checked against its hash, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
     [--scenario tutor|game|short|crash|ethernet|update|release] [--release DIR] [--no-int8]
@@ -30,7 +30,7 @@ answer, on a card without any engine: a minute or two after the builds; CI runs 
 run"), or `release` (a real release installed before it is published, below: "The release's
 run"); `--no-int8` leaves Maia's int8 file off the card. A run takes
 some 8 to 15 minutes with the builds. Needs, besides the firmware's toolchain: mtools and
-`mkfs.vfat`, uv (Bumble, from PyPI), git (Espressif's co-simulation tools, cloned at v1.6.0 into
+`mkfs.vfat`, uv (Bumble, from PyPI), git (Espressif's co-simulation tools, cloned at v1.7.0 into
 `~/.cache/femtochess/esp-emu`), and some 300 MB of disk.
 
 What `tools/esp-emu/` holds:
@@ -45,16 +45,18 @@ What `tools/esp-emu/` holds:
 | `compare.py` | a captured frame against the PC's drawing of the same screen, pixel by pixel in RGB565 |
 | `pegasus_central.py` | Bumble's virtual Bluetooth controller for the C6, and a phone on the same link that does what the phone apps do first |
 | `build-c6.sh` | the C6's firmware: ESP-Hosted's slave (`network_adapter`) from the `esp_hosted` the firmware builds with (2.13.1), with the firmware's ESP-IDF |
-| `install-esp-emu.sh` | esp-emu 1.6.0, by Espressif's `install.sh` (which checks the release's SHA-256) |
+| `install-esp-emu.sh` | esp-emu 1.7.0, checked against the release archive's SHA-256 |
 
-`femtochess-eboard` (`crates/tools`) is the e-board: the simulator's emulated board on the emulator's UART1,
-its pieces moved by `run.py` (or by hand: `move e2e4`, `back`, `setup FEN`…), or with `--real
-/dev/ttyACM0` a real e-board's bytes passed through.
+The P4 runs the firmware's USB host stack on port 0. For the game, short and tutor
+scenarios, `--usb-device cdc-acm:tcp:127.0.0.1:PORT` connects a full-speed virtual device
+with the native e-board's vendor and product IDs. The harness checks enumeration, the
+CDC-ACM line settings and the application connection separately. The simulator's
+`femtochess-eboard` answers the firmware over that socket. Its pieces move by commands
+such as `move e2e4`, `back` and `setup FEN`. With `--real /dev/ttyACM0` it can relay a
+physical board's serial bytes. The emulated USB descriptors still belong to the virtual device.
 
-**The `emu` feature** (`src/emu.rs`), never built for a board: esp-emu's USB-OTG is a device only
-(espressif/esp-emulator#104), so the e-board's link reads UART1 at 9600 8N1 instead of the USB
-host's CDC-ACM port (`--uart1-tcp` bridges it to the PC), with the same reader and protocols; the
-USB host is still started (step 16). Once online it makes one HTTPS request to a
+**The `emu` feature** (`src/emu.rs`) is for emulator builds only.
+Once online it makes one HTTPS request to a
 neutral site (example.com) and one mDNS query. It also checks Web pairing alongside
 the Wi-Fi setup and Lichess sign-in pages. The [Ethernet scenario](drivers-network.md#ethernet-223)
 repeats these checks after switching to Wi-Fi. For update and release tests, the preferred P4 Ethernet link uses
@@ -67,7 +69,8 @@ real URLs. For the updates' runs, its version is given at build time
 takeback, hint and end of game (`game: …`) and for what the tutor finds (`tutor: …`), which the
 script reads to play the engine's moves on the e-board and to know when to move or tap.
 
-**The bring-up checklist under esp-emu** (run of 2026-12-17, `--pie-check`):
+**The bring-up checklist under esp-emu** (2026-12-17 with `--pie-check`, step 16 retested
+on 2026-12-29 with esp-emu 1.7.0).
 
 | Step | Under esp-emu | What stands in for the board | Still for the board |
 |---|---|---|---|
@@ -79,16 +82,26 @@ script reads to play the engine's moves on the e-board and to know when to move 
 | 12. Clock | passes: the system's time set from it | `corep4x-chips`'s clock, from the PC's time | the chip, its backup supply |
 | 13, 15. LCD, backlight | passes: the DSI bus, the DPI panel, the first frame shown | `frames.py`: the frames as the firmware draws them | the panel lit (its initialisation sequence is sent, not obeyed), the pixel clock, underruns |
 | 14. Touch | passes: its interrupt works; taps reach the screen (Play, Start; in the tutor's run Home's set-up, Set up a position, Start, Take back, Hint, New game, Gaia, White) | `cst3530` | the real controller's report format and coordinates |
-| 16. USB host | starts, but no device can be attached (USB-OTG is a device only) | the `emu` feature's UART1 | the USB host driver and the e-boards on it (#47) |
+| 16. USB host | enumerates a full-speed device and opens its CDC-ACM port | a virtual USB device backed by TCP | physical boards, cables and power (#47) |
 | 17. Sound | passes: ES8311, I2S 0 at 24 kHz; the cues and Maia's moves said, recorded (`--i2s-wav`) | `corep4x-chips`'s ES8311 identity | the codec's analog side, the amplifier, the loudspeaker |
 | 18. C6, Wi-Fi | passes: the link up 1.8 s after the reset, 2.13.1 on both sides, a scan; Improv on the USB console joins the emulator's network, DHCP, SNTP sets the clock, HTTPS 200 with the certificate bundle, mDNS | a second esp-emu with ESP-Hosted's slave (`--hosted`, `--hosted-reset-gpio 42`), its access point and user-mode network | the module's own firmware (#50), the antenna, real networks |
 | 19. Bluetooth LE | passes: NimBLE in sync with the module's controller, advertising as `PCS-REVII-081500`; a phone connects, subscribes, unlocks the board with the developer key and reads its trademark and pieces | Bumble's controller (`--ble-hci`) and a Bumble central | the C6's real controller and radio, phone apps (#51) |
 
-Then the application: started in 9 s of emulated time with Maia's int8 file read (6 s), the
-PIE's kernels installed before. The `game` scenario: a game against Maia in int8 on the e-board
-over UART1, Play and Start tapped on the screen, the player's moves and the engine's played on the
-board as announced, a takeback by hand (`game: 1 move(s) taken back`), the result declared with the
-two kings in the centre (`game: over, Draw`), the game saved on the card. With `--pie-check`: `PIE
+**USB game, 2026-12-29.** With the `emu` build and `--no-radio`, `--scenario short` passed
+39 checks and `--scenario game` passed 42. The host read back 9600 8N1 with DTR and RTS on.
+The reader received the trademark and the starting position. After a takeback of 2. d4,
+the player played 2. Nf3 and declared a draw by placing the kings in the centre. The PGN
+on the virtual card contained `1. e4 e6 2. Nf3 d5 1/2-1/2` and recorded the undo.
+With the C6 enabled, the game passed all 52 checks, including Wi-Fi and the phone
+reading the board over Bluetooth LE.
+
+The published 0.3.1 image also saved a draw after a takeback, with the C6 disabled.
+On the test card without a pack record, the firmware finished checking the installed
+files at 59.985 s of emulated time and logged the saved PGN at 60.005 s. Allow for
+this scan when timing a run. Only the `emu` build logs the 40-thread memory check.
+
+**Application measurements, 2026-12-17.** The application started in 9 s of emulated time
+with Maia's int8 file read (6 s), the PIE's kernels installed before. With `--pie-check`: `PIE
 check: all equal (1123 cases, 347926 values)`, both positions' 4355 logits equal, `PIE check:
 passed: Maia in int8 runs the board's kernels (installed)`.
 
@@ -255,8 +268,8 @@ factory partition after the install, `card-files/`.
   is published: the board's first release on the board ([Releases](updates.md#releases-how-a-board-finds-them-how-one-is-made-58)) does.
 
 **The SHA accelerator** (#203; the update's and the release's runs of 2026-12-18, the release
-folder signed by the test key, as a dry run). esp-emu 1.6.0's documentation lists SHA-1, SHA-224
-and SHA-256 for its accelerators, yet it runs the P4's SHA-512 too: at each v1 start, all 12 known
+folder signed by the test key, as a dry run). [Espressif documents SHA-512 on the P4](https://github.com/espressif/esp-emulator/issues/106#issuecomment-8185434856)
+in 1.7.0. The runs used 1.6.0. At each v1 start, all 12 known
 answers right on the accelerator (SHA-256 and SHA-512, by blocks and by DMA from PSRAM, and the
 test key's signature), so the runs used it for both; every check of both summaries passed (but the
 release's "signed by the release key", a dry run's). Emulated times, against `sha2` in the same
@@ -278,12 +291,13 @@ build (esp-emu computes the accelerator's hashes at once: its times are not the 
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line, a `board-bench` build's, reads 0.10
 multiply-adds a cycle; Maia's pass 0.29 s with the PIE, 3.4 s without; Wi-Fi's link 1.8 s after the
-reset): none of these is a measure of the board. Nor the USB host driver, the analog parts (power,
+reset): none of these is a measure of the board. Physical checks cover USB power and timing, the analog parts (power,
 the 5 V rails' current, the loudspeaker), the radio, or the panel's own behaviour.
 
 **What esp-emu lacks for us** (worth a request to Espressif):
-- **USB host**: USB-OTG is a device only (espressif/esp-emulator#104, filed): the e-board's USB link,
-  the CDC-ACM, CP210x, CH34x, FTDI and HID drivers cannot be exercised.
+- [USB host limitations](https://github.com/espressif/esp-emulator/issues/104#issuecomment-8185305611)
+  include hubs, isochronous transfers, operation without DMA and direct USB passthrough.
+  The CDC-ACM scenario leaves CP210x, CH34x, FTDI and HID devices untested.
 - **Wi-Fi while a Bluetooth central is active on the C6's virtual controller**: with Bumble's phone
   scanning while the station joins, the station joins (WPA3-SAE) but DHCP never answers (`wifi:
   joined`, then no address, `left … (reason 8)` after the firmware's 25 s); with the phone connected

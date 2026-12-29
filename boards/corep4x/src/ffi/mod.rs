@@ -31,8 +31,6 @@ pub(crate) mod sdcard;
 pub(crate) mod sha;
 pub(crate) mod system;
 pub(crate) mod touch;
-#[cfg(feature = "emu")]
-pub(crate) mod uart;
 pub(crate) mod usb;
 pub(crate) mod watchdog;
 pub(crate) mod wifi;

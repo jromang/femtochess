@@ -43,6 +43,10 @@ class Played:
         )
 
 
+# A native CDC-ACM board as seen on the USB-A port, independent of the firmware lookup.
+USB_ID = "04d8:000a"
+
+
 def start_checks(log: Log) -> list[Check]:
     """The firmware up, its e-board and its touch panel."""
     # A tap's interrupt may come after the tick that read the panel first: the line that it
@@ -57,7 +61,14 @@ def start_checks(log: Log) -> list[Check]:
         log.says("application started", r"the application started in [^\n]*"),
         log.says("PIE kernels installed", r"Maia's int8 kernels on the PIE installed[^\n]*"),
         log.says("Gaia's PIE kernels installed", r"Gaia's P4-B kernels on the PIE installed[^\n]*"),
-        log.says("the e-board on UART1", r"board: connected, [^\n]*"),
+        log.says("USB enumeration", rf"attached: address \d+, full speed, {USB_ID}"),
+        log.says(
+            "CDC-ACM serial port",
+            rf"e-board: [^\n]*opened: {USB_ID}[^\n]*CDC-ACM: line 9600 8N1 done, "
+            r"DTR on, RTS on done, read back 9600 8N1",
+        ),
+        log.says("the e-board on USB", r'board: connected, "FemtoChess emulated board"'),
+        log.never("USB transfers", r"e-board: [^\n]*a USB transfer failed[^\n]*"),
         seen("touch", touch),
     ]
 
@@ -136,7 +147,7 @@ def game_checks(log: Log) -> list[Check]:
         log.says("game: new game", r"game: a new game"),
         log.says("game: engine's move", r"game: the engine plays [^\n]*"),
         log.says("game: takeback", r"game: \d+ move\(s\) taken back"),
-        log.says("game: over", r"game: over[^\n]*"),
+        log.says("game: over", r"game: over, Draw\b[^\n]*"),
     ]
 
 

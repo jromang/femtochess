@@ -21,7 +21,7 @@ from harness.emulators import (
 )
 from harness.firmware_checks import CRASH
 from harness.game import Game, ShortGame
-from harness.game_checks import Played, checks
+from harness.game_checks import USB_ID, Played, checks
 from harness.processes import Process, free_port, say
 from harness.tutor import TutorGame
 from harness.user import Player
@@ -144,17 +144,21 @@ def play(args: argparse.Namespace, out: pathlib.Path) -> bool:
         options += ["--sd", "card.img,cs=50", "--i2s-wav", "sound.wav"]
         options += ["--cosim-tcp", f"127.0.0.1:{ports['frames']}"]
         options += ["--control-tcp", f"127.0.0.1:{ports['control']}"]
-        options += ["--uart1-tcp", f"127.0.0.1:{ports['eboard']}"]
+        vid, pid = USB_ID.split(":")
+        device = f"cdc-acm:tcp:127.0.0.1:{ports['eboard']},port=0,vid=0x{vid},pid=0x{pid}"
+        options += ["--usb-device", device]
         p4 = start_p4(args, out, lines, options)
         procs.append(p4)
-        time.sleep(1)
-        most = TUTOR_FRAMES if args.scenario == "tutor" else GAME_FRAMES
-        procs.append(start_frames(out, tools, ports["frames"], most))
+        # The virtual serial port drops writes until a client connects. The e-board
+        # retries while the emulator starts, so connect before waiting for the screen.
         eboard_command = [str(ROOT / "target/debug/femtochess-eboard")]
         eboard_command.append(f"127.0.0.1:{ports['eboard']}")
         eboard = Process("eboard", eboard_command, out, stdin=True)
         procs.append(eboard)
         user = player(args, p4, eboard, ports["control"])
+        time.sleep(1)
+        most = TUTOR_FRAMES if args.scenario == "tutor" else GAME_FRAMES
+        procs.append(start_frames(out, tools, ports["frames"], most))
         radio = Radio(phone)
         follow(lines, user, radio, time.monotonic() + args.seconds)
     finally:

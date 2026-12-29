@@ -1,6 +1,9 @@
 //! Consent, local saves and Lichess together, with no external network.
+use std::time::Duration;
+
+use femtochess_core::preferences::ColorChoice;
 use femtochess_ui_model::{Command, ShareMode, View};
-use femtochess_web::api::{Broadcast, Command as Asked, WebError};
+use femtochess_web::api::{Broadcast, Command as Asked, Side, WebError};
 
 use crate::support::{Card, Device, Lichess, Setup, SharedStore};
 
@@ -63,6 +66,51 @@ fn two_players_can_broadcast_and_revoke_from_the_device() {
     device.touch(Command::LichessAction);
     assert_eq!(device.state().broadcast, None);
     assert!(device.players_turn());
+}
+
+#[test]
+fn duo_broadcasts_follow_both_clocks_and_stop_for_either_player() {
+    for (choice, side) in [
+        (ColorChoice::White, Side::White),
+        (ColorChoice::Black, Side::Black),
+    ] {
+        let card = Card::new("duo-clocks");
+        let server = Lichess::default();
+        let mut device = signed_in(&card, &SharedStore::default(), &server);
+        device.touch(Command::OpenNewGame);
+        device.touch(Command::TwoPlayers);
+        device.touch(Command::Color(choice));
+        device.touch(Command::ToggleBroadcast);
+        device.touch(Command::Start);
+        assert_eq!(device.state().human, side);
+        assert_eq!(device.state().broadcast, Some(Broadcast::Confirm));
+        assert_eq!(server.tournaments(), 0);
+        device.touch(Command::LichessAction);
+        device.until_lichess(|d| matches!(d.view(), View::Lichess(v) if v.qr.is_some()));
+        device.touch(Command::CloseLichess);
+
+        for (ply, uci, running) in [(1, "e2e4", Side::Black), (2, "e7e5", Side::White)] {
+            device.play(uci);
+            device.until(|d| d.plies() == ply);
+            let before = device.state();
+            assert_eq!(before.running, Some(running));
+            let mut expected = before.clock;
+            expected[usize::from(u8::from(running))] -= 2000;
+            device.pass(Duration::from_secs(2));
+            assert_eq!(device.state().clock, expected);
+        }
+        device.until_told(|_| server.scores().iter().any(|pgn| pgn.contains("1. e4 e5")));
+        device
+            .order(Asked::StopBroadcast)
+            .expect("a live Duo game can stop sharing");
+        assert_eq!(device.state().broadcast, None);
+        let sent = server.scores();
+        device.play("g1f3");
+        device.until(|d| d.plies() == 3);
+        device.pass(Duration::from_secs(5));
+        assert_eq!(device.state().running, Some(Side::Black));
+        assert_eq!(server.scores(), sent);
+    }
 }
 
 #[test]

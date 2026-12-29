@@ -65,6 +65,20 @@ Use **Tab** to reach the board in the analysis editor. The arrow keys follow the
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+### Request a Lichess broadcast
+
+Before the first move of a local game, open **Play → Lichess broadcast**. Follow the
+[device instructions](at-the-board.md#broadcast-a-local-game) to allow broadcasting
+on your Lichess account. Enter an event and round name, each 3 to 80 characters long.
+Set the delay in seconds, from 0 to 3,600, and choose **Request broadcast**.
+
+The device asks for confirmation. Choose **Go live** on its screen to start sharing.
+Anyone with the unlisted link can see the names and moves. The QR code on the device
+opens the broadcast. Keep your browser pairing code private.
+
+Choose **Stop broadcasting** to stop sending moves and continue playing locally.
+Moves already sent remain on Lichess.
+
 ### Download a ROM archive on the device
 
 For large ZIP files, choose **Vintage → Import**, paste a public HTTPS link and choose the device download. Confirm only if you own the ROMs and want to install **every** complete set. The device contacts the host directly, so the browser's CORS rules do not apply. Use the browser import for an IPFS link or to select individual sets.

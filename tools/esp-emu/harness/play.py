@@ -146,9 +146,23 @@ def play(args: argparse.Namespace, out: pathlib.Path) -> bool:
         options += ["--control-tcp", f"127.0.0.1:{ports['control']}"]
         vid, pid = USB_ID.split(":")
         device = f"cdc-acm:tcp:127.0.0.1:{ports['eboard']},port=0,vid=0x{vid},pid=0x{pid}"
-        options += ["--usb-device", device]
+        if not args.replug:
+            options += ["--usb-device", device]
         p4 = start_p4(args, out, lines, options)
         procs.append(p4)
+        port = None
+        if args.replug:
+            bridge = [
+                sys.executable,
+                "-I",
+                str(HERE / "usb_serial.py"),
+                str(tools),
+                str(ports["frames"]),
+                str(ports["eboard"]),
+                USB_ID,
+            ]
+            port = Process("serial", bridge, out, stdin=True)
+            procs.append(port)
         # The virtual serial port drops writes until a client connects. The e-board
         # retries while the emulator starts, so connect before waiting for the screen.
         eboard_command = [str(ROOT / "target/debug/femtochess-eboard")]
@@ -156,6 +170,8 @@ def play(args: argparse.Namespace, out: pathlib.Path) -> bool:
         eboard = Process("eboard", eboard_command, out, stdin=True)
         procs.append(eboard)
         user = player(args, p4, eboard, ports["control"])
+        if port is not None and isinstance(user, Game):
+            user.port = port
         time.sleep(1)
         most = TUTOR_FRAMES if args.scenario == "tutor" else GAME_FRAMES
         procs.append(start_frames(out, tools, ports["frames"], most))

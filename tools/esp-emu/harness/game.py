@@ -54,6 +54,8 @@ class ShortGame(Opening):
 class Game(Opening):
     """The user of a whole game."""
 
+    port: Process | None = None
+
     def __init__(
         self, p4: Process, eboard: Process, ctrl: int, radio: bool, na3: bool = False
     ) -> None:
@@ -63,6 +65,13 @@ class Game(Opening):
         self.took_back = False
 
     def play(self, text: str) -> None:
+        if self.port and self.step == "unplugged" and "board lost:" in text:
+            self.port.send("plug\n")
+            self.to("reconnecting")
+        elif self.step == "reconnecting" and "game: the board's link back" in text:
+            self.to("resumed")
+            self.port = None
+            self.board(f"move {SECOND}")
         if m := re.search(r"game: the engine plays (\S+) \((\w+)\)", text):
             self.engine_moves += 1
             if self.engine_moves == 2 and not self.took_back:
@@ -73,7 +82,11 @@ class Game(Opening):
                 self.board(f"move {m.group(2)}")
         elif "on the board, by the engine" in text:
             if self.engine_moves == 1:
-                self.board(f"move {SECOND}")
+                if self.port:
+                    self.to("unplugged")
+                    self.port.send("unplug\n")
+                else:
+                    self.board(f"move {SECOND}")
             elif self.engine_moves >= 3:
                 self.board(f"setup {DRAW_BY_KINGS}")
         elif "move(s) taken back" in text:

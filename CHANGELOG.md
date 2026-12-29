@@ -6,21 +6,57 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-29
+
+**Play by voice, share one board between several players and use a Novag machine's
+own keypad in FemtoChess Web.** On a CoreP4X with an existing card, open **Settings › Updates**
+to get the speech recognition files for your language.
+
 ### Added
 
-- Play without an electronic board, by voice: touch the screen and say your move, and the
-  opponent's is said back. Questions and orders too: a hint, the time left, take back, resign.
-  In the six languages, with the CoreP4X's microphones or the PC's, on the device alone. The installer
-  puts their files on the card, and Settings › Updates offers them for one already filled (#104).
+- Touch the microphone and say a move, ask for a hint or the time left, take back a move or
+  resign. Speech recognition runs locally in all six languages on the CoreP4X or computer (#104).
+- Each local player can keep separate games, ratings, practice progress and opening repertoires.
+  Choose a player on the board or in the browser, or play as a guest (#252).
+- Play from the keyboard without an electronic board, invite an opponent on the local network
+  or put up to eight spectator boards on a club display (#253, #106, #254).
+- In a paired browser, hear moves through the phone using a local voice or one from the SD
+  card. If the connection drops, the board takes over again (#255).
+- Use the display and keypad of a supported Novag machine, including Primo and Diablo.
+  Play a vintage tournament or compare two engines on the same position (#216, #256, #352).
+- Explore more vintage machines, including the Tasc ChessMachine DR and chess cartridges
+  for consoles and home computers. Bring your own game files. For the Tasc, the installer
+  accepts the original version 3.1 floppy image (#364, #369).
+- Ask the board to download a large HTTPS archive of your own ROMs directly. Follow progress
+  on the device and cancel there. The browser still lets you choose individual sets (#70).
+- Broadcast a local game, including a game between two people, after confirming on the device.
+  You can also send a finished game to your Lichess account (#218, #215).
+- Import a photograph of a diagram, hide the continuation to guess the next move and share
+  a marked position with spectators without giving away the solution (#257, #258).
+- The Windows launcher can find FemtoChess Web on the local network. Local tools can also
+  read permitted data with a revocable read-only key (#230, #324).
+
+### Changed
+
+- Personal backups can include up to 1,024 ROM sets within the 64 MiB total limit. Importing
+  a large collection uses fewer temporary files and recognises existing sets faster (#70).
+- Choose a Web colour theme on the device. Keyboard navigation and accessible names work
+  in all six languages, and the game library can filter by White and Black separately
+  (#260, #231, #234).
+- The CoreP4X stores resources in a more compact form and limits the memory used by
+  translations when switching languages during a game (#371, #338).
 
 ### Fixed
 
-- The CoreP4X's screen no longer flashes blue while an update installs. The update that brings this
-  still shows it once: the version that is replaced does the installing (#259).
-- A game against a vintage machine goes on after a power cut. The machine, switched on again, first
-  goes back over the game, its clock at rest; it used to say that it did not answer, for ever. A few
-  machines do not find one of their moves again: the screen then says so, and another opponent can
-  finish the game (#337).
+- The CoreP4X keeps the screen steady while installing updates. You may still see a blue flash
+  while installing this version because the previous version performs the installation (#259).
+- After a power cut a vintage opponent replays the game with the clock stopped. If it cannot
+  reproduce a move, the board explains what happened and lets another opponent finish (#337).
+- Reopening a Novag panel shows a key still held after a disconnection. A late release
+  leaves a new key press alone (#216).
+- If a move arrives as the phone renews its request to announce moves, the browser
+  retries once at the next position in the same game (#255).
+- Cancelling a ROM installation reports an interrupted transfer instead of a card fault (#70).
 
 ## [0.3.0] - 2026-12-27
 
@@ -334,7 +370,8 @@ The first release on GitHub. Earlier development builds need a one-time USB inst
 - The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
 - 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
 
-[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.0...main
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.1...main
+[0.3.1]: https://github.com/jromang/femtochess/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jromang/femtochess/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/jromang/femtochess/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/jromang/femtochess/compare/v0.2.7...v0.2.8

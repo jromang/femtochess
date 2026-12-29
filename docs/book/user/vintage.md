@@ -21,13 +21,13 @@ moved, follow the board corrections before playing on.
 
 ## Find a program
 
-The [public catalogue](https://jromang.github.io/femtochess/vintage/) lists **503 opponents**
-including versions. Select your firmware version to see the programs in the stable installer.
+The [public catalogue](https://jromang.github.io/femtochess/vintage/) lists each opponent and its
+versions. Select your firmware version to see the programs in the stable installer.
 **In development** marks programs available on `main` ahead of a release. Turochamp (1948)
-and MicroChess (1976) are built in. The other 501 use **your own ROMs**.
+and MicroChess (1976) are built in. The others use **your own ROMs**.
 
-The [development manifest](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json) recognises **800 distinct ROM images**
-across **497 sets**, including [25 optional cartridges](https://github.com/jromang/femtochess/blob/main/tools/vintage/modules.md).
+The [development manifest](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json)
+lists the supported sets, including [optional cartridges](https://github.com/jromang/femtochess/blob/main/tools/vintage/modules.md).
 Use **All cartridges** in the catalogue to select a ZIP file and see which machines accept it.
 Open a profile to check the archive name, file sizes and checksums for that version.
 In *New game → Vintage*, tap the module button below the level to cycle through

@@ -316,6 +316,24 @@ fn page(lang: Language, updates: &Updates) -> UpdatesView {
 }
 
 impl Ui {
+    pub(crate) fn on_battery(
+        &mut self,
+        battery: femtochess_platform::battery::Battery,
+    ) -> crate::Applied {
+        let allowed = self.update_power_available();
+        self.battery = battery;
+        if self.update_power_available() != allowed {
+            self.updates.revision = self.updates.revision.wrapping_add(1);
+        }
+        crate::Applied::default()
+    }
+
+    pub fn update_power_available(&self) -> bool {
+        use femtochess_platform::battery::{Battery, Level};
+        self.battery != Battery::Unavailable
+            && !matches!(self.battery.discharge(), Some(Level::Low | Level::Critical))
+    }
+
     pub(crate) fn update_command(&mut self, command: UpdateCommand, touch: &mut Touch<'_>) {
         let (session, applied) = (&*touch.session, &mut touch.applied);
         match command {
@@ -336,6 +354,7 @@ impl Ui {
             UpdateCommand::RestartToUpdate => {
                 if let State::Ready { firmware } = self.updates.state
                     && !self.game_in_progress(session)
+                    && (!firmware || self.update_power_available())
                 {
                     if firmware {
                         self.updates.state = State::Installing;
@@ -458,8 +477,10 @@ impl Ui {
         let waiting = matches!(self.updates.state, State::Available(_) | State::Failed(_));
         let something = found.changes() || !self.updates.taken().is_empty();
         let allowed = self.missing(Part::Card).is_none() && !self.game_in_progress(session);
-        (waiting && something && allowed).then(|| Request::Download {
-            accepted: self.updates.taken(),
+        (waiting && something && allowed && self.update_power_available()).then(|| {
+            Request::Download {
+                accepted: self.updates.taken(),
+            }
         })
     }
 
@@ -500,6 +521,11 @@ impl Ui {
             .game_in_progress(session)
             .then(|| text::updates_after_the_game(lang));
         let blocked = |action: &Action| match action.command {
+            Command::DownloadUpdate | Command::RestartToUpdate
+                if !self.update_power_available() =>
+            {
+                Some(femtochess_i18n::message!(lang, "battery-need-power"))
+            }
             Command::CheckUpdates => no_wifi.clone().or_else(|| after_the_game.clone()),
             Command::DownloadUpdate => no_wifi
                 .clone()

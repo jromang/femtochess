@@ -18,6 +18,8 @@
 
 use std::time::Duration;
 
+pub(crate) mod battery;
+
 use log::{info, warn};
 
 use crate::clock::{Clock, Reading};
@@ -232,7 +234,7 @@ pub(crate) fn bring_up(rails_up: impl FnOnce()) -> Board {
     rails_up();
 
     // 4. The power management chip (`init()`: `pm1.begin(bus, 0x6E, 100 kHz)`, its watchdog
-    // off, its LED off).
+    // off, the green light on).
     board.pmic = bus.and_then(|bus| match Pmic::begin(bus) {
         Ok(pmic) => {
             let identity = match pmic.identity() {
@@ -246,14 +248,14 @@ pub(crate) fn bring_up(rails_up: impl FnOnce()) -> Board {
             if let Err(e) = pmic.set_watchdog(0) {
                 failures.push(("watchdog off", e));
             }
-            if let Err(e) = pmic.set_power_config(pm1::LED_CTRL, 0) {
-                failures.push(("LED off", e));
+            if let Err(e) = pmic.set_power_config(pm1::LED_CTRL, pm1::LED_CTRL) {
+                failures.push(("LED on", e));
             }
             if failures.is_empty() {
                 step(
                     4,
                     "power management M5PM1",
-                    format!("{identity}; watchdog and LED off"),
+                    format!("{identity}; watchdog off, LED on"),
                 );
             } else {
                 failed(
@@ -391,10 +393,7 @@ pub(crate) fn bring_up(rails_up: impl FnOnce()) -> Board {
     // 8. The supply, as the power management chip measures it (not in the factory firmware's boot).
     if let Some(pmic) = &board.pmic {
         let source = match pmic.power_source() {
-            Ok(0) => "the 5 V input (USB-C)".to_string(),
-            Ok(1) => "the 5 V port".to_string(),
-            Ok(2) => "the battery".to_string(),
-            Ok(other) => format!("unknown ({other})"),
+            Ok(sources) => sources.to_string(),
             Err(e) => format!("unknown ({e})"),
         };
         let voltages = match pmic.voltages() {

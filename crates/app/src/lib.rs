@@ -28,6 +28,7 @@
 //! The simulator calls it from Slint's event loop, a board from its own.
 
 mod activity;
+mod battery;
 mod board_io;
 mod card;
 mod clocks;
@@ -296,6 +297,7 @@ pub struct App {
     /// it did not give.
     capabilities: Capabilities,
     leaving: Option<Leaving>,
+    warning: battery::Warning,
     timings: Timings,
     updates: UpdateFlow,
 }
@@ -413,6 +415,9 @@ impl App {
     /// Switched off or restarted from the board, its notice shown long enough: the host does it
     /// now ([`App::close`] first).
     pub fn power_due(&self) -> Option<Power> {
+        if self.battery_shutdown() {
+            return Some(Power::Off);
+        }
         self.leaving
             .filter(|leaving| self.now().saturating_sub(leaving.since) >= POWER_DELAY)
             .map(|leaving| leaving.power)

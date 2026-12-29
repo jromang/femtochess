@@ -15,6 +15,7 @@
 
 #include "i2c_bus_tools.h"
 #include "ic_rx8130.h"
+#include "word.h"
 
 /* The RX8130CE's flags (`RX8130_REG_FLAG`, 0x1D) and their lost-time bit (`RX8130_BIT_FLAG_VLF`),
  * and its control registers (0x1E, 0x1F), as `rx8130_tools.cpp` defines them. */
@@ -80,6 +81,12 @@ int fc_i2c_tools_scan(void)
 bool fc_i2c_tools_found(uint8_t addr)
 {
     return s_bus != nullptr && s_bus->get_i2c_device_handle(addr) != NULL;
+}
+
+int fc_i2c_read_word(uint8_t addr, uint8_t reg, uint8_t *bytes)
+{
+    if (!fc_i2c_tools_found(addr)) return ESP_ERR_NOT_FOUND;
+    return read_word(s_bus->get_i2c_device_handle(addr), reg, bytes);
 }
 
 /* The ESP-IDF master bus under the tools' bus, for the other drivers. */

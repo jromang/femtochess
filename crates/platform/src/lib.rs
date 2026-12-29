@@ -10,6 +10,7 @@ use std::time::Duration;
 pub use clock::{Clock, SystemClock};
 pub use memory::MemorySecrets;
 
+pub mod battery;
 mod clock;
 mod memory;
 mod recovery;

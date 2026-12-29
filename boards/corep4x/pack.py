@@ -114,7 +114,10 @@ def filtered(data: bytes, metrics: bytes, base: int, glyph_end: int) -> tuple[by
 def sources() -> dict[str, bytes]:
     # The dictionary is the first language. Keep the others in a reproducible order.
     paths = sorted(LOCALES.glob("*.ftl"), key=lambda p: (p.stem != "en", p.stem))
-    return {path.stem: path.read_bytes() for path in paths}
+    return {
+        path.stem: path.read_bytes() + b"\n" + (LOCALES / "battery" / path.name).read_bytes()
+        for path in paths
+    }
 
 
 def encode(

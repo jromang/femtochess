@@ -30,6 +30,7 @@ pub(crate) enum SettingsPage {
     /// The card's voices of the language.
     Voices,
     Sound,
+    Battery,
     /// The opening books, on this page.
     Books(usize),
     Wifi,
@@ -70,6 +71,7 @@ impl SettingsPage {
             | SettingsPage::Rating
             | SettingsPage::Voices
             | SettingsPage::Sound
+            | SettingsPage::Battery
             | SettingsPage::Books(_)
             | SettingsPage::Wifi
             | SettingsPage::Web
@@ -91,6 +93,7 @@ impl SettingsPage {
             SettingsPage::Sound | SettingsPage::Voices => Some(Part::AudioOut),
             SettingsPage::VoiceCommands | SettingsPage::WhatToSay => Some(Part::Microphone),
             SettingsPage::List
+            | SettingsPage::Battery
             | SettingsPage::Profiles
             | SettingsPage::Players
             | SettingsPage::Languages
@@ -223,6 +226,7 @@ impl Ui {
             }
             SettingsPage::Voices => View::Settings(voices_view(lang, prefs, &card.voices)),
             SettingsPage::Sound => View::Sound(sound_view(lang, prefs)),
+            SettingsPage::Battery => View::Settings(self.battery_page()),
             SettingsPage::Updates => View::Updates(self.updates_view(session)),
         }
     }
@@ -259,6 +263,7 @@ pub struct SettingsRow {
 /// What a row of the settings is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RowKind {
+    Reading,
     #[default]
     Plain,
     /// One of the choices of its page: whether it is the one in use.
@@ -418,6 +423,9 @@ impl Ui {
 /// as they are, to be used again on a device that has the part.
 fn list_view(ui: &Ui) -> SettingsView {
     let mut rows = sound_rows(ui);
+    if let Some(row) = ui.battery_row() {
+        rows.insert(1, row);
+    }
     rows.extend(network_rows(ui));
     rows.extend(ui.share_row());
     rows.extend(play_rows(ui));

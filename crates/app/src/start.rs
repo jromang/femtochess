@@ -155,6 +155,7 @@ impl App {
             threads,
             capabilities,
             leaving: None,
+            warning: crate::battery::Warning::None,
             timings: Timings::default(),
         };
         app.take_up(player_files, recovery.as_ref());

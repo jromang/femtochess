@@ -257,7 +257,7 @@ export type Phase = "waiting" | "turn" | "thinking" | "move" | "end";
 /**
  * The device: what it has, and how it is set.
  */
-export type Settings = { version: string,
+export type Settings = { battery: string | null, version: string,
 /**
  * Where the page is served.
  */

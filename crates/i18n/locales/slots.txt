@@ -448,3 +448,15 @@ elsewhere
     wifi-page-* signin-page-* sides-switched-* tutor-pgn-better weekday-* month-* piece-*
     wrong-password not-in-range no-address pairing-* cadence-* vintage-level speed-ultra-bullet
     part-absent-short-* part-failed-short-* vintage-about-*
+
+alone 390 × 32 semibold × 1 · Battery settings
+    battery battery-status battery-voltage battery-current battery-power
+alone 390 × 24 regular × 1 · Battery measurements
+    battery-off battery-unknown battery-external battery-charging battery-full
+    battery-good battery-medium battery-low battery-mv battery-ma battery-mw
+alone 460 × 20 semibold × 1 · Shutdown banner
+    battery-critical battery-online
+alone 444 × 24 regular × 2 · Updates
+    battery-need-power
+alone 420 × 20 regular × 3 · Battery on the Web settings page
+    battery-summary

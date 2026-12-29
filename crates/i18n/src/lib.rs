@@ -68,10 +68,16 @@ struct Locale {
 macro_rules! messages {
     ($file:literal) => {{
         #[cfg(not(feature = "desktop"))]
-        const TEXT: &str = include_str!(concat!("../locales/", $file));
+        const TEXT: &str = concat!(
+            include_str!(concat!("../locales/", $file)),
+            "\n",
+            include_str!(concat!("../locales/battery/", $file))
+        );
         #[cfg(feature = "desktop")]
         const TEXT: &str = concat!(
             include_str!(concat!("../locales/", $file)),
+            "\n",
+            include_str!(concat!("../locales/battery/", $file)),
             "\n",
             include_str!(concat!("../locales/desktop/", $file))
         );

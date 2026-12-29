@@ -114,6 +114,7 @@ const COMMANDS: &[Command] = {
         C::OpenLanguages,
         C::SetLanguage(Language::Fr),
         C::OpenSoundSettings,
+        C::OpenBattery,
         C::SetSound(SoundLevel::All),
         C::OpenVoices,
         C::SetVoice(None),

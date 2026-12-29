@@ -263,6 +263,10 @@ impl App {
 
     /// Installs the firmware downloaded, as the player said: made ready, then the board restarts.
     fn install(&mut self) {
+        if !self.ui.update_power_available() {
+            self.updates_say(UpdateState::Failed(UpdateFailure::Install));
+            return;
+        }
         let now = self.now();
         let done = match (self.updates.firmware.as_mut(), self.ui.new_firmware()) {
             (Some(update), Some(firmware)) => update.install(&NewImage {

@@ -102,6 +102,18 @@ across tasks. M5Stack's chip drivers' transactions give up after 100 ms; `i2c_bu
 `CONFIG_I2C_MS_TO_WAIT` (200) divided by the tick period, which it passes as milliseconds: 20 ms
 at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 
+The battery worker reads the M5PM1 supply flags at 100 kHz under the power
+driver's lock. The 400 kHz scan can find the chip even when reading its
+registers at that speed fails. The shim reads the byte directly because
+the driver's enum cannot represent simultaneous inputs.
+
+The optional Base Dual 16340 uses the scan handle for address `0x45`.
+Check both INA226 identity words before interpreting the measurements.
+With Espressif's reserved `0xff` address, the die ID needs a separate
+pointer write. Two consecutive `0x5449` values mean the second read
+still points at the manufacturer ID. The worker reads the bus and shunt
+voltages directly, so it leaves the calibration register untouched.
+
 ## The bring-up, compared with the factory firmware's
 
 | Step | The factory firmware | FemtoChess |
@@ -109,7 +121,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 1 | `i2c_tools`: the bus at 400 kHz, internal pull-ups, scanned, the chips found registered | the same |
 | 2 | `pyb.begin(bus, 0xFF, 400 kHz, polling)`: the expander found among 0x4F, 0x6F, 0x70–0x76, 0x50 | the same call, without interrupt handling (it polls for the card detect's interrupt: card hot-plug is not handled yet) |
 | 3 | touch and LCD resets: open-drain outputs, released; L3B rail on, 50 ms; card detect pulled up (and its interrupt) | L3B off for 200 ms before turning it on to reset the SD card on a warm boot, no interrupt |
-| 4 | `pm1.begin(bus, 0x6E, 100 kHz)`, watchdog off, LED off | the same |
+| 4 | `pm1.begin(bus, 0x6E, 100 kHz)`, watchdog off, LED off | watchdog off, green power LED on |
 | 5 | the bus scanned again | the same |
 | 6 | single click no longer restarts (it puts the board to sleep instead, in a task), GPIO interrupts masked but the IMU's, system interrupts masked, flags cleared, GPIO 2 interrupt output, GPIO 0 input, the wake-up source read and cleared; a task polls the button | the same registers; no task: a single click of the power button does nothing (double click still switches off) |
 | 7 | L3B on (then the C6 module's reset in a task of its own, `start_esp_hosted_reset_task()`); USB-A 5 V off, 200 ms, on; audio power on; amplifier off; LCD power on; Grove power on; USB-C 5 V off, 200 ms, on; charging at 180 mA | the same, in the same order; the C6 module's reset on a thread of its own from step 3 (step 18) |

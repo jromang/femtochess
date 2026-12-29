@@ -6,7 +6,7 @@ import { ScrollBar } from "../components/lists.slint";
 
 /// What a row is: one that opens or does something, a choice of its page, in use or not, or the way
 /// to more.
-export enum RowLook { plain, choice-off, choice-on, link }
+export enum RowLook { plain, choice-off, choice-on, link, reading }
 
 /// A row. Not `enabled`: greyed, `value` saying why, and no touch. A `hint`: a third line, what a
 /// touch does.
@@ -82,13 +82,13 @@ export component SettingsScreen inherits VerticalLayout {
                                 text: row.label;
                                 font-size: TextSize.title;
                                 overflow: elide;
-                                color: !row.enabled ? Theme.dim : (row.look == RowLook.link ? Theme.blue : Theme.text);
+                                color: !row.enabled && row.look != RowLook.reading ? Theme.dim : (row.look == RowLook.link ? Theme.blue : Theme.text);
                             }
                             // No value: the label alone, in the middle of its row.
                             if row.value != "": Text {
                                 text: row.value;
                                 font-size: TextSize.body;
-                                color: row.enabled ? Theme.muted : Theme.dim;
+                                color: row.enabled || row.look == RowLook.reading ? Theme.muted : Theme.dim;
                                 overflow: elide;
                             }
                             if row.hint != "": Text {

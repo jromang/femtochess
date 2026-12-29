@@ -9,6 +9,7 @@
 #include "M5PM1.h"
 
 static M5PM1 *s_pm1 = nullptr;
+static i2c_master_dev_handle_t s_supply = nullptr;
 static M5IOE1 *s_ioe1 = nullptr;
 
 extern "C" {
@@ -20,7 +21,21 @@ int fc_pm1_begin(i2c_master_bus_handle_t bus, uint8_t addr, uint32_t speed)
     if (s_pm1 == nullptr) {
         s_pm1 = new M5PM1();
     }
-    return s_pm1->begin(bus, addr, speed);
+    m5pm1_err_t err = s_pm1->begin(bus, addr, speed);
+    // PWR_SRC is a bit mask. The driver's getter casts it to an enum that
+    // cannot represent USB + BAT. Use the same speed as the driver, since
+    // the 400 kHz scan handle can fail on this chip. Failure to allocate
+    // this optional reader must not prevent power management from starting.
+    if (err == M5PM1_OK && s_supply == nullptr) {
+        i2c_device_config_t cfg = {};
+        cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+        cfg.device_address = addr;
+        cfg.scl_speed_hz = speed;
+        if (i2c_master_bus_add_device(bus, &cfg, &s_supply) != ESP_OK) {
+            s_supply = nullptr;
+        }
+    }
+    return err;
 }
 
 #define PM1_OR_FAIL()                \
@@ -123,11 +138,9 @@ int fc_pm1_take_wake_source(uint8_t *sources)
 
 int fc_pm1_get_power_source(uint8_t *source)
 {
-    PM1_OR_FAIL();
-    m5pm1_pwr_src_t src = M5PM1_PWR_SRC_UNKNOWN;
-    m5pm1_err_t err = s_pm1->getPowerSource(&src);
-    *source = (uint8_t)src;
-    return err;
+    if (s_supply == nullptr) return M5PM1_ERR_I2C_CONFIG;
+    return fc_i2c_read_byte(s_supply, M5PM1_REG_PWR_SRC, source) == ESP_OK
+        ? M5PM1_OK : M5PM1_ERR_I2C_COMM;
 }
 
 /* battery, 5 V input and 5 V port, in millivolts */

@@ -71,7 +71,8 @@ After editing a file of `components/`, `touch sdkconfig.defaults` before `cargo 
 With the board's USB-C debug port connected:
 
 ```sh
-espflash flash --monitor --partition-table partitions.csv --partition-table-offset 0x9000 \
+espflash flash --monitor --bootloader target/riscv32imafc-esp-espidf/release/bootloader.bin \
+    --partition-table partitions.csv --partition-table-offset 0x9000 \
     target/riscv32imafc-esp-espidf/release/femtochess
 ```
 
@@ -83,6 +84,7 @@ or `cargo run --release`. For everyone else, `tools/installer/` flashes it from 
 |---|---|
 | The firmware's lints | `cargo xtask firmware`, from the repository root |
 | The compressed resources' codec | `python3 -B -m unittest test_pack` |
+| INA226 register reads | `c++ -std=c++17 -Wall -Wextra -Werror tests/battery.cpp -o target/test-battery && target/test-battery` |
 | The production packer with the Rust decoder | From the root, `cargo test -p femtochess-board-logic --test assets -- --ignored` |
 | The touch panel's faults | `cc -std=c11 tests/touch.c -o /tmp/test-touch && /tmp/test-touch` |
 | The cache monitor's handler, in QEMU | `python3 tests/cache/run.py target` |

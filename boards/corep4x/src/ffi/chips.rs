@@ -146,7 +146,7 @@ fn locked(lock: &Mutex<()>, call: impl FnOnce() -> c_int) -> c_int {
 }
 
 /// The power management chip, its driver begun.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Pmic(());
 
 impl Pmic {
@@ -241,12 +241,13 @@ impl Pmic {
         Ok(sources)
     }
 
-    /// The supply in use: 0 the 5 V input, 1 the 5 V port, 2 the battery.
-    pub(crate) fn power_source(&self) -> Result<u8, ChipError> {
+    pub(crate) fn power_source(
+        &self,
+    ) -> Result<femtochess_board_logic::battery::Sources, ChipError> {
         let mut source = 0;
-        // SAFETY: the shim writes `source`.
+        // SAFETY: the shim writes one byte to the live local before returning success.
         self.call(|| unsafe { raw::fc_pm1_get_power_source(&raw mut source) })?;
-        Ok(source)
+        Ok(femtochess_board_logic::battery::Sources::new(source))
     }
 
     /// The battery's, the 5 V input's and the 5 V port's voltages, in millivolts.
@@ -286,7 +287,7 @@ impl Voltmeter {
 }
 
 /// The I/O expander, its driver begun.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Expander(());
 
 impl Expander {

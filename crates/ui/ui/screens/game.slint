@@ -3,6 +3,7 @@
 import { Theme, TextSize, Space } from "../theme.slint";
 import { ActionData } from "../types.slint";
 import { ActionBar, Rule } from "../components/bars.slint";
+import { BatteryGauge, BatteryIcon, PowerStatus } from "../components/battery.slint";
 import { TalkButton, TalkCorner, TalkData, TalkKind, TalkPanel, TalkTouches } from "talk.slint";
 
 export struct PlayerData {
@@ -63,6 +64,10 @@ export component GameScreen inherits VerticalLayout {
                 color: Theme.muted;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+            }
+            if PowerStatus.icon == BatteryIcon.good || PowerStatus.icon == BatteryIcon.medium || PowerStatus.icon == BatteryIcon.low: VerticalLayout {
+                alignment: center;
+                BatteryGauge { }
             }
             Text {
                 text: root.opponent-clock;

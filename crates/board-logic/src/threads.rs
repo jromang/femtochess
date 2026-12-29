@@ -154,6 +154,7 @@ impl Build {
     /// The settings of a thread of the application's.
     pub const fn application(&self, class: ThreadClass) -> Settings {
         match class {
+            ThreadClass::Battery => Settings::new(c"battery", FIRST, 4, 8 * KB, PSRAM),
             // Maia's weights read and its inference (its buffers are on the heap: 5 KB of stack on
             // the PC with the firmware's optimisation), a vintage machine's emulation and its
             // snapshots, the provisional engine. Above the idle task only.

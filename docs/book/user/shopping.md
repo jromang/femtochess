@@ -7,7 +7,7 @@ battery base, before shipping and taxes. The chessboard, cables and microSD card
 | --- | ---: | --- |
 | [M5Stack CoreP4X Dev Kit · C157](https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4) | $59 | ESP32-P4, 2.64-inch 480 × 480 touchscreen, 1 W speaker, two microphones, USB host, 10/100 Ethernet and microSD slot |
 | [Stamp-AddOn C6 for P4 · A172](https://shop.m5stack.com/products/stamp-addon-c6-for-p4-module) | $7 | 2.4 GHz Wi-Fi 6 and Bluetooth LE. The P4 has no built-in radio. |
-| [M5Stack Base Dual 16340 · A179](https://shop.m5stack.com/products/base-dual-16340-1400-mah) **(optional)** | $9.95 | Includes two rechargeable 700 mAh cells (1,400 mAh total). [FemtoChess support is planned](https://github.com/jromang/femtochess/issues/227). |
+| [M5Stack Base Dual 16340 · A179](https://shop.m5stack.com/products/base-dual-16340-1400-mah) **(optional)** | $9.95 | Includes two rechargeable 700 mAh cells (1,400 mAh total). See [Playing on battery](at-the-board.md#playing-on-battery). |
 
 You'll also need a **FAT32 or exFAT microSD card** and a reader, a **USB-C data cable**
 for installation and power, and the USB cable for your chessboard. My DGT board uses

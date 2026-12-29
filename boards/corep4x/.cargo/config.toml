@@ -3,7 +3,7 @@ target = "riscv32imafc-esp-espidf"
 
 [target.'cfg(target_os = "espidf")']
 linker = "ldproxy"
-runner = "espflash flash --monitor --partition-table partitions.csv --partition-table-offset 0x9000"
+runner = "espflash flash --monitor --bootloader target/riscv32imafc-esp-espidf/release/bootloader.bin --partition-table partitions.csv --partition-table-offset 0x9000"
 rustflags = [
   "--cfg", "espidf_time64",
   # picolibc is ESP-IDF's libc since v6.0.

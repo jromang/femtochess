@@ -2,6 +2,7 @@
 // touches go through its own global (`screens/`).
 
 import { Theme } from "theme.slint";
+import { BatteryWarning, PowerStatus } from "components/battery.slint";
 import { ActionData, ScreenId } from "types.slint";
 import { BootData, BootScreen } from "screens/boot.slint";
 import { SetUpData, SetUpScreen } from "screens/set-up.slint";
@@ -247,5 +248,7 @@ export component DeviceWindow inherits Window {
         voice: root.voice;
         level: root.voice-level;
     }
+    if PowerStatus.dim: Rectangle { background: Theme.veil; }
+    if PowerStatus.warning != "": BatteryWarning { y: 0px; width: parent.width; }
     if root.screen-off: ScreenOff { }
 }

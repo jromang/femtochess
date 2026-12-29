@@ -126,6 +126,7 @@ impl App {
         let clocks = CADENCES.iter().copied().flatten();
         let books = self.ui.books();
         Settings {
+            battery: self.ui.battery_summary(language),
             version: self.version().to_owned(),
             network: self
                 .web

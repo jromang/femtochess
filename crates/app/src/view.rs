@@ -51,6 +51,7 @@ impl App {
         if self.ui.screen_off() {
             return;
         }
+        self.show_battery(screen);
         screen.show(self.view());
         screen.window().set_link_status(
             ui_model::text::link_status(self.ui.language(), self.board.status()).into(),

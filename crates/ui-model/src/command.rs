@@ -106,6 +106,7 @@ commands! {
         /// The languages of the screens.
         OpenLanguages,
         OpenSoundSettings needs AudioOut,
+        OpenBattery,
         /// The card's voices of the screens' language.
         OpenVoices needs AudioOut,
         /// The opening book screen, on the chosen book's page.

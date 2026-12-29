@@ -34,6 +34,34 @@ select the side to move and set castling rights on the touchscreen.
 - **Between games** the display doubles as a clock. Choose the time zone, how soon
   the clock appears and when the backlight turns off.
 
+## Playing on battery
+
+Fit the [Base Dual 16340](https://docs.m5stack.com/en/base/Base_Dual_16340)
+before starting the CoreP4X. Follow the polarity markings for the two supplied
+cells. Switch the base on and connect USB-C to the CoreP4X to charge.
+
+On Home and the idle clock, look beside Wi-Fi. A lightning bolt means the cells
+are taking current. A plug means external power is present. A full green battery
+means FemtoChess saw charging finish. If you start with charged cells you may
+see a plug instead. A cross means the battery is disconnected, a question mark
+means the reading is unavailable. The base can still respond with its switch off.
+
+The green light stays on while the device runs. During charging it goes dark
+briefly every five seconds, even when the screen is off. This indication ends
+when the device shuts down.
+
+On battery the bars give a rough indication under the current load. During play
+they appear beside the opponent's clock. After a minute without a move or touch
+the screen dims. **Settings → Battery** shows voltage, current and power at the
+battery. Negative readings mean energy is going into the cells. FemtoChess Web
+shows the readings when you open Settings.
+
+When the battery turns red, connect USB-C. At a sustained critical voltage the
+device tries to save the game to the card, pauses local play and starts a
+30-second countdown. Connecting power cancels shutdown. **An online clock
+continues running.** Shut down before using the slide switch to disconnect the
+cells for storage.
+
 ## Two people at one board
 
 Select **New game → Duo**. Choose the colour of the player whose profile is active and

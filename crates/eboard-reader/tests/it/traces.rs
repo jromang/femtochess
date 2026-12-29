@@ -173,7 +173,8 @@ fn chesslink_behind_a_cp210x_plays() {
         .unplugged(10500)
         .lights(10600, &["e1", "e2"])
         .plugged(10700, &device)
-        .run(12_000);
+        // The CP210x probe takes four seconds. Keep the trace through the new dump.
+        .run(17_000);
     kept("chesslink_behind_a_cp210x_plays", trace);
 }
 
@@ -241,7 +242,8 @@ fn certabo_learns_and_plays() {
         .lights(11_000, &["b1", "c3"])
         .unplugged(12_000)
         .plugged(12_500, &device)
-        .repeats(13_000, 16_000, &e3.report())
+        // The pawn moved while the cable was out. The learnt identities still apply.
+        .repeats(13_000, 16_000, &e4.report())
         .run(17_000);
     kept("certabo_learns_and_plays", trace);
 }
@@ -412,6 +414,25 @@ fn chessnut_air_over_usb() {
         .plugged(5500, &device)
         .run(10_000);
     kept("chessnut_air_over_usb", trace);
+}
+
+#[test]
+fn chessnut_air_reconnects_after_an_offline_move() {
+    let air = |placement: &'static str| {
+        chessnut_usb(&[0x21, 0x0A, 0x29], move |bytes| match bytes.first() {
+            Some(0x21) => vec![chessnut(placement, 0x3D)],
+            _ => Vec::new(),
+        })
+    };
+    let after = air("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR");
+    let trace = Desk::with(air(START))
+        .lights(500, &["e2", "e4"])
+        .unplugged(1000)
+        .lights(1200, &["e7", "e5"])
+        .plugged(1500, &after)
+        .lights(3000, &["c7", "c5"])
+        .run(4500);
+    kept("chessnut_air_reconnects_after_an_offline_move", trace);
 }
 
 /// A Move over USB takes its own lights and battery reports. A device without a descriptor is taken

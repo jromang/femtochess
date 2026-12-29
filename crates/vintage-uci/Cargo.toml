@@ -1,0 +1,25 @@
+[package]
+name = "femtochess-vintage"
+description = "Standalone UCI host for FemtoChess vintage opponents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-bounded.workspace = true
+femtochess-core.workspace = true
+femtochess-engines.workspace = true
+femtochess-platform.workspace = true
+femtochess-remote = { path = "../remote", default-features = false }
+femtochess-retro.workspace = true
+femtochess-storage.workspace = true
+shakmaty.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

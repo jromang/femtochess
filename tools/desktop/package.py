@@ -19,12 +19,31 @@ from femtotools import ROOT, verify
 DIST = ROOT / "dist"
 
 
-def binary(target: str) -> Path:
-    return ROOT / "target" / target / "release" / "femtochess-sim"
+def binary(target: str, name: str = "femtochess-sim") -> Path:
+    return ROOT / "target" / target / "release" / name
 
 
 def run(*args: str | Path, **kwargs: Any) -> None:
     subprocess.run(args, check=True, **kwargs)
+
+
+def universal(name: str, executable: Path) -> None:
+    run(
+        "lipo",
+        "-create",
+        binary("aarch64-apple-darwin", name),
+        binary("x86_64-apple-darwin", name),
+        "-output",
+        executable,
+    )
+    run("lipo", executable, "-verify_arch", "arm64", "x86_64")
+
+
+def mac_archive(folder: Path, extracted: Path, archive: Path, signed: Path) -> None:
+    run("codesign", "--force", "--sign", "-", signed)
+    run("ditto", "-c", "-k", folder, archive)
+    run("ditto", "-x", "-k", archive, extracted)
+    run("codesign", "--verify", "--strict", extracted / signed.relative_to(folder))
 
 
 def macos(folder: Path, extracted: Path) -> Path:
@@ -46,33 +65,25 @@ def macos(folder: Path, extracted: Path) -> Path:
         "NSLocalNetworkUsageDescription": "Find chess engines on your local network.",
     }
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    run(
-        "lipo",
-        "-create",
-        binary("aarch64-apple-darwin"),
-        binary("x86_64-apple-darwin"),
-        "-output",
-        executable,
-    )
-    run("lipo", executable, "-verify_arch", "arm64", "x86_64")
-    run("codesign", "--force", "--sign", "-", app)
-    archive = DIST / "FemtoChess-macOS-universal.zip"
-    run("ditto", "-c", "-k", folder, archive)
-    run("ditto", "-x", "-k", archive, extracted)
-    run("codesign", "--verify", "--strict", extracted / app.name)
+    universal("femtochess-sim", executable)
+    mac_archive(folder, extracted, DIST / "FemtoChess-macOS-universal.zip", app)
     return extracted / executable.relative_to(folder)
 
 
 def windows(folder: Path, extracted: Path) -> Path:
     exe = folder / "FemtoChess.exe"
     shutil.copyfile(binary("x86_64-pc-windows-msvc").with_suffix(".exe"), exe)
-    archive = DIST / "FemtoChess-Windows-x64.zip"
+    windows_archive(folder, extracted, DIST / "FemtoChess-Windows-x64.zip")
+    return extracted / exe.name
+
+
+def windows_archive(folder: Path, extracted: Path, archive: Path) -> None:
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
-        for path in folder.iterdir():
-            package.write(path, path.name)
+        for path in folder.rglob("*"):
+            if path.is_file():
+                package.write(path, path.relative_to(folder))
     with zipfile.ZipFile(archive) as package:
         package.extractall(extracted)
-    return extracted / exe.name
 
 
 def smoke_test(exe: Path, cwd: Path) -> None:

@@ -52,6 +52,7 @@ const LAYERS: [&[&str]; 8] = [
         "release-tool",
         "tools",
         "ui-model",
+        "vintage-uci",
         "web",
     ],
     &["ui", "voice-recorder"],

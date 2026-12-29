@@ -20,6 +20,33 @@ pub mod usb;
 pub use recovery::{CRASH_REPORT, Cause, Content, Recovery};
 pub use threads::{ThreadClass, Threads};
 
+/// Large allocations still to come on an engine worker, after its stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineLoad {
+    MaiaInt8,
+    QuantiseMaia,
+    Gaia(GaiaNetwork),
+}
+
+/// The network is shared by all searches for the lifetime of the process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GaiaNetwork {
+    Cold,
+    Resident,
+}
+
+/// Bytes free in the engine heap at the point a build was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shortage {
+    pub free: usize,
+    pub largest: usize,
+}
+
+/// Boards with a bounded heap check it on the worker, before reading weights.
+pub trait EngineMemory: Send + Sync {
+    fn admit(&self, load: EngineLoad) -> Result<(), Shortage>;
+}
+
 /// Error on the link to the chessboard.
 #[derive(Debug)]
 pub enum LinkError {

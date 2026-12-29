@@ -15,7 +15,7 @@ use femtochess_engines::polyglot::Entry;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::BuildError;
 use femtochess_engines::{Engine, Limits, SearchResult};
-use femtochess_platform::{Secrets, ThreadClass, Threads};
+use femtochess_platform::{EngineLoad, EngineMemory, Secrets, Shortage, ThreadClass, Threads};
 use femtochess_ui_model::Command;
 
 use crate::support::{Card, Cast, Device, Human, Plain, Policied, Seer, Setup, capabilities};
@@ -265,6 +265,82 @@ fn an_analysing_gaia_still_being_built_goes_before_gaia_the_opponent() {
         answered(&mut device);
         assert_eq!(device.cast.most(), 1);
     }
+}
+
+struct FullHeap;
+
+impl EngineMemory for FullHeap {
+    fn admit(&self, _: EngineLoad) -> Result<(), Shortage> {
+        Err(Shortage {
+            free: 3800 * 1024,
+            largest: 96 * 1024,
+        })
+    }
+}
+
+#[test]
+fn a_refused_load_never_starts_the_builder_and_the_game_continues() {
+    for opponent in [Opponent::HumanLike, Opponent::Strong] {
+        let card = Card::new(&format!("no-heap-{opponent:?}"));
+        let mut device = against(&card, opponent)
+            .engines(|cast| cast.makers(Human::maia, Plain::gaia).with_memory(FullHeap))
+            .play();
+        device.until_told(|device| device.opponent() == Provisional::NAME);
+        answered(&mut device);
+        assert!(device.cast.events().is_empty());
+    }
+}
+
+#[test]
+fn only_a_successful_build_makes_the_network_resident() {
+    use femtochess_engines::StopFlag;
+    use femtochess_platform::GaiaNetwork;
+    use std::sync::mpsc;
+
+    struct Probe(mpsc::Sender<EngineLoad>);
+    impl EngineMemory for Probe {
+        fn admit(&self, load: EngineLoad) -> Result<(), Shortage> {
+            self.0.send(load).expect("the observer is listening");
+            Ok(())
+        }
+    }
+
+    let (send, receive) = mpsc::channel();
+    let makers = Makers {
+        gaia: Arc::new(|path| {
+            Box::new(move |_| {
+                if path.ends_with("broken") {
+                    Err(BuildError::engine("incomplete test network"))
+                } else {
+                    Ok(Box::new(Plain::gaia()))
+                }
+            })
+        }),
+        ..Makers::default()
+    }
+    .with_memory(Probe(send));
+    let cancelled = StopFlag::new();
+    cancelled.stop();
+    assert!(matches!(
+        (makers.gaia)("good".into())(&cancelled),
+        Err(BuildError::GivenUp)
+    ));
+    let stop = StopFlag::new();
+    assert!(matches!(
+        (makers.gaia)("broken".into())(&stop),
+        Err(BuildError::Engine(_))
+    ));
+    for _ in 0..2 {
+        assert!((makers.gaia)("good".into())(&stop).is_ok());
+    }
+    assert_eq!(
+        receive.try_iter().collect::<Vec<_>>(),
+        [
+            EngineLoad::Gaia(GaiaNetwork::Cold),
+            EngineLoad::Gaia(GaiaNetwork::Cold),
+            EngineLoad::Gaia(GaiaNetwork::Resident),
+        ]
+    );
 }
 
 /// Maia whose weights cannot be read.

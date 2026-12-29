@@ -108,6 +108,22 @@ const DMA_LOW: usize = 16 * 1024;
 #[derive(Debug)]
 pub(crate) struct AppThreads;
 
+pub(crate) const HASH_MIB: usize = if cfg!(packed_assets) {
+    2
+} else {
+    femtochess_gaia::HASH_MB
+};
+
+impl femtochess_platform::EngineMemory for AppThreads {
+    fn admit(
+        &self,
+        load: femtochess_platform::EngineLoad,
+    ) -> Result<(), femtochess_platform::Shortage> {
+        let ram = heap::Memory::Psram;
+        femtochess_board_logic::heap::admit_engine(load, HASH_MIB, ram.free(), ram.largest())
+    }
+}
+
 impl Threads for AppThreads {
     fn spawn(
         &self,

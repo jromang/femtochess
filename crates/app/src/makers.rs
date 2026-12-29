@@ -2,18 +2,21 @@
 
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use femtochess_engines::worker::{BuildError, Make};
 use femtochess_engines::{Engine, StopFlag};
 use femtochess_gaia::{Gaia, GaiaError};
 use femtochess_maia3::{Int8, LoadError, Maia3, Model};
+use femtochess_platform::{EngineLoad, EngineMemory, GaiaNetwork, Shortage};
 use log::{info, warn};
 
 /// Why the card's files gave no Maia or no Gaia.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum EngineBuildError {
+    #[error("insufficient memory for {load:?}: {space:?}")]
+    Memory { load: EngineLoad, space: Shortage },
     #[error("{}: {source}", path.display())]
     Maia { path: PathBuf, source: LoadError },
     #[error(transparent)]
@@ -53,6 +56,64 @@ pub struct Makers {
     pub gaia: MakeGaia,
     /// Whether a file is a network Gaia can load.
     pub is_network: Arc<dyn Fn(&Path) -> bool + Send + Sync>,
+}
+
+/// The two workers must not both count the same free space. Only the workers
+/// take this lock, from the heap measurement through construction.
+struct Admission<M> {
+    heap: M,
+    gaia: Mutex<GaiaNetwork>,
+}
+
+impl<M: EngineMemory + 'static> Admission<M> {
+    fn guard(self: &Arc<Self>, request: EngineLoad, build: Make) -> Make {
+        let admission = self.clone();
+        Box::new(move |stop| {
+            let mut gaia = admission.gaia.lock().map_err(|_| BuildError::Ended)?;
+            if stop.is_stopped() {
+                return Err(BuildError::GivenUp);
+            }
+            let load = match request {
+                EngineLoad::Gaia(_) => EngineLoad::Gaia(*gaia),
+                maia => maia,
+            };
+            admission
+                .heap
+                .admit(load)
+                .map_err(|space| BuildError::engine(EngineBuildError::Memory { load, space }))?;
+            let engine = build(stop)?;
+            if matches!(load, EngineLoad::Gaia(_)) {
+                *gaia = GaiaNetwork::Resident;
+            }
+            Ok(engine)
+        })
+    }
+}
+
+impl Makers {
+    /// Guard both opponent and tutor builds on a board that runs Maia in int8.
+    #[must_use]
+    pub fn with_memory(self, heap: impl EngineMemory + 'static) -> Self {
+        let gate = Arc::new(Admission {
+            heap,
+            gaia: Mutex::new(GaiaNetwork::Cold),
+        });
+        let other = gate.clone();
+        Self {
+            maia: Arc::new(move |weights, elo, seed| {
+                let load = if weights.quantize {
+                    EngineLoad::QuantiseMaia
+                } else {
+                    EngineLoad::MaiaInt8
+                };
+                gate.guard(load, (self.maia)(weights, elo, seed))
+            }),
+            gaia: Arc::new(move |path| {
+                other.guard(EngineLoad::Gaia(GaiaNetwork::Cold), (self.gaia)(path))
+            }),
+            is_network: self.is_network,
+        }
+    }
 }
 
 impl std::fmt::Debug for Makers {

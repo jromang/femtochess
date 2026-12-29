@@ -33,6 +33,10 @@ the same touchscreen interface with a mouse, play offline or plug in a compatibl
 chessboard. To open a CoreP4X on the same network, enable Web on the device and
 choose **Open my FemtoChess**. [Getting started](docs/book/user/simulator.md)
 
+To play vintage computers in a UCI chess GUI, see the
+[standalone vintage engine](crates/vintage-uci/README.md). MicroChess and Turochamp
+are built in. Four more machines work with your own verified ROMs.
+
 <p align="center">
   <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Games, Online and Settings">
   <img src="docs/screenshots/reply.png" width="31%" alt="Maia replies to e4 with d5 and shows which pawn to move">

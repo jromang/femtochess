@@ -65,6 +65,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 3 | `voice-commands` | What the player says: the network, the phrases possible in a position, the answer |
 | 4 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 4 | `release-tool` | Makes, signs and checks a release |
+| 4 | `vintage-uci` | Standalone desktop UCI host for vintage machines |
 | 4 | `tools` | Tools on the PC for the card's files (weights, opening tree, puzzles, ROMs) and an e-board (by hand, in the emulator) |
 | 5 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
 | 6 | `app` | The application |

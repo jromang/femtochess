@@ -2472,6 +2472,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-vintage"
+version = "0.3.1"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-core",
+ "femtochess-engines",
+ "femtochess-platform",
+ "femtochess-remote",
+ "femtochess-retro",
+ "femtochess-storage",
+ "shakmaty",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-voice-commands"
 version = "0.3.1"
 dependencies = [

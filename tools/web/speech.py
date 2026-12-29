@@ -1,6 +1,7 @@
 """Mobile speaker controls with an instrumented local voice and the real move stream."""
 
 from pathlib import Path
+from typing import IO
 
 from playwright.sync_api import APIResponse, Browser, Page, Response, expect, sync_playwright
 from web_fixture import fixture
@@ -88,6 +89,48 @@ def voice_access(page: Page, voices: Path) -> None:
     assert get("../").status == 400
 
 
+def reconnect(page: Page, board: IO[str]) -> None:
+    """Keep the SD voice, skip the moves made offline and speak the next move once."""
+    starts = page.evaluate("starts")
+
+    def follow(ply: int) -> None:
+        board.write("fen " + page.evaluate("device.state.expected") + "\n")
+        board.flush()
+        page.wait_for_function("ply => device.state.ply === ply", arg=ply)
+
+    def renewed(response: Response) -> bool:
+        if not response.ok or "takeSpeech" not in (response.request.post_data or ""):
+            return False
+        return response.request.post_data_json["game"]["ply"] >= 3
+
+    with page.expect_response(renewed):
+        page.evaluate("stream.close()")
+        page.wait_for_function(
+            "() => !document.querySelector('#status').classList.contains('live')"
+        )
+        board.write("g1f3\n")
+        board.flush()
+        page.wait_for_function("""() => document.querySelector('#status').classList.contains('live')
+            && device.state.ply === 3 && device.state.phase === 'move'""")
+        assert page.evaluate("starts") == starts
+        follow(4)
+    assert page.evaluate("starts") == starts
+    board.write("b1c3\n")
+    board.flush()
+    page.wait_for_function(
+        """n => device.state.ply === 5 && device.state.phase === 'move'
+        && starts.length > n""",
+        arg=len(starts),
+    )
+    resumed = page.evaluate("starts")
+    follow(6)
+    assert page.evaluate("starts") == resumed
+    page.get_by_role("button", name=page.evaluate("t('settings')"), exact=True).first.tap()
+    expect(
+        page.get_by_role("checkbox", name=page.evaluate("t('speech-enable')"), exact=True)
+    ).to_be_checked()
+
+
 def card_voice(browser: Browser) -> None:
     with fixture("speech") as (address, board, voices):
         page = browser.new_page(
@@ -95,6 +138,12 @@ def card_voice(browser: Browser) -> None:
         )
         try:
             page.add_init_script("""
+              window.WebSocket = class extends WebSocket {
+                constructor(...args) {
+                  super(...args);
+                  window.stream = this;
+                }
+              };
               window.starts = [];
               const start = AudioBufferSourceNode.prototype.start;
               AudioBufferSourceNode.prototype.start = function(...args) {
@@ -138,6 +187,7 @@ def card_voice(browser: Browser) -> None:
             board.flush()
             page.wait_for_function("() => device.state.ply === 2")
             assert page.evaluate("starts") == started
+            reconnect(page, board)
             assert len(downloads) == 2
             with page.expect_response(
                 lambda r: "returnSpeech" in (r.request.post_data or "")

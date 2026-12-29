@@ -1,6 +1,6 @@
 import { command } from "./api.js";
 import { button, checkbox, node, notice, wrap } from "./dom.js";
-import { Refusal } from "./errors.js";
+import { Denied, Refusal } from "./errors.js";
 import { locale, t } from "./locale.js";
 import { store } from "./store.js";
 import { Voice } from "./voice.js";
@@ -25,8 +25,8 @@ let sample;
 /** Each sample needs its own identity in case the listener cancels and retries.
  * @type {"board" | symbol | "phone"} */
 let output = "board";
-/** @type {number | undefined} */
-let renewAt;
+/** @type {{ at: number } | { retryGame: number } | undefined} */
+let renewal;
 let sending = false;
 
 function refresh() {
@@ -42,7 +42,7 @@ function refresh() {
 function release() {
   const taken = output === "phone";
   output = "board";
-  renewAt = undefined;
+  renewal = undefined;
   refresh();
   // When the link is already gone the board falls back on its own timer.
   if (taken && !sending && store.state) {
@@ -53,20 +53,32 @@ function release() {
 /** Renew only on fresh positions. A suspended tab cannot silence the board indefinitely.
  * @param {State} state */
 async function renew(state) {
-  if (output !== "phone" || sending || (renewAt !== undefined && performance.now() < renewAt))
-    return;
+  if (output !== "phone" || sending) return;
+  if (renewal && "at" in renewal && performance.now() < renewal.at) return;
   if (document.hidden || state.guest || state.online || state.invited !== undefined)
     return release();
-  sending = true;
   const { id, ply, fen } = state;
+  if (renewal && "retryGame" in renewal && renewal.retryGame !== id) return release();
+  sending = true;
   try {
     await command("takeSpeech", { id, ply, fen });
-    renewAt = performance.now() + 2000;
-    if (output !== "phone") await command("returnSpeech", { id, ply, fen });
+    if (output === "phone") renewal = { at: performance.now() + 2000 };
+    else await command("returnSpeech", { id, ply, fen });
   } catch (error) {
+    // A move can overtake a renewal. Retry once on the next live position of this game.
+    if (
+      error instanceof Denied &&
+      error.code === "staleGame" &&
+      renewal &&
+      "at" in renewal &&
+      output === "phone"
+    ) {
+      renewal = { retryGame: id };
+      return;
+    }
     console.warn(error);
-    output = "board";
-    refresh();
+    if (output !== "phone") return;
+    release();
     notice(t("speech-handover-failed"));
   } finally {
     sending = false;

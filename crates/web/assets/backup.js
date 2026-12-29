@@ -15,7 +15,13 @@ import { maxFile, noteId, tags } from "./pgn.js";
 
 const utf8 = new TextEncoder();
 const manifest = "femtochess.json";
-const limit = { maxBytes: 64 * 1024 * 1024, maxFiles: 2565 };
+export const records = ["settings.toml", "rating.toml", "puzzles.toml", "repertoires.toml"];
+const maxSets = 1024;
+const maxPgns = 2048;
+const limit = {
+  maxBytes: 64 * 1024 * 1024,
+  maxFiles: maxPgns + maxSets + records.length + 1, // Include the manifest.
+};
 /** @type {Folder[]} */
 export const collections = ["games", "repertoires"];
 /** @type {(folder: string) => folder is Folder} */
@@ -55,7 +61,21 @@ const profileKeys = [
   "tutor",
 ];
 
-export const records = ["settings.toml", "rating.toml", "puzzles.toml", "repertoires.toml"];
+/** Check the inventory before asking the board to read any files.
+ * @param {string[]} paths
+ */
+function withinLimits(paths) {
+  if (paths.length >= limit.maxFiles) return false;
+  let sets = 0;
+  let pgns = 0;
+  for (const path of paths) {
+    const folder = path.split("/", 1)[0];
+    if (folder === "roms" && ++sets > maxSets) return false;
+    if (isCollection(folder) && ++pgns > maxPgns) return false;
+  }
+  return true;
+}
+
 /** @param {string} name */
 export function romName(name) {
   valid(/^[a-z0-9_]+\.rom$/.test(name));
@@ -143,11 +163,9 @@ function checkMetadata(meta) {
   meta.profiles = profilesForTransfer(meta.profiles);
   /** @type {Set<string>} */
   const keys = new Set();
-  let sets = 0;
+  valid(withinLimits(Object.keys(meta.files)));
   for (const [path, file] of Object.entries(meta.files)) {
     const { folder, name } = checkPath(path, meta.version);
-    if (folder === "roms") valid(++sets <= 512);
-    if (isCollection(folder)) valid(keys.size < 2048);
     valid(object(file) && typeof file.sha256 === "string");
     if (isCollection(folder)) keys.add(noteId(folder, name, ""));
   }
@@ -187,7 +205,7 @@ const maxSize = (/** @type {Kind} */ folder) =>
  * @param {Read} read
  */
 export async function createBackup({ zip }, paths, local, read) {
-  fits(paths.length < limit.maxFiles);
+  fits(withinLimits(paths));
   const version = paths.every((path) => isCollection(path.split("/")[0])) ? 1 : 2;
   /** @type {Entry[]} */
   const entries = [];

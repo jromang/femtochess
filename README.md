@@ -78,9 +78,8 @@ So here is PicoChess's little brother. After *pico* comes *femto*.
 ## What it does
 
 - **[Opponents](docs/book/user/opponents.md)**: Maia-3, human-like, from 600 to 2600 Elo; Gaia at
-  full strength and **503 [vintage chess computers](docs/book/user/vintage.md)**, counting different
-  program versions. Two are built in. The other 501 need your own ROMs, which FemtoChess does not
-  distribute.
+  full strength and **550 [vintage opponents](docs/book/user/vintage.md)**, counting different
+  program versions. Turochamp and MicroChess are built in. For the others you supply your own ROMs.
 - **[At the board](docs/book/user/at-the-board.md)**: clocks, takebacks, spoken moves and an interface
   in six languages, games that resume after a power cut.
 - **[Study](docs/book/user/study.md)**: a tutor, analysis, 400,000 puzzles, your opening repertoire,

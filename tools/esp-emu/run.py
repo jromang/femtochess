@@ -5,7 +5,7 @@
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
                        [--scenario tutor|game|short|crash|ethernet|update|release] [--release DIR]
-                       [--no-int8]
+                       [--no-int8] [--chessnut]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
@@ -43,7 +43,9 @@ the board as they are announced:
   with the two kings in the centre).
 - `short`: Play then Start, one move on the e-board, the screen that shows it, the engine's answer;
   on a card with the preferences alone (nothing is downloaded: the provisional engine plays). With
-  `--no-radio`, what CI runs: a minute or two after the builds.
+  `--no-radio`, what CI runs: a minute or two after the builds. With `--chessnut`, a minimal
+  USB HID device replays the Air's initial position and e4 from a capture. The checks include
+  the real-time command and a non-empty LED command after e4. The HID descriptor is synthetic.
 - `crash` (#278): three boards switched on, without the radio, each with a card that makes the `emu`
   firmware fail (`src/fault.rs`): the interface's thread panics once; the card's content
   crashes each start that reads it; the interface's thread stops once. Each is left alone until a

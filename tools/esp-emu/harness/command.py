@@ -53,6 +53,11 @@ def options(notes: str | None) -> argparse.ArgumentParser:
     ap.add_argument("--esp-emu", default=os.environ.get("ESP_EMU") or shutil.which("esp-emu"))
     ap.add_argument("--emu-tools", help="the esp-emulator repository's tools/ (default: cloned)")
     ap.add_argument("--no-radio", action="store_true", help="the P4 alone, without the C6 module")
+    ap.add_argument(
+        "--chessnut",
+        action="store_true",
+        help="play the short scenario with a Chessnut Air USB HID board",
+    )
     vintage = ap.add_mutually_exclusive_group()
     vintage.add_argument(
         "--vintage68k",
@@ -91,6 +96,8 @@ def arguments(notes: str | None) -> argparse.Namespace:
     """The options given, and whether they go together."""
     ap = options(notes)
     args = ap.parse_args()
+    if args.chessnut and args.scenario != "short":
+        ap.error("--chessnut needs --scenario short")
     if args.na3 and not args.vintage68k:
         ap.error("--na3 needs --vintage")
     if args.vintage68k and (args.scenario != "game" or not args.vintage68k.is_file()):

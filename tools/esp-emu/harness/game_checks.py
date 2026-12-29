@@ -28,6 +28,7 @@ class Played:
     # The vintage machine's set, and whether it was played with 1. Na3.
     vintage: str | None = None
     na3: bool = False
+    chessnut: bool = False
 
     @classmethod
     def of(cls, args: argparse.Namespace) -> "Played":
@@ -40,14 +41,47 @@ class Played:
             genius=args.genius is not None,
             vintage=args.vintage68k.stem if args.vintage68k else None,
             na3=args.na3,
+            chessnut=args.chessnut,
         )
 
 
 # A native CDC-ACM board as seen on the USB-A port, independent of the firmware lookup.
 USB_ID = "04d8:000a"
+AIR_ID = "2d80:8003"
 
 
-def start_checks(log: Log) -> list[Check]:
+def board_checks(log: Log, chessnut: bool) -> list[Check]:
+    if chessnut:
+        return [
+            log.says("USB enumeration", rf"attached: address \d+, full speed, {AIR_ID}"),
+            log.says("Air opened", f"Chessnut board opened: {AIR_ID}"),
+            log.says("HID descriptor", r"HID output reports: \[21, 0a, 29\]"),
+            log.says("the e-board on USB", r'board: connected, "Chessnut board"'),
+        ]
+    return [
+        log.says("USB enumeration", rf"attached: address \d+, full speed, {USB_ID}"),
+        log.says(
+            "CDC-ACM serial port",
+            rf"e-board: [^\n]*opened: {USB_ID}[^\n]*CDC-ACM: line 9600 8N1 done, "
+            r"DTR on, RTS on done, read back 9600 8N1",
+        ),
+        log.says("the e-board on USB", r'board: connected, "FemtoChess emulated board"'),
+    ]
+
+
+def air_checks(device: Log) -> list[Check]:
+    move = device.index("position e4")
+    lights = (
+        device.found(r"output 020a 0a08(?!0{16})[0-9a-f]{16}\b", move) if move is not None else None
+    )
+    return [
+        device.says("real-time mode", r"output 0221 210100\b"),
+        device.says("initial position", "position start"),
+        seen("LEDs after the player's move", lights),
+    ]
+
+
+def start_checks(log: Log, chessnut: bool = False) -> list[Check]:
     """The firmware up, its e-board and its touch panel."""
     # A tap's interrupt may come after the tick that read the panel first: the line that it
     # works, if it ever does.
@@ -61,13 +95,7 @@ def start_checks(log: Log) -> list[Check]:
         log.says("application started", r"the application started in [^\n]*"),
         log.says("PIE kernels installed", r"Maia's int8 kernels on the PIE installed[^\n]*"),
         log.says("Gaia's PIE kernels installed", r"Gaia's P4-B kernels on the PIE installed[^\n]*"),
-        log.says("USB enumeration", rf"attached: address \d+, full speed, {USB_ID}"),
-        log.says(
-            "CDC-ACM serial port",
-            rf"e-board: [^\n]*opened: {USB_ID}[^\n]*CDC-ACM: line 9600 8N1 done, "
-            r"DTR on, RTS on done, read back 9600 8N1",
-        ),
-        log.says("the e-board on USB", r'board: connected, "FemtoChess emulated board"'),
+        *board_checks(log, chessnut),
         log.never("USB transfers", r"e-board: [^\n]*a USB transfer failed[^\n]*"),
         seen("touch", touch),
     ]
@@ -235,7 +263,9 @@ def checks(out: pathlib.Path, played: Played, user: Player, dump: str | None) ->
     """The run's checks, from what it left in `out`."""
     log = Log((out / "p4.log").read_text(errors="replace"))
     short = played.scenario == "short"
-    found = [*bring_up(log, played.radio), user.finished(), *start_checks(log)]
+    found = [*bring_up(log, played.radio), user.finished(), *start_checks(log, played.chessnut)]
+    if played.chessnut:
+        found += air_checks(Log((out / "eboard.log").read_text(errors="replace")))
     if played.pie_check:
         found += pie_checks(log, played)
     if short:

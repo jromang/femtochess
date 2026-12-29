@@ -21,7 +21,7 @@ from harness.emulators import (
 )
 from harness.firmware_checks import CRASH
 from harness.game import Game, ShortGame
-from harness.game_checks import USB_ID, Played, checks
+from harness.game_checks import AIR_ID, USB_ID, Played, checks
 from harness.processes import Process, free_port, say
 from harness.tutor import TutorGame
 from harness.user import Player
@@ -146,13 +146,23 @@ def play(args: argparse.Namespace, out: pathlib.Path) -> bool:
         options += ["--control-tcp", f"127.0.0.1:{ports['control']}"]
         vid, pid = USB_ID.split(":")
         device = f"cdc-acm:tcp:127.0.0.1:{ports['eboard']},port=0,vid=0x{vid},pid=0x{pid}"
-        options += ["--usb-device", device]
+        if not args.chessnut:
+            options += ["--usb-device", device]
         p4 = start_p4(args, out, lines, options)
         procs.append(p4)
         # The virtual serial port drops writes until a client connects. The e-board
         # retries while the emulator starts, so connect before waiting for the screen.
         eboard_command = [str(ROOT / "target/debug/femtochess-eboard")]
         eboard_command.append(f"127.0.0.1:{ports['eboard']}")
+        if args.chessnut:
+            eboard_command = [
+                sys.executable,
+                "-I",
+                str(HERE / "chessnut.py"),
+                str(tools),
+                str(ports["frames"]),
+                AIR_ID,
+            ]
         eboard = Process("eboard", eboard_command, out, stdin=True)
         procs.append(eboard)
         user = player(args, p4, eboard, ports["control"])

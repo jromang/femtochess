@@ -29,13 +29,13 @@ fn only_a_fitted_base_has_a_settings_page() {
     let View::Settings(page) = device.view() else {
         panic!("battery page")
     };
-    assert_eq!(page.rows.len(), 4);
+    assert_eq!(page.rows.len(), 6);
     assert!(!device.ui().update_power_available());
     device.set_battery(Battery::Unavailable);
     let View::Settings(page) = device.view() else {
         panic!("battery page")
     };
-    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.rows.len(), 3);
     device.pass(Duration::from_secs(31));
     assert_eq!(device.power_due(), None);
 }
@@ -62,8 +62,8 @@ fn an_open_page_uses_one_sample_for_voltage_current_and_signed_power() {
         let View::Settings(page) = device.view() else {
             panic!("battery page")
         };
-        let [_, voltage, current, watts] = page.rows.as_slice() else {
-            panic!("a connected battery should have four rows")
+        let [_, voltage, current, watts, ..] = page.rows.as_slice() else {
+            panic!("a connected battery should have four readings")
         };
         assert_eq!(voltage.value, formatted("battery-mv", millivolts.into()));
         assert_eq!(current.value, formatted("battery-ma", milliamps.into()));
@@ -120,4 +120,60 @@ fn dimming_follows_input_and_external_power() {
     device.pass(Duration::from_secs(60));
     device.set_battery(battery(Supply::External));
     assert_eq!(device.brightness(), 100);
+}
+
+#[test]
+fn idle_shutdown_counts_only_time_on_battery_and_resets_on_input() {
+    let card = Card::new("battery-idle");
+    let mut device = Setup::on(&card).start();
+    let on_battery = battery(Supply::Battery(Level::Medium));
+    device.set_battery(on_battery);
+    device.pass(Duration::from_secs(3601));
+    assert_eq!(device.power_due(), None);
+    device.set_battery(battery(Supply::External));
+    device.command(Command::Wake);
+    device.command(Command::OpenSettings);
+    device.command(Command::OpenBattery);
+    device.command(Command::NextBatteryIdle);
+    assert_eq!(card.preferences().battery_idle, Some(15));
+    device.pass(Duration::from_secs(901));
+    assert_eq!(device.power_due(), None);
+    device.set_battery(on_battery);
+    assert_eq!(device.power_due(), None);
+    device.pass(Duration::from_secs(300));
+    device.command(Command::Wake);
+    device.pass(Duration::from_secs(899));
+    assert_eq!(device.power_due(), None);
+    device.pass(Duration::from_secs(1));
+    assert_eq!(device.power_due(), Some(Power::Off));
+    device.set_battery(battery(Supply::External));
+    assert_eq!(device.power_due(), None);
+}
+
+#[test]
+fn an_active_game_keeps_power_and_can_suppress_the_charging_pulse() {
+    use femtochess_core::clock::{Cadence, TimeControl};
+    use femtochess_core::preferences::Preferences;
+    use femtochess_platform::battery::ChargeLight;
+    let card = Card::new("battery-light");
+    // The opponent must still have time left when the idle delay expires.
+    card.prefer(&Preferences {
+        cadence: Cadence::Game(TimeControl::fischer(30, 0)),
+        ..Preferences::default()
+    });
+    let mut device = Setup::on(&card).play();
+    device.set_battery(battery(Supply::Charging));
+    device.command(Command::ToggleGameLight);
+    device.command(Command::NextBatteryIdle);
+    assert!(card.preferences().steady_led_in_game);
+    assert_eq!(device.charge_light(), ChargeLight::Pulse);
+    device.play("e2e4");
+    device.tick();
+    assert_eq!(device.charge_light(), ChargeLight::Steady);
+    device.set_battery(battery(Supply::Battery(Level::Medium)));
+    device.pass(Duration::from_secs(901));
+    assert!(device.ui().game_in_progress(device.session()));
+    assert_eq!(device.power_due(), None);
+    device.command(Command::ToggleGameLight);
+    assert_eq!(device.charge_light(), ChargeLight::Pulse);
 }

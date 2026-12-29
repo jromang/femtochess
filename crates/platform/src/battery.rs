@@ -55,7 +55,13 @@ impl Battery {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChargeLight {
+    Steady,
+    Pulse,
+}
+
 /// A host's supply monitor. The interface only polls the latest sample.
 pub trait BatteryMonitor {
-    fn latest(&mut self) -> Battery;
+    fn latest(&mut self, light: ChargeLight) -> Battery;
 }

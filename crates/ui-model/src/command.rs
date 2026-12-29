@@ -364,6 +364,8 @@ commands! {
         NextTimeFormat,
         NextClockAtRest,
         NextScreenOff,
+        NextBatteryIdle,
+        ToggleGameLight,
         ToggleTimeInBar,
     }
 

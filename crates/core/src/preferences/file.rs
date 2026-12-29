@@ -241,6 +241,9 @@ struct Device {
     clock_at_rest: Option<u8>,
     #[serde(with = "or_never")]
     screen_off: Option<u8>,
+    #[serde(with = "battery_idle")]
+    battery_idle: Option<u8>,
+    steady_led_in_game: bool,
     time_in_bar: bool,
     #[serde(
         serialize_with = "by_name::serialize",
@@ -351,6 +354,9 @@ or_word!(or_no, "no", i32, |over| (-FARTHEST..=FARTHEST)
 or_word!(or_auto, "auto", u32, |elo| (ELO_MIN..=ELO_MAX)
     .contains(elo));
 or_word!(or_never, "never", u8, |minutes| (1..=60).contains(minutes));
+or_word!(battery_idle, "never", u8, |minutes| {
+    super::super::BATTERY_IDLE_MINUTES.contains(minutes)
+});
 
 impl Record for File {}
 
@@ -437,6 +443,8 @@ impl From<&Preferences> for File {
                 time_zone: prefs.time_zone.clone(),
                 clock_at_rest: prefs.clock_at_rest,
                 screen_off: prefs.screen_off,
+                battery_idle: prefs.battery_idle,
+                steady_led_in_game: prefs.steady_led_in_game,
                 time_in_bar: prefs.time_in_bar,
                 time_format: prefs.time_format,
             },
@@ -498,6 +506,8 @@ impl From<File> for Preferences {
             time_zone: device.time_zone,
             clock_at_rest: device.clock_at_rest,
             screen_off: device.screen_off,
+            battery_idle: device.battery_idle,
+            steady_led_in_game: device.steady_led_in_game,
             time_in_bar: device.time_in_bar,
             time_format: device.time_format,
         }
@@ -505,7 +515,13 @@ impl From<File> for Preferences {
 }
 
 /// The file as the player reads it, each key with what it takes and without its value.
-fn layout(theme: super::WebTheme) -> String {
+fn layout(prefs: &Preferences) -> String {
+    let battery = if prefs.battery_idle.is_some() || prefs.steady_led_in_game {
+        "battery_idle =  # minutes idle on battery before shutdown, or \"never\"\n\
+         steady_led_in_game =  # keep the charging light steady during play\n"
+    } else {
+        ""
+    };
     let mut layout = format!(
         "\
 # FemtoChess settings. A wrong value falls back to its default.
@@ -547,7 +563,7 @@ ai_level =  # the Lichess AI, 1 to 8
 time_zone =  # Europe/Paris, America/New_York…: the time shown and the games' dates
 clock_at_rest =  # minutes without a touch or a move, out of a game, before the clock shows; \"never\"
 screen_off =  # minutes idle before the screen turns off (1 to 60), or \"never\"
-time_in_bar =  # the time and the date in the top bar
+{battery}time_in_bar =  # the time and the date in the top bar
 time_format =  # auto (as the language) | 24 | 12
 
 [ui]
@@ -555,7 +571,7 @@ language =  # en | fr | de | nl | es | it
 "
     );
     // Keep the default settings file byte-compatible with released firmware.
-    if theme != super::WebTheme::default() {
+    if prefs.web_theme != super::WebTheme::default() {
         layout.push_str("web_theme =  # palette for connected browsers\n");
     }
     layout
@@ -581,7 +597,7 @@ impl Preferences {
         let values = File::from(self).to_table();
         let mut text = String::new();
         let mut section = None;
-        for line in layout(self.web_theme).lines() {
+        for line in layout(self).lines() {
             if let Some((name, _)) = line.strip_prefix('[').and_then(|l| l.split_once(']')) {
                 section = values.get(name);
             }

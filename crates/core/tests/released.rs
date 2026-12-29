@@ -90,6 +90,8 @@ fn chosen() -> Preferences {
         time_zone: "America/Santiago".into(),
         clock_at_rest: None,
         screen_off: Some(30),
+        battery_idle: None,
+        steady_led_in_game: false,
         time_in_bar: false,
         time_format: TimeFormat::H12,
     }

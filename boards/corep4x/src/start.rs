@@ -769,7 +769,8 @@ impl Program for Running<'_> {
     fn turn(&mut self) -> Option<Power> {
         let mut app = self.app.borrow_mut();
         if let Some(battery) = &mut self.battery {
-            app.set_battery(battery.latest());
+            let reading = battery.latest(app.charge_light());
+            app.set_battery(reading);
         }
         app.tick();
         if let Some(network) = &mut self.network_clock {

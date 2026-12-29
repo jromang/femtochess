@@ -325,7 +325,7 @@ impl Ui {
                 self.at_its_level(session, Applied::default())
             }
             HostEvent::Tick => return self.tick(session, now),
-            HostEvent::Battery(battery) => self.on_battery(battery),
+            HostEvent::Battery(battery) => self.on_battery(battery, now),
             HostEvent::Activity => {
                 self.activity(now);
                 Applied::default()

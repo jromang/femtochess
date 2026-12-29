@@ -114,6 +114,13 @@ pointer write. Two consecutive `0x5449` values mean the second read
 still points at the manufacturer ID. The worker reads the bus and shunt
 voltages directly, so it leaves the calibration register untouched.
 
+After identification the worker reads the M5PM1
+[`BATT_LVP` register](https://docs.m5stack.com/en/protocol/S021/I2C)
+under the power driver's lock. It raises a lower setting to `0x80` (about
+3.0 V), verifies the write and preserves a higher setting. This leaves
+room for the software countdown at 3.25 V under a slowly falling load.
+A sudden voltage drop can still cut power before the countdown ends.
+
 ## The bring-up, compared with the factory firmware's
 
 | Step | The factory firmware | FemtoChess |

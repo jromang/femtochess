@@ -101,6 +101,8 @@ fn round_trips() {
         time_zone: "America/Santiago".into(),
         clock_at_rest: None,
         screen_off: Some(30),
+        battery_idle: Some(15),
+        steady_led_in_game: true,
         time_in_bar: false,
         time_format: TimeFormat::H12,
         web_theme: super::super::WebTheme::Slate,
@@ -221,6 +223,21 @@ fn reads_the_time_settings() {
     assert_eq!(prefs, Preferences::default());
     let (prefs, _) = Preferences::from_toml("[device]\nclock_at_rest = 10\n");
     assert_eq!(prefs.clock_at_rest, Some(10));
+}
+
+#[test]
+fn idle_shutdown_is_opt_in_and_only_accepts_the_offered_delays() {
+    let mut prefs = Preferences::default();
+    assert_eq!(prefs.battery_idle, None);
+    for delay in [Some(15), Some(30), Some(60), None] {
+        prefs.next_battery_idle();
+        let (saved, problems) = Preferences::from_toml(&prefs.to_toml());
+        assert!(problems.is_empty());
+        assert_eq!(saved.battery_idle, delay);
+    }
+    let (saved, problems) = Preferences::from_toml("[device]\nbattery_idle = 1");
+    assert_eq!(saved.battery_idle, None);
+    assert_eq!(problems.len(), 1);
 }
 
 #[test]

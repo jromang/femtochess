@@ -85,6 +85,17 @@ impl Ui {
                 prefs.next_screen_off();
                 true
             }
+            PreferenceCommand::NextBatteryIdle | PreferenceCommand::ToggleGameLight => {
+                if self.battery == femtochess_platform::battery::Battery::Absent {
+                    return;
+                }
+                if matches!(command, PreferenceCommand::NextBatteryIdle) {
+                    prefs.next_battery_idle();
+                } else {
+                    prefs.steady_led_in_game = !prefs.steady_led_in_game;
+                }
+                true
+            }
             PreferenceCommand::ToggleTimeInBar => {
                 prefs.time_in_bar = !prefs.time_in_bar;
                 true

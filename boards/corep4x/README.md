@@ -84,7 +84,7 @@ or `cargo run --release`. For everyone else, `tools/installer/` flashes it from 
 |---|---|
 | The firmware's lints | `cargo xtask firmware`, from the repository root |
 | The compressed resources' codec | `python3 -B -m unittest test_pack` |
-| INA226 register reads | `c++ -std=c++17 -Wall -Wextra -Werror tests/battery.cpp -o target/test-battery && target/test-battery` |
+| INA226 register reads and M5PM1 cut-off | `c++ -std=c++17 -Wall -Wextra -Werror tests/battery.cpp -o target/test-battery && target/test-battery` |
 | The production packer with the Rust decoder | From the root, `cargo test -p femtochess-board-logic --test assets -- --ignored` |
 | The touch panel's faults | `cc -std=c11 tests/touch.c -o /tmp/test-touch && /tmp/test-touch` |
 | The cache monitor's handler, in QEMU | `python3 tests/cache/run.py target` |

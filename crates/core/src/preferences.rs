@@ -275,6 +275,7 @@ impl TimeFormat {
 
 /// The clock at rest's delays the settings' row offers, in minutes; then never.
 pub const CLOCK_AT_REST: [u8; 3] = [1, 2, 5];
+const BATTERY_IDLE_MINUTES: [u8; 3] = [15, 30, 60];
 
 /// The player's choices.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -339,6 +340,9 @@ pub struct Preferences {
     pub clock_at_rest: Option<u8>,
     /// Minutes of inactivity before turning off the backlight, or none to leave it on.
     pub screen_off: Option<u8>,
+    /// Minutes idle on battery before shutdown. None keeps the idle clock running.
+    pub battery_idle: Option<u8>,
+    pub steady_led_in_game: bool,
     /// The time and the date in the top bar.
     pub time_in_bar: bool,
     pub time_format: TimeFormat,
@@ -458,6 +462,8 @@ impl Default for Preferences {
             time_zone: crate::zones::DEFAULT.to_string(),
             clock_at_rest: Some(2),
             screen_off: Some(10),
+            battery_idle: None,
+            steady_led_in_game: false,
             time_in_bar: true,
             time_format: TimeFormat::Auto,
         }
@@ -490,6 +496,12 @@ impl Preferences {
     pub fn next_screen_off(&mut self) {
         let current = self.screen_off.unwrap_or_default();
         self.screen_off = [1, 2, 5, 10, 15, 30, 60].into_iter().find(|&m| m > current);
+    }
+
+    pub fn next_battery_idle(&mut self) {
+        self.battery_idle = BATTERY_IDLE_MINUTES
+            .into_iter()
+            .find(|&delay| self.battery_idle.is_none_or(|current| delay > current));
     }
 
     /// The vintage program `name` was chosen: first of the recent ones.

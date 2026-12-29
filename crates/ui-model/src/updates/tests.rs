@@ -476,3 +476,37 @@ fn a_failed_install_is_said_on_home_and_on_the_page() {
     assert_eq!(shown.text, failed(EN, &Failure::Install));
     assert!(shown.problem);
 }
+
+#[test]
+fn firmware_needs_external_power_at_download_and_install() {
+    use crate::HostEvent;
+    use femtochess_platform::battery::{Battery, Level, Reading, Supply};
+    let (mut s, mut ui) = ui();
+    let power = |supply| {
+        HostEvent::Battery(Battery::Connected(Reading {
+            supply,
+            millivolts: 3900,
+            milliamps: 200,
+        }))
+    };
+    ui.on_update(State::Available(Box::new(release())), T);
+    ui.apply(&mut s, Command::OpenUpdates, T);
+    ui.on(&mut s, power(Supply::Battery(Level::Good)), T);
+    assert!(!commands(&page(&s, &ui).actions).contains(&Command::DownloadUpdate));
+    assert!(
+        ui.apply(&mut s, Command::DownloadUpdate, T)
+            .update
+            .is_empty()
+    );
+    ui.on(&mut s, power(Supply::External), T);
+    assert!(
+        !ui.apply(&mut s, Command::DownloadUpdate, T)
+            .update
+            .is_empty()
+    );
+    ui.on_update(State::Ready { firmware: true }, T);
+    ui.on(&mut s, power(Supply::Battery(Level::Medium)), T);
+    assert!(!ui.apply(&mut s, Command::RestartToUpdate, T).install);
+    ui.on(&mut s, power(Supply::Charging), T);
+    assert!(ui.apply(&mut s, Command::RestartToUpdate, T).install);
+}

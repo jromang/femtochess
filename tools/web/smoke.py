@@ -38,6 +38,7 @@ from study_smoke import (
     variations,
 )
 from teaching import teaching
+from transfers import interrupted_games
 from web_fixture import binary, fixture
 
 
@@ -673,6 +674,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            interrupted_games(browser)
             lichess_import(browser)
             repertoire(browser)
             statistics(browser)

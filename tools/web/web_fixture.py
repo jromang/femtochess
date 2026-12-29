@@ -5,10 +5,11 @@ import os
 import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import IO, Any
 
 
 @cache
@@ -35,13 +36,33 @@ def binary() -> str:
     raise RuntimeError("Missing the web_fixture example")
 
 
+@dataclass(frozen=True)
+class WebDevice:
+    address: str
+    board: IO[str] | None
+    card: Path
+
+
 @contextmanager
 def fixture(scenario: str | None = None) -> Generator[Any]:
     """The address of a device in this scenario, with its board's input in "practice"."""
+    with device(scenario) as host:
+        if scenario == "speech":
+            yield host.address, host.board, host.card / "voices"
+        elif host.board is not None:
+            yield host.address, host.board
+        else:
+            yield host.address
+
+
+@contextmanager
+def device(scenario: str | None = None) -> Generator[WebDevice]:
+    """Keep the simulator and its temporary card alive for the same interval."""
     practice = scenario in ("practice", "broadcast", "speech")
     with TemporaryDirectory() as temp:
+        card = Path(temp) / "card"
         proc = subprocess.Popen(
-            [binary(), str(Path(temp) / "card"), *([scenario] if scenario else [])],
+            [binary(), str(card), *([scenario] if scenario else [])],
             stdout=subprocess.PIPE,
             stdin=subprocess.PIPE if practice else None,
             text=True,
@@ -49,11 +70,7 @@ def fixture(scenario: str | None = None) -> Generator[Any]:
         try:
             for line in proc.stdout or ():
                 if line.startswith("WEB_FIXTURE "):
-                    url = line.split()[1]
-                    if scenario == "speech":
-                        yield url, proc.stdin, Path(temp) / "card" / "voices"
-                    else:
-                        yield (url, proc.stdin) if practice else url
+                    yield WebDevice(line.split()[1], proc.stdin, card)
                     return
             raise RuntimeError("The device did not start")
         finally:

@@ -95,13 +95,20 @@ macro_rules! game {
         }
     };
 }
-// A second AVCC reaches a separate silence after 14. gxf7+ in self-play.
-// The provisional opponent exercises a full-length game independently.
+#[test]
+#[ignore = "needs the ROMs"]
+fn avcc_self_play() {
+    replay::<fidelity::challenger::Machine>(
+        "avcc",
+        fidelity::challenger::Machine::new,
+        Game::SelfPlay,
+    );
+}
 game!(
     avcc,
     fidelity::challenger::Machine,
     Provisional,
-    "e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g7g6 b1c3 f8g7 c1e3 g8f6 f1c4 d8a5 e1g1 e8g8 c4b3 d7d6 h2h3 c6d4 e3d4"
+    "e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g7g6 b1c3 f8g7 c1e3 g8f6 f1c4 d8a5 e1g1 e8g8 c4b3 d7d6 h2h3 c6d4 e3d4 c8f5 e4f5 f8d8 f5g6 a5b4 g6f7"
 );
 game!(
     chessmsta,

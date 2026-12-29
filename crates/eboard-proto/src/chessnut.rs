@@ -481,24 +481,10 @@ mod tests {
         board.start(Duration::ZERO);
         let mut identified = 0;
         let mut seen = Vec::new();
-        for (ms, data) in [
-            (
-                10_390,
-                "013d58233185444444440000000000000000000000000000000077777777a6c99b6a8e0f",
-            ),
-            (
-                24_904,
-                "013d58233185444444440000000000000000007000000000000077077777a6c99b6a9d0f",
-            ),
-            (
-                30_404,
-                "013d58233185440444440000000000400000007000000000000077077777a6c99b6aa30f",
-            ),
-            (
-                78_408,
-                "013d58233185440444440000000000400000007000000000000077077777a6c99b6ad40f",
-            ),
-        ] {
+        let times = [10_390, 24_904, 30_404, 78_408];
+        let capture = include_str!("air.txt");
+        assert_eq!(capture.lines().count(), times.len());
+        for (ms, data) in times.into_iter().zip(capture.lines()) {
             let mut report = hex(data);
             report.resize(65, 0);
             for reading in board.receive(&report, Duration::from_millis(ms)) {

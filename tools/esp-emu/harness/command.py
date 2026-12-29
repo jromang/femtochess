@@ -58,6 +58,11 @@ def options(notes: str | None) -> argparse.ArgumentParser:
         action="store_true",
         help="unplug the USB board during a game and resume after reconnection",
     )
+    ap.add_argument(
+        "--chessnut",
+        action="store_true",
+        help="play the short scenario with a Chessnut Air USB HID board",
+    )
     vintage = ap.add_mutually_exclusive_group()
     vintage.add_argument(
         "--vintage68k",
@@ -98,6 +103,8 @@ def arguments(notes: str | None) -> argparse.Namespace:
     args = ap.parse_args()
     if args.replug and args.scenario != "game":
         ap.error("--replug needs --scenario game")
+    if args.chessnut and args.scenario != "short":
+        ap.error("--chessnut needs --scenario short")
     if args.na3 and not args.vintage68k:
         ap.error("--na3 needs --vintage")
     if args.vintage68k and (args.scenario != "game" or not args.vintage68k.is_file()):

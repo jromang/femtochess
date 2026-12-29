@@ -236,3 +236,16 @@ def test_improvs_packet_has_its_length_and_its_sum() -> None:
     assert packet.startswith(b"IMPROV\x01\x03")
     assert packet[8] == len(packet) - 10
     assert packet[-1] == sum(packet[:-1]) & 0xFF
+
+
+def test_air_requires_lights_after_e4() -> None:
+    from harness.checks import passed
+    from harness.game_checks import air_checks
+
+    start = "output 0221 210100\nposition start\n"
+    off = "output 020a 0a080000000000000000\n"
+    reply = "output 020a 0a080010100000000000\n"
+    move = "position e4\n"
+    assert passed(air_checks(Log(start + off + move + reply)))
+    assert not passed(air_checks(Log(start + reply + move + off)))
+    assert not passed(air_checks(Log(start + move + off)))

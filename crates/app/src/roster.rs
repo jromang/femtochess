@@ -75,6 +75,11 @@ struct Identity {
     maia_elo: Option<u32>,
 }
 
+struct Analyst {
+    worker: EngineWorker,
+    book: EngineBook,
+}
+
 /// The engines in memory.
 ///
 /// **Maia and Gaia together, where they fit** (`Capabilities::maia_and_gaia`: the PC, and the
@@ -108,7 +113,7 @@ pub(crate) struct EngineRoster {
     /// it must play or Gaia is done with.
     opponent: Option<EngineWorker>,
     /// Gaia watching or giving hints, when it is not the opponent (one Gaia at a time).
-    analyst: Option<EngineWorker>,
+    analyst: Option<Analyst>,
     judge: Option<EngineWorker>,
     tutors_maia: Option<EngineWorker>,
     /// The opponent's opening book (none for Maia, which plays its own openings).
@@ -201,7 +206,7 @@ impl EngineRoster {
     pub(crate) fn current(&self, role: Role) -> Option<&EngineWorker> {
         match self.place(role) {
             Role::Opponent => self.opponent.as_ref(),
-            Role::Analyst => self.analyst.as_ref(),
+            Role::Analyst => self.analyst.as_ref().map(|a| &a.worker),
             Role::ComputerJudge => self.judge.as_ref(),
             Role::TutorsMaia => self.tutors_maia.as_ref(),
         }
@@ -210,7 +215,7 @@ impl EngineRoster {
     pub(crate) fn current_mut(&mut self, role: Role) -> Option<&mut EngineWorker> {
         match self.place(role) {
             Role::Opponent => self.opponent.as_mut(),
-            Role::Analyst => self.analyst.as_mut(),
+            Role::Analyst => self.analyst.as_mut().map(|a| &mut a.worker),
             Role::ComputerJudge => self.judge.as_mut(),
             Role::TutorsMaia => self.tutors_maia.as_mut(),
         }
@@ -230,13 +235,14 @@ impl EngineRoster {
     pub(crate) fn worker(&mut self, role: Role, maia_elo: u32) -> Option<&mut EngineWorker> {
         let place = self.place(role);
         if place != Role::Opponent && self.current(place).is_none() {
+            let book = EngineBook::empty();
             let ready = match place {
                 Role::Opponent => None,
                 Role::Analyst => self.engines.has_strong().then(|| {
                     if self.analyst_evicts_maia() {
                         self.put_away();
                     }
-                    self.engines.analyst()
+                    self.engines.gaia(&book)
                 }),
                 Role::ComputerJudge => self.engines.computer_judge(),
                 Role::TutorsMaia => self.engines.tutor_maia(maia_elo),
@@ -246,7 +252,7 @@ impl EngineRoster {
                 .ok();
             match place {
                 Role::Opponent => {}
-                Role::Analyst => self.analyst = started,
+                Role::Analyst => self.analyst = started.map(|worker| Analyst { worker, book }),
                 Role::ComputerJudge => self.judge = started,
                 Role::TutorsMaia => self.tutors_maia = started,
             }
@@ -302,10 +308,10 @@ impl EngineRoster {
     /// Cancels the request `id`, if an engine has it still.
     pub(crate) fn cancel(&mut self, id: RequestId) {
         for worker in [
-            &mut self.opponent,
-            &mut self.analyst,
-            &mut self.judge,
-            &mut self.tutors_maia,
+            self.opponent.as_mut(),
+            self.analyst.as_mut().map(|a| &mut a.worker),
+            self.judge.as_mut(),
+            self.tutors_maia.as_mut(),
         ]
         .into_iter()
         .flatten()
@@ -334,7 +340,7 @@ impl EngineRoster {
         if self.opponent.is_some() {
             return;
         }
-        close(&mut self.analyst);
+        self.close_analyst();
         let plan = self.engines.build(&self.spec, maia.elo);
         match self.start_opponent(plan, None) {
             Ok(()) => {
@@ -362,7 +368,12 @@ impl EngineRoster {
         let asked = self
             .current(Role::Opponent)
             .and_then(EngineWorker::current_id);
-        self.replace_opponent(wanted, elo, tutored);
+        let share = self.together
+            && tutored
+            && !new_computer
+            && self.engines.computer.is_none()
+            && self.engines.book.is_none();
+        self.replace_opponent(wanted, elo, tutored, share);
         asked
     }
 
@@ -373,11 +384,10 @@ impl EngineRoster {
     /// search waits for it there. What stops here is the time for the old one to stop, or to be
     /// built if it still was and does not give up.
     ///
-    /// **Maia changes its role rather than being read again**: the opponent becomes the tutor's,
-    /// the tutor's becomes the opponent. Its memory given back is cut up by what is allocated
-    /// meanwhile: on the CoreP4X, the same Maia read again beside Gaia found 3.8 MB free, and no
-    /// block of 128 KB.
-    fn replace_opponent(&mut self, wanted: OpponentSpec, elo: u32, tutored: bool) {
+    /// With the tutor active, keep both local workers across role changes.
+    /// Rebuilding either can fragment PSRAM before its largest allocation.
+    /// A fixed book and a remote connection belong to the selected opponent.
+    fn replace_opponent(&mut self, wanted: OpponentSpec, elo: u32, tutored: bool, share: bool) {
         let begun = Instant::now();
         let to_maia = wanted.kind == Opponent::HumanLike;
         let is_maia = self.identity.maia_elo.is_some() && !self.is_building();
@@ -386,12 +396,26 @@ impl EngineRoster {
             self.tutors_maia = self.opponent.take();
             idle(&mut self.tutors_maia);
             info!("tutor: its Maia is the one that played, {}", self.name());
+        } else if share
+            && self.plays_strong()
+            && wanted.kind != Opponent::Strong
+            && self.opponent.as_ref().is_some_and(local_gaia)
+            && self.book.as_mut().is_some_and(EngineBook::detach)
+            && let (Some(mut worker), Some(book)) = (self.opponent.take(), self.book.take())
+        {
+            worker.new_game();
+            self.analyst = Some(Analyst { worker, book });
         } else {
             close(&mut self.opponent);
         }
         // One Gaia at a time; and a big engine beside Gaia only where both fit.
-        if wanted.kind == Opponent::Strong || self.engines.big(wanted.kind) && !self.together {
-            close(&mut self.analyst);
+        let promote = share
+            && wanted.kind == Opponent::Strong
+            && self.analyst.as_ref().is_some_and(|a| local_gaia(&a.worker));
+        if !promote
+            && (wanted.kind == Opponent::Strong || self.engines.big(wanted.kind) && !self.together)
+        {
+            self.close_analyst();
         }
         // The tutor's own Maia goes for Maia the opponent, or where Maia and Gaia do not fit; its
         // computer alone serves only beside Maia.
@@ -406,9 +430,19 @@ impl EngineRoster {
         if !to_maia {
             close(&mut self.judge);
         }
-        let plan = self.engines.build(&wanted, elo);
-        if let Err(e) = self.start_opponent(plan, lent) {
-            warn!("engine: {e}");
+        if promote && let Some(Analyst { mut worker, book }) = self.analyst.take() {
+            worker.new_game();
+            self.identity = Identity {
+                name: worker.name().to_owned(),
+                maia_elo: None,
+            };
+            self.book = Some(book);
+            self.opponent = Some(worker);
+        } else {
+            let plan = self.engines.build(&wanted, elo);
+            if let Err(e) = self.start_opponent(plan, lent) {
+                warn!("engine: {e}");
+            }
         }
         self.spec = wanted;
         info!("engine: {}, in {:.1?}", self.name(), begun.elapsed());
@@ -442,8 +476,14 @@ impl EngineRoster {
     /// Another computer in Gaia's place, or none: what analyses goes.
     pub(crate) fn set_computer(&mut self, computer: Option<Computer>) {
         self.engines.computer = computer;
-        close(&mut self.analyst);
+        self.close_analyst();
         close(&mut self.judge);
+    }
+
+    fn close_analyst(&mut self) {
+        if let Some(analyst) = self.analyst.take() {
+            analyst.worker.close();
+        }
     }
 
     // ---- Their settings ----
@@ -551,10 +591,13 @@ impl EngineRoster {
             None => "no opponent (put away)",
         };
         for (what, worker) in [
-            ("analysis: Gaia", &mut self.analyst),
-            ("tutor: its Maia", &mut self.tutors_maia),
+            (
+                "analysis: Gaia",
+                self.analyst.as_mut().map(|a| &mut a.worker),
+            ),
+            ("tutor: its Maia", self.tutors_maia.as_mut()),
         ] {
-            match worker.as_mut().and_then(EngineWorker::try_built) {
+            match worker.and_then(EngineWorker::try_built) {
                 Some(Ok(took)) => info!("{what} built in {took:.1?}, beside {beside}"),
                 Some(Err(e)) => warn!("{what}: {e}"),
                 None => {}
@@ -572,6 +615,12 @@ impl EngineRoster {
             self.identity.name = engine;
         }
     }
+}
+
+/// A failed or unfinished worker cannot take another role. A remote engine
+/// and a provisional replacement must go through opponent selection again.
+fn local_gaia(worker: &EngineWorker) -> bool {
+    !worker.is_building() && worker.name() == femtochess_ui_model::text::GAIA
 }
 
 /// Stops what an engine does, before it changes its role: nobody waits for it any more.

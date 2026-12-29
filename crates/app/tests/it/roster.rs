@@ -145,15 +145,16 @@ fn every_change_of_opponent() {
     }
 }
 
+fn studied(device: &Device) -> bool {
+    let work = device.ui().tutor_work(device.session());
+    work.judge.is_none() && work.share.is_none()
+}
+
 /// The tutor's own Maia, beside Gaia or a vintage machine where both fit, becomes the opponent when
 /// Maia plays, and the tutor's again after: it is read once; the analysing Gaia that judges is one
 /// at a time with the opponent's.
 #[test]
 fn the_tutors_engines_follow_the_opponent() {
-    let studied = |device: &Device| {
-        let work = device.ui().tutor_work(device.session());
-        work.judge.is_none() && work.share.is_none()
-    };
     let card = Card::new("tutor-changes");
     card.add_engines();
     card.prefer(&Preferences {
@@ -167,7 +168,7 @@ fn the_tutors_engines_follow_the_opponent() {
         .play();
     device.until(studied);
     assert_eq!(device.cast.events(), ["Gaia built", "Maia built"]);
-    let mut change = |opponent, uci, expected: &[&str]| {
+    let mut change = |opponent, uci| {
         let before = device.cast.events().len();
         device.new_game_against(opponent);
         device.show(&Board::new());
@@ -178,14 +179,14 @@ fn the_tutors_engines_follow_the_opponent() {
         device.until(Device::players_turn);
         device.ticks(2);
         device.until(studied);
-        assert_eq!(device.cast.events()[before..], *expected, "{opponent:?}");
+        assert_eq!(device.cast.events().len(), before, "{opponent:?}");
         assert_one_of_each(&device);
     };
-    change(Opponent::HumanLike, "e2e4", &["Gaia dropped", "Gaia built"]);
-    change(Opponent::Vintage, "d2d4", &[]);
-    change(Opponent::Strong, "c2c4", &["Gaia dropped", "Gaia built"]);
-    change(Opponent::Vintage, "g1f3", &["Gaia dropped", "Gaia built"]);
-    change(Opponent::HumanLike, "b2b3", &[]);
+    change(Opponent::HumanLike, "e2e4");
+    change(Opponent::Vintage, "d2d4");
+    change(Opponent::Strong, "c2c4");
+    change(Opponent::Vintage, "g1f3");
+    change(Opponent::HumanLike, "b2b3");
 }
 
 /// The game starts while its opponent is still being read: its first search waits for it.
@@ -587,11 +588,7 @@ fn opponents_changed_as_they_are_built_are_never_there_together() {
     assert_eq!(device.cast.asked("Maia"), 1);
 }
 
-/// The provisional engine in the place of one that cannot be built plays from the preferences'
-/// opening book.
-#[test]
-fn the_provisional_engine_in_maias_place_has_the_preferences_book() {
-    let card = Card::new("provisional-book");
+fn odd_book(card: &Card) -> femtochess_core::shakmaty::Move {
     let mut position = Chess::default();
     let play = |position: &mut Chess, uci: &str| {
         let uci: UciMove = uci.parse().expect("UCI");
@@ -609,6 +606,75 @@ fn the_provisional_engine_in_maias_place_has_the_preferences_book() {
         learn: 0,
     };
     card.write("books/engine/odd.bin", entry.to_bytes());
+    odd
+}
+
+#[test]
+fn hints_search_after_the_opponent_becomes_the_judge() {
+    let card = Card::new("judge-hints");
+    card.add_engines();
+    let position = Chess::default();
+    let entry = Entry {
+        key: femtochess_polyglot::key(&position),
+        raw_move: femtochess_polyglot::encode(
+            femtochess_engines::uci::read_move(&position, "a2a3").expect("legal opening"),
+        ),
+        weight: 1,
+        learn: 0,
+    };
+    card.write("books/engine/opening.bin", entry.to_bytes());
+    card.prefer(&Preferences {
+        opponent: Opponent::Strong,
+        tutor: TutorLevel::Mistakes,
+        book: Some("opening.bin".into()),
+        ..Preferences::default()
+    });
+    let mut device = Setup::on(&card)
+        .engines(|cast| cast.makers(Policied::maia, Seer::gaia))
+        .together(true)
+        .play();
+    device.until(studied);
+    device.new_game_against(Opponent::HumanLike);
+    device.show(&Board::new());
+    device.until(Device::players_turn);
+    device.until(studied);
+    let before = device.cast.asked("Gaia");
+    device.touch(Command::Hint);
+    device.until(hinted);
+    assert!(device.cast.asked("Gaia") > before);
+    assert_eq!(device.cast.events().len(), 2);
+}
+
+#[test]
+fn the_judge_takes_up_the_opponents_book_when_it_plays() {
+    let card = Card::new("tutor-book");
+    let odd = odd_book(&card);
+    card.add_engines();
+    card.prefer(&Preferences {
+        opponent: Opponent::HumanLike,
+        tutor: TutorLevel::Mistakes,
+        book: Some("odd.bin".into()),
+        ..Preferences::default()
+    });
+    let mut device = Setup::on(&card)
+        .engines(|cast| cast.makers(Policied::maia, Seer::gaia))
+        .together(true)
+        .play();
+    device.until(studied);
+    device.new_game_against(Opponent::Strong);
+    device.show(&Board::new());
+    device.until(Device::players_turn);
+    answered(&mut device);
+    assert_eq!(device.session().phase(), Phase::EngineMoveToPlay(odd));
+    assert_eq!(device.cast.events().len(), 2);
+}
+
+/// The provisional engine in the place of one that cannot be built plays from the preferences'
+/// opening book.
+#[test]
+fn the_provisional_engine_in_maias_place_has_the_preferences_book() {
+    let card = Card::new("provisional-book");
+    let odd = odd_book(&card);
     card.add_engines();
     card.prefer(&Preferences {
         opponent: Opponent::HumanLike,
@@ -622,7 +688,7 @@ fn the_provisional_engine_in_maias_place_has_the_preferences_book() {
 }
 
 /// The tutor's own Maia, beside Gaia where both fit, is read once Gaia is built: Gaia's memory
-/// first. A change of opponent reads Gaia again, and Maia no more.
+/// first. Both can stay when they exchange roles.
 #[test]
 fn the_tutors_maia_waits_for_gaia_the_opponent_to_be_built() {
     let card = Card::new("tutor-in-turn");
@@ -640,26 +706,21 @@ fn the_tutors_maia_waits_for_gaia_the_opponent_to_be_built() {
     device.ticks(20);
     assert!(device.cast.events().is_empty());
     device.cast.release_building("Gaia");
-    device.until(|device| device.cast.events().len() == 2);
+    device.until(studied);
     assert_eq!(device.cast.events(), ["Gaia built", "Maia built"]);
 
     device.new_game_against(Opponent::HumanLike);
     device.ticks(2);
-    let before = device.cast.events().len();
-    device.cast.hold_building("Gaia");
     device.new_game_against(Opponent::Strong);
     device.show(&Board::new());
     device.until(Device::players_turn);
     device.play("d2d4");
     device.ticks(20);
-    device.cast.release_building("Gaia");
     device.until(Device::engine_moved);
     device.play_engines_move();
     device.until(Device::players_turn);
     device.ticks(20);
-    let events = device.cast.events()[before..].to_vec();
-    assert!(!events.iter().any(|e| e.starts_with("Maia")), "{events:?}");
-    assert_eq!(events.last().map(String::as_str), Some("Gaia built"));
+    assert_eq!(device.cast.events(), ["Gaia built", "Maia built"]);
     assert_one_of_each(&device);
 }
 

@@ -172,17 +172,16 @@ impl Engines {
 
     /// Gaia's place (its own, or a computer's in its place, Gaia then standing in when the
     /// computer does not answer), with the endgame tables, built on Gaia's thread; with the
-    /// opening book in `book` when it plays.
-    fn gaia(&self, book: Option<SharedBook<Box<dyn ReadSeek>>>) -> Ready {
+    /// opening book in `book` when it plays. The analyst keeps an empty slot so
+    /// it can take up the opponent's book without rebuilding the search pool.
+    pub(crate) fn gaia(&self, book: &EngineBook) -> Ready {
+        let slot = book.slot.clone();
         let (computer, remote) = (self.computer.clone(), self.remote.clone());
         let (tables, seed) = (self.tables.clone(), self.seed);
         let gaia = (self.makers.gaia)(self.gaia_network());
         let make: Make = Box::new(move |stop| {
             let engine = Engines::strong(computer.as_ref(), remote.as_ref(), gaia(stop))?;
-            let engine: Box<dyn Engine> = match book {
-                Some(book) => Box::new(WithBook::shared(engine, book, seed)),
-                None => engine,
-            };
+            let engine: Box<dyn Engine> = Box::new(WithBook::shared(engine, slot, seed));
             // In an ending of the tables, their move.
             Ok(match tables {
                 Some(tables) => Box::new(femtochess_tablebase::WithTablebases::new(engine, tables)),
@@ -193,12 +192,6 @@ impl Engines {
             thread: ThreadClass::Gaia,
             make,
         }
-    }
-
-    /// Gaia for the analysis and the hints, when it is not the opponent: as [`Engines::build`]'s
-    /// strong opponent, without a book.
-    pub(crate) fn analyst(&self) -> Ready {
-        self.gaia(None)
     }
 
     /// The tutor's judge beside Maia where Gaia does not fit: the computer of the network alone,
@@ -297,7 +290,7 @@ impl Engines {
                 _ => text::GAIA,
             };
             return Plan {
-                ready: self.or_provisional(self.gaia(Some(book.slot.clone())), &book),
+                ready: self.or_provisional(self.gaia(&book), &book),
                 name: name.to_string(),
                 elo: None,
                 book: Some(book),
@@ -520,6 +513,26 @@ pub(crate) struct EngineBook {
 }
 
 impl EngineBook {
+    pub(crate) fn empty() -> Self {
+        book_slot(None)
+    }
+
+    /// Hints must search even in a book position. Only lend a worker whose
+    /// book can be detached without waiting for the card.
+    pub(crate) fn detach(&mut self) -> bool {
+        match self.slot.try_lock() {
+            Ok(mut slot) => {
+                *slot = None;
+                self.loaded = None;
+                true
+            }
+            Err(error) => {
+                warn!("cannot detach the opening book: {error}");
+                false
+            }
+        }
+    }
+
     /// The provisional engine plays from it, in the place of the engine that could not be built.
     pub(crate) fn serve(&mut self) {
         self.spare = false;

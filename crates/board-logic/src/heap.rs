@@ -31,7 +31,10 @@ pub fn admit_engine(
                 0
             };
             let peak = table.checked_add(4608 * KIB + network).ok_or(shortage)?;
-            (peak, table.max(network))
+            // The embedded pool allocates the table last. Its histories can
+            // consume the only table-sized hole even on a warm load. Budget
+            // the construction in one extent before starting the allocator.
+            (peak, peak)
         }
     };
     if free < peak.checked_add(MARGIN).ok_or(shortage)? || largest < block {
@@ -119,13 +122,15 @@ mod tests {
     }
 
     #[test]
-    fn a_resident_network_saves_space_but_the_table_still_needs_alignment() {
+    fn a_resident_network_saves_space_but_the_pool_precedes_the_aligned_table() {
         let warm = EngineLoad::Gaia(GaiaNetwork::Resident);
         let cold = EngineLoad::Gaia(GaiaNetwork::Cold);
         assert!(admit_engine(cold, 2, 8 * MIB, 4 * MIB).is_err());
-        assert!(admit_engine(cold, 2, 12 * MIB, 4 * MIB).is_ok());
-        assert!(admit_engine(warm, 2, 8 * MIB, 2 * MIB).is_err());
-        assert!(admit_engine(warm, 2, 8 * MIB, 3 * MIB).is_ok());
+        assert!(admit_engine(cold, 2, 12 * MIB, 10 * MIB).is_ok());
+        assert!(admit_engine(cold, 2, 12 * MIB, 7 * MIB).is_err());
+        assert!(admit_engine(warm, 2, 8 * MIB, 3 * MIB).is_err());
+        assert!(admit_engine(warm, 2, 8 * MIB, 6656 * KIB).is_err());
+        assert!(admit_engine(warm, 2, 8 * MIB, 6720 * KIB).is_ok());
         assert!(admit_engine(warm, usize::MAX, usize::MAX, usize::MAX).is_err());
     }
 

@@ -69,6 +69,20 @@ real URLs. For the updates' runs, its version is given at build time
 takeback, hint and end of game (`game: …`) and for what the tutor finds (`tutor: …`), which the
 script reads to play the engine's moves on the e-board and to know when to move or tap.
 
+**Saving during the card inventory.** With esp-emu 1.7.0, use the production build and
+`--scenario game --no-radio --no-build` on a fresh card without a pack record. The daily
+check needs a signed manifest. Keep the emulator running until the log reports the time
+spent hashing the card. The production build omits the `emu` thread reclamation probe,
+so that check has no result. Check the PGN on the card as well as the order of the log lines.
+
+On 29 December 2026 the interval from the last engine move on the board to the saved PGN
+was 36.39 s with the application and update tasks at equal priority. With the application
+at higher priority it was 0.23 s in both runs. In the longer run the PGN was saved at
+23.855 s after boot and the inventory finished at 60.085 s. Hashing took 44.10 s
+(44.13 s at equal priority). These are emulated times including the scenario's final
+board change. Repeat on the CoreP4X with a populated card, checking that the screen
+responds, the PGN can be reopened and the update check finishes.
+
 **The bring-up checklist under esp-emu** (2026-12-17 with `--pie-check`, step 16 retested
 on 2026-12-29 with esp-emu 1.7.0).
 

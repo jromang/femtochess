@@ -178,7 +178,8 @@ impl Build {
             // A manifest's Ed25519 signature and its JSON, each file streamed to the card with its
             // SHA-256, over HTTPS (mbedTLS's handshake, some 6 KB more). Under esp-emu, over plain
             // HTTP, 12.8 KB of 16 KB were used (#58); twice that.
-            ThreadClass::Update => Settings::new(c"update", FIRST, 5, 32 * KB, PSRAM),
+            // Let the application acquire the FAT volume between reads of the card inventory.
+            ThreadClass::Update => Settings::new(c"update", FIRST, 4, 32 * KB, PSRAM),
             ThreadClass::Web => Settings::new(c"web", FIRST, 5, 48 * KB, PSRAM),
             ThreadClass::Load => Settings::new(c"load", SECOND, 2, 64 * KB, PSRAM),
             // The link's protocol, and the chess that the reader does for some boards (the move
@@ -294,6 +295,7 @@ mod tests {
         assert!(driver(Driver::Sound) > driver(Driver::Touch));
         assert!(driver(Driver::Touch) > driver(Driver::App));
         assert!(of(ThreadClass::EboardReader) > driver(Driver::App));
+        assert!(driver(Driver::App) > of(ThreadClass::Update));
         for asks in [
             driver(Driver::App),
             of(ThreadClass::Wifi),

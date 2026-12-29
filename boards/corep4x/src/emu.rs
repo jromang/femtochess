@@ -2,13 +2,6 @@
 //! stood in for, and what the board's own running never asks of the network. Never built for a
 //! board.
 //!
-//! - **The e-board over UART1** ([`spawn_reader`]), in place of the USB host's CDC-ACM port:
-//!   esp-emu's USB-OTG is a device, never a host (espressif/esp-emulator#104), so the e-board's
-//!   USB link (bring-up step 16) cannot run. `--uart1-tcp` bridges UART1 to a TCP socket on the PC,
-//!   where `femtochess-eboard` is the board (its pieces moved by a script), or
-//!   passes the bytes on to a real e-board. The same 9600 8N1 bytes as over USB, read by the same
-//!   reader with the same protocols (`femtochess_eboard_reader`): only the link differs. The USB
-//!   host is still brought up (step 16), to see that it starts.
 //! - **A request to a neutral site** and **an mDNS query** once either uplink has an address
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
 //!   runs never reach.
@@ -23,33 +16,17 @@
 //!   SD pack repositories among them, is the network's.
 
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::sys::EspError;
-use femtochess_eboard_reader::{self as reader, BoardEvent, BoardRequest};
 use femtochess_platform::{
-    BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method, SystemClock,
-    ThreadClass, Threads,
+    Http, HttpRequest, HttpResponse, LocalNetwork, Method, ThreadClass, Threads,
 };
 use log::{info, warn};
 
 use crate::ffi::ethernet::station_address;
 use crate::ffi::heap;
-use crate::ffi::uart::{Pins, Uart};
 use crate::tasks::{self, AppThreads, Driver};
-
-/// The pins of UART1, which `--uart1-tcp` bridges: any, the emulator bridging the UART itself; none of the board's
-/// (`docs/book/board/architecture.md`, "Pins and settings").
-const TX_PIN: i32 = 20;
-const RX_PIN: i32 = 21;
-/// The e-board's line, as over USB (`femtochess_platform::usb`: 9600 8N1).
-const BAUD: i32 = 9600;
-/// The driver's receive buffer: a board dump is 67 bytes, and the reader reads every 20 ms.
-const RECEIVE_BUFFER: i32 = 1024;
-/// How long a write may wait for room (PicoChess's `BOARD_WRITE_TIMEOUT`, as over USB).
-const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How many threads [`check_threads`] starts.
 const FINISHED: usize = 40;
@@ -135,67 +112,6 @@ const ADDRESS_WAIT: Duration = Duration::from_secs(180);
 /// for them).
 const SERVICE: &str = "_femtochess-uci._tcp";
 const BROWSE_WAIT: Duration = Duration::from_secs(3);
-
-/// The e-board's link on UART1.
-#[derive(Clone, Copy, Debug)]
-struct UartLink(Uart);
-
-impl UartLink {
-    /// UART1's driver, at the e-board's 9600 8N1.
-    fn open() -> Result<UartLink, EspError> {
-        let pins = Pins {
-            tx: TX_PIN,
-            rx: RX_PIN,
-        };
-        Uart::install(pins, BAUD, RECEIVE_BUFFER).map(UartLink)
-    }
-}
-
-impl BoardLink for UartLink {
-    fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
-        self.0
-            .write(bytes, WRITE_TIMEOUT)
-            .map_err(|e| LinkError::Io(std::io::Error::other(format!("UART1: {e}"))))
-    }
-
-    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
-        Ok(self.0.read(buf, timeout))
-    }
-}
-
-/// The e-board's reader on UART1, as `usb::spawn_reader` on the USB port: its events to
-/// `events`, the application's requests to the board.
-pub(crate) fn spawn_reader(
-    events: Sender<BoardEvent>,
-    requests: Receiver<BoardRequest>,
-) -> std::io::Result<JoinHandle<()>> {
-    AppThreads.spawn(
-        ThreadClass::EboardReader,
-        Box::new(move || {
-            let link = match UartLink::open() {
-                Ok(link) => {
-                    info!(
-                        "emu: the e-board on UART1 (GPIO {TX_PIN} out, {RX_PIN} in), {BAUD} 8N1, \
-                         in place of the USB host's port"
-                    );
-                    link
-                }
-                Err(e) => {
-                    warn!("emu: UART1 not set up ({e}): no e-board");
-                    return;
-                }
-            };
-            // A UART is never unplugged: the reader asks the board again on the same link.
-            reader::read_reconnecting(
-                &SystemClock::new(),
-                Box::new(link),
-                || Ok(Box::new(link) as Box<dyn BoardLink>),
-                &events,
-                &requests,
-            );
-        }),
-    )
-}
 
 /// Once either uplink has an address: one HTTPS request to a neutral site with the board's client and
 /// its certificates, and one mDNS query; each logged.

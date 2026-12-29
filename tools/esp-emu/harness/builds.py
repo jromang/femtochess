@@ -6,6 +6,7 @@ import pathlib
 import shutil
 import subprocess
 import time
+import tomllib
 
 from femtotools import ROOT, checkout
 
@@ -17,8 +18,6 @@ RELEASE = BOARD / "target/riscv32imafc-esp-espidf/release"
 # The C6's firmware (`build-c6.sh`).
 C6 = BOARD / "target/esp-emu/c6"
 PARTS = HERE / "parts/target/wasm32-unknown-unknown/release"
-EMU_VERSION = "v1.6.0"
-EMU_COMMIT = "4e3f2e00b798f093b1a1fab2edeacc90db3e7384"
 CACHE = pathlib.Path.home() / ".cache/femtochess/esp-emu"
 
 
@@ -39,7 +38,9 @@ def configure_board(out: pathlib.Path) -> None:
 
 def build_parts() -> None:
     say("building the parts")
-    nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
+    nice_cargo(
+        ["build", "--locked", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts"
+    )
 
 
 def build_c6() -> None:
@@ -124,6 +125,10 @@ def emu_tools(args: argparse.Namespace) -> pathlib.Path:
     """Espressif's tools/ folder (cosim_tcp), cloned at the release into the cache."""
     if args.emu_tools:
         return pathlib.Path(args.emu_tools)
-    repo = CACHE / f"esp-emulator-{EMU_VERSION}"
-    checkout("https://github.com/espressif/esp-emulator", EMU_COMMIT, repo)
+    # The co-simulation client must speak the same protocol as the virtual parts.
+    lock = tomllib.loads((HERE / "parts/Cargo.lock").read_text())
+    source = next(p["source"] for p in lock["package"] if p["name"] == "esp-part")
+    tag, commit = source.split("?tag=", 1)[1].split("#")
+    repo = CACHE / f"esp-emulator-{tag}"
+    checkout("https://github.com/espressif/esp-emulator", commit, repo)
     return repo / "tools"

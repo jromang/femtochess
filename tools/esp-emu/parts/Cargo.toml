@@ -15,7 +15,7 @@ license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 # Espressif's part SDK (Apache-2.0), from the emulator's repository at the release the runs use.
-esp-part = { git = "https://github.com/espressif/esp-emulator", tag = "v1.6.0" }
+esp-part = { git = "https://github.com/espressif/esp-emulator", tag = "v1.7.0" }
 
 # The root manifest's policy (`cargo xtask policy` compares them), without its rule on `unsafe`:
 # the parts speak to the emulator through raw pointers.

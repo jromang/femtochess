@@ -1,22 +1,22 @@
 #!/bin/sh
-# Installs Espressif's emulator, esp-emu, at the version tools/esp-emu/ runs (1.6.0): the release's
+# Installs Espressif's emulator, esp-emu, at the version tools/esp-emu/ runs: the release's
 # archive for this machine, checked against the hash below, into a folder of its own; then prints
 # the path to give run.py (`--esp-emu`, or ESP_EMU).
 #
 #   tools/esp-emu/install-esp-emu.sh [DIR]     # default ~/.local/share/femtochess/esp-emu
 set -eu
-version=1.6.0
+version=1.7.0
 dir="${1:-$HOME/.local/share/femtochess/esp-emu}"
 case "$(uname -s)-$(uname -m)" in
     Linux-x86_64)
         platform=x86_64-unknown-linux-gnu
-        sha256=702c6b3e10eeca2634c4a760cb7f03997a47cbf30c58fc155c95f7b610402dec ;;
+        sha256=1f76d0a7857846cbbb5d2f0c2ab56bc1c3109097722e003b859b9c6b544dc95d ;;
     Linux-aarch64)
         platform=aarch64-unknown-linux-gnu
-        sha256=c13ae18cf8733aa95242a3c232b281b597ab5bc36b80d0fdf0bdf66149217f3f ;;
+        sha256=e03f0197ac27fb785fa96de2e7f82a508d07c50f2af243aedc1c807411b0c03a ;;
     Darwin-arm64)
         platform=aarch64-apple-darwin
-        sha256=9d5e3af3ce4b54642f6a4a45957fcae6d0e5628513eaeb01bb72ffd9062169dc ;;
+        sha256=355f45c052ff3422b8a2e1a9100c1823027d1b7701415aff0b7c849eb8b55ee7 ;;
     *)
         echo "esp-emu has no build for $(uname -s) on $(uname -m)" >&2
         exit 1 ;;

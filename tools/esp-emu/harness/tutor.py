@@ -34,6 +34,7 @@ class TutorGame(Player):
 
     # The boot and Wi-Fi's checks end by themselves.
     patient = ("boot", "network")
+    initial_position = f"setup {RUY}"
 
     def __init__(self, p4: Process, eboard: Process, ctrl: int, radio: bool) -> None:
         super().__init__(p4, eboard, ctrl, radio)
@@ -47,11 +48,7 @@ class TutorGame(Player):
         self.network_checked = not radio
 
     def line(self, text: str) -> None:
-        if "emu: the e-board on UART1" in text:
-            # The Ruy Lopez on the board from the start (the pieces at their start would start a
-            # game at once): Home offers to set it up.
-            self.board(f"setup {RUY}")
-        elif ": the application started in" in text:
+        if ": the application started in" in text:
             if self.radio:
                 self.join()
         elif ": the first screen drawn in" in text and self.step == "boot":

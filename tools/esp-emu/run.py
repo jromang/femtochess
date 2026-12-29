@@ -15,7 +15,7 @@ What it runs, each process's output in OUT (default: target/esp-emu/run):
   the expander, the power management chip, the clock (set to the PC's time), the codec, the ADC,
   the IMU and the touch panel, which the script taps; the screen's frames from the MIPI-DSI panel
   (`frames.py`, `frames/`); the sound from I2S 0 (`sound.wav`, and `sound-heard.wav`, its
-  non-silent parts); the e-board on UART1 (`femtochess-eboard`, `eboard.log`);
+  non-silent parts); the e-board on USB (`femtochess-eboard`, `eboard.log`);
 - the ESP32-C6, unless `--no-radio`: ESP-Hosted's slave firmware (`network_adapter`, esp_hosted
   2.13.1, as the firmware's host side, built by `build-c6.sh`) on the P4's SDIO slot 1, its reset
   on GPIO 42 (`c6.log`); the emulator's access point and user-mode network (10.0.2.0/24); Google
@@ -100,8 +100,8 @@ with `--test-sound`, with the test sound (an A at the boot), whose pitch is meas
 `--no-int8`, the card holds Maia's f32 file only, which the firmware quantizes while it reads it.
 
 Needs the board's build environment (including the firmware Python group, boards/corep4x/README.md),
-esp-emu 1.6.0 (`--esp-emu`, `$ESP_EMU`, or on the PATH; `install-esp-emu.sh` installs it),
-Espressif's esp-emulator repository at v1.6.0 for its co-simulation tools (`--emu-tools`, cloned
+esp-emu 1.7.0 (`--esp-emu`, `$ESP_EMU`, or on the PATH; `install-esp-emu.sh` installs it),
+Espressif's esp-emulator repository at v1.7.0 for its co-simulation tools (`--emu-tools`, cloned
 into the cache otherwise), the firmware's toolchain (`boards/corep4x/README.md`), Rust's
 wasm32-unknown-unknown target, mtools and mkfs.vfat, and uv (for Bumble). Every cargo build is
 niced, two jobs at most. Emulated time is not the board's: no timing here is the board's.

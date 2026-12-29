@@ -93,8 +93,7 @@ def update_stack(log: Log) -> Check:
 
 def sha_checks(log: Log) -> list[Check]:
     """The SHA accelerator's known answers and times (`src/sha.rs`, #203: built with `emu` or
-    `pie-check`), each download's hashing and the signatures' checks. esp-emu 1.6.0 runs the
-    accelerator's SHA-512 too, though its documentation lists SHA-1, SHA-224 and SHA-256 only."""
+    `pie-check`), each download's hashing and the signatures' checks."""
     answers = log.found(r"sha: the accelerator's known answers: [^\n]*")
     hashed = re.findall(
         r"updates: (\S+): (\d+) bytes, their SHA-256 the release's \(hashed in ([^)]*)\)", log.text

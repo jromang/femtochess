@@ -177,7 +177,7 @@ updates: firmware 0.2.0 confirmed
 
 def test_the_releases_firmware_is_the_plain_build() -> None:
     assert failed(after_checks(Log(RELEASED), "0.2.0")) == []
-    emu = after_checks(Log(RELEASED + "emu: the e-board on UART1\n"), "0.2.0")
+    emu = after_checks(Log(RELEASED + "emu: mDNS\n"), "0.2.0")
     assert failed(emu) == ["0.2.0 is the plain build: no emu line after its start"]
     usb = after_checks(Log(RELEASED.replace(": the high-speed", ": FAILED: no")), "0.2.0")
     assert failed(usb) == ["0.2.0: the e-board's USB host (step 16)"]

@@ -15,10 +15,8 @@
 //! the time of one update (16 or 64 KB: well under a millisecond on the board).
 //!
 //! Built for esp-emu or with `pie-check`, the start checks known answers on the accelerator and
-//! times it against `sha2` ([`hashes`]). esp-emu 1.6.0's documentation lists SHA-1, SHA-224 and
-//! SHA-256 for its accelerators, yet it runs the P4's SHA-512 too: every known answer is right
-//! there. Built for esp-emu, which has `sha2`'s SHA-512 for the comparison (the `emu` feature), a
-//! SHA-512 that gave wrong answers would be left to `sha2`'s for the run.
+//! times it against `sha2` ([`hashes`]). The `emu` feature also provides a software fallback to
+//! `sha2` if the emulated P4's SHA-512 fails the known-answer checks.
 
 use femtochess_sdpack::hash::Hashes;
 

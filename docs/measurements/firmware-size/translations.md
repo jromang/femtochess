@@ -90,12 +90,15 @@ import pyzstd as z
 
 files = sorted(Path("../../crates/i18n/locales").glob("*.ftl"))
 texts = {f.stem: f.read_bytes() for f in files}
-samples = [t[i:i+2048] for t in texts.values() for i in range(0, len(t), 2048)]
+samples = [t[i : i + 2048] for t in texts.values() for i in range(0, len(t), 2048)]
 english = texts.pop("en")
-d = z.finalize_dict(z.ZstdDict(english, is_raw=True), samples, len(english)+1024, 19)
+d = z.finalize_dict(z.ZstdDict(english, is_raw=True), samples, len(english) + 1024, 19)
 assert d.dict_content.endswith(english)
-options = {z.CParameter.compressionLevel: 19, z.CParameter.windowLog: 17,
-           z.CParameter.checksumFlag: 1}
+options = {
+    z.CParameter.compressionLevel: 19,
+    z.CParameter.windowLog: 17,
+    z.CParameter.checksumFlag: 1,
+}
 path = Path("target/languages.zst")
 with z.SeekableZstdFile(path, "wb", level_or_option=options) as archive:
     archive.write(d.dict_content)

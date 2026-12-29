@@ -26,9 +26,13 @@ Replays = dict[Any, tuple[str, tuple[int, int], tuple[int, ...], list[int]]]
 
 
 def references(openings: Collection[str] = DEFAULT_OPENINGS) -> dict[Opening, str]:
-    """The last RV32 run for each set, for checking replies independently of speed."""
+    """Recorded opening replies for checking RV32 runs independently of speed."""
     replies = {}
     for stem, build in (
+        # These physical runs include continuous games and three controls.
+        # Prefer the independent QEMU replies for the controls.
+        ("corep4x/p4-369-after", ""),
+        ("corep4x/p4-369-consoles", ""),
         ("protected", ""),
         ("h8s-jit", ""),
         ("hmcs400", ""),
@@ -59,7 +63,7 @@ def references(openings: Collection[str] = DEFAULT_OPENINGS) -> dict[Opening, st
     ):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
-                if row["played"] not in openings:
+                if row.get("turn", "start") != "start" or row["played"] not in openings:
                     continue
                 if row.get("build", "") == build:
                     replies[row["set"], row["played"]] = row["reply"]

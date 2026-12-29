@@ -154,6 +154,18 @@ class BoardTest(unittest.TestCase):
         names = {p["set"] for p in catalogue if p["archive"]}
         self.assertEqual(set(self.refs), {(s, m) for s in names for m in board.DEFAULT_OPENINGS})
 
+    def test_only_fresh_games_give_opening_replies(self) -> None:
+        replies = board.references(MOVES)
+        for machine, capture in (("cmking05", "after"), ("spechess", "consoles")):
+            with (board.HERE / f"corep4x/p4-369-{capture}.csv").open() as source:
+                expected = {
+                    row["played"]: row["reply"]
+                    for row in csv.DictReader(source)
+                    if row["set"] == machine and row["turn"] == "start"
+                }
+            self.assertEqual(set(expected), set(board.DEFAULT_OPENINGS))
+            self.assertEqual({m: r for (s, m), r in replies.items() if s == machine}, expected)
+
     def check_osa_references(self, module: str, count: int, suffixes: Iterable[str]) -> None:
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
         self.assertEqual(len(names), count)

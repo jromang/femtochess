@@ -6,9 +6,11 @@ use esp_idf_svc::sys::EspError;
 use femtochess_board_logic::battery::{ADDRESS, Monitor, Sample, is_ina226};
 use femtochess_platform::{
     ThreadClass, Threads,
-    battery::{Battery, BatteryMonitor},
+    battery::{Battery, BatteryMonitor, ChargeLight},
 };
 use log::{info, warn};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -26,6 +28,7 @@ struct Base {
     bus: &'static Bus,
     pmic: Pmic,
     expander: Expander,
+    pulse: Arc<AtomicBool>,
 }
 
 impl Base {
@@ -42,7 +45,15 @@ impl Base {
         let manufacturer = self.bus.read_word(ADDRESS, 0xfe)?;
         let die = self.bus.read_word(ADDRESS, 0xff)?;
         info!("battery: manufacturer {manufacturer:#06x}, die {die:#06x}");
-        Ok(is_ina226(manufacturer, die))
+        if !is_ina226(manufacturer, die) {
+            return Ok(false);
+        }
+        // A failed hardware check must not disable the software warnings.
+        match self.pmic.ensure_battery_cutoff() {
+            Ok(level) => info!("battery: M5PM1 BATT_LVP read back {level:#04x}"),
+            Err(error) => warn!("battery: cannot verify low-voltage protection: {error}"),
+        }
+        Ok(true)
     }
 
     fn run(self, tx: mpsc::SyncSender<Measurement>) {
@@ -85,7 +96,7 @@ impl Base {
             if tx.send(Measurement { at, battery }).is_err() || battery == Battery::Absent {
                 break;
             }
-            if battery.charging() && at >= next_dip {
+            if battery.charging() && at >= next_dip && self.pulse.load(Ordering::Relaxed) {
                 next_dip = at + Duration::from_secs(5);
                 if let Err(e) = self.pmic.set_power_config(pm1::LED_CTRL, 0) {
                     warn!("battery LED: {e}");
@@ -110,12 +121,15 @@ struct Measurement {
 }
 
 pub(crate) struct PowerMonitor {
+    pulse: Arc<AtomicBool>,
     rx: Receiver<Measurement>,
     last: Option<Measurement>,
 }
 
 impl BatteryMonitor for PowerMonitor {
-    fn latest(&mut self) -> Battery {
+    fn latest(&mut self, light: ChargeLight) -> Battery {
+        self.pulse
+            .store(light == ChargeLight::Pulse, Ordering::Relaxed);
         loop {
             match self.rx.try_recv() {
                 Ok(sample) => self.last = Some(sample),
@@ -144,7 +158,11 @@ impl Board {
             return None;
         }
         let (tx, rx) = mpsc::sync_channel(1);
-        let monitor = PowerMonitor { rx, last: None };
+        let monitor = PowerMonitor {
+            rx,
+            last: None,
+            pulse: Arc::new(AtomicBool::new(false)),
+        };
         if let (Some(bus), Some(pmic), Some(expander)) =
             (self.i2c(), self.pmic.clone(), self.expander.clone())
         {
@@ -152,6 +170,7 @@ impl Board {
                 bus,
                 pmic,
                 expander,
+                pulse: Arc::clone(&monitor.pulse),
             };
             if let Err(e) = AppThreads.spawn(ThreadClass::Battery, Box::new(move || base.run(tx))) {
                 warn!("battery thread: {e}");

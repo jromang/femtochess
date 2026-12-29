@@ -71,7 +71,21 @@ impl App {
     }
 
     pub(super) fn battery_shutdown(&self) -> bool {
-        matches!(self.warning, Warning::Critical { deadline, .. } if self.now() >= deadline)
+        if let Warning::Critical { deadline, .. } = self.warning {
+            return self.now() >= deadline;
+        }
+        self.ui.battery_idle_due(&self.session, self.now())
+            && self.panel_view().is_none()
+            && self.import_view().is_none()
+    }
+
+    pub fn charge_light(&self) -> femtochess_platform::battery::ChargeLight {
+        use femtochess_platform::battery::ChargeLight;
+        if self.ui.preferences().steady_led_in_game && self.ui.game_in_progress(&self.session) {
+            ChargeLight::Steady
+        } else {
+            ChargeLight::Pulse
+        }
     }
 
     pub fn brightness(&self) -> u8 {

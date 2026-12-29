@@ -47,20 +47,29 @@ see a plug instead. A cross means the battery is disconnected, a question mark
 means the reading is unavailable. The base can still respond with its switch off.
 
 The green light stays on while the device runs. During charging it goes dark
-briefly every five seconds, even when the screen is off. This indication ends
-when the device shuts down.
+briefly every five seconds, even when the screen is off. To keep it steady
+during a game, open **Settings → Battery**, scroll down and tap **LED during
+play**. The charging symbol still works.
 
 On battery the bars give a rough indication under the current load. During play
 they appear beside the opponent's clock. After a minute without a move or touch
 the screen dims. **Settings → Battery** shows voltage, current and power at the
 battery. Negative readings mean energy is going into the cells. FemtoChess Web
-shows the readings when you open Settings.
+shows the readings when you open Settings. The bars depend on how much power
+the device is using. They cannot tell you exactly how many minutes remain.
+
+**Auto-off on battery** is set to **Never** by default. Tap the row to select
+15, 30 or 60 minutes. The timer only runs when the device can show the idle
+clock. Playing a game or connecting external power prevents idle shutdown.
+Connect USB-C before downloading or installing a firmware update.
 
 When the battery turns red, connect USB-C. At a sustained critical voltage the
 device tries to save the game to the card, pauses local play and starts a
 30-second countdown. Connecting power cancels shutdown. **An online clock
 continues running.** Shut down before using the slide switch to disconnect the
-cells for storage.
+cells for storage. If you use the USB console on a computer, close the serial
+monitor before reconnecting the cable. We observed a restart when the
+monitor automatically reopened the port.
 
 ## Two people at one board
 

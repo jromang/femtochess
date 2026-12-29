@@ -7,6 +7,7 @@
  */
 #include "M5IOE1.h"
 #include "M5PM1.h"
+#include "battery.h"
 
 static M5PM1 *s_pm1 = nullptr;
 static i2c_master_dev_handle_t s_supply = nullptr;
@@ -134,6 +135,11 @@ int fc_pm1_take_wake_source(uint8_t *sources)
 {
     PM1_OR_FAIL();
     return s_pm1->getWakeSource(sources, M5PM1_CLEAN_ALL);
+}
+
+int fc_pm1_ensure_battery_cutoff(uint8_t *level)
+{
+    return ensure_battery_cutoff(s_supply, level);
 }
 
 int fc_pm1_get_power_source(uint8_t *source)

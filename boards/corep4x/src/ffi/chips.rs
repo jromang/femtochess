@@ -34,6 +34,7 @@ mod raw {
         pub(super) fn fc_pm1_gpio_set_mode(pin: u8, mode: u8) -> c_int;
         pub(super) fn fc_pm1_take_wake_source(sources: *mut u8) -> c_int;
         pub(super) fn fc_pm1_get_power_source(source: *mut u8) -> c_int;
+        pub(super) fn fc_pm1_ensure_battery_cutoff(level: *mut u8) -> c_int;
         pub(super) fn fc_pm1_read_voltages(out: *mut u16) -> c_int;
         pub(super) fn fc_pm1_shutdown() -> c_int;
 
@@ -239,6 +240,13 @@ impl Pmic {
         // SAFETY: the shim writes `sources`.
         self.call(|| unsafe { raw::fc_pm1_take_wake_source(&raw mut sources) })?;
         Ok(sources)
+    }
+
+    pub(crate) fn ensure_battery_cutoff(&self) -> Result<u8, ChipError> {
+        let mut level = 0;
+        // SAFETY: the synchronous call writes one byte to the live local under the PM1 lock.
+        self.call(|| unsafe { raw::fc_pm1_ensure_battery_cutoff(&raw mut level) })?;
+        Ok(level)
     }
 
     pub(crate) fn power_source(

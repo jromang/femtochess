@@ -319,19 +319,32 @@ impl Ui {
     pub(crate) fn on_battery(
         &mut self,
         battery: femtochess_platform::battery::Battery,
+        now: Duration,
     ) -> crate::Applied {
-        let allowed = self.update_power_available();
+        // Time spent on USB must not cause shutdown as soon as the cable is removed.
+        if self.battery.discharge().is_none() && battery.discharge().is_some() {
+            self.activity(now);
+        }
+        let allowed = self.download_power_available();
         self.battery = battery;
-        if self.update_power_available() != allowed {
+        if self.download_power_available() != allowed {
             self.updates.revision = self.updates.revision.wrapping_add(1);
         }
         crate::Applied::default()
     }
 
     pub fn update_power_available(&self) -> bool {
-        use femtochess_platform::battery::{Battery, Level};
-        self.battery != Battery::Unavailable
-            && !matches!(self.battery.discharge(), Some(Level::Low | Level::Critical))
+        // Loaded voltage cannot establish a 30% reserve for a flash write.
+        self.battery != femtochess_platform::battery::Battery::Unavailable
+            && self.battery.discharge().is_none()
+    }
+
+    fn download_power_available(&self) -> bool {
+        use femtochess_platform::battery::Level;
+        self.update_power_available()
+            || (self.new_firmware().is_none()
+                && !matches!(self.updates.state, State::Ready { firmware: true })
+                && matches!(self.battery.discharge(), Some(Level::Medium | Level::Good)))
     }
 
     pub(crate) fn update_command(&mut self, command: UpdateCommand, touch: &mut Touch<'_>) {
@@ -477,7 +490,7 @@ impl Ui {
         let waiting = matches!(self.updates.state, State::Available(_) | State::Failed(_));
         let something = found.changes() || !self.updates.taken().is_empty();
         let allowed = self.missing(Part::Card).is_none() && !self.game_in_progress(session);
-        (waiting && something && allowed && self.update_power_available()).then(|| {
+        (waiting && something && allowed && self.download_power_available()).then(|| {
             Request::Download {
                 accepted: self.updates.taken(),
             }
@@ -521,8 +534,12 @@ impl Ui {
             .game_in_progress(session)
             .then(|| text::updates_after_the_game(lang));
         let blocked = |action: &Action| match action.command {
-            Command::DownloadUpdate | Command::RestartToUpdate
-                if !self.update_power_available() =>
+            Command::DownloadUpdate if !self.download_power_available() => {
+                Some(femtochess_i18n::message!(lang, "battery-need-power"))
+            }
+            Command::RestartToUpdate
+                if matches!(self.updates.state, State::Ready { firmware: true })
+                    && !self.update_power_available() =>
             {
                 Some(femtochess_i18n::message!(lang, "battery-need-power"))
             }

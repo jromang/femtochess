@@ -100,6 +100,20 @@ impl Ui {
                 ),
             ]);
         }
+        rows.push(SettingsRow::new(
+            message!(lang, "battery-auto-off"),
+            crate::text::clock_at_rest_after(lang, self.prefs.battery_idle),
+            Command::NextBatteryIdle,
+        ));
+        rows.push(SettingsRow::new(
+            message!(lang, "battery-game-light"),
+            if self.prefs.steady_led_in_game {
+                message!(lang, "battery-steady")
+            } else {
+                message!(lang, "battery-pulse")
+            },
+            Command::ToggleGameLight,
+        ));
         SettingsView {
             title: message!(lang, "battery"),
             rows,

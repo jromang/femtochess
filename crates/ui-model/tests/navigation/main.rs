@@ -173,6 +173,8 @@ const COMMANDS: &[Command] = {
         C::NextTimeFormat,
         C::NextClockAtRest,
         C::NextScreenOff,
+        C::NextBatteryIdle,
+        C::ToggleGameLight,
         C::ToggleTimeInBar,
         C::OpenSetTime,
         C::TimeField(TimeField::Day),

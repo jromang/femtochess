@@ -15,6 +15,12 @@ a USB-A to Mini-USB cable. The [CoreP4X](https://docs.m5stack.com/en/core/CoreP4
 3.7 V battery input (MX1.25-2P).
 The speaker handles move announcements. The microphones hear the voice commands.
 
+The battery indicator and charging light have been tested with the A179 on
+the CoreP4X. Fit both supplied cells according to the polarity markings.
+Switch the base on and charge through the CoreP4X USB-C port. Shut down the
+device before switching the base off for storage. Runtime depends on screen
+brightness, the engine and the connected chessboard.
+
 ## Why this particular board?
 
 The ESP32-P4 has two main RISC-V cores, 16 MB of flash and 32 MB of PSRAM. That gives

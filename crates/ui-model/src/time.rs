@@ -230,6 +230,16 @@ impl Ui {
             && now.saturating_sub(self.time.last_input) >= Duration::from_secs(60)
     }
 
+    pub fn battery_idle_due(&self, session: &Session, now: Duration) -> bool {
+        self.battery.discharge().is_some()
+            && self.prefs.battery_idle.is_some_and(|minutes| {
+                now.saturating_sub(self.time.active_at)
+                    >= Duration::from_secs(u64::from(minutes) * 60)
+            })
+            && self.may_rest(session)
+            && self.update_idle()
+    }
+
     fn reset_rest(&mut self, now: Duration) {
         self.time.active_at = now;
         self.time.screen_off = false;

@@ -18,3 +18,7 @@ battery-mv = { $value } mV
 battery-ma = { $value } mA
 battery-mw = { $value } mW
 battery-summary = { $name } · { $state } · { $voltage } · { $current }
+battery-auto-off = Apagado con batería
+battery-game-light = LED en la partida
+battery-pulse = Parpadea al cargar
+battery-steady = Fijo

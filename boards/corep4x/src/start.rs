@@ -71,7 +71,7 @@ pub(crate) fn run(
     // Room for Maia beside Gaia, the JIT's 2 MiB arena and a margin. At the board's 21,000 nodes a
     // second, a larger table finds nothing sooner (docs/book/board/memory.md).
     #[cfg(packed_assets)]
-    if let Err(e) = femtochess_gaia::limit_hash(2) {
+    if let Err(e) = femtochess_gaia::limit_hash(tasks::HASH_MIB) {
         error!("{e}");
     }
     // Maia's int8 kernels and Gaia's P4-B kernels checked and timed (the `pie-check` feature),
@@ -188,6 +188,7 @@ fn config(
         // Maia in int8 (#155): `maia3-5m-int8` from the card, else `maia3-5m` quantized while
         // it is read; the PIE's kernels compute it.
         maia_int8: true,
+        makers: femtochess_app::Makers::default().with_memory(tasks::AppThreads),
         rom_directory: Some(sdcard::rom_directory),
         list_folder: Some(sdcard::list_folder),
         updates: updates(),

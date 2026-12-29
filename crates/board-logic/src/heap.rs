@@ -1,7 +1,44 @@
 //! The sizes that a board's allocator asks of ESP-IDF's heap for an engine's large tables, so that
 //! a block given back leaves a hole that the same block fits again.
 
+use femtochess_platform::{EngineLoad, GaiaNetwork, Shortage};
 use std::alloc::Layout;
+
+/// The worker's stack has already been allocated. Keep half a MiB for the
+/// application and transient buffers beyond the peaks in docs/book/board/memory.md.
+pub fn admit_engine(
+    load: EngineLoad,
+    table_mib: usize,
+    free: usize,
+    largest: usize,
+) -> Result<(), Shortage> {
+    const KIB: usize = 1024;
+    const MIB: usize = 1024 * KIB;
+    const MARGIN: usize = MIB / 2;
+    let shortage = Shortage { free, largest };
+    let (peak, block) = match load {
+        // The temporary tensor can be four times as large for an f32 source.
+        EngineLoad::MaiaInt8 => (6 * MIB, 256 * KIB),
+        EngineLoad::QuantiseMaia => (6 * MIB + 256 * KIB, MIB),
+        EngineLoad::Gaia(state) => {
+            let size = table_mib.checked_mul(MIB).ok_or(shortage)?;
+            let layout = Layout::from_size_align(size, 4096).map_err(|_| shortage)?;
+            let table = plain_size(layout).ok_or(shortage)?;
+            // The network stays in the process when the search pool goes away.
+            let network = if state == GaiaNetwork::Cold {
+                3328 * KIB
+            } else {
+                0
+            };
+            let peak = table.checked_add(4608 * KIB + network).ok_or(shortage)?;
+            (peak, table.max(network))
+        }
+    };
+    if free < peak.checked_add(MARGIN).ok_or(shortage)? || largest < block {
+        return Err(shortage);
+    }
+    Ok(())
+}
 
 /// The alignment ESP-IDF's heap gives every block (its TLSF's, on a 32-bit chip); std's own
 /// allocator assumes the same of `malloc` on this target.
@@ -67,6 +104,30 @@ mod tests {
 
     const KIB: usize = 1024;
     const MIB: usize = 1024 * KIB;
+
+    #[test]
+    fn a_large_heap_can_still_be_too_fragmented_for_weights() {
+        for (free, largest) in [(3800 * KIB, MIB), (12 * MIB, 120 * KIB)] {
+            assert_eq!(
+                admit_engine(EngineLoad::MaiaInt8, 2, free, largest),
+                Err(Shortage { free, largest })
+            );
+        }
+        assert!(admit_engine(EngineLoad::MaiaInt8, 2, 7 * MIB, 512 * KIB).is_ok());
+        assert!(admit_engine(EngineLoad::QuantiseMaia, 2, 7 * MIB, 512 * KIB).is_err());
+        assert!(admit_engine(EngineLoad::QuantiseMaia, 2, 7 * MIB, MIB).is_ok());
+    }
+
+    #[test]
+    fn a_resident_network_saves_space_but_the_table_still_needs_alignment() {
+        let warm = EngineLoad::Gaia(GaiaNetwork::Resident);
+        let cold = EngineLoad::Gaia(GaiaNetwork::Cold);
+        assert!(admit_engine(cold, 2, 8 * MIB, 4 * MIB).is_err());
+        assert!(admit_engine(cold, 2, 12 * MIB, 4 * MIB).is_ok());
+        assert!(admit_engine(warm, 2, 8 * MIB, 2 * MIB).is_err());
+        assert!(admit_engine(warm, 2, 8 * MIB, 3 * MIB).is_ok());
+        assert!(admit_engine(warm, usize::MAX, usize::MAX, usize::MAX).is_err());
+    }
 
     fn layout(size: usize, align: usize) -> Layout {
         Layout::from_size_align(size, align).expect("a layout")

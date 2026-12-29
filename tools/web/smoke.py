@@ -24,6 +24,7 @@ from engines import engines
 from keyboard import keyboard_game
 from opponent import opponent
 from photograph import photograph
+from players import players
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 from readers import readers
 from speech import announcements
@@ -690,6 +691,7 @@ if __name__ == "__main__":
             updates(browser)
             inventory(browser)
             playing_profiles(browser)
+            players(browser)
             personal_transfer(browser)
             transfer(browser)
             keyboard_game(browser)

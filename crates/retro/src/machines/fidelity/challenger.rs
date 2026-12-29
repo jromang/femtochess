@@ -549,7 +549,19 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn retry_after_silence(&self) -> Option<crate::follow::Retry> {
-        (self.model == Model::Avcc).then_some(crate::follow::SETTLE)
+        (self.model == Model::Avcc)
+            .then_some(crate::follow::Retry::DoubleMove(crate::follow::PAUSE))
+    }
+
+    fn record_move(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        // DM lets the operator play both colours without starting a search.
+        self.press(Key::DisplayMove, KEY, stop)?;
+        self.play(position, m, stop)
     }
 
     /// The piece's square, the square it goes to (a castling as the king's move), EN. These

@@ -186,6 +186,8 @@ impl Shown {
 /// A second input sequence for machines that can miss a key or a sensor transition.
 #[derive(Clone, Copy, Debug)]
 pub enum Retry {
+    /// Retry after a pause, then re-enter recent exchanges with the double move key.
+    DoubleMove(f64),
     /// Let the machine settle for this many seconds before entering the player's move.
     After(f64),
     /// Repeat the preceding exchange too, checking the machine's move against the game.
@@ -193,10 +195,21 @@ pub enum Retry {
 }
 
 // A short pause changes the phase of the keyboard or sensor scan.
-pub(crate) const SETTLE: Retry = Retry::After(0.2);
+pub(crate) const PAUSE: f64 = 0.2;
+pub(crate) const SETTLE: Retry = Retry::After(PAUSE);
 
 /// A machine played by hand.
 pub trait Hands: Clocked + Clone {
+    /// Enter one recorded ply without asking for a reply.
+    fn record_move(
+        &mut self,
+        _position: &Chess,
+        _m: Move,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Err(Halt::Refused)
+    }
+
     /// Only machines with a known input timing problem need a second attempt.
     fn retry_after_silence(&self) -> Option<Retry> {
         None
@@ -531,10 +544,11 @@ impl<M: Hands> Follower<M> {
                 && (!matches!(method, Retry::PreviousExchange) || self.known.len() >= 4)
         });
         // Spend part of the overrun margin on input recovery, keeping the caller's
-        // thinking limit across attempts. A previous exchange costs two searches.
+        // thinking limit across attempts. Replaying a previous exchange and
+        // trying two different key sequences each need two extra searches.
         let reserve = match retry {
             Some(Retry::After(_)) => PROMPT,
-            Some(Retry::PreviousExchange) => 2.0 * PROMPT,
+            Some(Retry::PreviousExchange | Retry::DoubleMove(_)) => 2.0 * PROMPT,
             None => 0.0,
         };
         let result = with_search(|| self.answer(&mut machine, position, longest - reserve, stop));
@@ -543,7 +557,18 @@ impl<M: Hands> Follower<M> {
                 self.repeat_input(&mut machine, method, stop)?;
                 offset = None;
                 entered = machine.seconds();
-                with_search(|| self.answer(&mut machine, position, PROMPT, stop))?
+                match with_search(|| self.answer(&mut machine, position, PROMPT, stop)) {
+                    Err(FollowError::Silent)
+                        if matches!(method, Retry::DoubleMove(_))
+                            && !stop()
+                            && !self.hurry.is_stopped() =>
+                    {
+                        self.retype(&mut machine, stop)?;
+                        entered = machine.seconds();
+                        with_search(|| self.answer(&mut machine, position, PROMPT, stop))?
+                    }
+                    result => result?,
+                }
             }
             (answer, _) => answer?,
         };
@@ -587,7 +612,7 @@ impl<M: Hands> Follower<M> {
                 .map_err(FollowError::from)
         };
         match method {
-            Retry::After(wait) if before.waits => {
+            Retry::After(wait) | Retry::DoubleMove(wait) if before.waits => {
                 *machine = before.machine.clone();
                 machine.run(wait, stop)?;
             }
@@ -605,9 +630,49 @@ impl<M: Hands> Follower<M> {
                     return Err(FollowError::Silent);
                 }
             }
-            Retry::After(_) => return Err(FollowError::Silent),
+            Retry::After(_) | Retry::DoubleMove(_) => return Err(FollowError::Silent),
         }
         play(machine, before, last)
+    }
+
+    /// An earlier missed capture may leave plausible replies on the display.
+    /// Bound the typing to ten plies. Double move only moves one piece, so
+    /// never replay castling, en passant or promotion with it.
+    fn retype(&self, machine: &mut M, stop: &dyn Fn() -> bool) -> Result<(), FollowError> {
+        let [earlier @ .., before, last] = &self.known[..] else {
+            return Err(FollowError::Silent);
+        };
+        let ordinary = |a: &Known<M>, b: &Known<M>| {
+            matches!(
+                move_between(&a.position, &b.position),
+                Some(Move::Normal {
+                    promotion: None,
+                    ..
+                })
+            )
+        };
+        let mut start = earlier.len();
+        for pair in earlier.rchunks_exact(2).take(5) {
+            if !pair[0].waits || pair[1].waits {
+                break;
+            }
+            let end = &self.known[start];
+            if !ordinary(&pair[0], &pair[1]) || !ordinary(&pair[1], end) {
+                break;
+            }
+            start -= 2;
+        }
+        if start == earlier.len() {
+            return Err(FollowError::Silent);
+        }
+        *machine = self.known[start].machine.clone();
+        for pair in self.known[start..=earlier.len()].windows(2) {
+            let m = move_between(&pair[0].position, &pair[1].position).ok_or(FollowError::Gap)?;
+            machine.record_move(&pair[0].position, m, stop)?;
+        }
+        let m = move_between(&before.position, &last.position).ok_or(FollowError::Gap)?;
+        machine.play(&before.position, m, stop)?;
+        Ok(())
     }
 
     /// How many of the game's `positions` the machine knows already, from the first.

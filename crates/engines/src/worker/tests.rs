@@ -15,6 +15,19 @@ fn spawn<Id: Copy + Send + Sync + 'static>(
 }
 
 #[test]
+fn a_worker_with_no_panel_refuses_input_even_after_an_open_request() {
+    use crate::panel::{Action, Failure, Input};
+    let (tx, _rx) = mpsc::channel::<Reply>();
+    let worker = spawn(Box::new(Provisional::new(1)), tx).expect("worker");
+    let open = worker.panel(Action::Open(Box::default()));
+    assert!(matches!(open.recv(), Ok(Err(Failure::Unsupported))));
+    let key = worker.panel(Action::Input(Input::Down(0)));
+    assert!(matches!(key.recv(), Ok(Err(Failure::Position))));
+    assert!(worker.panel(Action::Close).recv().is_err());
+    worker.close();
+}
+
+#[test]
 fn replies_with_the_request_id() {
     let (tx, rx) = mpsc::channel();
     let mut worker = spawn(Box::new(Provisional::new(3)), tx).expect("thread");

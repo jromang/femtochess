@@ -274,6 +274,29 @@ mod tests {
     }
 
     #[test]
+    fn a_table_verdict_keeps_its_sign_and_distance_over_uci() {
+        let pos = Chess::default();
+        let first = read_move(&pos, "e2e4").expect("legal opening");
+        for (wdl, dtz, cp) in [(2, Some(4), 19996), (-2, Some(7), -19993), (0, None, 0)] {
+            let line = Line {
+                score: Some(Score::Tablebase { wdl, dtz }),
+                moves: vec![first],
+            };
+            let text = info_line(1, 0, &line);
+            let (place, depth, found) = parse_info(&text, &pos).expect("UCI info");
+            assert_eq!((place, depth), (1, 1));
+            assert_eq!(found.score, Some(Score::Centipawns(cp)));
+            assert_eq!(found.moves, [first]);
+        }
+        let next = pos.play(first).expect("legal opening");
+        let reply = read_move(&next, "e7e5").expect("legal reply");
+        assert_eq!(
+            bestmove_line(Some(first), Some(reply)),
+            "bestmove e2e4 ponder e7e5"
+        );
+    }
+
+    #[test]
     fn info_lines() {
         let start = Chess::default();
         let line = "info depth 12 seldepth 18 multipv 2 score cp -31 nodes 1000 nps 5 hashfull 1 \

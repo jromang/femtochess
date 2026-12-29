@@ -274,6 +274,42 @@ fn unreadable_maia(cast: &Cast) -> Makers {
     makers
 }
 
+#[test]
+fn the_real_maia_builder_reads_a_small_network_and_honours_cancellation() {
+    use femtochess_app::MaiaWeights;
+    use femtochess_engines::StopFlag;
+    let card = Card::new("maia-build");
+    let file = "engines/maia3/tiny.safetensors";
+    card.write(file, femtochess_test_support::maia_weights(&[]));
+    let makers = Makers::default();
+    let load = |quantize| {
+        (makers.maia)(
+            MaiaWeights {
+                path: card.join(file),
+                quantize,
+            },
+            1250,
+            3,
+        )
+    };
+    for quantize in [false, true] {
+        let mut engine = load(quantize)(&StopFlag::new()).expect("synthetic model");
+        let pos = Chess::default();
+        let answer = engine
+            .go(&pos, std::slice::from_ref(&pos), &Limits::default())
+            .expect("legal reply");
+        assert!(pos.is_legal(answer.best));
+    }
+    let stop = StopFlag::new();
+    stop.stop();
+    assert!(matches!(load(false)(&stop), Err(BuildError::GivenUp)));
+    card.write(file, b"partial header");
+    assert!(matches!(
+        load(false)(&StopFlag::new()),
+        Err(BuildError::Engine(_))
+    ));
+}
+
 /// Maia's weights cannot be read: the provisional engine plays in its place, at the start and
 /// when Maia is chosen later.
 #[test]

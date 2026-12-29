@@ -549,6 +549,22 @@ mod tests {
     }
 
     #[test]
+    fn an_image_check_needs_exactly_one_image_and_a_bootloader() {
+        let parse = |args: &[&str]| Options::read(args.iter().map(|arg| (*arg).to_owned()));
+        assert!(parse(&["app.bin", "--bootloader"]).is_err());
+        for args in [vec![], vec!["a.bin", "b.bin"]] {
+            assert!(parse(&args).expect("positional arguments").file().is_err());
+        }
+        let options = parse(&["--bootloader", "boot.bin", "app.bin"]).expect("options");
+        assert_eq!(options.file().expect("single image"), Path::new("app.bin"));
+        assert_eq!(
+            options.value("--bootloader").expect("boot path"),
+            "boot.bin"
+        );
+        assert!(options.value("--version").is_err());
+    }
+
+    #[test]
     fn check_image_takes_an_image_the_boards_start() {
         let bootloader = header(0x0012, 300, 399);
         let found =

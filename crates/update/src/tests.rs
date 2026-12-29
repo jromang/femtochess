@@ -951,6 +951,7 @@ fn a_release_for_a_later_femtochess() {
 
 /// A board's hashes, `sha2`'s underneath, counted: SHA-256s and SHA-512s made.
 mod board_hashes;
+mod failures;
 
 #[test]
 fn a_boards_hashes_check_the_release_the_downloads_and_the_card() {

@@ -6,6 +6,75 @@ use std::time::Duration;
 
 const EN: Language = Language::En;
 
+#[test]
+fn battery_readings_and_warnings_follow_the_supply_and_online_game() {
+    use crate::HostEvent;
+    use femtochess_i18n::message;
+    use femtochess_platform::battery::{Battery, Level, Reading, Supply};
+    let mut session = Session::new(Settings::default());
+    let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+    let lang = ui.language();
+    assert_eq!(ui.battery_summary(lang), None);
+    for (supply, id) in [
+        (Supply::Charging, "battery-charging"),
+        (Supply::Full, "battery-full"),
+        (Supply::Battery(Level::Medium), "battery-medium"),
+        (Supply::Battery(Level::Critical), "battery-low"),
+    ] {
+        let battery = Battery::Connected(Reading {
+            supply,
+            millivolts: 3900,
+            milliamps: -150,
+        });
+        ui.on(&mut session, HostEvent::Battery(battery), Duration::ZERO);
+        assert_eq!(ui.battery(), battery);
+        let summary = ui.battery_summary(lang).expect("a connected battery");
+        assert!(summary.contains(&lang.text(id)));
+        assert!(summary.contains(&message!(lang, "battery-mv", value = 3900)));
+        assert!(summary.contains(&message!(lang, "battery-ma", value = -150)));
+    }
+    let critical = message!(lang, "battery-critical", seconds = 12);
+    assert_eq!(ui.battery_warning(Some(12), false), critical);
+    assert_eq!(
+        ui.battery_warning(Some(12), true),
+        format!("{critical}\n{}", lang.text("battery-online"))
+    );
+    assert_eq!(ui.battery_warning(None, false), lang.text("battery-low"));
+    ui.on(
+        &mut session,
+        HostEvent::Battery(Battery::Disconnected),
+        Duration::ZERO,
+    );
+    assert!(
+        ui.battery_summary(lang)
+            .expect("a battery connector")
+            .contains(&lang.text("battery-off"))
+    );
+}
+
+#[test]
+fn the_tutor_distinguishes_a_missing_network_from_insufficient_room() {
+    use crate::tutor::Missing;
+    for lang in Language::ALL {
+        for (cause, row, notice) in [
+            (
+                Some(Missing::Gaia),
+                "tutor-row-no-gaia",
+                "tutor-notice-no-gaia",
+            ),
+            (
+                Some(Missing::Room),
+                "tutor-row-no-room",
+                "tutor-notice-no-room",
+            ),
+            (None, "tutor-row-tree-only", "tutor-notice-tree-only"),
+        ] {
+            assert_eq!(text::tutor_row_missing(lang, cause), lang.text(row));
+            assert_eq!(text::tutor_missing_notice(lang, cause), lang.text(notice));
+        }
+    }
+}
+
 /// The vintage machines' row: always on by default, then real time, then as fast as possible,
 /// in turn.
 #[test]

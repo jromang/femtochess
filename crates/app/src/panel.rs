@@ -9,6 +9,9 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
+#[cfg(test)]
+mod tests;
+
 const PAGE: usize = 6;
 const TIMEOUT: Duration = Duration::from_secs(4);
 const STEP: Duration = Duration::from_millis(100);

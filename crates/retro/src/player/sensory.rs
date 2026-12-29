@@ -51,6 +51,11 @@ pub(crate) trait Sensory: Clocked {
     fn presses_taken_pawn(&self) -> bool {
         true
     }
+    /// The Chess-Master expects the captured pawn removed before either of the
+    /// two squares it lights for its own en passant capture is touched.
+    fn takes_pawn_first(&self) -> bool {
+        false
+    }
     /// Presses a castling's rook's squares on a button board (else the machine moves the rook
     /// on its own, as Fidelity's sensory boards do).
     fn presses_castling_rook(&self) -> bool {
@@ -156,6 +161,12 @@ pub(crate) fn play<M: Sensory>(
     Ok(())
 }
 
+struct Indication {
+    square: Square,
+    lit: Bitboard,
+    at: f64,
+}
+
 /// Lets the machine run until its LEDs show the same square, the only lit one `wanted`
 /// accepts, for a few looks; the square, and the machine's time at the first of those looks.
 /// `None` if none shows within `longest` seconds of the machine's time, or it was stopped.
@@ -164,15 +175,16 @@ fn shown<M: Sensory>(
     wanted: Bitboard,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Result<(Square, f64), FollowError> {
+) -> Result<Indication, FollowError> {
     let start = machine.seconds();
     let mut steady = Steady::new(STEADY, start);
     machine.look();
     while machine.seconds() - start < longest {
         machine.run(machine.look_time(), stop)?;
-        let square = (machine.look() & wanted).single_square();
-        if let Some(shown) = steady.look(square, machine.seconds()) {
-            return Ok(shown);
+        let lit = machine.look();
+        let square = (lit & wanted).single_square();
+        if let Some((square, at)) = steady.look(square, machine.seconds()) {
+            return Ok(Indication { square, lit, at });
         }
         machine.between_looks(stop)?;
     }
@@ -195,7 +207,23 @@ pub(crate) fn answer<M: Sensory>(
         .iter()
         .filter_map(|m| m.from())
         .fold(Bitboard::EMPTY, |b, s| b | Bitboard::from_square(s));
-    let (from, at) = shown(machine, movable, longest, stop)?;
+    let Indication {
+        square: from,
+        lit,
+        at,
+    } = shown(machine, movable, longest, stop)?;
+    if machine.takes_pawn_first()
+        && let Some(&m) = moves.iter().find(|m| {
+            m.is_en_passant()
+                && m.from() == Some(from)
+                && lit == Bitboard::from_square(from).with(m.to())
+        })
+    {
+        finish(machine, position, m, stop)?;
+        pick(machine, from, stop)?;
+        drop(machine, m.to(), false, stop)?;
+        return Ok(Shown { m, at });
+    }
     pick(machine, from, stop)?;
     let targets = moves
         .iter()
@@ -203,12 +231,13 @@ pub(crate) fn answer<M: Sensory>(
         .fold(Bitboard::EMPTY, |b, &m| {
             b | Bitboard::from_square(target(position, m))
         });
-    let (to, _) = shown(
+    let to = shown(
         machine,
         targets & !Bitboard::from_square(from),
         longest,
         stop,
-    )?;
+    )?
+    .square;
     let promotes = moves
         .iter()
         .any(|&m| m.from() == Some(from) && m.is_promotion() && target(position, m) == to);

@@ -183,8 +183,25 @@ impl Shown {
     }
 }
 
+/// A second input sequence for machines that can miss a key or a sensor transition.
+#[derive(Clone, Copy, Debug)]
+pub enum Retry {
+    /// Let the machine settle for this many seconds before entering the player's move.
+    After(f64),
+    /// Repeat the preceding exchange too, checking the machine's move against the game.
+    PreviousExchange,
+}
+
+// A short pause changes the phase of the keyboard or sensor scan.
+pub(crate) const SETTLE: Retry = Retry::After(0.2);
+
 /// A machine played by hand.
 pub trait Hands: Clocked + Clone {
+    /// Only machines with a known input timing problem need a second attempt.
+    fn retry_after_silence(&self) -> Option<Retry> {
+        None
+    }
+
     /// Reduce the footprint of a resting copy kept for takeback.
     /// The next run must be able to resume directly from this state.
     fn compact(&mut self) {}
@@ -493,7 +510,7 @@ impl<M: Hands> Follower<M> {
         // that is new; otherwise it is switched off, and a copy kept at a ply takes over.
         let live = live.filter(|_| same == self.known.len() && positions.len() == same + 1);
         self.keep_known(same);
-        let offset = live.as_ref().map(|live| live.offset);
+        let mut offset = live.as_ref().map(|live| live.offset);
         let mut machine = match live {
             Some(live) => live.machine,
             None => self.rested(switched_on)?,
@@ -506,9 +523,30 @@ impl<M: Hands> Follower<M> {
         if Watch::REPLAYS {
             machine.isolate_search();
         }
-        let entered = machine.seconds();
+        let mut entered = machine.seconds();
         let search = Watch::begin(Phase::Search, self.speed);
-        let shown = with_search(|| self.answer(&mut machine, position, longest, stop))?;
+        let retry = machine.retry_after_silence().filter(|method| {
+            longest >= MARGIN
+                && matches!(&self.known[..], [.., before, last] if before.waits && !last.waits)
+                && (!matches!(method, Retry::PreviousExchange) || self.known.len() >= 4)
+        });
+        // Spend part of the overrun margin on input recovery, keeping the caller's
+        // thinking limit across attempts. A previous exchange costs two searches.
+        let reserve = match retry {
+            Some(Retry::After(_)) => PROMPT,
+            Some(Retry::PreviousExchange) => 2.0 * PROMPT,
+            None => 0.0,
+        };
+        let result = with_search(|| self.answer(&mut machine, position, longest - reserve, stop));
+        let shown = match (result, retry) {
+            (Err(FollowError::Silent), Some(method)) if !stop() && !self.hurry.is_stopped() => {
+                self.repeat_input(&mut machine, method, stop)?;
+                offset = None;
+                entered = machine.seconds();
+                with_search(|| self.answer(&mut machine, position, PROMPT, stop))?
+            }
+            (answer, _) => answer?,
+        };
         search.end(machine.seconds() - entered);
         Watch::thought(shown.at - entered);
         let ready = begun + shown.at - entered;
@@ -529,6 +567,47 @@ impl<M: Hands> Follower<M> {
         }
         self.remember(after, machine, true);
         Ok(shown.m)
+    }
+
+    /// The copy at the current ply includes the missed input. Rewind to a waiting copy
+    /// and keep the original history intact if the program chooses a different move.
+    fn repeat_input(
+        &self,
+        machine: &mut M,
+        method: Retry,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), FollowError> {
+        let [.., before, last] = &self.known[..] else {
+            return Err(FollowError::Silent);
+        };
+        let play = |machine: &mut M, a: &Known<M>, b: &Known<M>| {
+            let m = move_between(&a.position, &b.position).ok_or(FollowError::Gap)?;
+            machine
+                .play(&a.position, m, stop)
+                .map_err(FollowError::from)
+        };
+        match method {
+            Retry::After(wait) if before.waits => {
+                *machine = before.machine.clone();
+                machine.run(wait, stop)?;
+            }
+            Retry::PreviousExchange => {
+                let [.., start, turn, _, _] = &self.known[..] else {
+                    return Err(FollowError::Silent);
+                };
+                if !start.waits || turn.waits || !before.waits {
+                    return Err(FollowError::Silent);
+                }
+                *machine = start.machine.clone();
+                play(machine, start, turn)?;
+                let shown = with_search(|| machine.answer_within(&turn.position, PROMPT, stop))?;
+                if Some(shown.m) != move_between(&turn.position, &before.position) {
+                    return Err(FollowError::Silent);
+                }
+            }
+            Retry::After(_) => return Err(FollowError::Silent),
+        }
+        play(machine, before, last)
     }
 
     /// How many of the game's `positions` the machine knows already, from the first.

@@ -378,6 +378,10 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    fn retry_after_silence(&self) -> Option<crate::follow::Retry> {
+        (self.model == Model::Vip).then_some(crate::follow::SETTLE)
+    }
+
     /// The other side's move typed in: its squares' keys (a castling as the king's move), then a
     /// promotion's piece.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {

@@ -516,6 +516,10 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    fn retry_after_silence(&self) -> Option<crate::follow::Retry> {
+        (self.model == Model::Sphinx40).then_some(crate::follow::Retry::PreviousExchange)
+    }
+
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         sensors::play(self, position, m, stop)
     }

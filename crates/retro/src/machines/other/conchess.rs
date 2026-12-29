@@ -457,6 +457,17 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
+    fn lift_castling_rook(&mut self, rook: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // Amsterdam can already be signalling its reply while the rook is in the air.
+        // Complete the transfer before it samples the board for the following move.
+        let duration = if self.model == Model::Amsterdam {
+            0.25
+        } else {
+            pressure::FINGER + PAUSE
+        };
+        self.press_square(rook, duration, stop)
+    }
+
     fn press_square(
         &mut self,
         square: Square,

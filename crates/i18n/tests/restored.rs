@@ -32,6 +32,29 @@ fn the_screen_and_browser_share_the_first_parse_and_english_fallback() {
     let fallback = Language::Fr.text("new-game");
     assert!(Language::En.parsed());
     assert_eq!(fallback, Language::En.text("new-game"));
+    // Keep serving French while the display visits every other language.
+    let french = Language::Fr.format("games", &[("count", Arg::Count(2))]);
+    for language in Language::ALL
+        .into_iter()
+        .cycle()
+        .take(Language::ALL.len() * 2)
+    {
+        assert_eq!(
+            Language::Fr.format("games", &[("count", Arg::Count(2))]),
+            french
+        );
+        assert!(language.has("games"));
+        assert!(language.parsed());
+        assert!(Language::Fr.parsed());
+        let resident = Language::ALL.into_iter().filter(|l| l.parsed()).count();
+        assert!(
+            resident <= 2,
+            "{resident} parsed bundles after {language:?}"
+        );
+    }
+    assert!(!Language::En.parsed());
+    assert_eq!(Language::Fr.text("new-game"), fallback);
+    assert!(Language::En.parsed());
     for (language, pointer) in Language::ALL.into_iter().zip(pointers) {
         assert_eq!(language.source().as_ptr(), pointer);
     }

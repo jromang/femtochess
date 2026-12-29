@@ -16,12 +16,12 @@
 //!   used.
 //! - **No bidi isolation**: Fluent would put U+2068/U+2069 around every variable, which the fonts
 //!   do not have; the six languages are all written left to right.
-//! - **Bundles** are built once per language, when it is first used, and shared by every thread
-//!   (the screen's, and the threads that serve the phone's pages): only the languages in use are
-//!   ever parsed.
+//! - **Bundles** are parsed on demand and shared by the screen and Web workers. On the board,
+//!   keep the two most recently used languages. Each parse tree takes about half a MiB of
+//!   memory that the engines also need.
 
 use std::collections::BTreeSet;
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::types::{FluentNumber, FluentNumberOptions};
@@ -139,33 +139,39 @@ const LOCALES: [Locale; 6] = [
 /// The thousands separator of every language: a no-break space (#178).
 const THOUSANDS: char = '\u{a0}';
 
-type Bundle = FluentBundle<&'static FluentResource>;
+type Bundle = FluentBundle<FluentResource>;
 
-// Each decoded String moves into its FluentResource on first use. Both the
-// bundle and source() borrow that same resource for the life of the device.
-type Resource = LazyLock<FluentResource, Box<dyn FnOnce() -> FluentResource + Send + Sync>>;
-static FILES: OnceLock<[Resource; LOCALES.len()]> = OnceLock::new();
+// Keep source() stable across evictions. Fluent owns its input, so each resident
+// bundle has its own copy, released with the parse tree and the message index.
+static FILES: OnceLock<[String; LOCALES.len()]> = OnceLock::new();
+const RESIDENT: usize = 2;
 
-fn deferred(source: impl FnOnce() -> String + Send + Sync + 'static) -> Resource {
-    LazyLock::new(Box::new(move || {
-        FluentResource::try_new(source()).unwrap_or_else(|(resource, errors)| {
-            debug_assert!(false, "invalid Fluent file: {errors:?}");
-            resource
-        })
-    }))
+struct Entry {
+    language: Language,
+    parsed: OnceLock<Bundle>,
+}
+
+impl Entry {
+    fn bundle(&self) -> &Bundle {
+        self.parsed.get_or_init(|| build(self.language.locale()))
+    }
+}
+
+fn bundles() -> MutexGuard<'static, Vec<Arc<Entry>>> {
+    static BUNDLES: Mutex<Vec<Arc<Entry>>> = Mutex::new(Vec::new());
+    // Only the order of the entries is protected. Parsing and formatting
+    // happen outside the lock and every entry initialises independently.
+    BUNDLES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Publish all validated sources together, in Language::ALL order, before
 /// the first screen or network service starts.
 pub fn install_sources(files: [String; LOCALES.len()]) {
     assert!(
-        FILES.set(files.map(|s| deferred(move || s))).is_ok(),
-        "the asset task publishes the languages once"
+        bundles().is_empty() && FILES.set(files).is_ok(),
+        "the asset task publishes the languages once, before the first translation"
     );
 }
-
-/// Each language's bundle, built on its first use.
-static BUNDLES: [OnceLock<Bundle>; LOCALES.len()] = [const { OnceLock::new() }; LOCALES.len()];
 
 impl Language {
     /// Every language, in the order of their list.
@@ -229,33 +235,46 @@ impl Language {
         if FILES.get().is_none() {
             return self.locale().source;
         }
-        self.resource().source()
-    }
-
-    fn resource(self) -> &'static FluentResource {
-        #[cfg(not(packed_assets))]
-        let files = FILES
-            .get_or_init(|| Language::ALL.map(|l| deferred(move || l.locale().source.to_owned())));
-        #[cfg(packed_assets)]
         let files = FILES
             .get()
             .expect("the asset task installs the languages before their first use");
         &files[self as usize]
     }
 
-    fn bundle(self) -> &'static Bundle {
-        BUNDLES[self as usize].get_or_init(|| build(self.locale()))
+    fn entry(self) -> Arc<Entry> {
+        let mut cache = bundles();
+        let entry = match cache.iter().position(|e| e.language == self) {
+            Some(index) => cache.remove(index),
+            None => Arc::new(Entry {
+                language: self,
+                parsed: OnceLock::new(),
+            }),
+        };
+        // The desktop embeds its sources and can keep all the languages.
+        let oldest = if FILES.get().is_some() && cache.len() >= RESIDENT {
+            cache.pop()
+        } else {
+            None
+        };
+        cache.insert(0, Arc::clone(&entry));
+        drop(cache);
+        // Freeing the old tree can be slow. A concurrent reader keeps its
+        // own reference until its message is complete.
+        drop(oldest);
+        entry
     }
 
-    /// Whether its bundle was built in this process: the tests see that only the language in
-    /// use ever is.
+    /// Whether a parsed bundle for this language is available in the cache.
     pub fn parsed(self) -> bool {
-        BUNDLES[self as usize].get().is_some()
+        bundles()
+            .iter()
+            .any(|e| e.language == self && e.parsed.get().is_some())
     }
 
     /// Whether its own file has the message `id` (without English's in its place).
     pub fn has(self, id: &str) -> bool {
-        self.bundle()
+        self.entry()
+            .bundle()
             .get_message(id)
             .is_some_and(|m| m.value().is_some())
     }
@@ -351,7 +370,8 @@ impl Language {
 
     /// The message in this language's own file.
     fn formatted(self, id: &str, args: Option<&FluentArgs<'_>>) -> Option<String> {
-        let bundle = self.bundle();
+        let entry = self.entry();
+        let bundle = entry.bundle();
         let pattern = bundle.get_message(id)?.value()?;
         let mut errors = Vec::new();
         let text = bundle.format_pattern(pattern, args, &mut errors);
@@ -449,7 +469,13 @@ fn build(locale: &Locale) -> Bundle {
         (_, 2) => number::<_, ',', 2>,
         _ => number::<_, ',', 1>,
     }));
-    if let Err(errors) = bundle.add_resource(locale.language.resource()) {
+    let resource = FluentResource::try_new(locale.language.source().to_owned()).unwrap_or_else(
+        |(resource, errors)| {
+            debug_assert!(false, "invalid Fluent file: {errors:?}");
+            resource
+        },
+    );
+    if let Err(errors) = bundle.add_resource(resource) {
         debug_assert!(false, "{}.ftl: {errors:?}", locale.code);
     }
     bundle

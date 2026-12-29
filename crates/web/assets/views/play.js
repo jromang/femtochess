@@ -318,19 +318,20 @@ async function machinePanel() {
     lcd.replaceChildren(machineDisplay(display));
     status.textContent = current.speed;
     reset.disabled = held !== null || typeof display === "string";
+    if (drawnKeys !== keypad) {
+      drawnKeys = keypad;
+      /** @param {PanelInput} input */
+      const send = (input) => press(ticket, input);
+      keys.replaceChildren(
+        ...(levels === null
+          ? current.keys.map((label, i) => machineKey(label, i, send))
+          : Array.from({ length: levels }, (_, i) =>
+              button(String(i + 1), () => send({ level: i + 1 })),
+            )),
+      );
+    }
     for (const [i, key] of Array.from(keys.children).entries())
       key.classList.toggle("held", held === i);
-    if (drawnKeys === keypad) return;
-    drawnKeys = keypad;
-    /** @param {PanelInput} input */
-    const send = (input) => press(ticket, input);
-    keys.replaceChildren(
-      ...(levels === null
-        ? current.keys.map((label, i) => machineKey(label, i, send))
-        : Array.from({ length: levels }, (_, i) =>
-            button(String(i + 1), () => send({ level: i + 1 })),
-          )),
-    );
   }
   const reset = button(t("panel-reset"), async () => {
     if (state && confirm(t("panel-confirm"))) await press(state.ticket, "reset");

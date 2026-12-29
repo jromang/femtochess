@@ -80,6 +80,7 @@ mod scisys;
 mod sensory48;
 mod senterprise;
 mod sexpert;
+mod silent;
 mod sphinx40;
 mod ssystem3;
 mod stratos;

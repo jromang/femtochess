@@ -548,6 +548,10 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    fn retry_after_silence(&self) -> Option<crate::follow::Retry> {
+        (self.model == Model::Avcc).then_some(crate::follow::SETTLE)
+    }
+
     /// The piece's square, the square it goes to (a castling as the king's move), EN. These
     /// machines make the rest of a castling and of an en passant capture themselves, and
     /// promote to a queen: another piece cannot be given to them.

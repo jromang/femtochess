@@ -19,6 +19,7 @@ const NEVER: fn() -> bool = || false;
 #[derive(Clone, Debug, Default)]
 struct Dark {
     seconds: Rc<Cell<f64>>,
+    retry: Option<Retry>,
 }
 
 impl Dark {
@@ -127,6 +128,10 @@ impl Clocked for Dark {
 
 /// Played by its keys.
 impl Hands for Dark {
+    fn retry_after_silence(&self) -> Option<Retry> {
+        self.retry
+    }
+
     fn play(&mut self, _position: &Chess, _m: Move, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Ok(())
     }
@@ -235,6 +240,31 @@ fn a_followed_machine_gives_up_when_the_clocks_say() {
         );
         assert_eq!(found, Err(FollowError::Silent));
         gave_up_at(clock.get(), deadline);
+    }
+}
+
+#[test]
+fn retrying_an_input_shares_the_thinking_limit_and_respects_stop() {
+    let (position, history) = after_e4();
+    for (limit, cancel) in [(MARGIN, false), (MARGIN, true), (PROMPT, false)] {
+        let dark = Dark {
+            retry: Some(Retry::After(2.0)),
+            ..Dark::default()
+        };
+        let mut follower = Follower::default();
+        let found = follower.find(|| Ok(dark.clone()), &position, &history, limit, &|| {
+            cancel && dark.now() >= limit - PROMPT
+        });
+        assert_eq!(found, Err(FollowError::Silent));
+        // The two seconds with the hands off the board occur only on a retry.
+        let elapsed = if cancel {
+            limit - PROMPT
+        } else if limit >= MARGIN {
+            limit + 2.0
+        } else {
+            limit
+        };
+        gave_up_at(dark.now(), elapsed);
     }
 }
 

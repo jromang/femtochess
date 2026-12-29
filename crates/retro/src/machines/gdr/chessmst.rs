@@ -638,6 +638,10 @@ impl Machine {
 }
 
 impl Sensory for Machine {
+    fn takes_pawn_first(&self) -> bool {
+        self.model == Model::ChessMasterA
+    }
+
     fn magnets(&self) -> bool {
         true
     }
@@ -739,6 +743,10 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    fn retry_after_silence(&self) -> Option<crate::follow::Retry> {
+        (self.model == Model::ChessMasterA).then_some(crate::follow::SETTLE)
+    }
+
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         sensory::play(self, position, m, stop)
     }

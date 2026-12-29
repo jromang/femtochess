@@ -85,6 +85,11 @@ pub(crate) trait PressureBoard: Clocked {
     fn follows_castling_rook(&self) -> bool {
         self.follows_extra_pieces()
     }
+    /// Some magnetic boards start thinking as soon as the king lands.
+    fn lift_castling_rook(&mut self, rook: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press_square(rook, FINGER, stop)?;
+        self.watch(PAUSE, stop)
+    }
     /// The machine follows a pawn taken en passant pressed on its board (by default, as it
     /// follows the extra pieces).
     fn follows_en_passant(&self) -> bool {
@@ -132,8 +137,7 @@ fn finish<M: PressureBoard>(
     match m {
         Move::Castle { king, rook } if machine.follows_castling_rook() => {
             let side = CastlingSide::from_queen_side(rook < king);
-            machine.press_square(rook, FINGER, stop)?;
-            machine.watch(PAUSE, stop)?;
+            machine.lift_castling_rook(rook, stop)?;
             let to = Square::from_coords(side.rook_to_file(), position.turn().backrank());
             machine.press_square(to, FINGER, stop)
         }

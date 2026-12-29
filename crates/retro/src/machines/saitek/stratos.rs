@@ -825,6 +825,10 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    fn retry_after_silence(&self) -> Option<crate::follow::Retry> {
+        (self.model == Model::Cc2150).then_some(crate::follow::Retry::After(2.0))
+    }
+
     /// A move pressed (lifted and put on the Corona); a promotion's piece key pressed between
     /// the pawn's two squares (Ronco's interface).
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {

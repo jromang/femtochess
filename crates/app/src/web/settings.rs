@@ -230,7 +230,7 @@ impl App {
         }
         if preferences != *self.ui.preferences() || preferences.book.as_deref() != Some(file) {
             // A book that the player chooses wins over the one the device was started with.
-            self.roster.book_chosen();
+            self.book_chosen();
             preferences.book = Some(file.to_owned());
             let restored = Restored::Preferences(Box::new(preferences));
             self.tell(HostEvent::Restored(restored));

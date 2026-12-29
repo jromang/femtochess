@@ -120,6 +120,15 @@ When all weights are zero, only the label appears. Confirming the suggested
 move on the board adds the same note to the saved PGN. A different move
 gets no note. A takeback removes the notes for the moves taken back.
 
+In local practice, choose **Another reply** before placing the suggested
+move or open the game menu immediately after placing it. Follow the board
+corrections to undo a move already played, including any capture. The
+counter shows how many distinct eligible replies you have seen. After the
+initial draw, alternatives come in decreasing weight order, with ties in
+file order. Each appears once. Changing the reply counts as assistance.
+The clock keeps the time already spent and awards no extra increment.
+Only the line you keep goes into the PGN.
+
 The last book move is inclusive for both colours. With a limit of six,
 Black can use the book on move six and White must search on move seven.
 A position reached by another route

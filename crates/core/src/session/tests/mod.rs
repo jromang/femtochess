@@ -1,6 +1,7 @@
 //! The session by example. `crates/core/tests/session.rs` holds what is true of every sequence.
 
 mod board;
+mod book;
 mod engine;
 mod games;
 mod persist;

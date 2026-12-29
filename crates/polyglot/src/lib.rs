@@ -38,6 +38,52 @@ pub enum BookShare {
     Percent(Share),
 }
 
+/// One legal reply, combining all entries for the same move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BookMove {
+    pub best: Move,
+    pub share: BookShare,
+}
+
+/// The first draw and the untried replies, all from the same read of the book.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookReplies {
+    selected: BookMove,
+    remaining: std::collections::VecDeque<BookMove>,
+    total: usize,
+}
+
+impl BookReplies {
+    pub fn new(selected: BookMove, remaining: std::collections::VecDeque<BookMove>) -> Self {
+        Self {
+            selected,
+            total: 1 + remaining.len(),
+            remaining,
+        }
+    }
+
+    pub fn selected(&self) -> BookMove {
+        self.selected
+    }
+
+    pub fn number(&self) -> usize {
+        self.total - self.remaining.len()
+    }
+
+    pub fn total(&self) -> usize {
+        self.total
+    }
+
+    pub fn next_reply(&self) -> Option<BookMove> {
+        self.remaining.front().copied()
+    }
+
+    pub fn advance(&mut self) -> Option<BookMove> {
+        self.selected = self.remaining.pop_front()?;
+        Some(self.selected)
+    }
+}
+
 impl Share {
     pub fn percent(self) -> u8 {
         self.0

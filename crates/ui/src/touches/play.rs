@@ -69,6 +69,10 @@ fn game(d: &DeviceWindow, touches: &Touches) {
     who.on_played(touches.value(Command::WhoPlayed));
 
     let engine_move = d.global::<EngineMoveTouches>();
+    engine_move.on_another(touches.as_shown(|view| match view {
+        View::EngineMove(v) => v.another.as_ref().map(|a| a.command),
+        _ => None,
+    }));
     engine_move.on_undo(touches.as_shown(|view| match view {
         View::EngineMove(v) => v.undo.as_ref().map(|a| a.command),
         _ => Some(Command::Undo),

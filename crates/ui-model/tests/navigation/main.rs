@@ -143,6 +143,7 @@ const COMMANDS: &[Command] = {
         C::TryVoice,
         C::Hint,
         C::MoveNow,
+        C::AnotherReply,
         C::OpenMore,
         C::ShowBroadcast,
         C::CloseMore,

@@ -396,7 +396,11 @@ impl Session {
         let mover = !self.play.game.current().turn();
         if self.play.clock.running() == Some(mover) {
             self.play.clock.complete_move(now);
-        } else if !self.play.remote() && self.play.game.ply_count() == 1 && self.timed_play() {
+        } else if !self.play.remote()
+            && self.play.game.ply_count() == 1
+            && self.timed_play()
+            && self.play.clock.moves_made(mover) == 0
+        {
             // The game's first move, made before any clock ran: it counts on the mover's clock
             // (its increment, a tournament's moves), without time spent.
             self.play.clock.start(mover, now);
@@ -417,7 +421,7 @@ impl Session {
 
     /// Hands the move to the side to move and starts its clock.
     pub(super) fn continue_play(&mut self, now: Duration) -> Vec<Effect> {
-        self.play.book = None;
+        self.play.book = super::book::BookTurn::None;
         let turn = self.play.game.current().turn();
         // A hint asked for in the position before is no longer one.
         self.play.hint = None;

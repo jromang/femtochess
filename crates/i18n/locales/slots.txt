@@ -112,6 +112,8 @@ alone 416 × 24 regular × 4 · The set-up screen, over its button
     set-up-hint board-lost-set-up link-*
 alone 448 × 24 regular × 1 · A button across the screen
     set-up-a-position-button undo-my-move switch-back sign-in sign-out try-again
+alone 204 × 24 regular × 1 · A second button beside Undo on a book reply
+    another-reply
 
 alone 432 × 24 regular × 1 · The clock at rest, at its foot
     board-ready move-or-touch

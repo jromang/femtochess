@@ -5,7 +5,7 @@
 use femtochess_core::books::Books;
 use femtochess_core::pgn::Annotation;
 use femtochess_core::preferences::{Opponent, Preferences};
-use femtochess_core::session::FinishedGame;
+use femtochess_core::session::{FinishedGame, Session};
 
 use crate::settings::SettingsPage;
 use crate::{Choice, ClockTile, Language, Ui, text};
@@ -91,6 +91,18 @@ pub(crate) fn summary(lang: Language, books: &Books, prefs: &Preferences) -> Str
 }
 
 impl Ui {
+    pub(crate) fn another_reply(&self, session: &Session) -> Option<crate::Action> {
+        (session.can_try_another_reply()
+            && !self.led_by_voice(session)
+            && self.broadcast_status(session).is_none())
+        .then(|| {
+            crate::Action::new(
+                self.language().text("another-reply"),
+                crate::Command::AnotherReply,
+            )
+        })
+    }
+
     /// Use the weights at the time of play, even if a different book is on the card.
     pub fn note_book_moves(&self, finished: &FinishedGame, notes: &mut Vec<Option<Annotation>>) {
         if finished.game.book_moves().is_empty() {

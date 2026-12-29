@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use shakmaty::{Color, Move, Position};
 
+use super::book::BookTurn;
 use super::play::Work;
 use super::{Announcement, ClockLimits, Effect, Failure, Link, Phase, SearchLimits, Session};
-use crate::books::BookShare;
+use crate::books::BookReplies;
 use crate::clock::Cadence;
 use crate::commands::Mode;
 use crate::game::GameEnd;
@@ -14,21 +15,20 @@ use crate::game::GameEnd;
 impl Session {
     /// The engine's reply to the search `id`.
     pub fn on_engine_move(&mut self, id: u64, m: Move, now: Duration) -> Vec<Effect> {
-        self.on_engine_reply(id, m, None, now)
-    }
-
-    pub fn book_share(&self) -> Option<BookShare> {
-        self.play.book
+        self.engine_reply(id, m, BookTurn::None, now)
     }
 
     /// A book hit belongs only to the same legal answer to the outstanding request.
-    pub fn on_engine_reply(
-        &mut self,
-        id: u64,
-        m: Move,
-        book: Option<BookShare>,
-        now: Duration,
-    ) -> Vec<Effect> {
+    pub fn on_book_reply(&mut self, id: u64, replies: BookReplies, now: Duration) -> Vec<Effect> {
+        self.engine_reply(
+            id,
+            replies.selected().best,
+            BookTurn::Replies(Box::new(replies)),
+            now,
+        )
+    }
+
+    fn engine_reply(&mut self, id: u64, m: Move, book: BookTurn, now: Duration) -> Vec<Effect> {
         if self.play.work != Work::Search(id) || !self.play.game.current().is_legal(m) {
             return self.flush(Vec::new());
         }
@@ -39,7 +39,10 @@ impl Session {
         {
             self.play.clock.start(color, now);
         }
-        self.play.book = book;
+        self.play.book = match self.play.book {
+            BookTurn::Invalidated(old) if old == id => BookTurn::None,
+            _ => book,
+        };
         let effects = self.accept_reply(m, now);
         self.flush(effects)
     }
@@ -105,6 +108,7 @@ impl Session {
     /// so far. The one before is no longer waited for; the caller asks this one, with
     /// [`Session::ask_again`], if the game waits.
     pub fn on_engine_replaced(&mut self) {
+        self.book_changed();
         self.play.followed = self.play.game.ply_count() == 0;
     }
 

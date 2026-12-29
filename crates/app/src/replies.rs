@@ -5,7 +5,7 @@ use std::time::Duration;
 use femtochess_core::session::Failure;
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{CastlingMode, Position};
-use femtochess_engines::EngineError;
+use femtochess_engines::{Choice, EngineError};
 use femtochess_ui_model::{EngineNews, HostEvent};
 use log::{info, warn};
 
@@ -133,9 +133,10 @@ impl App {
             self.answers.failure = None;
         }
         let effects = match reply.result {
-            Ok(Some(result)) => self
-                .session
-                .on_engine_reply(id, result.best(), result.book(), now),
+            Ok(Some(Choice::Book(replies))) => self.session.on_book_reply(id, replies, now),
+            Ok(Some(Choice::Calculated(result))) => {
+                self.session.on_engine_move(id, result.best, now)
+            }
             Ok(None) if self.session.taking_up() => self.session.on_game_taken_up(id, now),
             // No move in a position that has some: the engine gives up.
             Ok(None) => self.session.on_engine_gave_up(id, now),

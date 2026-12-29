@@ -636,12 +636,9 @@ fn searched_reply(device: &Device) {
     assert_eq!(device.game_pgn().matches("60%").count(), 1);
 }
 
-#[test]
-fn each_colour_plays_the_book_then_searches_past_the_limit() {
+fn with_book_choices(card: &Card, minimum: u8) -> Device {
     use femtochess_core::books::{BookPlay, Selection};
-    use femtochess_core::preferences::ColorChoice;
     use femtochess_engines::uci::read_move;
-    let card = Card::new("book-both-colours");
     card.add_engines();
     let mut pos = Chess::default();
     let mut entries = Vec::new();
@@ -672,13 +669,21 @@ fn each_colour_plays_the_book_then_searches_past_the_limit() {
     };
     prefs.configure_book(BookPlay {
         selection: Selection::Highest,
-        minimum: 20.try_into().expect("a percentage"),
+        minimum: minimum.try_into().expect("a percentage"),
         moves: std::num::NonZeroU8::new(1),
     });
     card.prefer(&prefs);
-    let mut device = Setup::on(&card)
+    Setup::on(card)
         .engines(|cast| cast.makers(Human::maia, Plain::gaia))
-        .play();
+        .play()
+}
+
+#[test]
+fn each_colour_plays_the_book_then_searches_past_the_limit() {
+    use femtochess_core::preferences::ColorChoice;
+    use femtochess_engines::uci::read_move;
+    let card = Card::new("book-both-colours");
+    let mut device = with_book_choices(&card, 20);
     answered(&mut device);
     let reply = read_move(device.session().game().current(), "h7h5").expect("a legal reply");
     assert_eq!(device.session().phase(), Phase::EngineMoveToPlay(reply));
@@ -709,6 +714,74 @@ fn each_colour_plays_the_book_then_searches_past_the_limit() {
     moved(&mut device, "h7h5");
     searched_reply(&device);
     assert_eq!(device.cast.asked("Gaia"), 2);
+}
+
+#[test]
+fn another_reply_before_and_after_placing_the_piece_keeps_only_the_last_one() {
+    use femtochess_ui_model::View;
+    let card = Card::new("book-choose-again");
+    let mut device = with_book_choices(&card, 0);
+    answered(&mut device);
+    let View::EngineMove(first) = device.view() else {
+        panic!("pending book move")
+    };
+    assert!(first.news.contains("1/3"));
+    let next = first.another.expect("an alternative");
+    assert_eq!(next.command, Command::AnotherReply);
+    device.touch(next.command);
+    let View::EngineMove(second) = device.view() else {
+        panic!("the replacement")
+    };
+    assert!(second.news.contains("2/3"));
+    assert!(second.news.ends_with("30%"));
+    assert_ne!(first.board, second.board);
+    device.show(&device.session().expected_board());
+    device.until(Device::players_turn);
+    assert!(device.game_pgn().contains("30%"));
+    device.touch(Command::OpenMore);
+    let View::Game(game) = device.view() else {
+        panic!("the game menu")
+    };
+    let another = game
+        .menu
+        .iter()
+        .find(|row| row.command == Command::AnotherReply)
+        .expect("a third reply");
+    device.touch(another.command);
+    assert_eq!(device.plies(), 1);
+    assert!(device.session().corrections().is_some());
+    assert!(!device.game_pgn().contains("30%"));
+    device.show(device.session().game().current().board());
+    device.until(|d| d.session().corrections().is_none());
+    let View::EngineMove(last) = device.view() else {
+        panic!("the last eligible reply")
+    };
+    assert!(last.news.contains("3/3"));
+    assert!(last.news.ends_with("10%"));
+    assert!(last.another.is_none());
+    device.show(&device.session().expected_board());
+    device.until(Device::players_turn);
+    let pgn = device.game_pgn();
+    assert!(pgn.contains("10%") && !pgn.contains("30%") && !pgn.contains("60%"));
+    assert!(device.session().aids().hint);
+    assert_eq!(device.cast.asked("Gaia"), 0);
+}
+
+#[test]
+fn a_single_eligible_book_move_cannot_be_replaced() {
+    use femtochess_ui_model::View;
+    let card = Card::new("book-only-one");
+    let mut device = with_book_choices(&card, 40);
+    answered(&mut device);
+    let View::EngineMove(reply) = device.view() else {
+        panic!("pending reply")
+    };
+    assert!(reply.another.is_none());
+    assert!(reply.news.contains("1/1"));
+    let before = device.session().expected_board();
+    device.touch(Command::AnotherReply);
+    assert_eq!(device.session().expected_board(), before);
+    assert!(!device.session().aids().hint);
 }
 
 #[test]

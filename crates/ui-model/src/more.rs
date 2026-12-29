@@ -64,6 +64,15 @@ impl Ui {
                 on: None,
             });
         }
+        if let Some(action) = self.another_reply(session) {
+            rows.push(MenuRow {
+                icon: MenuIcon::Switch,
+                label: action.label,
+                detail: text::opening_book(lang),
+                command: action.command,
+                on: None,
+            });
+        }
         if session.can_switch_sides() && self.switches_sides() {
             rows.push(MenuRow {
                 icon: MenuIcon::Switch,

@@ -21,7 +21,8 @@ export global GameMenuTouches {
 
 export component GameMenu inherits Sheet {
     in property <[MenuRowData]> menu;
-    sheet-height: 48px + root.menu.length * 116px;
+    property <length> row-height: min(116px, (root.height - 48px) / max(1, root.menu.length));
+    sheet-height: 48px + root.menu.length * root.row-height;
     close => {
         GameMenuTouches.close();
     }
@@ -41,9 +42,9 @@ export component GameMenu inherits Sheet {
     }
     for row[i] in root.menu: Rectangle {
         x: 16px;
-        y: 44px + i * 116px;
+        y: 44px + i * root.row-height;
         width: parent.width - 32px;
-        height: 104px;
+        height: root.row-height - 12px;
         border-radius: Radius.control;
         background: menu-touch.pressed ? Theme.surface-pressed : Theme.sheet-surface;
         menu-touch := TouchArea {

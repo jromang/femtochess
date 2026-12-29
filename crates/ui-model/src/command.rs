@@ -169,6 +169,8 @@ commands! {
         Hint,
         /// The opponent plays at once, with what it found so far.
         MoveNow,
+        /// A different eligible reply from the same opening book position.
+        AnotherReply,
         /// The game's other actions, in a menu.
         OpenMore,
         ShowBroadcast,

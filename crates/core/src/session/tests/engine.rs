@@ -2,7 +2,7 @@
 
 use shakmaty::{Board, Chess, Color, Position};
 
-use crate::books::BookShare;
+use crate::books::{BookMove, BookReplies, BookShare};
 use crate::commands::Mode;
 use crate::game::GameEnd;
 use crate::session::{Aids, Effect, Failure, Note, Phase, Session, Settings};
@@ -240,17 +240,27 @@ fn a_move_taken_back_forgets_the_engine_that_failed() {
     assert!(s.ask_again(T(4000)).is_empty());
 }
 
+fn only_reply(best: shakmaty::Move) -> BookReplies {
+    BookReplies::new(
+        BookMove {
+            best,
+            share: BookShare::Unweighted,
+        },
+        std::collections::VecDeque::new(),
+    )
+}
+
 #[test]
 fn stale_or_illegal_engine_replies_are_ignored() {
     let mut s = Session::new(Settings::default());
     s.on_board(&codes(&Board::new()), T(0));
     let id = search_id(&s.on_board(&codes(&board_after(&s, "d2d4")), T(10)));
     let reply = mv(s.game().current(), "d7d5");
-    s.on_engine_reply(id + 7, reply, Some(BookShare::Unweighted), T(20));
+    s.on_book_reply(id + 7, only_reply(reply), T(20));
     assert_eq!(s.phase(), Phase::EngineThinking);
     assert_eq!(s.book_share(), None);
     let illegal = mv(&Chess::default(), "e2e4");
-    s.on_engine_reply(id, illegal, Some(BookShare::Unweighted), T(20));
+    s.on_book_reply(id, only_reply(illegal), T(20));
     assert_eq!(s.phase(), Phase::EngineThinking);
     assert_eq!(s.book_share(), None);
 }
@@ -261,7 +271,7 @@ fn taking_back_a_book_reply_removes_its_annotation() {
     s.on_board(&codes(&Board::new()), T(0));
     let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(10)));
     let reply = mv(s.game().current(), "e7e5");
-    s.on_engine_reply(id, reply, Some(BookShare::Unweighted), T(20));
+    s.on_book_reply(id, only_reply(reply), T(20));
     assert!(s.game_so_far().game.book_moves().is_empty());
     s.on_board(&codes(&s.expected_board()), T(30));
     assert_eq!(
@@ -281,12 +291,7 @@ fn another_move_for_the_engine_is_accepted() {
     let mut s = Session::new(Settings::default());
     s.on_board(&codes(&Board::new()), T(0));
     let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(10)));
-    s.on_engine_reply(
-        id,
-        mv(s.game().current(), "e7e5"),
-        Some(BookShare::Unweighted),
-        T(20),
-    );
+    s.on_book_reply(id, only_reply(mv(s.game().current(), "e7e5")), T(20));
     s.on_board(&codes(&board_after(&s, "c7c5")), T(30));
     assert_eq!(s.book_share(), None);
     assert!(s.game().book_moves().is_empty());

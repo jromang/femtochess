@@ -158,6 +158,7 @@ impl From<&EngineMoveView> for EngineMoveData {
             news: v.news.as_str().into(),
             has_undo: v.undo.is_some(),
             undo: v.undo.as_ref().map_or("", |a| a.label.as_str()).into(),
+            another: v.another.as_ref().map_or("", |a| a.label.as_str()).into(),
         }
     }
 }

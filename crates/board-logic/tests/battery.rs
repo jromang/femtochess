@@ -4,6 +4,10 @@ use std::time::Duration;
 
 #[test]
 fn the_controller_reports_simultaneous_sources() {
+    let distinct = (0..8)
+        .map(|bits| Sources::new(bits).to_string())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(distinct.len(), 8);
     for bits in 0..8 {
         let sources = Sources::new(bits);
         assert_eq!(sources.external(), matches!(bits, 1..=3 | 5..=7));
@@ -22,6 +26,31 @@ fn sample() -> Sample {
         bus: 3360,
         shunt: -1440,
         charger_active: true,
+    }
+}
+
+#[test]
+fn the_voltage_must_recover_past_each_band_before_the_indicator_rises() {
+    let mut monitor = Monitor::default();
+    for (bus, level) in [
+        (3200, Level::Good),
+        (3000, Level::Medium),
+        (3050, Level::Medium),
+        (2800, Level::Low),
+        (2850, Level::Low),
+        (2880, Level::Medium),
+        (3080, Level::Good),
+    ] {
+        let input = Sample {
+            bus,
+            sources: Sources::new(4),
+            shunt: 800,
+            charger_active: false,
+        };
+        assert_eq!(
+            monitor.observe(input, Duration::ZERO).discharge(),
+            Some(level)
+        );
     }
 }
 

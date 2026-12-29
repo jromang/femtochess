@@ -1,6 +1,8 @@
 use super::{CAPACITY, Diagnostic, LogEntry, Recorder, Severity, Subsystem, WARNINGS};
 use log::{Level, Record};
 
+mod console;
+
 fn submit(trace: &Recorder, line: u32, level: Level) {
     trace.log(
         &Record::builder()

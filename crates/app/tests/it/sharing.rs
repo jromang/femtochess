@@ -15,6 +15,20 @@ fn signed_in(card: &Card, store: &SharedStore, server: &Lichess) -> Device {
 fn choose(device: &mut Device, mode: ShareMode) {
     device.touch(Command::OpenSettings);
     device.touch(Command::OpenSharing);
+    let View::Settings(page) = device.view() else {
+        panic!("a signed-in player can choose a sharing mode");
+    };
+    for choice in [ShareMode::Never, ShareMode::Ask, ShareMode::Always] {
+        let row = page
+            .rows
+            .iter()
+            .find(|row| row.command == Command::ChooseSharing(choice))
+            .expect("a row for each choice");
+        assert_eq!(row.enabled, choice != device.ui().share_mode());
+        if choice == ShareMode::Always {
+            assert!(!row.hint.is_empty());
+        }
+    }
     device.touch(Command::ChooseSharing(mode));
 }
 

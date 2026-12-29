@@ -36,6 +36,61 @@ fn names(folder: &Folder) -> Vec<String> {
         .expect("readable names")
 }
 
+fn nested_archive(contents: &[u8]) -> Vec<u8> {
+    let entry = rom::KnownRom {
+        file: "inner.zip",
+        ..rom::KNOWN[0]
+    };
+    rom::set_zip(&[(&entry, contents)])
+}
+
+#[test]
+fn unrecognised_chips_and_damaged_nested_archives_leave_no_files() {
+    let temp = tempfile::tempdir().expect("a temporary card");
+    let card = FolderFiles::new(temp.path().into());
+    let stop = AtomicBool::new(false);
+    let chip = rom::KNOWN[0];
+    let unknown = vec![0x42; chip.size];
+    let zip = rom::set_zip(&[(&chip, &unknown)]);
+    let mut damaged = nested_archive(&zip);
+    damaged[45] ^= 1;
+    for input in [
+        unknown,
+        nested_archive(&zip),
+        damaged,
+        nested_archive(b"invalid"),
+    ] {
+        let mut received = 0;
+        let result = import(input.as_slice(), &card, &stop, |event| {
+            if let Event::Progress(RomImport::Downloading(n)) = event {
+                received = n;
+            }
+        });
+        assert!(matches!(result, Err(WebError::InvalidRom)), "{result:?}");
+        assert_eq!(received as usize, input.len());
+        for dir in ["engines", "engines/retro"] {
+            assert!(names(&card.folder(dir).expect("staging directory")).is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_transfer_cancelled_mid_stream_never_reaches_the_scanner() {
+    let temp = tempfile::tempdir().expect("a temporary card");
+    let card = FolderFiles::new(temp.path().into());
+    let stop = AtomicBool::new(false);
+    let input = std::io::repeat(0).take(128 * 1024);
+    let result = import(input, &card, &stop, |event| {
+        assert!(matches!(
+            event,
+            Event::Progress(RomImport::Downloading(65536))
+        ));
+        stop.store(true, Ordering::Release);
+    });
+    assert!(matches!(result, Err(WebError::TransferFailed)));
+    assert!(names(&card.folder("engines").expect("staging directory")).is_empty());
+}
+
 #[test]
 #[ignore = "needs the rebel5, diablo68 and nprimo ROM archives"]
 fn a_collection_uses_one_staging_file_during_installation_and_keeps_chip_boundaries() {

@@ -18,7 +18,8 @@ use crate::support::{Card, Cast, Device, HANG, Setup, locked};
 const RATE: u32 = 24_000;
 
 /// A loudspeaker that keeps what it is given to play, for the test to take its samples.
-struct TestSpeaker(Arc<Mutex<Option<Box<dyn AudioSource>>>>);
+#[derive(Default)]
+pub(super) struct TestSpeaker(Arc<Mutex<Option<Box<dyn AudioSource>>>>);
 
 impl AudioOut for TestSpeaker {
     fn sample_rate(&self) -> u32 {

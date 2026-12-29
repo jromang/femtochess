@@ -476,6 +476,13 @@ mod tests {
         Tablebases::open(&femtochess_test_support::data(DIR), None).expect("tables")
     }
 
+    #[test]
+    fn a_table_score_keeps_the_distance_and_the_side_of_the_verdict() {
+        for (wdl, dtz) in [(-2, Some(7)), (0, None), (1, Some(115))] {
+            assert_eq!(Verdict { wdl, dtz }.score(), Score::Tablebase { wdl, dtz });
+        }
+    }
+
     /// The folder's own sizes: tables found in it and its folders without asking each file's,
     /// other files left aside; the usual way when the folder cannot be walked.
     #[test]
@@ -499,6 +506,21 @@ mod tests {
         // None of these files exists: nothing else is asked of the disk.
         let tables = Tablebases::open(Path::new("/nowhere/syzygy"), Some(list)).expect("tables");
         assert_eq!((tables.count(), tables.max_pieces()), (2, 3));
+        let mut engine = WithTablebases::new(First, Arc::new(tables));
+        let start = Chess::default();
+        let limits = Limits::default();
+        let history = std::slice::from_ref(&start);
+        engine.new_game();
+        engine
+            .take_up(history, start.turn(), &limits)
+            .expect("starting position");
+        assert!(engine.failure().is_none());
+        assert!(engine.idle().is_none());
+        let found = engine
+            .go_reporting(&start, history, &limits, &mut |_| {})
+            .expect("engine reply");
+        assert_eq!(found.best, start.legal_moves()[0]);
+        assert_eq!(found.score, None);
         assert!(Tablebases::open(Path::new("/nowhere/other"), Some(list)).is_none());
     }
 

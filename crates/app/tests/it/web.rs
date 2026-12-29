@@ -19,6 +19,70 @@ use serde_json::Value;
 use crate::support::{Card, Device, Lichess, Setup, Silent, network_of};
 
 #[test]
+fn the_browser_reads_back_changes_to_play_audio_and_idle_settings() {
+    use femtochess_web::api::{Sound, Talk, Tutor};
+    let card = Card::new("web-preferences");
+    let mut setup = Setup::without_board(&card);
+    setup.capabilities.audio_out = true;
+    setup.speaker = Some(Box::new(|| {
+        Ok(Box::new(crate::sound::TestSpeaker::default()))
+    }));
+    let mut device = setup.start();
+    let initial = device.settings();
+    assert!(initial.audio);
+    for command in [
+        Asked::TakeSpeech,
+        Asked::ReturnSpeech,
+        Asked::SetSound { sound: Sound::All },
+        Asked::SetTalk { talk: Talk::Both },
+        Asked::SetTutor {
+            tutor: Tutor::Mistakes,
+        },
+        Asked::ToggleHumanTime,
+        Asked::NextVintageSpeed,
+        Asked::NextClockAtRest,
+        Asked::NextScreenOff,
+    ] {
+        assert!(matches!(device.order(command), Ok(Reply::Done)));
+    }
+    let changed = device.settings();
+    assert_eq!(changed.sound, Sound::All);
+    assert_eq!(changed.talk, Talk::Both);
+    assert_eq!(changed.tutor, Tutor::Mistakes);
+    assert_ne!(changed.human_time, initial.human_time);
+    assert_ne!(changed.speed, initial.speed);
+    assert_ne!(changed.clock_at_rest, initial.clock_at_rest);
+    assert_ne!(changed.screen_off, initial.screen_off);
+}
+
+#[test]
+fn unavailable_devices_cannot_be_controlled_from_a_browser() {
+    use femtochess_web::api::PanelInput;
+    let card = Card::new("web-no-computer");
+    let mut device = Setup::without_board(&card).start();
+    for command in [
+        Asked::UseComputer { id: None },
+        Asked::UseComputer {
+            id: Some("pc".into()),
+        },
+        Asked::ForgetComputer { id: "pc".into() },
+    ] {
+        assert!(matches!(device.order(command), Err(WebError::NotOffered)));
+    }
+    assert!(matches!(
+        device.order(Asked::OpenPanel),
+        Err(WebError::NotNow)
+    ));
+    assert!(matches!(
+        device.order(Asked::Panel {
+            ticket: 1,
+            input: PanelInput::Close
+        }),
+        Err(WebError::StaleGame)
+    ));
+}
+
+#[test]
 #[ignore = "needs 200 MiB free on the simulated SD card"]
 fn large_card_import_is_streamed_and_an_invalid_download_is_removed() {
     use femtochess_web::api::RomImport;
@@ -39,6 +103,94 @@ fn large_card_import_is_streamed_and_an_invalid_download_is_removed() {
     assert!(matches!(result, Err(WebError::InvalidRom)));
     let folder = files.folder("engines/retro").expect("temporary folder");
     assert!(folder.names().expect("archive names").next().is_none());
+}
+
+#[test]
+fn a_broken_download_reports_failure_and_releases_the_card() {
+    use crate::support::{FakeUpdate, Releases, connected, updating};
+    use femtochess_web::api::RomImport;
+    let card = Card::new("web-import-bad");
+    let releases = Releases::publish();
+    let mut setup = updating(&card, &releases, &FakeUpdate::of("0.1.0"));
+    setup.config.updates.automatic = false;
+    let mut device = connected(setup, &releases);
+    for url in [Releases::NOTES_URL, Releases::IMAGE_URL] {
+        device
+            .order(Asked::ImportRoms { url: url.into() })
+            .expect("start transfer");
+        device.until_told(
+            |device| matches!(device.view(), View::Updates(view) if view.actions.len() == 1),
+        );
+        assert_eq!(
+            device.ask(Question::RomImport),
+            Ok(Answer::RomImport(RomImport::Failed(WebError::InvalidRom)))
+        );
+        device.touch(Command::CloseSettings);
+        assert_eq!(device.web(Job::MayMoveRoms), Ok(Reply::Done));
+    }
+}
+
+#[test]
+fn starting_analysis_needs_an_engine_and_preserves_the_line() {
+    let fen = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2";
+    let analyse = || Asked::Analyse {
+        fen: fen.into(),
+        moves: "e5d6".into(),
+        confirmed: Confirmation { paused: false },
+    };
+    let card = Card::new("web-analysis");
+    let mut missing = Setup::without_board(&card).start();
+    assert_eq!(missing.order(analyse()), Err(WebError::NoEngine));
+    drop(missing);
+    card.add_engines();
+    let mut device = Setup::without_board(&card).start();
+    assert_eq!(device.order(analyse()), Ok(Reply::Done));
+    assert_eq!(device.plies(), 1);
+    assert_eq!(
+        device.order(Asked::FlashLights),
+        Err(WebError::BoardDisconnected)
+    );
+}
+
+#[test]
+fn paired_diagnostics_restore_only_warnings_and_keep_memory_samples_live() {
+    use femtochess_app::diagnostics;
+    use femtochess_web::api::{Diagnostic, LogEntry, Severity, Subsystem};
+    let card = Card::new("diagnostic-history");
+    let warning = LogEntry {
+        seconds: 13,
+        event: Diagnostic::Site {
+            subsystem: Subsystem::Storage,
+            severity: Severity::Warning,
+            line: 42,
+        },
+    };
+    card.write(
+        "logs/diagnostics.json",
+        serde_json::to_vec(&[warning]).expect("warning history"),
+    );
+    diagnostics::start();
+    let mut device = Setup::without_board(&card).start();
+    diagnostics::memory(100, 30, 500);
+    // The first tick waits for the card reader, the next collects its reply.
+    device.ticks(2);
+    let Ok(Answer::Diagnostics(log)) = device.ask(Question::Diagnostics { before: None }) else {
+        panic!("expected a diagnostics page");
+    };
+    assert_eq!(log.warnings, [warning]);
+    assert!(log.entries.iter().any(|entry| matches!(
+        entry.event,
+        Diagnostic::Memory {
+            internal: 100,
+            dma: 30,
+            psram: 500
+        }
+    )));
+    device.pass(std::time::Duration::from_secs(31));
+    device.tick();
+    let saved: Vec<LogEntry> =
+        serde_json::from_str(&card.text("logs/diagnostics.json")).expect("saved warnings");
+    assert_eq!(saved, [warning]);
 }
 
 #[test]

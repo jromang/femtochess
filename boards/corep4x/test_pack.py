@@ -56,6 +56,18 @@ class Payload(unittest.TestCase):
                 pack.filtered(self.original, metrics, self.base, self.base + len(self.glyphs))
 
 
+def tiny_archive(path: Path) -> None:
+    """Regenerate crates/board-logic/tests/data/glyphs.zst for offline tests."""
+    fonts = Payload()
+    header, delta = pack.filtered(
+        fonts.glyphs,
+        fonts.glyph(7, 1, 3) + fonts.glyph(0, 2, 3),
+        fonts.base,
+        fonts.base + len(fonts.glyphs),
+    )
+    pack.encode(path, header, delta, {"en": b"ab" * 256, "fr": b"cd" * 256})
+
+
 def rust_fixture(fault: str) -> bytes:
     """Keep the original raster and its coverage beside the PC decoder's test input."""
     fonts = Payload()

@@ -112,6 +112,7 @@ fn shared_profiles_survive_restart_and_only_start_replaces_play() {
         clock: "5+3".into(),
         voice_pack: String::new(),
         book_file: String::new(),
+        book_play: femtochess_web::api::BookOptions::default(),
         tutor: Tutor::Mistakes,
     };
     let save = |revision, name: &str, profile: &Profile| Asked::SaveProfile {

@@ -519,7 +519,7 @@ def updates(browser: Browser) -> None:
 
 def playing_profiles(browser: Browser) -> None:
     """Card profiles stay separate from local profiles and never auto-start."""
-    with fixture() as address:
+    with fixture("books") as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         dialog = page.locator("dialog")
@@ -541,6 +541,11 @@ def playing_profiles(browser: Browser) -> None:
             select("Black").select_option("Black")
             select("5+3").select_option("5+3")
             select("mistakes").select_option("mistakes")
+            select("Strong").select_option("Strong")
+            select("b.bin").select_option("b.bin")
+            select("highest").select_option("highest")
+            dialog.get_by_label("Minimum share").select_option("20")
+            dialog.get_by_label("Last book move").select_option("6")
             save("Save on device", "Rapide")
             select("Black").select_option("White")
             save("Duplicate", "Blitz")
@@ -554,6 +559,10 @@ def playing_profiles(browser: Browser) -> None:
             expect(select("Black")).to_have_value("Black")
             expect(select("5+3")).to_have_value("5+3")
             expect(select("mistakes")).to_have_value("mistakes")
+            expect(select("b.bin")).to_have_value("b.bin")
+            expect(select("highest")).to_have_value("highest")
+            expect(dialog.get_by_label("Minimum share")).to_have_value("20")
+            expect(dialog.get_by_label("Last book move")).to_have_value("6")
             if images := os.environ.get("WEB_SCREENSHOTS"):
                 assert page.evaluate("document.body.scrollWidth <= innerWidth")
                 page.screenshot(path=Path(images) / "profiles.png")

@@ -5,6 +5,39 @@ use crate::clock::TimeControl;
 use crate::commands::Mode;
 use crate::preferences::game;
 
+#[test]
+fn each_book_keeps_its_choices_across_restarts() {
+    use crate::books::{BookPlay, Selection};
+    let play = BookPlay {
+        selection: Selection::Highest,
+        minimum: 20.try_into().expect("a percentage"),
+        moves: NonZeroU8::new(6),
+    };
+    let mut prefs = Preferences::default();
+    prefs.configure_book(play);
+    let first = prefs.book.take();
+    prefs.book = Some("other.bin".into());
+    assert_eq!(prefs.play_from_book(), BookPlay::default());
+    let (mut read, problems) = Preferences::from_toml(&prefs.to_toml());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(prefs, read);
+    read.book = first;
+    assert_eq!(read.play_from_book(), play);
+    read.configure_book(BookPlay::default());
+    assert_eq!(read, Preferences::default());
+}
+
+#[test]
+fn invalid_book_choices_leave_other_settings_intact() {
+    for bad in ["minimum = 101", "moves = 0", "selection = 'random'"] {
+        let text = format!("[game]\nbook = 'a.bin'\nbook_play = {{ 'a.bin' = {{ {bad} }} }}");
+        let (prefs, problems) = Preferences::from_toml(&text);
+        assert!(!problems.is_empty(), "{bad}");
+        assert_eq!(prefs.book.as_deref(), Some("a.bin"));
+        assert_eq!(prefs.play_from_book(), crate::books::BookPlay::default());
+    }
+}
+
 /// Whatever a name holds, the file written is read back.
 #[test]
 fn any_text_survives_the_file() {
@@ -91,6 +124,7 @@ fn round_trips() {
         voice_commands: VoiceCommands::Off,
         language: "fr".into(),
         book: Some("performance.bin".into()),
+        book_play: std::collections::BTreeMap::new(),
         human_time: false,
         online_rated: true,
         ai_level: 6,

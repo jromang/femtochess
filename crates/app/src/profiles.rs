@@ -8,6 +8,7 @@ use super::kept::Reading;
 use crate::App;
 use crate::web::words;
 use femtochess_core::{
+    books::BookPlay,
     clock::Cadence,
     personal::Problem,
     preferences::{self, CADENCES, ColorChoice, Opponent, TutorLevel},
@@ -124,6 +125,8 @@ enum ColorName {
 struct Kept {
     /// Empty: none.
     book_file: String,
+    #[serde(default, skip_serializing_if = "BookPlay::is_default")]
+    book_play: BookPlay,
     clock: String,
     #[serde(with = "ColorName")]
     color: ColorChoice,
@@ -143,6 +146,7 @@ impl From<&PlayingProfile> for Kept {
     fn from(p: &PlayingProfile) -> Kept {
         Kept {
             book_file: p.book.clone().unwrap_or_default(),
+            book_play: p.book_play,
             clock: p.cadence.text(),
             color: p.color,
             elo: p.elo,
@@ -174,6 +178,7 @@ impl Kept {
             module: self.module,
             voice: chosen(self.voice_pack),
             book: chosen(self.book_file),
+            book_play: self.book_play,
         })
     }
 }
@@ -192,6 +197,7 @@ fn from_browser(p: Profile, name: &str) -> Result<PlayingProfile, ProfileError> 
         tutor: words::tutor_level(p.tutor),
         voice: chosen(p.voice_pack),
         book: chosen(p.book_file),
+        book_play: p.book_play.into(),
     })
 }
 
@@ -206,6 +212,7 @@ fn for_browser(p: &PlayingProfile) -> Profile {
         clock: p.cadence.text(),
         voice_pack: p.voice.clone().unwrap_or_default(),
         book_file: p.book.clone().unwrap_or_default(),
+        book_play: p.book_play.into(),
         tutor: words::tutor(p.tutor),
     }
 }

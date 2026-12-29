@@ -1611,6 +1611,7 @@ version = "0.3.1"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
+ "femtochess-polyglot",
  "femtochess-random",
  "pgn-reader",
  "serde",
@@ -1767,6 +1768,7 @@ version = "0.3.1"
 name = "femtochess-polyglot"
 version = "0.3.1"
 dependencies = [
+ "serde",
  "shakmaty",
 ]
 

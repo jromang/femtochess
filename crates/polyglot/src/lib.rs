@@ -17,6 +17,64 @@
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{Chess, EnPassantMode, Move, Position, Role, Square};
 
+/// How the engine chooses among the entries that meet the minimum share.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Selection {
+    #[default]
+    Weighted,
+    Highest,
+}
+
+/// An inclusive percentage of the total legal weight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "u8")]
+pub struct Share(u8);
+
+impl Share {
+    pub fn percent(self) -> u8 {
+        self.0
+    }
+}
+
+#[derive(Debug)]
+pub struct InvalidShare;
+
+impl std::fmt::Display for InvalidShare {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("a share cannot exceed 100%")
+    }
+}
+
+impl std::error::Error for InvalidShare {}
+
+impl TryFrom<u8> for Share {
+    type Error = InvalidShare;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        if value <= 100 {
+            Ok(Self(value))
+        } else {
+            Err(InvalidShare)
+        }
+    }
+}
+
+/// A limit of six includes White's and Black's sixth move.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BookPlay {
+    pub selection: Selection,
+    pub minimum: Share,
+    pub moves: Option<std::num::NonZeroU8>,
+}
+
+impl BookPlay {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The Polyglot key of a position.
 pub fn key(position: &Chess) -> u64 {
     // Polyglot hashes the en passant file when a pawn could take, legal or not.

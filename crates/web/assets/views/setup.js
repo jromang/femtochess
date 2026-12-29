@@ -4,6 +4,7 @@ import { explain } from "../errors.js";
 import { t } from "../locale.js";
 import { navigate } from "../router.js";
 import { game, save, stored } from "../store.js";
+import { bookChoices, defaultPlay } from "./book.js";
 
 /** @import { Choice, ColorChoice, DeviceProfile, Engine, Profile, Program, Settings, Tutor } from "../api-types.d.ts" */
 /** @typedef {Partial<Profile> & { cadence?: number, missing?: string | null }} Draft An older profile has the place of its clock in the board's list. */
@@ -66,6 +67,14 @@ class NewGame {
     this.local = stored("profiles");
     this.message = node("p", "", "muted");
     this.vintageBox = node("div");
+    this.bookBox = node("div");
+    this.plays = new Map(Object.entries(base.bookPlays));
+    if (profile?.bookFile)
+      this.plays.set(profile.bookFile, {
+        bookSelection: profile.bookSelection ?? defaultPlay.bookSelection,
+        bookMinimum: profile.bookMinimum ?? defaultPlay.bookMinimum,
+        bookMoves: profile.bookMoves ?? defaultPlay.bookMoves,
+      });
     this.rating = input("Elo", this.first.elo);
     this.rating.type = "number";
     this.rating.min = "600";
@@ -163,7 +172,12 @@ class NewGame {
               t("book"),
               orNone(base.books),
               profile?.bookFile ?? base.book ?? "",
+              () => {
+                this.showBook();
+                this.validate();
+              },
             ),
+            this.bookBox,
           ]
         : []),
     ];
@@ -225,6 +239,7 @@ class NewGame {
     const { fields, vintageBox } = this;
     const generation = ++this.generation;
     const engine = fields.engine.select.value;
+    this.showBook();
     const vintage = engine === "Vintage";
     this.ratingLabel.hidden = engine !== "HumanLike";
     vintageBox.hidden = !vintage;
@@ -302,6 +317,16 @@ class NewGame {
 
   // ---- What the dialog is for ----
 
+  showBook() {
+    const file = this.fields.bookFile?.select.value;
+    const applies = this.fields.engine.select.value === "Strong";
+    this.bookBox.replaceChildren();
+    if (file && applies)
+      this.bookBox.append(
+        bookChoices(this.plays.get(file) ?? defaultPlay, (play) => this.plays.set(file, play)),
+      );
+  }
+
   /** @returns {Profile} */
   values() {
     const { fields, rating, base } = this;
@@ -317,6 +342,7 @@ class NewGame {
       clock: chosen("clock"),
       voicePack: chosen("voicePack") ?? "",
       bookFile: chosen("bookFile") ?? "",
+      ...(this.plays.get(chosen("bookFile")) ?? defaultPlay),
       tutor: /** @type {Tutor} */ (chosen("tutor")),
     };
   }

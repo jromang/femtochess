@@ -26,6 +26,7 @@ pub struct PlayingProfile {
     pub cadence: Cadence,
     pub voice: Option<String>,
     pub book: Option<String>,
+    pub book_play: femtochess_core::books::BookPlay,
     pub tutor: TutorLevel,
 }
 
@@ -92,6 +93,7 @@ impl Ui {
                 .book
                 .clone()
                 .filter(|b| self.card.books.position(b).is_some()),
+            book_play: p.play_from_book(),
             tutor: p.tutor,
         }
     }
@@ -151,6 +153,7 @@ impl Ui {
         d.cadence = p.cadence;
         d.voice.clone_from(&p.voice);
         d.book.clone_from(&p.book);
+        d.configure_book(p.book_play);
         d.tutor = p.tutor;
         d.mode = Mode::Normal;
         self.stack.settings = None;

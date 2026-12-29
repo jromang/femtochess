@@ -10,6 +10,7 @@ import { Device, START, watching } from "./device.mjs";
 import { checkDiagnostics } from "./diagnostics.mjs";
 import { Page } from "./page.mjs";
 import "./vintage.test.mjs";
+import { bookDefaults, checkBooks } from "./books.mjs";
 
 /** A page, closed with the test, which fails for any error but those of `page.expected`. */
 async function open(t, options) {
@@ -241,8 +242,7 @@ test("a profile that the device refuses says why, and stays open", async (t) => 
   page.says("#sheet", "{profiles-changed}");
 });
 
-// ---- A new game ----
-
+checkBooks(open);
 test("a new game starts with what the dialog shows", async (t) => {
   const page = await open(t);
   await page.click("{new-game}");
@@ -263,11 +263,11 @@ test("a new game starts with what the dialog shows", async (t) => {
     clock: "5+3",
     voicePack: "alan",
     bookFile: "a.bin",
+    ...bookDefaults,
     tutor: "off",
   });
   assert.equal(page.$("#modal").open, false);
 });
-
 test("a vintage opponent shows its levels and modules in place of the clock", async (t) => {
   const page = await open(t);
   await page.click("{new-game}");

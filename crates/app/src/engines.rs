@@ -505,6 +505,7 @@ pub(crate) struct EngineBook {
     /// The file of `books/engine/` in the slot (none for a book file given over the
     /// preferences, or no book).
     loaded: Option<String>,
+    play: femtochess_core::books::BookPlay,
     /// A book file given over the preferences holds the slot until a book is chosen on the
     /// screen or on the board.
     fixed: bool,
@@ -544,16 +545,34 @@ impl EngineBook {
     }
 
     /// Puts the preferences' book in the slot, unless a file given over them holds it.
-    pub(crate) fn follow(&mut self, preferred: Option<&str>, files: &FolderFiles) {
-        if self.fixed || self.spare || self.loaded.as_deref() == preferred {
+    pub(crate) fn follow(
+        &mut self,
+        preferred: Option<&str>,
+        play: femtochess_core::books::BookPlay,
+        files: &FolderFiles,
+    ) {
+        if self.fixed || self.spare || (self.loaded.as_deref() == preferred && self.play == play) {
             return;
         }
-        let opened = preferred
-            .and_then(|name| open_book(files.open(&format!("{}/{name}", books::DIR)), name));
-        if let Ok(mut slot) = self.slot.lock() {
-            *slot = opened;
+        // A search can hold the slot while reading from the card. Leave the old
+        // selection in place until the application can update it without waiting.
+        let mut slot = match self.slot.try_lock() {
+            Ok(slot) => slot,
+            Err(std::sync::TryLockError::WouldBlock) => return,
+            Err(std::sync::TryLockError::Poisoned(error)) => {
+                warn!("recovering the opening book after a failed search: {error}");
+                error.into_inner()
+            }
+        };
+        if self.loaded.as_deref() != preferred {
+            *slot = preferred
+                .and_then(|name| open_book(files.open(&format!("{}/{name}", books::DIR)), name));
+            self.loaded = preferred.map(str::to_string);
         }
-        self.loaded = preferred.map(str::to_string);
+        if let Some(book) = slot.as_mut() {
+            book.configure(play);
+        }
+        self.play = play;
     }
 }
 
@@ -582,6 +601,7 @@ fn book_slot(file: Option<&Path>) -> EngineBook {
         fixed: fixed.is_some(),
         slot: Arc::new(Mutex::new(fixed)),
         loaded: None,
+        play: femtochess_core::books::BookPlay::default(),
         spare: false,
     }
 }

@@ -7,10 +7,10 @@
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use femtochess_polyglot::{decode, key};
+use femtochess_polyglot::{BookPlay, Selection, decode, encode, key};
 use femtochess_random::Xorshift64;
 use log::warn;
-use shakmaty::{Chess, Move};
+use shakmaty::{Chess, Move, Position};
 
 use crate::{Engine, EngineError, Limits, SearchResult};
 
@@ -71,6 +71,7 @@ impl Entry {
 pub struct Book<R> {
     source: R,
     entries: u64,
+    play: BookPlay,
 }
 
 impl<R: Read + Seek> Book<R> {
@@ -85,7 +86,13 @@ impl<R: Read + Seek> Book<R> {
         Ok(Book {
             source,
             entries: len / ENTRY,
+            play: BookPlay::default(),
         })
+    }
+
+    /// Only the engine's choice changes. The explorer still sees all legal moves.
+    pub fn configure(&mut self, play: BookPlay) {
+        self.play = play;
     }
 
     /// Number of entries.
@@ -129,13 +136,43 @@ impl<R: Read + Seek> Book<R> {
         Ok(moves)
     }
 
-    /// A book move picked with probability proportional to its weight; `random` is any number.
+    /// A book move for this turn. Counting from the position also covers a takeback, a
+    /// transposition into the book and a resumed game without keeping a second move counter.
     pub fn pick(&mut self, position: &Chess, random: u64) -> io::Result<Option<Move>> {
-        let moves = self.moves(position)?;
-        let total: u64 = moves.iter().map(|&(_, w)| u64::from(w)).sum();
+        if self
+            .play
+            .moves
+            .is_some_and(|last| position.fullmoves().get() > u32::from(last.get()))
+        {
+            return Ok(None);
+        }
+        let mut moves = self.moves(position)?;
+        let minimum = u64::from(self.play.minimum.percent());
+        if minimum > 0 || self.play.selection == Selection::Highest {
+            // Count duplicates together, but retain file order for reproducible draws.
+            // Even the largest legal sum is bounded by MOST times u16::MAX.
+            let mut weights = std::collections::BTreeMap::<u16, u64>::new();
+            for &(m, w) in &moves {
+                *weights.entry(encode(m)).or_default() += u64::from(w);
+            }
+            let weight = |m| weights.get(&encode(m)).copied().unwrap_or_default();
+            if minimum > 0 {
+                let total: u64 = weights.values().sum();
+                moves.retain(|&(m, _)| total > 0 && weight(m) * 100 >= minimum * total);
+            }
+            if self.play.selection == Selection::Highest {
+                // max_by_key keeps the last maximum. Reverse to prefer the first on disk.
+                return Ok(moves
+                    .iter()
+                    .rev()
+                    .max_by_key(|(m, _)| weight(*m))
+                    .map(|&(m, _)| m));
+            }
+        }
         if moves.is_empty() {
             return Ok(None);
         }
+        let total: u64 = moves.iter().map(|&(_, w)| u64::from(w)).sum();
         if total == 0 {
             return Ok(Some(moves[(random % moves.len() as u64) as usize].0));
         }
@@ -290,7 +327,6 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use femtochess_polyglot::encode;
     use femtochess_test_support::position;
     use shakmaty::uci::UciMove;
     use shakmaty::{Position, Role, Square};
@@ -367,6 +403,141 @@ mod tests {
             .collect();
         let e4 = picks.iter().filter(|m| *m == "e2e4").count();
         assert_eq!((e4, picks.len() - e4), (3, 1));
+    }
+
+    #[test]
+    fn shares_use_the_original_legal_weights_and_only_limit_play() {
+        let start = Chess::default();
+        let mut b = book(&mut [
+            entry(&start, "e2e4", 60),
+            entry(&start, "d2d4", 30),
+            entry(&start, "c2c4", 10),
+            Entry {
+                raw_move: 0,
+                ..entry(&start, "g1f3", u16::MAX)
+            },
+        ]);
+        let moves = b.moves(&start).expect("legal entries");
+        assert_eq!(moves.len(), 3);
+        let draw = |book: &mut Book<_>, seed| book.pick(&start, seed).expect("readable book");
+        for random in 0..100 {
+            let i = match random {
+                0..60 => 0,
+                60..90 => 1,
+                _ => 2,
+            };
+            assert_eq!(draw(&mut b, random), Some(moves[i].0));
+        }
+        let mut chance = Xorshift64::new(342);
+        let mut counts = [0; 3];
+        for _ in 0..1000 {
+            let m = draw(&mut b, chance.draw()).expect("a book move");
+            let index = moves
+                .iter()
+                .position(|&(candidate, _)| candidate == m)
+                .expect("a legal entry");
+            counts[index] += 1;
+        }
+        assert_eq!(counts, [591, 308, 101]);
+        let mut play = BookPlay {
+            minimum: 20.try_into().expect("a percentage"),
+            ..BookPlay::default()
+        };
+        b.configure(play);
+        for random in 0..180 {
+            let i = usize::from(random % 90 >= 60);
+            assert_eq!(draw(&mut b, random), Some(moves[i].0));
+        }
+        play.minimum = 30.try_into().expect("a percentage");
+        b.configure(play);
+        assert_eq!(draw(&mut b, 60), Some(moves[1].0));
+        play.selection = Selection::Highest;
+        b.configure(play);
+        assert_eq!(draw(&mut b, 60), Some(moves[0].0));
+        play.minimum = 61.try_into().expect("a percentage");
+        b.configure(play);
+        assert_eq!(draw(&mut b, 0), None);
+        assert_eq!(b.moves(&start).expect("all legal entries"), moves);
+    }
+
+    #[test]
+    fn duplicate_entries_count_together_for_selection_without_changing_the_default_draw() {
+        let start = Chess::default();
+        let mut b = book(&mut [
+            entry(&start, "e2e4", 28),
+            entry(&start, "d2d4", 45),
+            entry(&start, "e2e4", 27),
+        ]);
+        let moves = b.moves(&start).expect("a legal book");
+        assert_eq!(
+            b.pick(&start, 28).expect("the original draw"),
+            Some(moves[1].0)
+        );
+        b.configure(BookPlay {
+            selection: Selection::Highest,
+            ..BookPlay::default()
+        });
+        assert_eq!(b.pick(&start, 28).expect("highest total"), Some(moves[0].0));
+        b.configure(BookPlay {
+            minimum: 55.try_into().expect("a percentage"),
+            ..BookPlay::default()
+        });
+        assert_eq!(
+            b.pick(&start, 28).expect("combined share"),
+            Some(moves[0].0)
+        );
+    }
+
+    #[test]
+    fn tied_weights_favour_file_order_and_zeroes_have_no_positive_share() {
+        let start = Chess::default();
+        for weight in [0, 42] {
+            let mut b = book(&mut [entry(&start, "g1f3", weight), entry(&start, "e2e4", weight)]);
+            let moves = b.moves(&start).expect("two moves");
+            let pick = |book: &mut Book<_>| book.pick(&start, 43).expect("readable book");
+            assert_eq!(pick(&mut b), Some(moves[1].0));
+            let mut play = BookPlay {
+                selection: Selection::Highest,
+                ..BookPlay::default()
+            };
+            b.configure(play);
+            assert_eq!(pick(&mut b), Some(moves[0].0));
+            play.minimum = 1.try_into().expect("a percentage");
+            b.configure(play);
+            assert_eq!(pick(&mut b), (weight > 0).then_some(moves[0].0));
+        }
+    }
+
+    #[test]
+    fn a_full_move_includes_black_and_taking_back_restores_the_book() {
+        let start = Chess::default();
+        let black = play(&["g1f3"]);
+        let second = play(&["g1f3", "g8f6"]);
+        let again = play(&["g1f3", "g8f6", "f3g1", "f6g8"]);
+        assert_eq!(key(&start), key(&again));
+        let mut b = book(&mut [
+            entry(&start, "g1f3", 1),
+            entry(&black, "g8f6", 1),
+            entry(&second, "f3g1", 1),
+        ]);
+        b.configure(BookPlay {
+            moves: std::num::NonZeroU8::new(1),
+            ..BookPlay::default()
+        });
+        for (position, in_book) in [
+            (&start, true),
+            (&black, true),
+            (&second, false),
+            (&again, false),
+            (&black, true),
+        ] {
+            assert_eq!(
+                b.pick(position, 0).expect("a valid book").is_some(),
+                in_book
+            );
+        }
+        b.configure(BookPlay::default());
+        assert!(b.pick(&again, 0).expect("a valid book").is_some());
     }
 
     #[test]

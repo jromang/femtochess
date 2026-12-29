@@ -97,10 +97,18 @@ impl Ui {
                         .map(|name| Some(name.to_owned())),
                 ),
             ),
-            T::Book => advance(
-                &mut p.book,
-                std::iter::once(None).chain(self.books().iter().map(|b| Some(b.file.clone()))),
-            ),
+            T::Book => {
+                advance(
+                    &mut p.book,
+                    std::iter::once(None).chain(self.books().iter().map(|b| Some(b.file.clone()))),
+                );
+                p.book_play = p
+                    .book
+                    .as_ref()
+                    .and_then(|file| self.prefs.book_play.get(file))
+                    .copied()
+                    .unwrap_or_default();
+            }
             _ => {}
         }
     }

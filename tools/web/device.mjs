@@ -146,6 +146,7 @@ export class Device {
       { id: "b.bin", name: "Closed games" },
     ],
     book: "a.bin",
+    bookPlays: {},
     humanTime: true,
     speed: "×1",
     clockAtRest: 1,

@@ -58,6 +58,9 @@ const profileKeys = [
   "clock",
   "voicePack",
   "bookFile",
+  "bookSelection",
+  "bookMinimum",
+  "bookMoves",
   "tutor",
 ];
 
@@ -147,6 +150,11 @@ function profilesForTransfer(profiles) {
     for (const k of ["elo", "level", "cadence"]) valid(p[k] == null || Number.isSafeInteger(p[k]));
     for (const k of ["vintage", "module", "clock", "voicePack", "bookFile", "tutor"])
       valid(p[k] == null || typeof p[k] === "string");
+    if (Object.hasOwn(p, "bookSelection")) valid(["weighted", "highest"].includes(p.bookSelection));
+    if (Object.hasOwn(p, "bookMinimum"))
+      valid(Number.isInteger(p.bookMinimum) && p.bookMinimum >= 0 && p.bookMinimum <= 100);
+    if (p.bookMoves != null)
+      valid(Number.isInteger(p.bookMoves) && p.bookMoves > 0 && p.bookMoves <= 255);
     result[key] = Object.fromEntries(
       profileKeys.filter((k) => Object.hasOwn(p, k)).map((k) => [k, p[k]]),
     );

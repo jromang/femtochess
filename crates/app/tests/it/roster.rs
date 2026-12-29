@@ -610,6 +610,75 @@ fn odd_book(card: &Card) -> femtochess_core::shakmaty::Move {
 }
 
 #[test]
+fn each_colour_plays_the_book_then_searches_past_the_limit() {
+    use femtochess_core::books::{BookPlay, Selection};
+    use femtochess_core::preferences::ColorChoice;
+    use femtochess_engines::uci::read_move;
+    let card = Card::new("book-both-colours");
+    card.add_engines();
+    let mut pos = Chess::default();
+    let mut entries = Vec::new();
+    for moves in [
+        ["e2e4", "d2d4", "a2a3"],
+        ["h7h5", "c7c5", "e7e5"],
+        ["g1f3", "d2d4", "b1c3"],
+        ["a7a5", "d7d5", "c7c6"],
+    ] {
+        for (uci, weight) in moves.into_iter().zip([60, 30, 10]) {
+            entries.push(Entry {
+                key: femtochess_polyglot::key(&pos),
+                raw_move: femtochess_polyglot::encode(read_move(&pos, uci).expect("a legal entry")),
+                weight,
+                learn: 0,
+            });
+        }
+        let next = read_move(&pos, moves[0]).expect("the main line");
+        pos.play_unchecked(next);
+    }
+    entries.sort_by_key(|e| e.key);
+    let bytes: Vec<u8> = entries.into_iter().flat_map(Entry::to_bytes).collect();
+    card.write("books/engine/test.bin", bytes);
+    let mut prefs = Preferences {
+        opponent: Opponent::Strong,
+        book: Some("test.bin".into()),
+        ..Preferences::default()
+    };
+    prefs.configure_book(BookPlay {
+        selection: Selection::Highest,
+        minimum: 20.try_into().expect("a percentage"),
+        moves: std::num::NonZeroU8::new(1),
+    });
+    card.prefer(&prefs);
+    let mut device = Setup::on(&card)
+        .engines(|cast| cast.makers(Human::maia, Plain::gaia))
+        .play();
+    answered(&mut device);
+    let reply = read_move(device.session().game().current(), "h7h5").expect("a legal reply");
+    assert_eq!(device.session().phase(), Phase::EngineMoveToPlay(reply));
+    assert_eq!(device.cast.asked("Gaia"), 0);
+    device.show(&device.session().expected_board());
+    device.until(Device::players_turn);
+    moved(&mut device, "g1f3");
+    assert_eq!(device.cast.asked("Gaia"), 1);
+    for cmd in [
+        Command::OpenNewGame,
+        Command::Color(ColorChoice::Black),
+        Command::Start,
+    ] {
+        device.touch(cmd);
+    }
+    device.show(&Board::new());
+    device.until(Device::engine_moved);
+    let first = read_move(&Chess::default(), "e2e4").expect("a legal opening");
+    assert_eq!(device.session().phase(), Phase::EngineMoveToPlay(first));
+    assert_eq!(device.cast.asked("Gaia"), 1);
+    device.show(&device.session().expected_board());
+    device.until(Device::players_turn);
+    moved(&mut device, "h7h5");
+    assert_eq!(device.cast.asked("Gaia"), 2);
+}
+
+#[test]
 fn hints_search_after_the_opponent_becomes_the_judge() {
     let card = Card::new("judge-hints");
     card.add_engines();

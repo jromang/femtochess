@@ -509,6 +509,39 @@ fn web_spectators_read_these_fields_and_no_other() {
 }
 
 #[test]
+fn web_book_choices_persist_and_a_stale_page_cannot_change_another_book() {
+    use femtochess_core::books::{BookPlay, Selection};
+    use femtochess_web::api::BookOptions;
+    let card = Card::new("web-book-play");
+    card.write("books/engine/books.ini", "[a.bin]\n[b.bin]\n");
+    let mut device = Setup::without_board(&card).start();
+    let play = BookOptions::from(BookPlay {
+        selection: Selection::Highest,
+        minimum: 20.try_into().expect("a percentage"),
+        moves: std::num::NonZeroU8::new(6),
+    });
+    let select = |name: &str| Asked::SetBook { book: name.into() };
+    let configure = |play| Asked::SetBookPlay {
+        book: "a.bin".into(),
+        play,
+    };
+    assert_eq!(device.order(select("a.bin")), Ok(Reply::Done));
+    assert_eq!(device.order(configure(play)), Ok(Reply::Done));
+    assert_eq!(device.order(select("b.bin")), Ok(Reply::Done));
+    assert_eq!(
+        device.order(configure(BookOptions::default())),
+        Err(WebError::NotOffered)
+    );
+    assert_eq!(device.settings().book_plays.get("a.bin"), Some(&play));
+    assert!(!device.settings().book_plays.contains_key("b.bin"));
+    let (mut prefs, problems) =
+        femtochess_core::preferences::Preferences::from_toml(&card.text("config/settings.toml"));
+    assert!(problems.is_empty(), "{problems:?}");
+    prefs.book = Some("a.bin".into());
+    assert_eq!(prefs.play_from_book(), BookPlay::from(play));
+}
+
+#[test]
 fn web_settings_are_chosen_by_name() {
     let card = Card::new("web-names");
     card.write(

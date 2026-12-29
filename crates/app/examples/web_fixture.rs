@@ -17,6 +17,7 @@
 //! - `occupancy`: an e-board that knows where pieces stand, not which;
 //! - `updates`: release 0.2.0 to download.
 //! - `inventory`: an installed item from the current signed test release.
+//! - `books`: both local engines and a choice of two opening books.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -51,6 +52,14 @@ fn main() {
     let mut lines = None;
     let mut device = match scenario.as_deref() {
         None => real_time(Setup::on(&card)).play(),
+        Some("books") => {
+            card.add_engines();
+            card.write(
+                "books/engine/books.ini",
+                "[a.bin]\nlarge = A\n[b.bin]\nlarge = B\n",
+            );
+            real_time(Setup::on(&card)).play()
+        }
         Some("diagnostics") => {
             use femtochess_app::diagnostics;
             diagnostics::start();

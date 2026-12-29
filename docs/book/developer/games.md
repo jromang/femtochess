@@ -95,13 +95,32 @@ A time control of the player's own (`crates/ui-model/src/custom.rs`) is kept for
 time, and what it saved or overdrew until then: its own time management does the rest, Maia's
 human-like one too. Neither side can lose on time.
 
-Maia plays its own openings. The other engines play theirs from a Polyglot book in
+Maia and vintage machines play their own openings. The strong opponent and
+the provisional engine can play from a Polyglot book in
 `books/engine/` of the card, where the installer puts PicoChess's 40 books and their list,
 `books.ini`. The default is `h-varied.bin`, as in PicoChess. The book is chosen in the settings
 (Opening book, in the list's order), or on the board as in PicoChess: the starting position with
 an extra black queen on a3 … h3 picks one of the first eight books, on a4 … h4 one of the next
 eight. `--book FILE.bin` forces one until another is chosen.
 `cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
+
+In FemtoChess Web, Settings and New game offer three choices for each book.
+The default draws by weight, with no minimum share or move limit. Highest
+weight takes the first entry in file order if several share the top weight.
+Entries for the same legal move count together for ranking and minimum
+share. The denominator is the total legal weight before filtering.
+For weights of 60, 30 and 10 a minimum of 20% leaves the first
+two, drawn in a ratio of two to one. If all weights are zero, the default
+draw is uniform, highest takes the first and a positive minimum excludes all.
+The opening explorer still sees all the original legal entries.
+
+The last book move is inclusive for both colours. With a limit of six,
+Black can use the book on move six and White must search on move seven.
+A position reached by another route
+is eligible at its current move number. A takeback can put the game back
+in range. If no entry qualifies, the engine searches. A profile stores
+its own choices and applies them when the game starts. Older profiles
+use the defaults. Online games receive no book suggestions.
 
 ## The player's files
 

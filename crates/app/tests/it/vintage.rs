@@ -463,7 +463,7 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
             .recv_timeout(Duration::from_secs(120))
             .expect("the machine's move");
         took.push(now().saturating_sub(asked).as_secs_f64());
-        let best = reply.result.expect("no failure").expect("a move").best;
+        let best = reply.result.expect("no failure").expect("a move").best();
         session.on_engine_move(id, best, now());
         session.on_board(&board(&session.expected_board()), now());
     }

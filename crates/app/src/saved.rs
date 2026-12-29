@@ -46,6 +46,7 @@ impl App {
     fn pgn(&self, finished: &FinishedGame) -> String {
         let tags = self.game_tags(finished);
         let mut annotations = self.ui.tutor_annotations(finished);
+        self.ui.note_book_moves(finished, &mut annotations);
         self.ui.note_switches(finished, &mut annotations);
         pgn::write_annotated(&finished.game, &tags, finished.end, &annotations)
     }

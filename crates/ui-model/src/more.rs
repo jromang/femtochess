@@ -110,10 +110,7 @@ impl Ui {
             }
             notes.resize(moves, None);
             let note = notes[at.saturating_sub(1).min(moves - 1)].get_or_insert_default();
-            note.comment = Some(match note.comment.take() {
-                Some(before) => format!("{before} {text}"),
-                None => text,
-            });
+            note.append(text);
         }
     }
 }

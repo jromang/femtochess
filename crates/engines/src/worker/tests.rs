@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 
 use super::*;
+use crate::SearchResult;
 use crate::polyglot::{Book, WithBook};
 use crate::provisional::Provisional;
 
@@ -431,7 +432,7 @@ fn a_policy_and_a_search_that_reports() {
     assert_eq!((reply.id, info.id, info.analysis.depth), (6, 6, 7));
     assert_eq!(
         info.analysis.lines[0].moves,
-        vec![reply.result.expect("no failure").expect("a move").best]
+        vec![reply.result.expect("no failure").expect("a move").best()]
     );
     worker.cancel();
     assert_eq!(worker.current_id(), None);

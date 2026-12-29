@@ -87,7 +87,7 @@ pub struct EngineMoveView {
     pub from_to: String,
     pub spoken: String,
     pub board: BoardView,
-    /// The side the player has now, when they just switched.
+    /// The player's side after switching and the source of a book reply.
     pub news: String,
     /// Take back the player's move, or their change of sides; not online.
     pub undo: Option<Action>,
@@ -440,7 +440,9 @@ pub(crate) fn game_view(
     GameView {
         opponent: PlayerLine {
             name: opponent.to_string(),
-            detail: rating(!human),
+            detail: session
+                .book_share()
+                .map_or_else(|| rating(!human), |share| text::book_move(lang, share)),
             clock: shown(!human),
             running: clock.running() == Some(!human),
         },
@@ -487,6 +489,16 @@ pub(crate) fn engine_move_view(
         .map(|s| (s, Mark::Target))
         .collect();
     let arrow = from.zip(to);
+    let mut news = Vec::new();
+    if session.can_switch_back() {
+        news.push(match session.human() {
+            Color::White => text::now_white(lang),
+            Color::Black => text::now_black(lang),
+        });
+    }
+    if let Some(share) = session.book_share() {
+        news.push(text::book_move(lang, share));
+    }
     EngineMoveView {
         title: text::plays(lang, opponent),
         // Online, the player's clock runs from the opponent's move.
@@ -506,14 +518,7 @@ pub(crate) fn engine_move_view(
         ),
         spoken: text::spoken(lang, current, m),
         board: board_view(current.board(), session.facing(), &marks, &[], arrow),
-        news: if session.can_switch_back() {
-            match session.human() {
-                Color::White => text::now_white(lang),
-                Color::Black => text::now_black(lang),
-            }
-        } else {
-            String::new()
-        },
+        news: news.join(" · "),
         undo: (!online).then(|| {
             if session.can_switch_back() {
                 Action::new(text::switch_back(lang), Command::SwitchBack)

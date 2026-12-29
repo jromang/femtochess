@@ -1,7 +1,15 @@
 //! The moves and positions of a game.
 
+use crate::books::BookShare;
 use shakmaty::san::SanPlus;
 use shakmaty::{Chess, Color, Move, Position};
+
+/// A played book move, indexed like the moves and PGN annotations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BookMark {
+    pub index: usize,
+    pub share: BookShare,
+}
 
 /// How a game ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +59,7 @@ impl GameEnd {
 pub struct Game {
     positions: Vec<Chess>,
     moves: Vec<Move>,
+    book: Vec<BookMark>,
 }
 
 impl Default for Game {
@@ -70,6 +79,7 @@ impl Game {
         Game {
             positions: vec![start],
             moves: Vec::new(),
+            book: Vec::new(),
         }
     }
 
@@ -88,6 +98,19 @@ impl Game {
     /// Every move, in order.
     pub fn moves(&self) -> &[Move] {
         &self.moves
+    }
+
+    pub fn book_moves(&self) -> &[BookMark] {
+        &self.book
+    }
+
+    pub(crate) fn play_reply(&mut self, m: Move, book: Option<BookShare>) {
+        let index = self.ply_count();
+        if self.play(m)
+            && let Some(share) = book
+        {
+            self.book.push(BookMark { index, share });
+        }
     }
 
     /// Number of plies played.
@@ -112,6 +135,7 @@ impl Game {
     pub fn undo(&mut self, plies: usize) -> usize {
         let plies = plies.min(self.moves.len());
         self.moves.truncate(self.moves.len() - plies);
+        self.book.retain(|mark| mark.index < self.moves.len());
         self.positions.truncate(self.positions.len() - plies);
         plies
     }

@@ -35,7 +35,7 @@ pub struct Tags {
     pub aids: Option<String>,
 }
 
-/// What the tutor adds to a move (#90).
+/// Notes on a move, including the tutor's analysis.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Annotation {
     /// Its mark, as a NAG: 1 `!`, 2 `?`, 3 `!!`, 4 `??`, 5 `!?`, 6 `?!`.
@@ -45,6 +45,18 @@ pub struct Annotation {
     /// A line in its place, from the position it was played in (the better move first): a
     /// variation after it, as far as its moves are legal.
     pub variation: Vec<Move>,
+}
+
+impl Annotation {
+    /// Several sources can annotate the same move, with a single PGN comment.
+    pub fn append(&mut self, text: String) {
+        if let Some(comment) = &mut self.comment {
+            comment.push(' ');
+            comment.push_str(&text);
+        } else {
+            self.comment = Some(text);
+        }
+    }
 }
 
 /// The PGN result of a game: "1-0", "0-1", "1/2-1/2", or "*" while it is unfinished.

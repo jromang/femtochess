@@ -6,6 +6,7 @@ use shakmaty::{Color, Move, Position};
 
 use super::play::Work;
 use super::{Announcement, ClockLimits, Effect, Failure, Link, Phase, SearchLimits, Session};
+use crate::books::BookShare;
 use crate::clock::Cadence;
 use crate::commands::Mode;
 use crate::game::GameEnd;
@@ -13,13 +14,23 @@ use crate::game::GameEnd;
 impl Session {
     /// The engine's reply to the search `id`.
     pub fn on_engine_move(&mut self, id: u64, m: Move, now: Duration) -> Vec<Effect> {
-        let effects = self.engine_moved(id, m, now);
-        self.flush(effects)
+        self.on_engine_reply(id, m, None, now)
     }
 
-    pub(super) fn engine_moved(&mut self, id: u64, m: Move, now: Duration) -> Vec<Effect> {
+    pub fn book_share(&self) -> Option<BookShare> {
+        self.play.book
+    }
+
+    /// A book hit belongs only to the same legal answer to the outstanding request.
+    pub fn on_engine_reply(
+        &mut self,
+        id: u64,
+        m: Move,
+        book: Option<BookShare>,
+        now: Duration,
+    ) -> Vec<Effect> {
         if self.play.work != Work::Search(id) || !self.play.game.current().is_legal(m) {
-            return Vec::new();
+            return self.flush(Vec::new());
         }
         self.play.work = Work::Idle;
         // Its clock stopped with the board: the move still completes it (the increment).
@@ -28,7 +39,9 @@ impl Session {
         {
             self.play.clock.start(color, now);
         }
-        self.accept_reply(m, now)
+        self.play.book = book;
+        let effects = self.accept_reply(m, now);
+        self.flush(effects)
     }
 
     /// A disconnected or mismatched board must be corrected before an invited move can count.

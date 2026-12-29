@@ -24,7 +24,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use femtochess_engines::{Analysis, Engine, EngineError, Limits, Line, Score, SearchResult};
+use femtochess_engines::{
+    Analysis, Choice, Engine, EngineError, Limits, Line, Reporter, Score, SearchResult,
+};
 use log::warn;
 use shakmaty::{Chess, Color, Move, Position};
 use shakmaty_syzygy::filesystem::{Filesystem, OsFilesystem, RandomAccessFile};
@@ -391,15 +393,8 @@ impl<E: Engine> Engine for WithTablebases<E> {
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let best = self.tables.best(position);
-        match self.told(best) {
-            Some((best, verdict)) => Some(SearchResult {
-                best,
-                ponder: None,
-                score: Some(verdict.score()),
-            }),
-            None => self.engine.go(position, history, limits),
-        }
+        self.choose(position, history, limits, None)
+            .map(Choice::result)
     }
 
     /// As [`Engine::go`]: the tables' move, telling their verdict, else the engine's search.
@@ -410,23 +405,36 @@ impl<E: Engine> Engine for WithTablebases<E> {
         limits: &Limits,
         report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
+        self.choose(position, history, limits, Some(report))
+            .map(Choice::result)
+    }
+
+    fn choose(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: Option<Reporter<'_>>,
+    ) -> Option<Choice> {
         let best = self.tables.best(position);
         match self.told(best) {
             Some((best, verdict)) => {
-                report(Analysis {
-                    depth: 0,
-                    lines: vec![Line {
-                        score: Some(verdict.score()),
-                        moves: vec![best],
-                    }],
-                });
-                Some(SearchResult {
+                if let Some(report) = report {
+                    report(Analysis {
+                        depth: 0,
+                        lines: vec![Line {
+                            score: Some(verdict.score()),
+                            moves: vec![best],
+                        }],
+                    });
+                }
+                Some(Choice::Calculated(SearchResult {
                     best,
                     ponder: None,
                     score: Some(verdict.score()),
-                })
+                }))
             }
-            None => self.engine.go_reporting(position, history, limits, report),
+            None => self.engine.choose(position, history, limits, report),
         }
     }
 

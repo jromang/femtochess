@@ -14,14 +14,10 @@ struct Fixture {
     packed: Vec<u8>,
 }
 
-fn fixture(fault: &str) -> Fixture {
+fn python(script: &str, argument: &str) -> Vec<u8> {
     let output = Command::new("python3")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../boards/corep4x"))
-        .args([
-            "-c",
-            "import sys, test_pack; sys.stdout.buffer.write(test_pack.rust_fixture(sys.argv[1]))",
-            fault,
-        ])
+        .args(["-c", script, argument])
         .output()
         .expect("Python should run");
     assert!(
@@ -29,7 +25,14 @@ fn fixture(fault: &str) -> Fixture {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let bytes = output.stdout;
+    output.stdout
+}
+
+fn fixture(fault: &str) -> Fixture {
+    let bytes = python(
+        "import sys, test_pack; sys.stdout.buffer.write(test_pack.rust_fixture(sys.argv[1]))",
+        fault,
+    );
     let glyphs = size(&bytes[4..]);
     let (original, packed) = bytes[8..].split_at(size(&bytes));
     Fixture {
@@ -37,6 +40,20 @@ fn fixture(fault: &str) -> Fixture {
         original: original.to_vec(),
         packed: packed.to_vec(),
     }
+}
+
+// Workspace tests enable the launcher's extra messages in Language::source().
+// The firmware must contain exactly the base file, even in that build.
+fn assert_firmware_text(language: Language, decoded: &str) {
+    let expected = python(
+        "import sys, pack; sys.stdout.buffer.write((pack.LOCALES / (sys.argv[1] + '.ftl')).read_bytes())",
+        language.code(),
+    );
+    assert!(
+        decoded.as_bytes() == expected,
+        "the {} frame should match the firmware source byte for byte",
+        language.code()
+    );
 }
 
 #[test]
@@ -71,7 +88,7 @@ fn firmware_reads_the_packers_output() {
         let decoded = languages
             .read(language.code())
             .expect("a valid language frame");
-        assert_eq!(decoded, language.source());
+        assert_firmware_text(language, &decoded);
     }
     assert!(matches!(languages.read("xx"), Err(Error::Language)));
     assert!(restore(packed, &mut data[1..], glyphs, count).is_err());
@@ -112,5 +129,5 @@ fn firmware_reads_the_packers_output() {
     bad[table - 1] ^= 1;
     let languages = restore(&bad, &mut data, glyphs, count).expect("the boot data are intact");
     assert!(matches!(languages.read("nl"), Err(Error::Checksum)));
-    assert_eq!(languages.read("fr").expect("intact"), Language::Fr.source());
+    assert_firmware_text(Language::Fr, &languages.read("fr").expect("intact"));
 }

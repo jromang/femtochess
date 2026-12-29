@@ -1,0 +1,53 @@
+name: Quick guides
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &inputs
+      - .github/workflows/manuals.yml
+      - docs/manual/**
+      - docs/logo/**
+      - tools/manuals.py
+      - tools/femtotools.py
+      - sim/**
+      - crates/ui/**
+      - crates/ui-model/**
+      - crates/i18n/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+  pull_request:
+    paths: *inputs
+
+permissions:
+  contents: read
+
+jobs:
+  guides:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the simulator and PDF build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev netpbm poppler-utils
+          archive=typst-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/typst/typst/releases/download/v0.15.1/$archive.tar.xz" -o "$RUNNER_TEMP/typst.tar.xz"
+          echo "a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c  $RUNNER_TEMP/typst.tar.xz" | sha256sum --check
+          tar -xf "$RUNNER_TEMP/typst.tar.xz" -C "$RUNNER_TEMP" "$archive/typst"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: manuals
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --locked -p femtochess-sim --bin femtochess-sim
+      - run: python3 tools/manuals.py --sim target/debug/femtochess-sim
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quick-guides
+          path: target/manuals/docs/*.pdf
+          if-no-files-found: error

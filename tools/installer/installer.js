@@ -180,7 +180,10 @@ export async function readCardRecord(root) {
  * each from the newer of the two manifests, which the record keeps. An item chosen that only the
  * installer's older pack has is written but not recorded. */
 export function fillPlan(pack, previous, chosen) {
-  const manifest = previous ? newestManifest(pack, previous.manifest) : pack;
+  // The guides are served beside the installer. Their relative URLs have no meaning
+  // to a device updating its card away from the browser.
+  const device = { ...pack, items: pack.items.filter((item) => !item.installerOnly) };
+  const manifest = previous ? newestManifest(device, previous.manifest) : device;
   const wanted = new Set([...chosen, ...(previous?.installed ?? [])]);
   const items = manifest.items.filter((item) => wanted.has(item.id));
   const installed = items.map((item) => item.id);

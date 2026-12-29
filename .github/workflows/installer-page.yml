@@ -54,6 +54,12 @@ jobs:
           for name in sd-pack.json roms.json; do
             git show "refs/tags/$tag:tools/installer/$name" > "site/$name"
           done
+          if git cat-file -e "refs/tags/$tag:docs/manual/layout.typ" 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y poppler-utils
+            gh release download "$tag" -D site/manuals -p 'FemtoChess-??.pdf'
+            python3 tools/manuals.py --site site
+          fi
           python3 tools/installer/vintage/build.py --tag "$tag" --out site/vintage
           mkdir site/voice
           cp tools/installer/voice/{index.html,style.css,voice.js,worklet.js,audio.js,session.js,texts.js,lines.json} site/voice/

@@ -185,4 +185,4 @@ In **Play → New game**, set up a game or tap a saved name to load it. Check th
 
 For optional transfers, finish any game or training and leave the device idle. A paired controller can access personal data, including ROMs. Use a trusted network, disable the service when done and keep the unencrypted, unsigned ZIP private. Restore only your own backups. The browser verifies the archive and each file's SHA-256. The board independently validates PGN moves, preferences and progress.
 
-The ZIP limit is 64 MiB total, with up to 2,048 PGNs of at most 16 MiB each, 512 ROM sets (up to 2 MiB per source ZIP), four device records of at most 64 KiB each and 4 MiB of metadata. Keep the ZIP in its original uncompressed format.
+The ZIP limit is 64 MiB total, with up to 2,048 PGNs of at most 16 MiB each, 1,024 ROM sets (up to 2 MiB per source ZIP), four device records of at most 64 KiB each and 4 MiB of metadata. Keep the ZIP in its original uncompressed format.

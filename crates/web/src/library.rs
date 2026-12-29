@@ -58,8 +58,10 @@ pub(super) fn opened(folder: &Folder, name: &str) -> Result<Opened, WebError> {
 fn unreadable(error: io::Error, expected: WebError) -> WebError {
     match error.kind() {
         io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => expected,
-        // The card is never waited for: a browser is.
-        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => interrupted(error),
+        // A cancelled import interrupts its chip reader just as a browser can disconnect.
+        io::ErrorKind::ConnectionAborted | io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => {
+            interrupted(error)
+        }
         _ => error.into(),
     }
 }

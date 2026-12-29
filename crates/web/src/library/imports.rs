@@ -3,11 +3,14 @@
 use super::{ROMS, install_rom, key};
 use crate::api::{RomImport, WebError};
 use femtochess_platform::{Http, HttpRequest, Method};
-use femtochess_romset::{self as rom, archive::Directory};
+use femtochess_romset::{
+    self as rom,
+    archive::{Directory, Member},
+};
 use femtochess_storage::{Folder, FolderFiles, NewFile, Opened};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -106,7 +109,7 @@ fn check(stop: &AtomicBool) -> Result<(), WebError> {
 }
 
 struct Output<'a> {
-    file: NewFile,
+    file: &'a mut NewFile,
     stop: &'a AtomicBool,
 }
 impl Write for Output<'_> {
@@ -121,7 +124,30 @@ impl Write for Output<'_> {
     }
 }
 
-type Chips<'a> = BTreeMap<[u8; 32], Temp<'a>>;
+// FAT scans the directory to open a file by name. Keeping one file per chip
+// makes a large collection increasingly expensive to install and clean up.
+struct Chips<'a> {
+    data: Temp<'a>,
+    offsets: BTreeMap<[u8; 32], u64>,
+}
+
+fn extract(
+    member: &Member,
+    input: &mut Opened,
+    file: &mut NewFile,
+    stop: &AtomicBool,
+) -> Result<[u8; 32], WebError> {
+    member
+        .extract(input, &mut Output { file, stop })
+        .map_err(|e| match e.kind() {
+            io::ErrorKind::InvalidData
+            | io::ErrorKind::UnexpectedEof
+            | io::ErrorKind::InvalidInput => invalid(e),
+            io::ErrorKind::ConnectionAborted => WebError::TransferFailed,
+            _ => e.into(),
+        })
+}
+
 fn receive<'a>(
     mut input: impl Read,
     dir: &'a Folder,
@@ -178,7 +204,7 @@ fn scan<'a>(
     // refuse to remove a file if it is still open.
     let mut stack = Vec::new();
     let mut input = root.open()?;
-    let mut chips = Chips::new();
+    let mut offsets = BTreeMap::new();
     if rom::KNOWN.iter().any(|r| r.size as u64 == input.length()) {
         let size = input.length();
         let digest = digest(&mut input, stop)?;
@@ -186,12 +212,17 @@ fn scan<'a>(
             .iter()
             .any(|r| r.size as u64 == size && r.sha256 == digest)
         {
-            chips.insert(digest, root);
-            return Ok(chips);
+            offsets.insert(digest, 0);
+            return Ok(Chips {
+                data: root,
+                offsets,
+            });
         }
     }
     let directory = Directory::open(&mut input).map_err(invalid)?;
     stack.push((root, directory));
+    let (data, mut file) = Temp::create(dir)?;
+    let mut offset = 0u64;
     let mut entries = 0;
     let mut room = MAX_EXPANDED;
     while let Some((_, cursor)) = stack.last_mut() {
@@ -212,7 +243,7 @@ fn scan<'a>(
         if entries % 32 == 1 {
             report(RomImport::Scanning {
                 entries,
-                chips: chips.len() as u32,
+                chips: offsets.len() as u32,
             });
         }
         let candidate = |r: &&rom::KnownRom| r.size == member.size && r.crc32 == member.crc;
@@ -220,7 +251,7 @@ fn scan<'a>(
             && !rom::KNOWN
                 .iter()
                 .filter(candidate)
-                .any(|r| !chips.contains_key(&r.sha256))
+                .any(|r| !offsets.contains_key(&r.sha256))
         {
             continue;
         }
@@ -230,34 +261,31 @@ fn scan<'a>(
         room = room
             .checked_sub(member.size as u64)
             .ok_or(WebError::FileTooLarge)?;
-        let (temp, file) = Temp::create(dir)?;
-        let mut output = Output { file, stop };
-        let digest = member
-            .extract(&mut input, &mut output)
-            .map_err(|e| match e.kind() {
-                io::ErrorKind::InvalidData
-                | io::ErrorKind::UnexpectedEof
-                | io::ErrorKind::InvalidInput => invalid(e),
-                io::ErrorKind::ConnectionAborted => WebError::TransferFailed,
-                _ => e.into(),
-            })?;
-        output.file.finish()?;
         if member.nested {
+            let (temp, mut child_file) = Temp::create(dir)?;
+            extract(&member, &mut input, &mut child_file, stop)?;
+            child_file.finish()?;
             let mut child = temp.open()?;
             let next = Directory::open(&mut child).map_err(invalid)?;
             input = child;
             stack.push((temp, next));
-        } else if rom::KNOWN
+            continue;
+        }
+        let digest = extract(&member, &mut input, &mut file, stop)?;
+        if !rom::KNOWN
             .iter()
             .filter(candidate)
             .any(|r| r.sha256 == digest)
         {
-            chips.entry(digest).or_insert(temp);
-        } else {
             return Err(WebError::InvalidRom);
         }
+        offsets.entry(digest).or_insert(offset);
+        offset = offset
+            .checked_add(member.size as u64)
+            .ok_or(WebError::FileTooLarge)?;
     }
-    Ok(chips)
+    file.finish()?;
+    Ok(Chips { data, offsets })
 }
 
 fn invalid(error: impl std::fmt::Display) -> WebError {
@@ -265,30 +293,30 @@ fn invalid(error: impl std::fmt::Display) -> WebError {
     WebError::InvalidRom
 }
 
-/// At most one chip file open at once, even for sets with many chips.
+struct Segment {
+    offset: u64,
+    length: u64,
+}
+
+/// A set's chips may be shared or appear out of order in the collection.
 struct Sequence<'a> {
-    remaining: std::vec::IntoIter<&'a Temp<'a>>,
-    open: Option<Opened>,
+    remaining: std::vec::IntoIter<Segment>,
+    input: io::Take<&'a mut Opened>,
     stop: &'a AtomicBool,
 }
 impl Read for Sequence<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        loop {
-            if self.stop.load(Ordering::Acquire) {
-                return Err(io::ErrorKind::ConnectionAborted.into());
-            }
-            if let Some(file) = &mut self.open {
-                let n = file.read(bytes)?;
-                if n != 0 || bytes.is_empty() {
-                    return Ok(n);
-                }
-                self.open = None;
-            }
+        if self.stop.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
+        while self.input.limit() == 0 {
             let Some(next) = self.remaining.next() else {
                 return Ok(0);
             };
-            self.open = Some(next.open()?);
+            self.input.get_mut().seek(SeekFrom::Start(next.offset))?;
+            self.input.set_limit(next.length);
         }
+        self.input.read(bytes)
     }
 }
 
@@ -300,22 +328,26 @@ pub fn import(
     stop: &AtomicBool,
     mut report: impl FnMut(Event),
 ) -> Result<RomImport, WebError> {
-    let dir = card.folder(ROMS)?;
-    dir.create()?;
+    card.folder(ROMS)?.create()?;
+    // FAT scans a directory for each temporary file. The parent stays small
+    // even when the owner imports a collection a second time.
+    let parent = ROMS.rsplit_once('/').map_or(ROMS, |(parent, _)| parent);
+    let staging = card.folder(parent)?;
     let mut progress = |value| report(Event::Progress(value));
-    let root = receive(input, &dir, stop, &mut progress)?;
+    let root = receive(input, &staging, stop, &mut progress)?;
     let chips = scan(root, stop, &mut progress)?;
     let mut sets = rom::KNOWN
         .iter()
-        .filter(|r| chips.contains_key(&r.sha256))
+        .filter(|r| chips.offsets.contains_key(&r.sha256))
         .map(|r| r.set)
         .collect::<Vec<_>>();
     sets.sort_unstable();
     sets.dedup();
-    sets.retain(|name| rom::set_files(name).all(|r| chips.contains_key(&r.sha256)));
+    sets.retain(|name| rom::set_files(name).all(|r| chips.offsets.contains_key(&r.sha256)));
     if sets.is_empty() {
         return Err(WebError::InvalidRom);
     }
+    let mut data = chips.data.open()?;
     let total = sets.len() as u32;
     let mut installed = Vec::new();
     let mut existing = Vec::new();
@@ -325,10 +357,18 @@ pub fn import(
             done: done as u32,
             total,
         }));
-        let parts: Option<Vec<_>> = rom::set_files(set).map(|r| chips.get(&r.sha256)).collect();
+        let parts: Option<Vec<_>> = rom::set_files(set)
+            .map(|r| {
+                let offset = *chips.offsets.get(&r.sha256)?;
+                Some(Segment {
+                    offset,
+                    length: r.size as u64,
+                })
+            })
+            .collect();
         let mut source = Sequence {
             remaining: parts.ok_or(WebError::InvalidRom)?.into_iter(),
-            open: None,
+            input: (&mut data).take(0),
             stop,
         };
         let size = rom::set_files(set).map(|r| r.size).sum();

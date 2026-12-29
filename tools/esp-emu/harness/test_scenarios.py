@@ -10,6 +10,7 @@ from harness import play as run
 from harness import user
 from harness.checks import Log
 from harness.game import Game, Player, ShortGame
+from harness.game_checks import USB_ID, replug_check
 from harness.network import WIRED, network_checks
 from harness.play import Radio
 from harness.processes import Process, improv_join
@@ -88,6 +89,37 @@ def test_the_game_takes_its_second_move_back_then_ends(clock: Clock) -> None:
     assert board.sent[:6] == moves
     assert str(board.sent[6]).startswith("setup ")
     assert player.finished().passed
+
+
+def test_replug_waits_for_the_restored_link(clock: Clock) -> None:
+    player, board = play(Game)
+    assert isinstance(player, Game)
+    port = Wire()
+    player.port = cast(Process, port)
+    player.line(MOVE.format("e5", "e7e5"))
+    events = [
+        "game: e5 (e7e5) on the board, by the engine",
+        "USB e-board unplugged",
+        "board lost: board disconnected",
+        f"attached: address 2, full speed, {USB_ID}",
+        f"USB e-board opened: {USB_ID}",
+        "board: connected,",
+        "board: its pieces rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR",
+        "game: the board's link back",
+        "game: d4 (d2d4) on the board, by the player",
+        "game: over, Draw",
+    ]
+    for line in events[:7]:
+        player.line(line)
+    assert port.sent == ["unplug\n", "plug\n"]
+    assert board.sent[-1] == "move e7e5\n"
+    player.line(events[7])
+    assert board.sent[-1] == "move d2d4\n"
+    assert replug_check(Log("\n".join(events))).passed
+    teardown = "usb_host_device_free_all returned ESP_ERR_INVALID_STATE"
+    assert not replug_check(Log("\n".join([*events[:2], teardown, *events[2:]]))).passed
+    for i in range(len(events)):
+        assert not replug_check(Log("\n".join(events[:i] + events[i + 1 :]))).passed
 
 
 def test_tutor_selects_the_second_opponent_and_plays_white(

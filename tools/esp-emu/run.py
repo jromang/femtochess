@@ -5,7 +5,7 @@
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
                        [--scenario tutor|game|short|crash|ethernet|update|release] [--release DIR]
-                       [--no-int8]
+                       [--no-int8] [--replug]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
@@ -40,7 +40,11 @@ the board as they are announced:
   `--pie-check`: without the check's hold at the boot, the emulated station's DHCP never answered
   (`docs/book/board/emulator.md`, "What esp-emu lacks for us").
 - `game`: Play then Start, a game against Maia in int8 (a takeback by hand, the result declared
-  with the two kings in the centre).
+  with the two kings in the centre). With `--replug`, the CDC-ACM device disconnects after the
+  first reply. The board keeps its pieces while the firmware reopens the port. The next move
+  waits for the game's link to return. The USB side of the bridge writes `serial.log`.
+  The ESP-IDF host can log endpoint command errors at disconnect. On the CoreP4X, check
+  the port voltage under load, the dump after reconnection and repeated removals during play.
 - `short`: Play then Start, one move on the e-board, the screen that shows it, the engine's answer;
   on a card with the preferences alone (nothing is downloaded: the provisional engine plays). With
   `--no-radio`, what CI runs: a minute or two after the builds.

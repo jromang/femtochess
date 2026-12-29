@@ -28,6 +28,7 @@ class Played:
     # The vintage machine's set, and whether it was played with 1. Na3.
     vintage: str | None = None
     na3: bool = False
+    replug: bool = False
 
     @classmethod
     def of(cls, args: argparse.Namespace) -> "Played":
@@ -40,6 +41,7 @@ class Played:
             genius=args.genius is not None,
             vintage=args.vintage68k.stem if args.vintage68k else None,
             na3=args.na3,
+            replug=args.replug,
         )
 
 
@@ -142,6 +144,33 @@ def short_checks(out: pathlib.Path, log: Log) -> list[Check]:
     ]
 
 
+def replug_check(log: Log) -> Check:
+    """A fresh dump after enumeration must precede the next move in the same game."""
+    cursor = 0
+    name = "USB disconnection and game recovery"
+    if error := log.found(r"usb_host_device_free_all returned [^\n]*"):
+        return Check(name, False, error)
+    for event in (
+        "on the board, by the engine",
+        "USB e-board unplugged",
+        "board lost:",
+        rf"attached: address \d+, full speed, {USB_ID}",
+        f"USB e-board opened: {USB_ID}",
+        "board: connected,",
+        "board: its pieces ",
+        "game: the board's link back",
+        "on the board, by the player",
+        "game: over,",
+    ):
+        index = log.index(event, cursor)
+        if index is None:
+            return Check(name, False, f"missing {event}")
+        if cursor and "game: a new game" in log.text[cursor:index]:
+            return Check(name, False, "game restarted")
+        cursor = index + 1
+    return Check(name, True, "link restored and play resumed")
+
+
 def game_checks(log: Log) -> list[Check]:
     return [
         log.says("game: new game", r"game: a new game"),
@@ -236,6 +265,8 @@ def checks(out: pathlib.Path, played: Played, user: Player, dump: str | None) ->
     log = Log((out / "p4.log").read_text(errors="replace"))
     short = played.scenario == "short"
     found = [*bring_up(log, played.radio), user.finished(), *start_checks(log)]
+    if played.replug:
+        found.append(replug_check(log))
     if played.pie_check:
         found += pie_checks(log, played)
     if short:

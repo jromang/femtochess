@@ -402,12 +402,8 @@ static void usb_host_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(10));
             continue;
         }
-        if (flags & USB_HOST_LIB_EVENT_FLAGS_ALL_FREE) {
-            err = usb_host_device_free_all();
-            if (err != ESP_OK && err != ESP_ERR_NOT_FOUND) {
-                ESP_LOGW(TAG, "usb_host_device_free_all returned %s", esp_err_to_name(err));
-            }
-        }
+        // ALL_FREE is a completion notification. The CDC and HID clients stay
+        // registered for the next board, so host teardown cannot run here.
     }
 }
 

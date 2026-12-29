@@ -39,6 +39,6 @@ each read waits {20ms}
   13000  open at 38400, DTR false
   13100  note: probe: Certabo board answers
   13200  connected: Certabo board
-  13200  pieces: rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR
+  13200  pieces: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
   13700  > 00×5 04 00 02
   14100  > ff 55 00×20 40 00 00 40 00×23 40 00 00 40 00×20 40 00 00 40 00×23 40 00 00 40 00×141 0d 0a

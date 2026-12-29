@@ -78,6 +78,53 @@ test("the board keeps its voice until a local preview ends and takes it back at 
   assert.equal(page.field("{speech-handover}").checked, false);
 });
 
+test("a move during speech renewal uses the next position without repeating the announcement", async (t) => {
+  const { page, messages } = await paired(t);
+  const requests = () => page.device.actions.filter(({ op }) => op === "takeSpeech");
+  await page.fill("{speech-handover}", true);
+  messages.at(-1).onend();
+  await page.settle();
+  await page.advance(2500);
+  page.device.refused.set("takeSpeech", "staleGame");
+  page.device.push();
+  await page.settle();
+  assert.equal(requests().length, 2);
+  const spoken = messages.length;
+  page.device.refused.delete("takeSpeech");
+  page.device.push({ ply: 1, last: "Nf3" });
+  await page.settle();
+  page.device.push();
+  await page.settle();
+  assert.deepEqual(
+    requests().map(({ game }) => game.ply),
+    [0, 0, 1],
+  );
+  assert.equal(messages.length, spoken + 1);
+  assert.equal(page.field("{speech-handover}").checked, true);
+});
+
+for (const reason of ["another game", "another refusal", "withdrawal"]) {
+  test(`speech renewal stops after ${reason}`, async (t) => {
+    const { page, messages } = await paired(t);
+    await page.fill("{speech-handover}", true);
+    messages.at(-1).onend();
+    await page.settle();
+    await page.advance(2500);
+    page.device.refused.set("takeSpeech", "staleGame");
+    page.device.push();
+    await page.settle();
+    if (reason === "withdrawal") await page.fill("{speech-handover}", false);
+    page.device.push(reason === "another game" ? { id: page.device.state.id + 1 } : { ply: 1 });
+    await page.settle();
+    await page.advance(2500);
+    page.device.push();
+    await page.settle();
+    assert.equal(page.field("{speech-handover}").checked, false);
+    const attempts = page.device.log.filter((op) => op === "takeSpeech").length;
+    assert.equal(attempts, reason === "another refusal" ? 3 : 2);
+  });
+}
+
 test("a remote voice never receives a move", async (t) => {
   const { page, messages } = await paired(t, false);
   page.says("#notice", "{speech-unavailable}");

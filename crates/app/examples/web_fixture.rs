@@ -173,6 +173,9 @@ fn add_voice(card: &Card) -> Result<(), Box<dyn std::error::Error>> {
     let mut encoder = OpusEncoder::new(16_000, 1, Application::Audio)?;
     let head = OpusHead::for_encoder(&encoder, 16_000);
     let mut writer = OggOpusWriter::new(Vec::new(), head)?;
+    // WebKit can report a zero duration for a short clip with few Ogg pages.
+    // Give its metadata reader several page timestamps before the end.
+    writer.set_page_target(1024);
     let tone: Vec<f32> = (0..320)
         .map(|i| (i as f32 * std::f32::consts::TAU / 40.).sin() * 0.1)
         .collect();

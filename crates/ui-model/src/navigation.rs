@@ -192,6 +192,7 @@ impl Ui {
             OpenCommand::OpenSettings => Some(SettingsPage::List),
             OpenCommand::OpenLanguages => Some(SettingsPage::Languages),
             OpenCommand::OpenSoundSettings => Some(SettingsPage::Sound),
+            OpenCommand::OpenBattery => self.battery_row().map(|_| SettingsPage::Battery),
             OpenCommand::OpenVoices => Some(SettingsPage::Voices),
             OpenCommand::OpenWifi => Some(SettingsPage::Wifi),
             OpenCommand::OpenWeb => Some(SettingsPage::Web),

@@ -3,6 +3,7 @@
 //! they need, stay in the board's crate.
 
 pub mod assets;
+pub mod battery;
 pub mod crash;
 pub mod frame;
 pub mod heap;

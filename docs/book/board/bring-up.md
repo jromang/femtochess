@@ -12,16 +12,19 @@ each pin set and read back).
    "rule violation"/I2C errors: its address and revision (the driver's log lists the addresses it
    tried); without it, steps 3, 7 and 9 are skipped and the card is mounted blind.
 3. **Expander's first settings**: a failure names the pin; the driver reads each setting back.
-4. **Power management M5PM1**: id, model, hardware, firmware; watchdog and LED off. `FAILED`: it
+4. **Power management M5PM1**: id, model, hardware, firmware, watchdog off and LED on. `FAILED`: it
    answers at 0x6E only after a wake-up; the driver retries after 800 ms and at 400 kHz.
 5. **I2C bus scanned again**.
 6. **M5PM1 interrupts** and what woke it ("power button", "5 V input plugged", or "first
    power-on").
 7. **Rails**: then the USB-A port has 5 V (the e-board's port, #47), the LCD, audio and Grove
    rails are on, the amplifier off. A failure names the rail.
-8. **Supply**: on USB, "from the 5 V input" and about 5000 mV; the battery's voltage if one is
-   connected. The charge status pin's meaning is to be found (the factory firmware never reads
-   it).
+8. **Supply** reports independent `5VIN`, `5VINOUT` and `BAT` flags. A floating battery
+   input can also set `BAT`. Check for the INA226 at 0x45 in step 10. During normal operation
+   the battery thread logs the sensor identity once and a sample every 30 seconds. A low charge
+   status pin and sustained negative current together indicate charging. Close any serial
+   monitor before testing the transition to USB power. Reopening the console on the host
+   can affect the result. Check that the Battery page stays open across the transition.
 9. **LCD and touch panel**: the reset pulses done; the screen stays dark until step 15.
 10. **I2C bus, rails up**: `0x18` (ES8311), `0x40` (ES7210), `0x58` (touch), `0x6A` (IMU) should be
     there now.

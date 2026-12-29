@@ -94,6 +94,26 @@ struct Pictures {
 }
 
 impl Pictures {
+    fn battery(&mut self, language: Language) -> Result<(), Box<dyn Error>> {
+        use femtochess_ui::{BatteryIcon, PowerStatus};
+
+        for (screen, icon, name) in [
+            ("home", BatteryIcon::Charging, "battery-charging"),
+            ("rest", BatteryIcon::Full, "battery-full"),
+            ("game", BatteryIcon::Low, "battery-low"),
+        ] {
+            let table = samples::Table::sample(screen, language).ok_or("missing screen")?;
+            self.screen.show(table.view());
+            self.screen.window().global::<PowerStatus>().set_icon(icon);
+            self.check(language, name)?;
+        }
+        self.screen
+            .window()
+            .global::<PowerStatus>()
+            .set_icon(BatteryIcon::Absent);
+        Ok(())
+    }
+
     fn check(&mut self, language: Language, name: &str) -> Result<(), Box<dyn Error>> {
         platform::render(self.screen.window().window(), &mut self.frame).ok_or("not drawn")?;
         let new: Pixels = self.frame.iter().map(|&p| platform::rgb888(p)).collect();
@@ -127,6 +147,7 @@ fn every_screen_is_drawn_as_it_was() -> Result<(), Box<dyn Error>> {
         changed: Vec::new(),
     };
     for language in [Language::En, Language::De] {
+        pictures.battery(language)?;
         for (name, view) in samples::views(language).chain(support::states(language)) {
             pictures.screen.show(view);
             pictures.check(language, name)?;

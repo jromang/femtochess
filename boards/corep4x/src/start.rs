@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_app::{App, Config, OpenSpeaker, Overrides, Parts};
 use femtochess_eboard_reader::{BoardEvent, BoardRequest};
+use femtochess_platform::battery::BatteryMonitor;
 use femtochess_platform::{
     AudioOut, BleUart, Capabilities, Content, Microphone, Part, Recovery, Screen, Secrets,
 };
@@ -159,6 +160,7 @@ pub(crate) fn run(
         watchdog: Some(&start.watchdog),
     };
     let mut running = Running {
+        battery: start.board.battery(),
         app,
         screen: window,
         board: &start.board,
@@ -171,8 +173,7 @@ pub(crate) fn run(
         reported: Instant::now(),
         backlight: lcd.then(Backlight::on),
     };
-    let power = interface.run(&mut running);
-    power_off(power, &start.board)
+    power_off(interface.run(&mut running), &start.board)
 }
 
 /// What the application is started with, on this board.
@@ -704,7 +705,7 @@ impl Boot<'_> {
 /// The backlight, which the screen saver switches.
 struct Backlight {
     /// What it was last set to: `None` after a setting that failed, which may have changed it.
-    off: Option<bool>,
+    brightness: Option<u8>,
     retry_at: Instant,
 }
 
@@ -712,20 +713,20 @@ impl Backlight {
     /// As the first screen left it.
     fn on() -> Backlight {
         Backlight {
-            off: Some(false),
+            brightness: Some(100),
             retry_at: Instant::now(),
         }
     }
 
-    fn set(&mut self, off: bool, board: &Board, now: Instant) {
-        if self.off == Some(off) || now < self.retry_at {
+    fn set(&mut self, brightness: u8, board: &Board, now: Instant) {
+        if self.brightness == Some(brightness) || now < self.retry_at {
             return;
         }
-        match board.set_backlight(if off { 0 } else { 100 }) {
-            Ok(()) => self.off = Some(off),
+        match board.set_backlight(brightness) {
+            Ok(()) => self.brightness = Some(brightness),
             Err(e) => {
                 // A partial I²C write may have changed the brightness.
-                self.off = None;
+                self.brightness = None;
                 self.retry_at = now + BACKLIGHT_RETRY;
                 warn!("screen saver: backlight: {e}");
             }
@@ -735,6 +736,7 @@ impl Backlight {
 
 /// The application, running.
 struct Running<'a> {
+    battery: Option<board::battery::PowerMonitor>,
     app: Rc<RefCell<App>>,
     screen: femtochess_ui::Screen,
     board: &'a Board,
@@ -766,6 +768,9 @@ impl Program for Running<'_> {
 
     fn turn(&mut self) -> Option<Power> {
         let mut app = self.app.borrow_mut();
+        if let Some(battery) = &mut self.battery {
+            app.set_battery(battery.latest());
+        }
         app.tick();
         if let Some(network) = &mut self.network_clock {
             network.poll(&self.clock);
@@ -792,7 +797,7 @@ impl Program for Running<'_> {
 
     fn end(&mut self, began: Instant) {
         if let Some(backlight) = &mut self.backlight {
-            backlight.set(self.app.borrow().ui().screen_off(), self.board, began);
+            backlight.set(self.app.borrow().brightness(), self.board, began);
         }
         if self.reported.elapsed() >= REPORT_EVERY {
             self.reported = Instant::now();

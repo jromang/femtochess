@@ -28,6 +28,7 @@ use crate::{
 /// What happened, for the screens.
 #[derive(Debug)]
 pub enum HostEvent {
+    Battery(femtochess_platform::battery::Battery),
     /// A touch on the screen, or a paired browser's choice.
     Command(Command),
     /// A setting asked for on the board ([`session::Effect::Command`]).
@@ -324,6 +325,7 @@ impl Ui {
                 self.at_its_level(session, Applied::default())
             }
             HostEvent::Tick => return self.tick(session, now),
+            HostEvent::Battery(battery) => self.on_battery(battery),
             HostEvent::Activity => {
                 self.activity(now);
                 Applied::default()

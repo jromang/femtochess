@@ -1,6 +1,7 @@
 //! The application as a host and a player see it: on a device in memory (`support`), through its
 //! public interface.
 
+mod battery;
 mod failures;
 mod games;
 mod kept;

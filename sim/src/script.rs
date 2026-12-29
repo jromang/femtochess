@@ -76,6 +76,7 @@ impl Script {
     /// The command line's, if it names one, its folder made.
     pub(crate) fn asked(args: &Args) -> Result<Option<Script>, Error> {
         let (steps, folder): (&[Step], _) = match (&args.capabilities_demo, &args.snapshots) {
+            (Some(folder), _) if args.battery.is_some() => (&capabilities::BATTERY, folder),
             (Some(folder), _) => (&capabilities::STEPS, folder),
             (None, Some(folder)) => (&game::STEPS, folder),
             (None, None) => return Ok(None),

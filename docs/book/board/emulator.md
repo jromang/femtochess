@@ -77,6 +77,7 @@ on 2026-12-29 with esp-emu 1.7.0).
 | 1, 5, 10. I2C bus | passes: 0x18 0x32 0x40 0x58 0x6A 0x6E 0x6F | the parts (alone on the port: the emulator's own EEPROM at 0x50 then does not answer; without parts it does, and the M5IOE1's driver, which tries 0x50 last, gives up there) | the real chips, the pull-ups, the rails' timing |
 | 2, 3. M5IOE1 | passes: UID, firmware `'A'`; every setting read back | `corep4x-chips` | its firmware's real revision |
 | 4, 6, 8. M5PM1 | passes: 5 V input 5000 mV, woken by the 5 V input | `corep4x-chips` (its values preloaded) | the supply's real voltages, the battery, the button, the power-off |
+| Optional Base Dual 16340 | add `"A179": 1` to the chips part's pins to include the INA226 at 0x45 | 3900 mV and −180 mA with USB-C connected | switch position, current direction and charge termination |
 | 7, 9. Rails, resets | passes | `corep4x-chips` records the pins (`part chips state`) | the rails themselves |
 | 11. SD card | passes: SPI, CS 50, detected, mounted | `--sd card.img,cs=50` | the card's speed (#48), a real card |
 | 12. Clock | passes: the system's time set from it | `corep4x-chips`'s clock, from the PC's time | the chip, its backup supply |

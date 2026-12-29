@@ -4,6 +4,7 @@
 import { Theme, TextSize, Space, Radius, Line, Bar } from "../theme.slint";
 import { ActionData, Light, StatusData } from "../types.slint";
 import { BarButton } from "buttons.slint";
+import { BatteryGauge, BatteryIcon, PowerStatus } from "battery.slint";
 
 /// A line between two parts of the screen, or at the foot of a bar.
 export component Rule inherits Rectangle {
@@ -250,7 +251,7 @@ export component StatusBar inherits Rectangle {
         // The icons (`../icons/`, drawn when the firmware is built, as the glyphs): their pixels are
         // the same whether the screen is drawn whole or in part.
         HorizontalLayout {
-            spacing: Space.large;
+            spacing: PowerStatus.icon == BatteryIcon.absent ? Space.large : Space.small;
             // The board: lit when it answers.
             if root.status.board != Light.hidden: VerticalLayout {
                 alignment: center;
@@ -260,6 +261,10 @@ export component StatusBar inherits Rectangle {
                     source: @image-url("../icons/board.svg");
                     colorize: root.status.board == Light.on ? Theme.blue : Theme.dim;
                 }
+            }
+            if PowerStatus.icon != BatteryIcon.absent: VerticalLayout {
+                alignment: center;
+                BatteryGauge { }
             }
             // Wi-Fi: crossed out when not connected.
             if root.status.wifi == Light.on: VerticalLayout {

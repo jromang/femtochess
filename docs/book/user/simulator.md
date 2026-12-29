@@ -46,3 +46,14 @@ FemtoChess sends the Saitek a new-game command to turn the sensors for this
 opening. Copy the engine's first move onto the Saitek before playing your reply.
 For a custom position, **Flip board** turns the display only, so the Saitek
 keeps its current sensor orientation.
+
+## Battery display
+
+Start the simulator with `--battery charging` to see the lightning bolt and
+the battery readings in Settings. Other examples are `external`, `full`,
+`good`, `medium`, `low`, `critical`, `off` and `failed`. The critical example
+shuts down the simulator after 30 seconds. Omit the option for a device
+without a base.
+
+Combine `--battery charging` with `--capabilities-demo DIR` to capture Home,
+the settings list and the Battery page in the selected language.

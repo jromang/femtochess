@@ -13,6 +13,7 @@
 //! (`~/.local/share/femtochess/firmware-version`, which a simulator of another version ignores).
 
 mod args;
+mod battery;
 #[cfg(target_os = "linux")]
 mod ble;
 mod board;
@@ -72,6 +73,9 @@ pub fn run(args: &Args) -> Result<(), Error> {
     let config = host::config(args, scripted, &card, desk.link_status.clone());
     let parts = host::parts(args, scripted, card, desk.events, desk.requests)?;
     let app = Rc::new(RefCell::new(App::new(config, parts).map_err(Error::App)?));
+    if let Some(state) = args.battery {
+        app.borrow_mut().set_battery(state.into());
+    }
 
     diagnostics::event("simulator ready");
     window.show()?;

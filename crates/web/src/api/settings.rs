@@ -104,6 +104,7 @@ pub struct Choice {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
+    pub battery: Option<String>,
     pub version: String,
     /// Where the page is served.
     pub network: Option<String>,

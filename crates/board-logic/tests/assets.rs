@@ -43,12 +43,17 @@ fn fixture(fault: &str) -> Fixture {
 }
 
 // Workspace tests enable the launcher's extra messages in Language::source().
-// The firmware must contain exactly the base file, even in that build.
+// Compare the packer's output to the Rust sources without the launcher.
 fn assert_firmware_text(language: Language, decoded: &str) {
-    let expected = python(
-        "import sys, pack; sys.stdout.buffer.write((pack.LOCALES / (sys.argv[1] + '.ftl')).read_bytes())",
+    let desktop = python(
+        "import sys, pack; sys.stdout.buffer.write((pack.LOCALES / 'desktop' / (sys.argv[1] + '.ftl')).read_bytes())",
         language.code(),
     );
+    let source = language.source().as_bytes();
+    let expected = source
+        .strip_suffix(desktop.as_slice())
+        .and_then(|base| base.strip_suffix(b"\n"))
+        .unwrap_or(source);
     assert!(
         decoded.as_bytes() == expected,
         "the {} frame should match the firmware source byte for byte",

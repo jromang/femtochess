@@ -17,6 +17,9 @@ use crate::links::OSA_RATES;
 #[derive(Clone, Debug, Parser)]
 #[command(name = "femtochess-sim", version, args_override_self = true)]
 pub struct Args {
+    /// Simulate a Base Dual 16340. Omit for USB power without a base.
+    #[arg(long, value_enum)]
+    pub(crate) battery: Option<crate::battery::State>,
     /// Choose the board in a first window
     #[arg(long)]
     pub(crate) chooser: bool,

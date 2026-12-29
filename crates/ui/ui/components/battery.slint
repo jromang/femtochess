@@ -1,0 +1,70 @@
+import { Theme, TextSize, Line, Space } from "../theme.slint";
+
+export enum BatteryIcon { absent, disconnected, unknown, external, charging, full, good, medium, low }
+
+export global PowerStatus {
+    in property <BatteryIcon> icon;
+    in property <string> warning;
+    in property <bool> dim;
+}
+
+export component BatteryGauge inherits Rectangle {
+    width: 30px;
+    height: 24px;
+    property <BatteryIcon> state: PowerStatus.icon;
+    property <color> ink: state == BatteryIcon.low ? Theme.coral :
+        state == BatteryIcon.charging || state == BatteryIcon.full ? Theme.green :
+        state == BatteryIcon.unknown ? Theme.amber :
+        state == BatteryIcon.disconnected ? Theme.dim : Theme.text;
+    property <int> bars: state == BatteryIcon.full ? 4 : state == BatteryIcon.good ? 3 :
+        state == BatteryIcon.medium ? 2 : state == BatteryIcon.low ? 1 : 0;
+    Rectangle {
+        x: 0px;
+        y: 4px;
+        width: 26px;
+        height: 16px;
+        border-width: Line.border;
+        border-radius: Line.strong;
+        border-color: root.ink;
+    }
+    Rectangle {
+        x: 27px;
+        y: 9px;
+        width: 3px;
+        height: 6px;
+        background: root.ink;
+    }
+    for i in root.bars: Rectangle {
+        x: 4px + i * 5px;
+        y: 8px;
+        width: 3px;
+        height: 8px;
+        background: root.ink;
+    }
+    if root.state == BatteryIcon.charging || root.state == BatteryIcon.unknown ||
+        root.state == BatteryIcon.disconnected || root.state == BatteryIcon.external: Image {
+        x: 5px;
+        y: 4px;
+        width: 16px;
+        height: 16px;
+        source: root.state == BatteryIcon.charging ? @image-url("../icons/charge.svg") :
+            root.state == BatteryIcon.unknown ? @image-url("../icons/battery-unknown.svg") :
+            root.state == BatteryIcon.disconnected ? @image-url("../icons/battery-off.svg") :
+            @image-url("../icons/power-plug.svg");
+        colorize: root.ink;
+    }
+}
+
+export component BatteryWarning inherits Rectangle {
+    background: Theme.coral-ground;
+    height: label.preferred-height + 2 * Space.small;
+    label := Text {
+        text: PowerStatus.warning;
+        color: Theme.coral;
+        font-size: TextSize.fine;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+}

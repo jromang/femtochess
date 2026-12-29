@@ -32,6 +32,7 @@ mod raw {
         pub(super) fn fc_i2c_tools_init(sda: c_int, scl: c_int, hz: u32, port: c_int) -> esp_err_t;
         pub(super) fn fc_i2c_tools_scan() -> esp_err_t;
         pub(super) fn fc_i2c_tools_found(addr: u8) -> bool;
+        pub(super) fn fc_i2c_read_word(addr: u8, reg: u8, bytes: *mut u8) -> esp_err_t;
         pub(super) fn fc_i2c_tools_master() -> i2c_master_bus_handle_t;
     }
 }
@@ -63,6 +64,13 @@ unsafe impl Send for Bus {}
 unsafe impl Sync for Bus {}
 
 impl Bus {
+    pub(crate) fn read_word(&self, addr: u8, reg: u8) -> Result<u16, EspError> {
+        let mut bytes = [0; 2];
+        // SAFETY: the tools are locked and the synchronous read writes exactly two bytes.
+        locked(|| unsafe { esp!(raw::fc_i2c_read_word(addr, reg, bytes.as_mut_ptr())) })?;
+        Ok(u16::from_be_bytes(bytes))
+    }
+
     /// The bus, created on the first call (`set_i2c_config()` and `init()` of the factory
     /// firmware's tools); the error if it could not be created.
     pub(crate) fn get() -> Result<&'static Bus, EspError> {

@@ -39,6 +39,7 @@ impl From<&SettingsView> for SettingsData {
                 enabled: r.enabled,
                 look: match r.kind {
                     RowKind::Plain => RowLook::Plain,
+                    RowKind::Reading => RowLook::Reading,
                     RowKind::Choice(false) => RowLook::ChoiceOff,
                     RowKind::Choice(true) => RowLook::ChoiceOn,
                     RowKind::Link => RowLook::Link,

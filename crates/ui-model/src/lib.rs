@@ -15,6 +15,7 @@ pub mod text;
 pub mod tutor;
 
 mod analysis;
+mod battery;
 mod board;
 mod board_command;
 mod books;
@@ -211,6 +212,7 @@ pub enum Power {
 /// The screens' own state.
 #[derive(Clone, Debug)]
 pub struct Ui {
+    battery: femtochess_platform::battery::Battery,
     prefs: Preferences,
     /// The screens: what is under them all, those open, what covers them, and what the last
     /// touch opened over the one that shows.
@@ -287,6 +289,7 @@ impl Ui {
             players: None,
             spoken: spoken::Spoken::default(),
             time: TimeState::default(),
+            battery: femtochess_platform::battery::Battery::Absent,
             updates: Updates::default(),
             random: Xorshift64::new(seed),
         }

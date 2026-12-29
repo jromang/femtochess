@@ -31,6 +31,9 @@ const DEFAULT_EPOCH: u64 = 1_797_508_800;
 
 const IOE: u8 = 0x6F;
 const PMIC: u8 = 0x6E;
+const INA226: u8 = 0x45;
+/// Optional part parameter. A fitted base charging over USB-C.
+const BASE: &str = "A179";
 const RTC: u8 = 0x32;
 const CODEC: u8 = 0x18;
 const ADC: u8 = 0x40;
@@ -90,7 +93,7 @@ impl Chip {
                 regs[pmic::ID as usize..pmic::ID as usize + 4]
                     .copy_from_slice(&[0x6E, 0x01, 0x01, b'A']);
                 // Powered from the 5 V input; woken by it being plugged in.
-                regs[pmic::SOURCE as usize] = 0;
+                regs[pmic::SOURCE as usize] = 1;
                 regs[pmic::WAKE as usize] = 0x02;
                 for (reg, mv) in [(pmic::VBAT, 0u16), (pmic::VIN, 5000), (pmic::V5OUT, 5000)] {
                     regs[reg as usize..reg as usize + 2].copy_from_slice(&mv.to_le_bytes());
@@ -148,14 +151,22 @@ impl Device for Chips {
             .get(EPOCH)
             .map_or(DEFAULT_EPOCH, |&s| u64::from(s));
         self.chips = ADDRESSES.iter().map(|&addr| Chip::new(addr)).collect();
+        if config.pins.get(BASE) == Some(&1) {
+            self.chips.push(Chip::new(INA226));
+            if let Some(pmic) = self.chips.iter_mut().find(|c| c.addr == PMIC) {
+                pmic.regs[pmic::SOURCE as usize] |= 4;
+                let at = usize::from(pmic::VBAT);
+                pmic.regs[at..at + 2].copy_from_slice(&3900u16.to_le_bytes());
+            }
+        }
     }
 
     fn claims(&self) -> Vec<Claim> {
-        ADDRESSES
+        self.chips
             .iter()
-            .map(|&addr| Claim {
+            .map(|chip| Claim {
                 what: Some(claim::What::I2c(I2cClaim {
-                    addr: u32::from(addr),
+                    addr: u32::from(chip.addr),
                     scl_pin: self.scl,
                     sda_pin: self.sda,
                 })),
@@ -190,6 +201,27 @@ impl Device for Chips {
             return Some(reply);
         };
         reply.ack = true;
+        if addr == INA226 {
+            // Unlike the byte-addressed chips each address selects a whole
+            // big-endian word. 3.9 V on the bus and -180 mA across 20 mΩ.
+            let chip = &mut self.chips[index];
+            if let Some(reg) = i2c.write.first() {
+                chip.ptr = *reg;
+            }
+            let word: u16 = match chip.ptr {
+                1 => 0u16.wrapping_sub(1440),
+                2 => 3120,
+                0xfe => 0x5449,
+                0xff => 0x2260,
+                _ => 0,
+            };
+            reply.data = word
+                .to_be_bytes()
+                .into_iter()
+                .take(i2c.read_len as usize)
+                .collect();
+            return Some(reply);
+        }
         if addr == RTC {
             self.clock_to_registers(index);
         }
@@ -400,6 +432,18 @@ mod tests {
             })
             .unwrap();
         reply.ack.then_some(reply.data)
+    }
+
+    #[test]
+    fn optional_base_reports_a_charge_on_usb() {
+        let mut c = chips();
+        assert_eq!(xfer(&mut c, INA226, &[], 0), None);
+        let mut config = PartConfig::default();
+        config.pins.insert(BASE.to_owned(), 1);
+        c.configure(&config);
+        assert_eq!(xfer(&mut c, PMIC, &[pmic::SOURCE], 1), Some(vec![5]));
+        assert_eq!(xfer(&mut c, INA226, &[0xfe], 2), Some(vec![0x54, 0x49]));
+        assert_eq!(xfer(&mut c, INA226, &[1], 2), Some(vec![0xfa, 0x60]));
     }
 
     #[test]

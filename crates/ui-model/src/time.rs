@@ -190,6 +190,7 @@ pub(crate) struct TimeState {
     screen_off: bool,
     /// The last touch or piece moved.
     active_at: Duration,
+    last_input: Duration,
     /// The host's delay before the clock at rest, over the preferences' (the scripted runs').
     pub(crate) rest_after: Option<Duration>,
 }
@@ -220,6 +221,16 @@ impl Ui {
     /// A touch on the screen, or a piece moved, at `now`: the clock at rest goes, and comes back
     /// after the delay.
     pub(crate) fn activity(&mut self, now: Duration) {
+        self.time.last_input = now;
+        self.reset_rest(now);
+    }
+
+    pub fn dimmed(&self, now: Duration) -> bool {
+        self.battery.discharge().is_some()
+            && now.saturating_sub(self.time.last_input) >= Duration::from_secs(60)
+    }
+
+    fn reset_rest(&mut self, now: Duration) {
         self.time.active_at = now;
         self.time.screen_off = false;
         if self.cover == Cover::Rest {
@@ -242,7 +253,7 @@ impl Ui {
     pub(crate) fn rest(&mut self, session: &Session, now: Duration) {
         if !self.may_rest(session) || !self.update_idle() {
             // Start a fresh timeout when a game, analysis or update finishes.
-            self.activity(now);
+            self.reset_rest(now);
             return;
         }
         let idle = now.saturating_sub(self.time.active_at);

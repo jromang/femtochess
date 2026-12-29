@@ -6,6 +6,7 @@ use std::thread::JoinHandle;
 /// priority; the PC std's defaults, but for Gaia's stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ThreadClass {
+    Battery,
     /// An engine, as long as it plays: searches, a machine emulated. It builds Maia, its weights
     /// read from the card.
     Engine,
@@ -44,7 +45,8 @@ pub enum ThreadClass {
 }
 
 impl ThreadClass {
-    pub const ALL: [ThreadClass; 14] = [
+    pub const ALL: [ThreadClass; 15] = [
+        ThreadClass::Battery,
         ThreadClass::Engine,
         ThreadClass::Gaia,
         ThreadClass::Voice,
@@ -64,6 +66,7 @@ impl ThreadClass {
     /// The thread's name, in the logs and the debuggers.
     pub const fn name(self) -> &'static str {
         match self {
+            ThreadClass::Battery => "battery",
             ThreadClass::Engine => "engine",
             ThreadClass::Gaia => "gaia",
             ThreadClass::Voice => "voice",

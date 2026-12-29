@@ -64,6 +64,7 @@ const group = (heading, ...kids) => wrap("article", "", node("h3", heading), ...
 const general = (p) =>
   group(
     t("on-device"),
+    ...(p.battery ? [node("p", p.battery)] : []),
     choose(t("language"), Object.entries(languages), p.language, (language) =>
       command({ setLanguage: { language } }),
     ).label,
@@ -259,7 +260,7 @@ async function history() {
 }
 
 /** @param {Settings} p */
-function diagnostics({ version, card, free, audio, engines, lights }) {
+function diagnostics({ version, card, free, audio, engines, lights, battery }) {
   const status = node("p");
   status.setAttribute("role", "status");
   const sensors = node("small");
@@ -283,7 +284,15 @@ function diagnostics({ version, card, free, audio, engines, lights }) {
     ...(lights ? [button("LED · 3 s", () => command("flashLights"))] : []),
     row(
       button(t("download"), async () => {
-        const report = { version, card, free, audio, connected: game().connected, engines };
+        const report = {
+          version,
+          card,
+          free,
+          audio,
+          battery,
+          connected: game().connected,
+          engines,
+        };
         const log = await history();
         download(
           "diagnostics.json",

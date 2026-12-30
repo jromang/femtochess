@@ -20,6 +20,9 @@ impl Wide {
         else {
             return self.step(code_base);
         };
+        if (op <= 0x3b && op & 4 == 0) || matches!(op, 0x80..=0x83 | 0x88..=0x8b | 0xc0 | 0xc1) {
+            return self.warm_operand(code_base, op, second);
+        }
         match op {
             0x50..=0x5f => {
                 self.ip += 1;
@@ -32,8 +35,6 @@ impl Wide {
                 }
                 Ok(())
             }
-            0x00..=0x3b if op & 4 == 0 => self.warm_operand(code_base, op, second),
-            0x80..=0x83 | 0x88..=0x8b | 0xc0 | 0xc1 => self.warm_operand(code_base, op, second),
             _ => self.step(code_base),
         }
     }
@@ -44,7 +45,7 @@ impl Wide {
         self.start = self.ip;
         self.ip = (self.ip + 2) & Word.mask();
         self.p = super::Prefix::new(code_base, Word);
-        let m = self.operands(fields)?;
+        let m = self.operands::<true>(fields)?;
         let size = if op & 1 == 0 { Byte } else { Word };
         match op {
             0x88..=0x8b => self.mov(op, size, m),

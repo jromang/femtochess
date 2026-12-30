@@ -98,6 +98,23 @@ fn a_word_move_can_wrap_before_the_modrm_byte_or_the_displacement() {
 }
 
 #[test]
+fn a_warm_offset_wraps_before_adding_the_segment_base() {
+    host::install();
+    let exe = mz(&[
+        0x66, 0xbd, 0xf0, 0xff, 0x55, 0xaa, // EBP = AA55FFF0h
+        0xbe, 0x20, 2, 0xb8, 0x34, 0x12, // SI = 220h, AX = 1234h
+        0x89, 0x42, 0xf0, // SS:[BP+SI-16] aliases DS:0300h
+        0x83, 0x06, 0, 3, 1, // ADD word [0300h],1
+        0xb8, 0xff, 0xff, 0x8e, 0xd8, // DS = FFFFh
+        0x8b, 0x06, 0x10, 0, // linear 100000h is outside this RAM
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("an executable with a high data segment");
+    assert_eq!(pc.run(100, None, &|| false), Err(crate::Halt::Crashed));
+    assert_eq!(pc.cycles(), 7 * super::TICKS);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &0x1235u16.to_le_bytes());
+}
+
+#[test]
 fn short_branches_observe_the_flags_and_stop_after_the_displacement() {
     host::install();
     let exe = mz(&[

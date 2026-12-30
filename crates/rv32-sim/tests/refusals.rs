@@ -14,6 +14,26 @@ const WORD: u32 = 0x3800_0000;
 const RETURN: u32 = 0x8067;
 
 #[test]
+fn halfword_dispatch_reads_either_unsigned_offset_within_the_image() {
+    // lhu a0,0(a0), then return to the simulated caller.
+    let words = vec![0x0005_5503, RETURN, 0xfedc_8765];
+    let code = Code::new(vec![Arc::new(Section::new(CODE, words))]);
+    let read = |at| call(&code, CODE, [at, 0, 0, 0], Memory::new(Vec::new()), 10);
+    assert_eq!(read(CODE + 8), Ok(0x8765));
+    assert_eq!(read(CODE + 10), Ok(0xfedc));
+    let odd = read(CODE + 9).expect_err("a halfword needs an even address");
+    assert!(matches!(
+        odd.cause,
+        Cause::Memory(Fault {
+            refusal: Refusal::Misaligned,
+            ..
+        })
+    ));
+    let past = read(CODE + 12).expect_err("the table ends with its last word");
+    assert!(matches!(past.cause, Cause::Memory(_)));
+}
+
+#[test]
 fn a_chained_jump_only_reaches_live_pages_and_their_tables() {
     let target = CODE + Code::ALIGNMENT;
     let mut code = Code::paged();

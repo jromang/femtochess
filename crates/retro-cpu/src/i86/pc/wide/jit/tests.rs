@@ -455,6 +455,68 @@ fn a_store_only_callee_keeps_the_callers_registers_and_flags() {
 }
 
 #[test]
+fn clock_exits_resume_at_each_offset_of_a_long_translated_block() {
+    host::install();
+    let mut body = vec![0xb8, 0, 0]; // MOV AX,0
+    body.extend([0x40; 156]); // INC AX, enough to span several sets of guards
+    body.extend([0xa3, 0, 0x0a, 0xe9, 0x5e, 0xff]); // store, jump back 162 bytes
+    let mut pc = Wide::load(files(mz(&body))).expect("a loop with a long straight path");
+    let rounds = 40;
+    let steps = 158;
+    assert_eq!(pc.run(8 * (1 + rounds * steps), None, &|| false), Ok(false));
+    let before = host::entries().first;
+    for split in 1..steps {
+        assert_eq!(pc.run(8 * split, None, &|| false), Ok(false));
+        assert_eq!(pc.run(8 * (steps - split), None, &|| false), Ok(false));
+        let expected = ((rounds + split) * 156) as u16;
+        assert_eq!(&pc.ram()[0x10a00..0x10a02], &expected.to_le_bytes());
+    }
+    assert!(host::entries().first - before >= 2 * (steps - 1));
+}
+
+#[test]
+fn video_output_keeps_the_interrupt_frame_and_both_clock_steps() {
+    host::install();
+    let exe = mz(&[
+        0xbc, 0, 0x10, // SP = 1000h
+        0xb8, 0x7f, 0x02, 0xfd, 0x04, 1, // AH = 2, STD, ADD AL,1
+        0xcd, 0x10, 0xeb, 0xf6, // INT 10h, repeat from MOV AX
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a loop calling the video BIOS");
+    assert_eq!(pc.run(8 * (1 + 6 * 2000), None, &|| false), Ok(false));
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 6 * 1000, None, &|| false), Ok(false));
+    assert!((1..=16).contains(&(host::entries().first - before)));
+    assert_eq!(pc.stack_pointer(), 0x1000);
+    // IP, CS and FLAGS, including direction, interrupt enable and overflow.
+    assert_eq!(
+        &pc.ram()[0x110fa..0x11100],
+        &[11, 0, 0x10, 0x10, 0x92, 0x0e]
+    );
+    assert_eq!(pc.run(8 * 4, None, &|| false), Ok(false));
+    assert_eq!(pc.stack_pointer(), 0xffa);
+    assert_eq!(pc.run(8, Some(11), &|| false), Ok(true));
+    assert_eq!(pc.stack_pointer(), 0x1000);
+}
+
+#[test]
+fn a_replaced_video_vector_runs_the_guest_handler() {
+    host::install();
+    let exe = mz(&[
+        0xbc, 0, 0x10, 0xb9, 0xb8, 0x0b, // SP = 1000h, CX = 3000
+        0xb4, 9, 0xcd, 0x10, 0xe2, 0xfa, // print, loop
+        0x31, 0xc0, 0x8e, 0xc0, // ES = 0
+        0x26, 0xc7, 6, 0x40, 0, 0x20, 0, // INT 10h offset = 20h
+        0x26, 0x8c, 0x0e, 0x42, 0, // segment = CS
+        0xeb, 0xe8, 0x90, 0x90, // use the same call site
+        0x43, 0xcf, // INC BX, IRET
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a replaceable video interrupt vector");
+    assert_eq!(pc.run(8 * 13000, Some(0x20), &|| false), Ok(true));
+    assert_eq!(pc.stack_pointer(), 0xffa);
+}
+
+#[test]
 fn near_calls_share_the_native_frame_until_a_budget_or_stop() {
     host::install();
     let exe = mz(&[

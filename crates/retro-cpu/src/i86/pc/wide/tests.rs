@@ -19,6 +19,29 @@ pub(super) fn mz(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn resuming_an_earlier_ply_rebuilds_ram_from_its_own_snapshot() {
+    let exe = mz(&[0xff, 0x06, 0, 3, 0xeb, 0xfa]); // INC word [0300h], JMP back
+    let mut pc = Wide::load(files(exe)).expect("an executable with a counter");
+    let advance = |machine: &mut Wide, value| {
+        assert_eq!(
+            machine.run(2 * super::STEP_TICKS, None, &|| false),
+            Ok(false)
+        );
+        assert_eq!(machine.ram()[0x10300], value);
+    };
+    advance(&mut pc, 1);
+    pc.compact();
+    let mut earlier = pc.clone();
+    advance(&mut pc, 2);
+    pc.compact();
+    advance(&mut earlier, 2);
+    advance(&mut earlier, 3);
+    earlier.compact();
+    advance(&mut pc, 3);
+    advance(&mut earlier, 4);
+}
+
+#[test]
 fn a_prefix_at_the_segment_end_wraps_to_the_first_opcode() {
     let mut exe = mz(&[
         0xb8, 0x34, 0x12, 0xcd, 0xab, // MOV EAX,ABCD1234h with the preceding prefix

@@ -341,11 +341,15 @@ fn instruction(word: u32) -> Option<Inst> {
 
 #[inline]
 fn load(width: Width, address: u32, code: &Code, memory: &mut Memory<'_>) -> Result<u32, Fault> {
-    if width == Width::Word
-        && address.is_multiple_of(4)
+    if matches!(width, Width::Word | Width::HalfUnsigned)
+        && address.is_multiple_of(width.bytes() as u32)
         && let Some(word) = code.read(address)
     {
-        return Ok(word);
+        return Ok(if width == Width::HalfUnsigned {
+            (word >> ((address & 2) * 8)) & 0xffff
+        } else {
+            word
+        });
     }
     Ok(match width {
         Width::Byte => memory.load::<1>(address)?[0] as i8 as u32,

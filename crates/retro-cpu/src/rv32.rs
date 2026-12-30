@@ -135,16 +135,18 @@ impl<'a> Call<'a> {
 
 pub type Entry = unsafe extern "C" fn(*mut u32, *mut u8, *const u8, *mut u8);
 
+/// A writable 386 page is rebuilt from the observed entry points.
+/// It has no second translation and needs no promotion state.
 #[derive(Debug)]
-pub struct Linked {
+pub struct Linked<const PROMOTIONS: usize = 1> {
     mapping: Arc<dyn Native>,
-    tier: tier::Tier,
+    tier: [tier::Tier; PROMOTIONS],
     #[cfg(feature = "rv32-bench")]
     profile: Option<std::sync::Mutex<profile::Profile>>,
     bounds: Bounds,
 }
 
-impl Linked {
+impl<const PROMOTIONS: usize> Linked<PROMOTIONS> {
     #[inline(always)]
     pub(crate) fn enter(
         &self,
@@ -185,7 +187,9 @@ impl Linked {
                 Extra::V5(flow) => Some(*flow),
                 Extra::Bank(_) => None,
             };
-            let (selected, sample) = self.tier.select(start.0, &self.mapping);
+            let tier = self.tier.first();
+            let (selected, sample) =
+                tier.map_or((&self.mapping, false), |t| t.select(start.0, &self.mapping));
             selected.enter(Call {
                 frame,
                 ram,
@@ -206,18 +210,20 @@ impl Linked {
                     .expect("no thread should have panicked with the counters")
                     .record(start.1, frame);
             }
-            if sample {
-                self.tier.sample(self.bounds, start, frame);
+            if sample && let Some(tier) = tier {
+                tier.sample(self.bounds, start, frame);
             }
         }
     }
+}
 
-    #[cfg(all(test, feature = "m68k-jit"))]
+#[cfg(all(test, feature = "m68k-jit"))]
+impl Linked {
     pub(crate) fn stub(mapping: Arc<dyn Native>, bounds: Bounds) -> Self {
         Self {
             mapping,
             bounds,
-            tier: tier::Tier::disabled(),
+            tier: [tier::Tier::disabled()],
             #[cfg(feature = "rv32-bench")]
             profile: None,
         }
@@ -285,11 +291,26 @@ impl Bounds {
 }
 
 impl Image {
-    pub fn publish(mut self) -> Option<Linked> {
+    pub fn publish(self) -> Option<Linked> {
+        self.publish_with(|plan| [tier::Tier::new(plan)])
+    }
+
+    #[cfg(feature = "i386-jit")]
+    pub(crate) fn publish_page(self) -> Option<Linked<0>> {
+        if self.plan.is_some() {
+            return None;
+        }
+        self.publish_with(|_| [])
+    }
+
+    fn publish_with<const N: usize>(
+        mut self,
+        tier: impl FnOnce(Option<tier::Plan>) -> [tier::Tier; N],
+    ) -> Option<Linked<N>> {
         Some(Linked {
             mapping: INSTALL.get()?(&mut self)?,
             bounds: self.bounds,
-            tier: tier::Tier::new(self.plan),
+            tier: tier(self.plan),
             #[cfg(feature = "rv32-bench")]
             profile: profile::Profile::new(self.bounds),
         })

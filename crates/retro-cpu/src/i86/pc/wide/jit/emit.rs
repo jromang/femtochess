@@ -68,7 +68,7 @@ impl Emitter for Builder {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Location {
     Register(usize),
     Memory,

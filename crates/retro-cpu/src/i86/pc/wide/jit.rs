@@ -181,7 +181,7 @@ struct Slot {
 
 #[derive(Debug)]
 struct Page {
-    code: Linked,
+    code: Linked<0>,
     bank: usize,
     mark_count: usize,
     entries: Starts,
@@ -289,7 +289,7 @@ impl Page {
         (pc.ip, pc.start, pc.p) = saved;
         match result {
             Ok(Some(compiled)) => Some(Self {
-                code: compiled.image.publish()?,
+                code: compiled.image.publish_page()?,
                 bank: pc.ram().len(),
                 mark_count: marks(pc.ram().len()),
                 entries: compiled.entries,

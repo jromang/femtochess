@@ -77,6 +77,7 @@ pub(crate) struct Seed {
 
 #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
 impl Image {
+    #[cfg(feature = "m68k-jit")]
     pub(crate) fn with_guest(mut self, text: &[u8], base: u32, anchor: Option<u32>) -> Self {
         if let Some(anchor) = anchor
             && let Some(Plan::Warm(seed)) = &mut self.plan

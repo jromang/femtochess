@@ -72,6 +72,9 @@ def references(openings: Collection[str] = DEFAULT_OPENINGS) -> dict[Opening, st
         ("chesscard", ""),
         ("chessmachine", ""),
         ("additions364", ""),
+        # Fresh FemtoChess interpreter games. The 86Box PCs can play
+        # different moves under their own opening books and time controls.
+        ("dos-openings", ""),
     ):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):

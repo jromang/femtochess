@@ -44,6 +44,7 @@ const FLAGS: [Reg; 5] = [NZ, CF, OF, AF, PF];
 pub(super) struct Translation {
     pub image: Image,
     pub entries: Starts,
+    pub source: Vec<std::ops::Range<usize>>,
 }
 
 struct Edge {
@@ -201,7 +202,7 @@ impl Builder {
         self.require(Test::Ne, NEXT, GOAL);
         self.require(Test::Ne, LEFT, Z);
         let flow = self.translate(pc, op)?;
-        if pc.ip <= self.start || pc.ip - self.page > PAGE as u32 || pc.ip - self.start > 15 {
+        if pc.ip <= self.start || pc.ip - self.start > super::super::MAX_INSTRUCTION as u32 {
             return Err(Halt::Refused);
         }
         if matches!(flow, Flow::Next) {
@@ -232,6 +233,7 @@ pub(super) fn compile(
     };
     b.header(pc, base, bank as u32);
     let mut entries = Starts::default();
+    let mut source: Vec<std::ops::Range<usize>> = Vec::new();
     let mut fall = None;
     for offset in 0..PAGE {
         if !seen.has(offset) {
@@ -258,6 +260,14 @@ pub(super) fn compile(
             Ok(flow) => {
                 b.code.set_entry(offset, Some(start));
                 entries.add(offset);
+                let end = (pc.ip - ip) as usize;
+                if let Some(span) = source.last_mut()
+                    && span.end >= offset
+                {
+                    span.end = span.end.max(end);
+                } else {
+                    source.push(offset..end);
+                }
                 if !matches!(flow, Flow::Transferred) {
                     fall = Some(pc.ip);
                 }
@@ -278,7 +288,7 @@ pub(super) fn compile(
     if let Some(ip) = fall {
         b.edge(ip);
     }
-    if entries.0.iter().all(|&bits| bits == 0) {
+    if source.is_empty() {
         return Ok(None);
     }
     b.link(&entries);
@@ -290,5 +300,9 @@ pub(super) fn compile(
         window_bytes: super::marks(bank),
         cpu: "386",
     });
-    Ok(Some(Translation { image, entries }))
+    Ok(Some(Translation {
+        image,
+        entries,
+        source,
+    }))
 }

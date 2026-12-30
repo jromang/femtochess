@@ -78,9 +78,13 @@ impl Builder {
         let size = pc.p.data;
         let rm = self.operand(pc, m, size, false)?;
         self.read(A, rm, size);
-        // A zero input leaves the destination and SF intact, potentially
-        // setting SF and ZF together, which NZ cannot represent.
-        self.require(Test::Ne, A, Z);
+        // Zero preserves the destination and SF. Only the combination
+        // SF=ZF=1 needs an interpreter exit.
+        let scan = self.code.hole();
+        self.require(Test::Ge, NZ, Z);
+        self.mov(NZ, Z);
+        let done = self.code.hole();
+        self.code.branch_here(scan, Test::Ne, A, Z);
         if op == 0xbc {
             self.sub(T, Z, A);
             self.and(A, A, T);
@@ -88,7 +92,8 @@ impl Builder {
         self.clz(T, A);
         self.xori(D, T, 31);
         self.ori(NZ, NZ, 1);
-        self.write(Register(usize::from(m >> 3 & 7)), size, D);
+        self.write_narrowed(Register(usize::from(m >> 3 & 7)), size, D);
+        self.code.jump_here(done);
         Ok(())
     }
 

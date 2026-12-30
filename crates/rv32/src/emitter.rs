@@ -74,6 +74,7 @@ pub trait Emitter {
         mul = Mul,
         mulh = Mulh,
         mulhu = Mulhu,
+        div = Div,
         divu = Divu,
         remu = Remu,
         minu = Minu,

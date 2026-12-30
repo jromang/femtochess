@@ -85,7 +85,7 @@ impl Builder {
             // Include stores beginning before the first byte of this page.
             self.sub(T, E, TEXT);
             self.addi(T, T, size.bytes() - 1);
-            self.sltiu(T, T, PAGE as u32 + size.bytes() - 1);
+            self.sltiu(T, T, super::super::TEXT_BYTES as u32 + size.bytes() - 1);
             self.require(Test::Eq, T, Z);
             // A packed field may cross one extra physical bucket.
             self.srli(T, E, PAGE.trailing_zeros());

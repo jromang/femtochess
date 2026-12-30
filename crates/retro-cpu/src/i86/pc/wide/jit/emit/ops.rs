@@ -172,7 +172,7 @@ impl Builder {
             0x80..=0x83 => k != 7,
             0x86..=0x89 | 0xc6 | 0xc7 => true,
             0xfe | 0xff => k <= 1,
-            0xf6 | 0xf7 => k >= 2,
+            0xf6 | 0xf7 => matches!(k, 2 | 3),
             _ => false,
         };
         let rm = self.operand(pc, m, size, write)?;
@@ -242,6 +242,8 @@ impl Builder {
                 self.arithmetic(5, size)?;
                 self.write(rm, size, D);
             }
+            0xf6 | 0xf7 if k >= 6 => self.divide(size, rm, k == 7),
+            0xf6 | 0xf7 => self.accumulator_product(size, rm, k == 5),
             _ => return Err(Halt::Refused),
         }
         Ok(Next)
@@ -264,6 +266,51 @@ impl Builder {
         Ok(())
     }
 
+    // The interpreter handles divide faults and dividends wider than
+    // RV32. Complete all checks before touching either result register.
+    fn divide(&mut self, size: Size, src: Location, signed: bool) {
+        self.read(B, src, size);
+        self.require(Test::Ne, B, Z);
+        match size {
+            Byte if signed => self.sext_h(A, GPR[AX]),
+            Byte => self.zext_h(A, GPR[AX]),
+            Word => {
+                self.zext_h(A, GPR[AX]);
+                self.slli(T, GPR[DX], 16);
+                self.or(A, A, T);
+            }
+            Long => {
+                self.mov(A, GPR[AX]);
+                if signed {
+                    self.srai(T, A, 31);
+                    self.require(Test::Eq, GPR[DX], T);
+                    // RV32 wraps MIN / -1. Leave MIN to the interpreter.
+                    self.li(T, i32::MIN);
+                    self.require(Test::Ne, A, T);
+                } else {
+                    self.require(Test::Eq, GPR[DX], Z);
+                }
+            }
+        }
+        if signed {
+            self.signed(B, B, size);
+            self.div(D, A, B);
+            self.signed(T, D, size);
+        } else {
+            self.divu(D, A, B);
+            self.narrow(T, D, size);
+        }
+        if size != Long {
+            self.require(Test::Eq, D, T);
+        }
+        // A - quotient * divisor gives the remainder with the dividend's
+        // sign and avoids a second division.
+        self.mul(T, D, B);
+        self.sub(B, A, T);
+        self.write(Register(AX), size, D);
+        self.write(Register(if size == Byte { 4 } else { DX }), size, B);
+    }
+
     fn multiply(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
         let size = pc.p.data;
         let m = pc.byte()?;
@@ -275,22 +322,53 @@ impl Builder {
         } else {
             self.li(B, pc.immediate(op == 0x6b)?);
         }
-        self.signed(A, A, size);
-        self.signed(B, B, size);
-        self.mul(D, A, B);
-        // The signed product fits if all discarded bits match its sign.
-        if size == Long {
-            self.mulh(T, A, B);
-            self.srai(U, D, 31);
-            self.xor(T, T, U);
+        self.product(size, true);
+        self.write(dst, size, D);
+        Ok(())
+    }
+
+    fn accumulator_product(&mut self, size: Size, src: Location, signed: bool) {
+        self.read(A, Register(AX), size);
+        self.read(B, src, size);
+        self.product(size, signed);
+        if size == Byte {
+            self.write(Register(AX), Word, D);
         } else {
-            self.sext_h(T, D);
-            self.xor(T, T, D);
+            if size == Word {
+                self.srli(B, D, 16);
+            }
+            self.write(Register(AX), size, D);
+            self.write_narrowed(Register(DX), size, B);
+        }
+    }
+
+    // The full byte or word product fits in D. Dword products also
+    // need the high half in B. Overflow tests the discarded bits
+    // against the sign extension or zero extension of the low half.
+    fn product(&mut self, size: Size, signed: bool) {
+        if signed {
+            self.signed(A, A, size);
+            self.signed(B, B, size);
+        }
+        self.mul(D, A, B);
+        match (size, signed) {
+            (Long, true) => {
+                self.mulh(B, A, B);
+                self.srai(T, D, 31);
+                self.xor(T, T, B);
+            }
+            (Long, false) => {
+                self.mulhu(B, A, B);
+                self.mov(T, B);
+            }
+            (_, true) => {
+                self.signed(T, D, size);
+                self.xor(T, T, D);
+            }
+            (_, false) => self.srli(T, D, 8 * size.bytes()),
         }
         self.snez(CF, T);
         self.slli(OF, CF, 31);
-        self.write(dst, size, D);
-        Ok(())
     }
 
     fn shift(&mut self, pc: &mut Wide, op: u8, size: Size) -> Result<(), Halt> {

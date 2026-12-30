@@ -27,6 +27,95 @@ fn compare(body: &[u8], rounds: usize) {
 }
 
 #[test]
+fn accumulator_products_keep_both_halves_and_the_carry_flag() {
+    compare(
+        &[
+            0x66, 0xbb, 0xfd, 0xff, 0xff, 0xff, // MOV EBX,-3
+            0x66, 0xb8, 0x81, 0, 0, 0x80, // MOV EAX,80000081h
+            0xf6, 0xe3, // MUL BL
+            0x83, 0xd1, 0, // ADC CX,0
+            0xa3, 0, 3, // store AX
+            0xf7, 0xeb, // IMUL BX
+            0x89, 0x16, 2, 3, // store DX
+            0x66, 0xf7, 0xe3, // MUL EBX
+            0x66, 0x89, 0x16, 4, 3, // store EDX
+            0x66, 0xf7, 0xeb, // IMUL EBX
+            0x66, 0xa3, 8, 3, // store EAX
+            0xeb, 0xdb, // back to MOV EAX
+        ],
+        18,
+    );
+}
+
+#[test]
+fn division_preserves_the_sign_of_the_remainder_and_partial_registers() {
+    compare(
+        &[
+            0x66, 0xbb, 7, 0, 0, 0, // MOV EBX,7
+            0xb8, 0x85, 0xff, 0xf6, 0xfb, // AX = -123, IDIV BL
+            0xa3, 0, 3, // store AL and AH
+            0xb8, 0x2e, 0xfb, 0x99, 0xf7, 0xfb, // AX = -1234, CWD, IDIV BX
+            0x89, 0x16, 2, 3, // store DX
+            0x66, 0xb8, 0x9c, 0xff, 0xff, 0xff, // EAX = -100
+            0x66, 0x99, 0x66, 0xf7, 0xfb, // CDQ, IDIV EBX
+            0x66, 0xa3, 4, 3, // store EAX
+            0x66, 0x31, 0xd2, 0x66, 0xf7, 0xf3, // XOR EDX,EDX, DIV EBX
+            0xeb, 0xd7, // back to MOV AX
+        ],
+        18,
+    );
+}
+
+#[test]
+fn a_divide_fault_in_a_warm_loop_reaches_the_interpreter() {
+    host::install();
+    for dividend in [0, 256u16] {
+        let [lo, hi] = dividend.to_le_bytes();
+        let exe = mz(&[
+            0xbb,
+            0xff,
+            0x00, // MOV BX,255
+            0xb9,
+            0x00,
+            0x08, // MOV CX,2048
+            0xb8,
+            lo,
+            hi,
+            0xf6,
+            0xf3, // MOV AX,dividend, DIV BL
+            0xe2,
+            0xf9, // LOOP back to MOV AX
+            0xb3,
+            u8::from(dividend != 0),
+            0xeb,
+            0xf5, // zero divisor or quotient overflow
+        ]);
+        let mut pc = Wide::load(files(exe)).expect("a loop ending in a divide fault");
+        let before = host::entries().first;
+        assert_eq!(pc.run(8 * 9000, None, &|| false), Err(crate::Halt::Crashed));
+        assert!(host::entries().first > before);
+    }
+}
+
+#[test]
+fn empty_bit_scans_preserve_the_destination_and_sign() {
+    compare(
+        &[
+            0xbb, 0x34, 0x12, // MOV BX,1234h
+            0x31, 0xc0, // XOR AX,AX
+            0x0f, 0xbc, 0xd8, // BSF BX,AX
+            0x75, 1, 0x41, // count zero sources
+            0x89, 0x1e, 0, 3, // store BX
+            0x83, 0xf8, 1, // CMP AX,1 sets SF
+            0x0f, 0xbd, 0xd8, // BSR BX,AX
+            0x79, 1, 0x42, // count preserved signs
+            0xeb, 0xe9, // back to XOR AX,AX
+        ],
+        18,
+    );
+}
+
+#[test]
 fn unit_steps_preserve_carry_across_signed_overflow() {
     compare(
         &[
@@ -238,6 +327,45 @@ fn dos_file_read_replaces_code_during_a_single_run() {
     assert_eq!(pc.run(8 * 13000, Some(67), &|| false), Ok(true));
     assert!(host::entries().first > before);
     assert_eq!(&pc.ram()[0x111000..0x111004], &4000u32.to_le_bytes());
+}
+
+#[test]
+fn a_store_to_the_next_page_changes_a_translated_loop_displacement() {
+    host::install();
+    let exe = mz(&[
+        0xbc, 0, 8, // SP = 800h
+        0x2e, 0xc7, 0x06, 0xff, 1, 0xe2, 0xfe, // LOOP to itself at CS:1ffh
+        0x2e, 0xc6, 0x06, 1, 2, 0xc3, // RET at CS:201h
+        0xb9, 0x88, 0x13, // CX = 5000
+        0xe8, 0xe9, 1, // CALL 1ffh
+        0x2e, 0xc6, 0x06, 0, 2, 0, // target the RET by replacing only the displacement
+        0xb9, 10, 0, 0xe8, 0xdd, 1, // CX = 10, CALL 1ffh
+        0x89, 0x0e, 0, 3, 0xeb, 0xfe, // store CX and spin
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a loop spanning two pages");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 5100, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &9u16.to_le_bytes());
+}
+
+#[test]
+fn overlapping_code_segments_validate_their_own_translated_bytes() {
+    host::install();
+    let mut body = vec![
+        0xbc, 0, 8, 0xb9, 0x88, 0x13, // SP = 800h, CX = 5000
+        0x9a, 0x30, 0, 0x11, 0x10, // CALL 1011:0030 aliases 1010:0040
+        0xe2, 0xf9, 0xa3, 0, 5, // LOOP to CALL, store AX
+        0x2e, 0xc6, 0x06, 0x40, 0, 0x48, // CS:[40h] = DEC AX
+        0xb9, 0xe8, 3, 0xeb, 0xeb, // repeat 1000 times
+    ];
+    body.resize(0x40, 0x90);
+    body.extend_from_slice(&[0x40, 0xcb]); // INC AX, RETF
+    let mut pc = Wide::load(files(mz(&body))).expect("a far call inside the caller's page");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 24008, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x10500..0x10502], &4000u16.to_le_bytes());
 }
 
 #[test]

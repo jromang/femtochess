@@ -55,6 +55,7 @@ operations! {
         Mul = 0x0200_0033,
         Mulh = 0x0200_1033,
         Mulhu = 0x0200_3033,
+        Div = 0x0200_4033,
         Divu = 0x0200_5033,
         Remu = 0x0200_7033,
         Minu = 0x0a00_5033,

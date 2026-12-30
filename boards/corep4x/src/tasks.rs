@@ -109,7 +109,7 @@ const DMA_LOW: usize = 16 * 1024;
 pub(crate) struct AppThreads;
 
 pub(crate) const HASH_MIB: usize = if cfg!(packed_assets) {
-    2
+    1
 } else {
     femtochess_gaia::HASH_MB
 };

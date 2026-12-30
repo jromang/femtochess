@@ -68,8 +68,8 @@ pub(crate) fn run(
     // The kernels' check runs Gaia's own code at once.
     #[cfg(feature = "pie-check")]
     assets.wait()?;
-    // Room for Maia beside Gaia, the JIT's 2 MiB arena and a margin. At the board's 21,000 nodes a
-    // second, a larger table finds nothing sooner (docs/book/board/memory.md).
+    // Leave room for Maia beside Gaia with Wi-Fi and the tutor active. The admission
+    // check budgets for the same table size (docs/book/board/memory.md).
     #[cfg(packed_assets)]
     if let Err(e) = femtochess_gaia::limit_hash(tasks::HASH_MIB) {
         error!("{e}");

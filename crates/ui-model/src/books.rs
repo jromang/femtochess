@@ -3,7 +3,9 @@
 //! book's square picks it too ([`femtochess_core::commands`]).
 
 use femtochess_core::books::Books;
+use femtochess_core::pgn::Annotation;
 use femtochess_core::preferences::{Opponent, Preferences};
+use femtochess_core::session::FinishedGame;
 
 use crate::settings::SettingsPage;
 use crate::{Choice, ClockTile, Language, Ui, text};
@@ -89,6 +91,20 @@ pub(crate) fn summary(lang: Language, books: &Books, prefs: &Preferences) -> Str
 }
 
 impl Ui {
+    /// Use the weights at the time of play, even if a different book is on the card.
+    pub fn note_book_moves(&self, finished: &FinishedGame, notes: &mut Vec<Option<Annotation>>) {
+        if finished.game.book_moves().is_empty() {
+            return;
+        }
+        notes.resize(finished.game.ply_count(), None);
+        for mark in finished.game.book_moves() {
+            if let Some(note) = notes.get_mut(mark.index) {
+                note.get_or_insert_default()
+                    .append(text::book_move(self.language(), mark.share));
+            }
+        }
+    }
+
     /// The books' page, on the chosen book's; none without books.
     pub(crate) fn books_page(&self) -> Option<SettingsPage> {
         self.books_page_at(page_of(&self.card.books, &self.prefs))

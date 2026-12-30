@@ -609,6 +609,33 @@ fn odd_book(card: &Card) -> femtochess_core::shakmaty::Move {
     odd
 }
 
+fn book_reply(device: &Device, confirmed: bool) {
+    use femtochess_core::books::BookShare;
+    use femtochess_ui_model::View;
+    let share = BookShare::Percent(60.try_into().expect("a percentage"));
+    assert_eq!(device.session().book_share(), Some(share));
+    let detail = match device.view() {
+        View::Game(game) if confirmed => game.opponent.detail,
+        View::EngineMove(reply) if !confirmed => reply.news,
+        _ => panic!("the pending reply then the player's turn"),
+    };
+    assert!(detail.ends_with("60%"));
+    assert_eq!(
+        device.game_pgn().matches("60%").count(),
+        usize::from(confirmed)
+    );
+}
+
+fn searched_reply(device: &Device) {
+    use femtochess_ui_model::View;
+    assert_eq!(device.session().book_share(), None);
+    let View::EngineMove(reply) = device.view() else {
+        panic!("a pending reply")
+    };
+    assert!(reply.news.is_empty());
+    assert_eq!(device.game_pgn().matches("60%").count(), 1);
+}
+
 #[test]
 fn each_colour_plays_the_book_then_searches_past_the_limit() {
     use femtochess_core::books::{BookPlay, Selection};
@@ -656,9 +683,12 @@ fn each_colour_plays_the_book_then_searches_past_the_limit() {
     let reply = read_move(device.session().game().current(), "h7h5").expect("a legal reply");
     assert_eq!(device.session().phase(), Phase::EngineMoveToPlay(reply));
     assert_eq!(device.cast.asked("Gaia"), 0);
+    book_reply(&device, false);
     device.show(&device.session().expected_board());
     device.until(Device::players_turn);
+    book_reply(&device, true);
     moved(&mut device, "g1f3");
+    searched_reply(&device);
     assert_eq!(device.cast.asked("Gaia"), 1);
     for cmd in [
         Command::OpenNewGame,
@@ -672,9 +702,12 @@ fn each_colour_plays_the_book_then_searches_past_the_limit() {
     let first = read_move(&Chess::default(), "e2e4").expect("a legal opening");
     assert_eq!(device.session().phase(), Phase::EngineMoveToPlay(first));
     assert_eq!(device.cast.asked("Gaia"), 1);
+    book_reply(&device, false);
     device.show(&device.session().expected_board());
     device.until(Device::players_turn);
+    book_reply(&device, true);
     moved(&mut device, "h7h5");
+    searched_reply(&device);
     assert_eq!(device.cast.asked("Gaia"), 2);
 }
 

@@ -1,6 +1,7 @@
 //! The texts of the game on the board: its moves, its end, a position set up, a phone app, Gaia
 //! watching.
 
+use femtochess_core::books::BookShare;
 use femtochess_core::game::GameEnd;
 use femtochess_core::session::{Failure, Note};
 use femtochess_core::shakmaty::{CastlingSide, Chess, Color, Move, Position, Role};
@@ -277,6 +278,17 @@ pub fn games(lang: Language, games: u64) -> String {
 /// A share, in percent and rounded: "38%".
 pub fn percent(lang: Language, percent: f32) -> String {
     percent_of(lang, f64::from(percent), 0)
+}
+
+/// Keep the book's name beside the percentage to distinguish it from the tutor's figures.
+pub fn book_move(lang: Language, share: BookShare) -> String {
+    let book = message!(lang, "key-book");
+    match share {
+        BookShare::Unweighted => book,
+        BookShare::Percent(value) => {
+            format!("{book} {}", percent(lang, f32::from(value.percent())))
+        }
+    }
 }
 
 /// The same, with `places` decimals.

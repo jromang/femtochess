@@ -114,6 +114,12 @@ two, drawn in a ratio of two to one. If all weights are zero, the default
 draw is uniform, highest takes the first and a positive minimum excludes all.
 The opening explorer still sees all the original legal entries.
 
+The book label beside a reply shows its rounded share of the original
+legal weight. It measures neither wins nor how often people play the move.
+When all weights are zero, only the label appears. Confirming the suggested
+move on the board adds the same note to the saved PGN. A different move
+gets no note. A takeback removes the notes for the moves taken back.
+
 The last book move is inclusive for both colours. With a limit of six,
 Black can use the book on move six and White must search on move seven.
 A position reached by another route

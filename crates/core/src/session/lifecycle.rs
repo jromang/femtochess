@@ -417,6 +417,7 @@ impl Session {
 
     /// Hands the move to the side to move and starts its clock.
     pub(super) fn continue_play(&mut self, now: Duration) -> Vec<Effect> {
+        self.play.book = None;
         let turn = self.play.game.current().turn();
         // A hint asked for in the position before is no longer one.
         self.play.hint = None;

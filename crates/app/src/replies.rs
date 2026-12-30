@@ -106,14 +106,14 @@ impl App {
         match &reply.result {
             Ok(Some(result)) => {
                 let position = self.session.game().current();
-                if position.is_legal(result.best) {
+                let best = result.best();
+                if position.is_legal(best) {
                     info!(
                         "game: the hint, {} ({})",
-                        SanPlus::from_move(position.clone(), result.best),
-                        result.best.to_uci(CastlingMode::Standard)
+                        SanPlus::from_move(position.clone(), best),
+                        best.to_uci(CastlingMode::Standard)
                     );
                 }
-                let best = result.best;
                 self.tell(HostEvent::Engine(EngineNews::Hint { id, best }));
             }
             Ok(None) => {}
@@ -133,7 +133,9 @@ impl App {
             self.answers.failure = None;
         }
         let effects = match reply.result {
-            Ok(Some(result)) => self.session.on_engine_move(id, result.best, now),
+            Ok(Some(result)) => self
+                .session
+                .on_engine_reply(id, result.best(), result.book(), now),
             Ok(None) if self.session.taking_up() => self.session.on_game_taken_up(id, now),
             // No move in a position that has some: the engine gives up.
             Ok(None) => self.session.on_engine_gave_up(id, now),

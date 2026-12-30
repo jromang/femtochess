@@ -31,6 +31,13 @@ pub enum Selection {
 #[serde(try_from = "u8")]
 pub struct Share(u8);
 
+/// A proven book move. When all legal weights are zero, there is no percentage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookShare {
+    Unweighted,
+    Percent(Share),
+}
+
 impl Share {
     pub fn percent(self) -> u8 {
         self.0

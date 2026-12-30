@@ -459,8 +459,11 @@ impl Session {
             self.note = None;
             let played = self.describe(m, true);
             self.announce(Announcement::Moved(played));
-            self.play.game.play(m);
-            return self.after_move(now);
+            let book = self.play.book;
+            self.play.game.play_reply(m, book);
+            let effects = self.after_move(now);
+            self.play.book = book;
+            return effects;
         }
         match movedetect::detect(self.play.game.positions(), actual) {
             Detection::Unchanged | Detection::InProgress => {
@@ -474,6 +477,7 @@ impl Session {
                     && !self.replaying() =>
             {
                 self.clear_mismatch(now);
+                self.play.book = None;
                 let played = self.describe(other, true);
                 self.announce(Announcement::Moved(played));
                 self.play.game.play(other);

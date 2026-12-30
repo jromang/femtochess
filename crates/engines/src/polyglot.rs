@@ -7,12 +7,12 @@
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use femtochess_polyglot::{BookPlay, Selection, decode, encode, key};
+use femtochess_polyglot::{BookPlay, BookShare, Selection, Share, decode, encode, key};
 use femtochess_random::Xorshift64;
 use log::warn;
 use shakmaty::{Chess, Move, Position};
 
-use crate::{Engine, EngineError, Limits, SearchResult};
+use crate::{Choice, Engine, EngineError, Limits, Reporter, SearchResult};
 
 const ENTRY: u64 = 16;
 /// The most entries read for a position: more than it has moves, even said several times.
@@ -74,6 +74,11 @@ pub struct Book<R> {
     play: BookPlay,
 }
 
+struct PositionEntries {
+    moves: Vec<(Move, u16)>,
+    complete: bool,
+}
+
 impl<R: Read + Seek> Book<R> {
     pub fn new(mut source: R) -> io::Result<Book<R>> {
         let len = source.seek(SeekFrom::End(0))?;
@@ -113,6 +118,10 @@ impl<R: Read + Seek> Book<R> {
 
     /// The book's legal moves for `position`, with their weights.
     pub fn moves(&mut self, position: &Chess) -> io::Result<Vec<(Move, u16)>> {
+        Ok(self.entries_for(position)?.moves)
+    }
+
+    fn entries_for(&mut self, position: &Chess) -> io::Result<PositionEntries> {
         let key = key(position);
         let (mut low, mut high) = (0, self.entries);
         while low < high {
@@ -124,21 +133,34 @@ impl<R: Read + Seek> Book<R> {
             }
         }
         let mut moves = Vec::new();
-        for index in low..self.entries.min(low.saturating_add(MOST)) {
+        for index in low..self.entries.min(low.saturating_add(MOST + 1)) {
             let entry = self.entry(index)?;
             if entry.key != key {
                 break;
+            }
+            if index - low == MOST {
+                return Ok(PositionEntries {
+                    moves,
+                    complete: false,
+                });
             }
             if let Some(m) = decode(entry.raw_move, position) {
                 moves.push((m, entry.weight));
             }
         }
-        Ok(moves)
+        Ok(PositionEntries {
+            moves,
+            complete: true,
+        })
     }
 
     /// A book move for this turn. Counting from the position also covers a takeback, a
     /// transposition into the book and a resumed game without keeping a second move counter.
     pub fn pick(&mut self, position: &Chess, random: u64) -> io::Result<Option<Move>> {
+        Ok(self.choice(position, random)?.map(|choice| choice.best()))
+    }
+
+    fn choice(&mut self, position: &Chess, random: u64) -> io::Result<Option<Choice>> {
         if self
             .play
             .moves
@@ -146,7 +168,30 @@ impl<R: Read + Seek> Book<R> {
         {
             return Ok(None);
         }
-        let mut moves = self.moves(position)?;
+        let PositionEntries {
+            mut moves,
+            complete,
+        } = self.entries_for(position)?;
+        if !complete {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "too many entries to determine the book weights",
+            ));
+        }
+        let original: u64 = moves.iter().map(|&(_, w)| u64::from(w)).sum();
+        let chosen = |best, weight: u64| -> io::Result<Choice> {
+            let share = if let Some(rounded) = (weight * 100 + original / 2).checked_div(original) {
+                let percent = u8::try_from(rounded)
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                BookShare::Percent(
+                    Share::try_from(percent)
+                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?,
+                )
+            } else {
+                BookShare::Unweighted
+            };
+            Ok(Choice::Book { best, share })
+        };
         let minimum = u64::from(self.play.minimum.percent());
         if minimum > 0 || self.play.selection == Selection::Highest {
             // Count duplicates together, but retain file order for reproducible draws.
@@ -157,34 +202,48 @@ impl<R: Read + Seek> Book<R> {
             }
             let weight = |m| weights.get(&encode(m)).copied().unwrap_or_default();
             if minimum > 0 {
-                let total: u64 = weights.values().sum();
-                moves.retain(|&(m, _)| total > 0 && weight(m) * 100 >= minimum * total);
+                moves.retain(|&(m, _)| original > 0 && weight(m) * 100 >= minimum * original);
             }
             if self.play.selection == Selection::Highest {
                 // max_by_key keeps the last maximum. Reverse to prefer the first on disk.
-                return Ok(moves
+                return moves
                     .iter()
                     .rev()
                     .max_by_key(|(m, _)| weight(*m))
-                    .map(|&(m, _)| m));
+                    .map(|&(m, _)| chosen(m, weight(m)))
+                    .transpose();
             }
         }
-        if moves.is_empty() {
-            return Ok(None);
-        }
-        let total: u64 = moves.iter().map(|&(_, w)| u64::from(w)).sum();
-        if total == 0 {
-            return Ok(Some(moves[(random % moves.len() as u64) as usize].0));
-        }
-        let mut target = random % total;
-        for &(m, w) in &moves {
-            if target < u64::from(w) {
-                return Ok(Some(m));
-            }
-            target -= u64::from(w);
-        }
-        Ok(moves.last().map(|&(m, _)| m))
+        // All entries for the same move pass or fail the filter together.
+        draw(&moves, random)
+            .map(|best| {
+                let weight = moves
+                    .iter()
+                    .filter(|(m, _)| *m == best)
+                    .map(|&(_, w)| u64::from(w))
+                    .sum();
+                chosen(best, weight)
+            })
+            .transpose()
     }
+}
+
+fn draw(moves: &[(Move, u16)], random: u64) -> Option<Move> {
+    if moves.is_empty() {
+        return None;
+    }
+    let total: u64 = moves.iter().map(|&(_, w)| u64::from(w)).sum();
+    if total == 0 {
+        return Some(moves[(random % moves.len() as u64) as usize].0);
+    }
+    let mut target = random % total;
+    for &(m, w) in moves {
+        if target < u64::from(w) {
+            return Some(m);
+        }
+        target -= u64::from(w);
+    }
+    moves.last().map(|&(m, _)| m)
 }
 
 /// The book a [`WithBook`] plays from, which its owner can change or remove between moves (the
@@ -217,12 +276,12 @@ impl<E, R> WithBook<E, R> {
 impl<E, R: Read + Seek> WithBook<E, R> {
     /// The book's move in `position`, drawn by its weights; none out of the book (or when it
     /// cannot be read: the engine plays).
-    fn book_move(&mut self, position: &Chess) -> Option<Move> {
+    fn book_move(&mut self, position: &Chess) -> Option<Choice> {
         let random = self.chance.draw();
         // A book is only read: whole even after a panic.
         let mut book = self.book.lock().unwrap_or_else(PoisonError::into_inner);
         book.as_mut()?
-            .pick(position, random)
+            .choice(position, random)
             .inspect_err(|e| warn!("the opening book is not read, the engine plays: {e}"))
             .unwrap_or_default()
     }
@@ -270,14 +329,19 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        match self.book_move(position) {
-            Some(best) => Some(SearchResult {
-                best,
-                ponder: None,
-                score: None,
-            }),
-            None => self.engine.go(position, history, limits),
-        }
+        self.choose(position, history, limits, None)
+            .map(Choice::result)
+    }
+
+    fn choose(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: Option<Reporter<'_>>,
+    ) -> Option<Choice> {
+        self.book_move(position)
+            .or_else(|| self.engine.choose(position, history, limits, report))
     }
 
     /// As [`Engine::go`]: the book's move, which tells nothing, else the engine's search.
@@ -288,14 +352,8 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         limits: &Limits,
         report: &mut (dyn FnMut(crate::Analysis) + Send),
     ) -> Option<SearchResult> {
-        match self.book_move(position) {
-            Some(best) => Some(SearchResult {
-                best,
-                ponder: None,
-                score: None,
-            }),
-            None => self.engine.go_reporting(position, history, limits, report),
-        }
+        self.choose(position, history, limits, Some(report))
+            .map(Choice::result)
     }
 
     fn policy(
@@ -541,6 +599,70 @@ mod tests {
     }
 
     #[test]
+    fn book_evidence_travels_with_the_answer_across_changes() {
+        let start = Chess::default();
+        let mut original = book(&mut [
+            entry(&start, "e2e4", 28),
+            entry(&start, "d2d4", 45),
+            entry(&start, "e2e4", 27),
+            Entry {
+                raw_move: 0,
+                ..entry(&start, "c2c4", 500)
+            },
+        ]);
+        original.configure(BookPlay {
+            minimum: 55.try_into().expect("a percentage"),
+            ..BookPlay::default()
+        });
+        let slot = Arc::new(Mutex::new(Some(original)));
+        let mut engine: Box<dyn Engine> = Box::new(WithBook::shared(
+            crate::provisional::Provisional::new(1),
+            slot.clone(),
+            42,
+        ));
+        let mut choose = || {
+            engine
+                .choose(&start, &[], &Limits::default(), Some(&mut |_| {}))
+                .expect("a legal reply")
+        };
+        let first = choose();
+        *slot.lock().expect("shared book") = Some(book(&mut [entry(&start, "d2d4", 0)]));
+        let second = choose();
+        *slot.lock().expect("shared book") = None;
+        assert_eq!(choose().book(), None);
+        assert_eq!(second.book(), Some(BookShare::Unweighted));
+        assert_eq!(
+            first.book(),
+            Some(BookShare::Percent(55.try_into().expect("a percentage")))
+        );
+        assert_ne!(first.best(), second.best());
+    }
+
+    #[test]
+    fn a_read_error_falls_back_to_calculation_without_a_marker() {
+        struct Unreadable(Cursor<[u8; 16]>);
+        impl Seek for Unreadable {
+            fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+                self.0.seek(to)
+            }
+        }
+        impl Read for Unreadable {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::UnexpectedEof.into())
+            }
+        }
+        let start = Chess::default();
+        let source = Unreadable(Cursor::new(entry(&start, "e2e4", 1).to_bytes()));
+        let book = Book::new(source).expect("a full entry");
+        let mut engine = WithBook::new(crate::provisional::Provisional::new(1), book, 1);
+        let choice = engine
+            .choose(&start, &[], &Limits::default(), None)
+            .expect("the engine's reply");
+        assert_eq!(choice.book(), None);
+        assert!(start.is_legal(choice.best()));
+    }
+
+    #[test]
     fn the_book_can_change_between_moves() {
         /// Always a2a3, from the starting position.
         struct A3;
@@ -575,8 +697,16 @@ mod tests {
     #[test]
     fn a_position_said_without_end() {
         let start = Chess::default();
-        let moves = book(&mut vec![entry(&start, "e2e4", 1); 5000]).moves(&start);
+        let mut oversized = book(&mut vec![entry(&start, "e2e4", 1); 5000]);
+        let moves = oversized.moves(&start);
         assert_eq!(moves.expect("read").len() as u64, MOST);
+        assert_eq!(
+            oversized
+                .pick(&start, 0)
+                .expect_err("no share from a partial read")
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[test]

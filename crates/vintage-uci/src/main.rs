@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use femtochess_engines::{
-    EngineError, SearchResult, uci,
+    Choice, EngineError, SearchResult, uci,
     worker::{EngineWorker, Reply},
 };
 use femtochess_platform::{ThreadClass, Threads};
@@ -136,12 +136,13 @@ impl Session {
             match machine.replies.try_recv() {
                 Ok(reply) if reply.id != ticket => {}
                 Ok(reply) => {
+                    let result = reply.result.map(|choice| choice.map(Choice::result));
                     if matches!(limit, protocol::Deadline::Infinite) {
-                        self.search = Search::Held(reply.result);
+                        self.search = Search::Held(result);
                         return Ok(());
                     }
                     self.search = Search::Idle;
-                    return self.answer(reply.result, out);
+                    return self.answer(result, out);
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.machine = None;

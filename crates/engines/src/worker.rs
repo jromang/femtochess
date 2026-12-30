@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use log::warn;
 use shakmaty::{Chess, Color, Move};
 
-use crate::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
+use crate::{Analysis, Choice, Engine, EngineError, Limits, StopFlag};
 
 /// A finished search. Whoever asks chooses what identifies a request (`Id`), as for
 /// [`EngineWorker`].
@@ -17,7 +17,7 @@ pub struct Reply<Id = u64> {
     /// The id given to [`EngineWorker::search`].
     pub id: Id,
     /// `None` when there was no legal move, when the engine gives up, and for a game taken up.
-    pub result: Result<Option<SearchResult>, EngineError>,
+    pub result: Result<Option<Choice>, EngineError>,
     /// The engine that answered: one of a computer of the network may have been replaced by the
     /// device's own.
     pub engine: String,
@@ -469,9 +469,13 @@ fn serve<Id: Copy + Send + Sync>(
                         }
                     }
                 });
-                let mut find = |engine: &mut dyn Engine, limits: &Limits| match report.as_mut() {
-                    Some(report) => engine.go_reporting(&position, &history, limits, report),
-                    None => engine.go(&position, &history, limits),
+                let mut find = |engine: &mut dyn Engine, limits: &Limits| {
+                    engine.choose(
+                        &position,
+                        &history,
+                        limits,
+                        report.as_mut().map(|r| r as crate::Reporter<'_>),
+                    )
                 };
                 let hurried = Limits {
                     stop: if engine.hurried_by(&hurry) {

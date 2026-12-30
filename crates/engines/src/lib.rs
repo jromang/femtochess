@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use femtochess_polyglot::BookShare;
 use shakmaty::{Chess, Color, Move};
 
 pub mod panel;
@@ -113,6 +114,42 @@ pub struct SearchResult {
     pub score: Option<Score>,
 }
 
+/// The source travels with the answer, even if the book changes before the player sees it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Calculated(SearchResult),
+    Book { best: Move, share: BookShare },
+}
+
+impl Choice {
+    pub fn best(&self) -> Move {
+        match self {
+            Self::Calculated(result) => result.best,
+            Self::Book { best, .. } => *best,
+        }
+    }
+
+    pub fn book(&self) -> Option<BookShare> {
+        match self {
+            Self::Calculated(_) => None,
+            Self::Book { share, .. } => Some(*share),
+        }
+    }
+
+    pub fn result(self) -> SearchResult {
+        match self {
+            Self::Calculated(result) => result,
+            Self::Book { best, .. } => SearchResult {
+                best,
+                ponder: None,
+                score: None,
+            },
+        }
+    }
+}
+
+pub type Reporter<'a> = &'a mut (dyn FnMut(Analysis) + Send + 'a);
+
 /// What made an engine fail, in the engine's own terms.
 pub type Cause = Arc<dyn Error + Send + Sync>;
 
@@ -192,6 +229,21 @@ pub trait Engine: Send {
     /// engine gives up (a historical program resigns), when the search was stopped before any
     /// result, and when the engine failed, which [`Engine::failure`] then tells.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
+
+    /// Only a layer that actually selects a book entry can vouch for a book move.
+    fn choose(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: Option<Reporter<'_>>,
+    ) -> Option<Choice> {
+        match report {
+            Some(report) => self.go_reporting(position, history, limits, report),
+            None => self.go(position, history, limits),
+        }
+        .map(Choice::Calculated)
+    }
 
     /// Why the last search gave no move, when it is the engine that failed: the game then waits
     /// for it, where an engine that gives up loses. By default, an engine does not fail.
@@ -293,6 +345,16 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         (**self).go(position, history, limits)
+    }
+
+    fn choose(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: Option<Reporter<'_>>,
+    ) -> Option<Choice> {
+        (**self).choose(position, history, limits, report)
     }
 
     fn go_reporting(

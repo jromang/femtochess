@@ -68,6 +68,51 @@ fn a_new_path_obeys_the_stop_and_rejoins_the_translated_loop() {
 }
 
 #[test]
+fn memory_forms_select_the_default_segment_and_signed_displacement() {
+    host::install();
+    let mut body = vec![
+        0xbb, 0, 0x10, 0xbd, 0, 0x20, // BX = 1000h, BP = 2000h
+        0xbe, 0, 4, 0xbf, 0, 8, // SI = 400h, DI = 800h
+    ];
+    // BP selects SS, 100h bytes above DS in the test EXE.
+    let bases = [
+        0x11400, 0x11800, 0x12500, 0x12900, 0x10400, 0x10800, 0x12100, 0x11000,
+    ];
+    for mode in [0, 0x40, 0x80] {
+        for rm in 0..8 {
+            let m = mode | rm;
+            body.extend([0xc6, m]); // MOV byte [address], immediate
+            match m {
+                6 => body.extend([0, 0x40]), // direct DS:4000h
+                0x40..=0x47 => body.push(0xfe),
+                0x80..=0x87 => body.extend([0x40, 0]),
+                _ => {}
+            }
+            body.push(m + 1);
+        }
+    }
+    body.extend([
+        0x3e, 0xc6, 0x46, 0, 0xaa, // DS:[BP] overrides SS
+        0x67, 0xc6, 0x04, 0x75, 0, 0x1a, 0, 0, 0xbb, // [ESI*2 + 1A00h]
+    ]);
+    let back = -(body.len() as i16 + 3);
+    body.push(0xe9);
+    body.extend(back.to_le_bytes());
+    let mut pc = Wide::load(files(mz(&body))).expect("a loop covering the ModR/M table");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 31 * 256, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    for (rm, base) in bases.into_iter().enumerate() {
+        let direct = if rm == 6 { 0x14000 } else { base };
+        assert_eq!(pc.ram()[direct], rm as u8 + 1);
+        assert_eq!(pc.ram()[base - 2], rm as u8 + 0x41);
+        assert_eq!(pc.ram()[base + 0x40], rm as u8 + 0x81);
+    }
+    assert_eq!(pc.ram()[0x12000], 0xaa);
+    assert_eq!(pc.ram()[0x12200], 0xbb);
+}
+
+#[test]
 fn x32_segment_changes_preserve_selectors_and_their_bases() {
     host::install();
     let exe = x32_image(&[

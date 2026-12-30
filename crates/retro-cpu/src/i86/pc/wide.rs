@@ -372,6 +372,9 @@ impl Wide {
         self.set(SP, self.width(), self.r[SP].wrapping_add(size.bytes()));
         Ok(x)
     }
+    // Both consumers use the fields immediately. Keep the symbolic
+    // address in registers instead of returning it through the RV32 stack.
+    #[inline(always)]
     fn address(&mut self, m: u8) -> Result<Address, Halt> {
         let rm = usize::from(m & 7);
         let mode = m >> 6;
@@ -443,6 +446,9 @@ impl Wide {
             self.linear(addr.segment, off)
         })
     }
+    // Register operands can go straight to the instruction. Share the
+    // larger memory path in effective() across all instruction families.
+    #[inline(always)]
     fn decode(&mut self) -> Result<ModRm, Halt> {
         let m = self.byte()?;
         Ok(ModRm {

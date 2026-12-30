@@ -445,6 +445,10 @@ impl Wide {
     #[inline(always)]
     fn decode(&mut self) -> Result<ModRm, Halt> {
         let m = self.byte()?;
+        self.operands(m)
+    }
+    #[inline(always)]
+    fn operands(&mut self, m: u8) -> Result<ModRm, Halt> {
         Ok(ModRm {
             reg: usize::from(m >> 3 & 7),
             rm: if m >= 192 {

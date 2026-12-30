@@ -374,7 +374,7 @@ impl Slot {
         let stop_ip = goal.map(|at| at.wrapping_sub(cs));
         let last = (self.threshold() - 1).min(self.heat + LOOP_STEPS - 1);
         loop {
-            pc.step(cs)?;
+            pc.warm_step(cs)?;
             pc.pc.cycles = pc.cycles().saturating_add(TICKS);
             let offset = (pc.ip & MASK) as usize;
             if pc.cycles() >= until

@@ -4,6 +4,39 @@ use super::{
 };
 
 impl Wide {
+    // During page warm-up, word MOVs are frequent enough to avoid a call
+    // through the full dispatcher. A prefix, a wide IP or a wrapping fetch
+    // needs the normal decoder, including its precise fault position.
+    #[cfg(feature = "i386-jit")]
+    #[inline(always)]
+    pub(super) fn warm_step(&mut self, code_base: u32) -> Result<(), Halt> {
+        if self.width() == Word
+            && self.ip < u32::from(u16::MAX)
+            && let Some(at) = code_base.checked_add(self.ip)
+            && let Some(&[op @ (0x89 | 0x8b), fields]) = self
+                .ram()
+                .get(at as usize..)
+                .and_then(|bytes| bytes.first_chunk())
+        {
+            self.start = self.ip;
+            self.ip = (self.ip + 2) & Word.mask();
+            self.p = super::Prefix::new(code_base, Word);
+            let m = self.operands(fields)?;
+            return self.mov(op, Word, m);
+        }
+        self.step(code_base)
+    }
+
+    #[inline(always)]
+    fn mov(&mut self, op: u8, size: Size, m: super::ModRm) -> Result<(), Halt> {
+        if op & 2 == 0 {
+            self.put(m.rm, size, self.reg(m.reg, size))
+        } else {
+            self.set(m.reg, size, self.get(m.rm, size)?);
+            Ok(())
+        }
+    }
+
     pub(super) fn step(&mut self, code_base: u32) -> Result<(), Halt> {
         let op = self.prefixes(code_base)?;
         let d = self.p.data;
@@ -256,8 +289,7 @@ impl Wide {
                 self.put(m.rm, s, self.reg(m.reg, s))?;
                 self.set(m.reg, s, a);
             }
-            0x88 | 0x89 => self.put(m.rm, s, self.reg(m.reg, s))?,
-            0x8a | 0x8b => self.set(m.reg, s, self.get(m.rm, s)?),
+            0x88..=0x8b => self.mov(op, s, m)?,
             0x8c if m.reg < 6 => self.put(m.rm, Word, u32::from(self.seg[m.reg]))?,
             0x8e if m.reg < 6 => self.seg[m.reg] = self.get(m.rm, Word)? as u16,
             0x8f => {

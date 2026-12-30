@@ -70,6 +70,34 @@ fn short_visits_to_the_same_loop_still_need_the_normal_warm_up() {
 }
 
 #[test]
+fn a_word_move_can_wrap_before_the_modrm_byte_or_the_displacement() {
+    host::install();
+    for split in [1u8, 2] {
+        // The guest writes the start of MOV AX,[0300h] at the end of CS.
+        // The following bytes at CS:0000h supply the rest of the operand.
+        let mut body = [0x8b, 0x06, 0, 3][usize::from(split)..].to_vec();
+        body.extend([0x66, 0xa3, 4, 3]); // store EAX
+        let entry = body.len() as u8;
+        body.extend([
+            0x66, 0xb8, 0, 0, 0xcd, 0xab, // EAX = ABCD0000h
+            0xbd, 0x02, 0x02, 0xbb, 0x34, 0x12, // BP = 202h, BX = 1234h
+            0x89, 0x5e, 0xfe, // SS:[BP-2] aliases DS:0300h
+        ]);
+        if split == 1 {
+            body.extend([0x2e, 0xc6, 6, 0xff, 0xff, 0x8b]);
+        } else {
+            body.extend([0x2e, 0xc7, 6, 0xfe, 0xff, 0x8b, 6]);
+        }
+        body.extend([0xeb, (body.len() as u8 + 2 + split).wrapping_neg()]);
+        let mut exe = mz(&body);
+        exe[20] = entry;
+        let mut pc = Wide::load(files(exe)).expect("an executable with a wrapping word move");
+        assert_eq!(pc.run(100, Some(u32::from(entry)), &|| false), Ok(true));
+        assert_eq!(&pc.ram()[0x10304..0x10308], &0xabcd1234u32.to_le_bytes());
+    }
+}
+
+#[test]
 fn a_new_path_obeys_the_stop_and_rejoins_the_translated_loop() {
     host::install();
     let exe = mz(&[

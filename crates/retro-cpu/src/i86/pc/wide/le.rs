@@ -394,6 +394,12 @@ impl Wide {
         Ok(())
     }
     fn file32(&mut self, ah: u8, buf: usize) -> Result<(), Halt> {
+        // File reads and directory searches copy into guest memory outside
+        // Wide::write. Clock, keyboard and mouse polls leave the code intact.
+        #[cfg(feature = "i386-jit")]
+        if matches!(ah, 0x3f | 0x4e) {
+            self.checked.clear();
+        }
         let handle = self.r[BX] as u16;
         match ah {
             0x3c => {

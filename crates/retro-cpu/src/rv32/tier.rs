@@ -1,6 +1,6 @@
 //! An image owns its counters and both generations. A snapshot can share
 //! translated code but never transfers its profile to different guest text.
-use super::{Bounds, COMPRESSED, INSTALL, Image, Native};
+use super::{Bounds, INSTALL, Image, Native};
 use femtochess_rv32::{Binary, Code, Error, Hot, Layout};
 use std::sync::{
     Arc, Mutex, OnceLock,
@@ -124,9 +124,21 @@ impl Image {
 impl Seed {
     /// Keep a fallible, pre-relaxation copy only during warmup. Code with
     /// live PC-relative long transfers is checked again during extraction.
+    #[cfg(any(
+        test,
+        feature = "m68k-jit",
+        feature = "h8-jit",
+        feature = "avr-jit",
+        feature = "arm-jit",
+        feature = "sparc-jit"
+    ))]
     pub(crate) fn new(code: &Code, layout: Layout) -> Option<Self> {
         let bytes = code.entries().checked_mul(layout.stride as usize)?;
-        if !COMPRESSED || bytes > 65536 || code.entries() >= 0x8000 || layout.exit >= code.len() {
+        if !super::COMPRESSED
+            || bytes > 65536
+            || code.entries() >= 0x8000
+            || layout.exit >= code.len()
+        {
             return None;
         }
         // Without the memory for it there is no second translation.

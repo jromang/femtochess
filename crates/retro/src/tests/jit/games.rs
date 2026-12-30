@@ -94,6 +94,19 @@ macro_rules! games {
 }
 
 games! {
+    i386_real: "genius1", First;
+    i386_flat: "comet", First;
+    i386_fritz: "fritz2", First;
+    i386_wchess: "wchess105", First;
+    i386_hiarcs: "hiarcs71", First;
+    i386_nimzo: "nimzo35", First;
+    i386_isichess: "isichess25", First;
+    i386_socrates: "socrates95", First;
+    i386_kallisto: "kallisto2", First;
+    i386_mchess: "mchess171", First;
+    i386_tiger: "tiger10", First;
+    i386_zeus: "zeus31", First;
+    i386_rebel: "rebel12", First;
     h8: "gk2000", Both;
     h8s: "ssapphire", Both;
     avr: "avrmax", Both;

@@ -1,0 +1,169 @@
+use super::super::{
+    File, Wide,
+    tests::{files, linear_image, mz},
+};
+use crate::rv32::host;
+
+fn compare(body: &[u8], rounds: usize) {
+    host::install();
+    let mut native = Wide::load(files(mz(body))).expect("a valid test executable");
+    let mut reference = native.clone();
+    reference.interpret_only();
+    let before = host::entries().first;
+    for n in 0..rounds {
+        let cycles = 8 * 1107 + n as u64 * 3;
+        let result = reference.run(cycles, None, &|| false);
+        assert!(result.is_ok());
+        assert_eq!(native.run(cycles, None, &|| false), result);
+        assert_eq!(native.cycles(), reference.cycles());
+        assert_eq!(native.stack_pointer(), reference.stack_pointer());
+        assert!(native.ram() == reference.ram());
+        if n == 6 {
+            native.compact();
+            native = native.clone();
+        }
+    }
+    assert!(host::entries().first > before);
+}
+
+#[test]
+fn arithmetic_branches_and_saved_flags_match_the_interpreter() {
+    compare(
+        &[
+            0x66, 0x05, 0x01, 0x01, 0x01, 0x01, // ADD EAX,01010101
+            0x66, 0x35, 0xfe, 0x01, 0x42, 0x20, // XOR EAX,204201fe
+            0x66, 0xa3, 0, 3, // MOV [300],EAX
+            0x40, 0x9c, 0x5b, 0x89, 0x1e, 4, 3, // INC AX, PUSHF, POP BX, MOV [304],BX
+            0x3c, 0x80, 0x7c, 1, 0x41, 0x89, 0x0e, 6, 3, 0xeb, 0xde,
+        ],
+        16,
+    );
+}
+
+#[test]
+fn a_busy_loop_can_stop_at_an_odd_address_and_resume() {
+    host::install();
+    let mut pc = Wide::load(files(mz(&[0x40, 0xa3, 0, 3, 0xeb, 0xfa]))).expect("a loop");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 6000, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(pc.run(8 * 500, Some(1), &|| false), Ok(true));
+    assert_eq!(pc.cycles(), 8 * 6001);
+    assert_eq!(pc.run(8 * 500, Some(4), &|| false), Ok(true));
+    assert_eq!(pc.cycles(), 8 * 6002);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &2001u16.to_le_bytes());
+}
+
+#[test]
+fn writing_a_warm_loop_changes_the_next_execution() {
+    host::install();
+    let exe = mz(&[
+        0xb9, 0x88, 0x13, // MOV CX,5000
+        0x40, 0xe2, 0xfd, // INC AX, LOOP
+        0xa3, 0, 3, 0x2e, 0xc6, 6, 3, 0, 0x48, // CS:[3] = DEC AX
+        0xb9, 0xe8, 3, 0xeb, 0xef, // repeat 1000 times
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a self-modifying loop");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 12006, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &4000u16.to_le_bytes());
+}
+
+#[test]
+fn dos_file_read_replaces_code_during_a_single_run() {
+    host::install();
+    let mut exe = linear_image();
+    // Keep the relocated store at the start of the LE code object.
+    exe.truncate(512 + 10);
+    exe.extend_from_slice(&[
+        0xba, 0x80, 0, 0x11, 0, 0xb8, 0, 0x3d, 0, 0, 0xcd, 0x21, // open PATCH.BIN
+        0x89, 0xc3, 0xb9, 0x88, 0x13, 0, 0, // EBX = handle, ECX = 5000
+        0x46, 0xe2, 0xfd, // INC ESI / LOOP at offset 29
+        0x89, 0x35, 0, 0x10, 0x11, 0, // store ESI
+        0x85, 0xff, 0x75, 25, 0x47, // finish after the second pass
+        0xba, 29, 0, 0x11, 0, 0xb9, 1, 0, 0, 0, // EDX = loop, ECX = 1
+        0xb8, 0, 0x3f, 0, 0, 0xcd, 0x21, // DOS read directly onto INC
+        0xb9, 0xe8, 3, 0, 0, 0xeb, 0xda, // repeat 1000 times
+        0xeb, 0xfe,
+    ]);
+    exe.resize(512 + 128, 0);
+    exe.extend_from_slice(b"PATCH.BIN\0");
+    let last = (exe.len() - 512) as u32;
+    exe[64 + 44..64 + 48].copy_from_slice(&last.to_le_bytes());
+    let mut pc = Wide::load_le(std::sync::Arc::from([
+        File {
+            name: "TEST.EXE",
+            data: exe.into(),
+        },
+        File {
+            name: "PATCH.BIN",
+            data: vec![0x4e].into(),
+        }, // DEC ESI
+    ]))
+    .expect("an LE executable and one byte of replacement code");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 13000, Some(67), &|| false), Ok(true));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x111000..0x111004], &4000u32.to_le_bytes());
+}
+
+#[test]
+fn a_native_store_can_replace_a_cached_callee_on_another_page() {
+    host::install();
+    let exe = mz(&[
+        0xbc, 0, 8, 0xbb, 0x40, 0xc3, // SP = 800h, BX = INC AX / RET
+        0xb9, 0x88, 0x13, // CX = 5000
+        0x2e, 0x89, 0x1e, 0, 2, // CS:[200h] = BX
+        0xe8, 0xef, 1, 0xe2, 0xf6, // CALL 200h, LOOP to the store
+        0xa3, 0, 5, 0xb3, 0x48, // [500h] = AX, replace INC by DEC
+        0xb9, 0xe8, 3, 0xeb, 0xec, // repeat 1000 times
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a loop with a writable subroutine");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 30008, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x10500..0x10502], &4000u16.to_le_bytes());
+}
+
+#[test]
+fn repeated_copies_resume_at_the_exact_clock_boundary() {
+    compare(
+        &[
+            0xb9, 0x00, 0x40, // MOV CX,4000h
+            0xbf, 0x00, 0x08, // MOV DI,0800h
+            0xb8, 0x20, 0x19, // MOV AX,1920h
+            0xf3, 0xab, // REP STOSW
+            0xeb, 0xf3,
+        ],
+        20,
+    );
+}
+
+#[test]
+fn carry_chains_multiply_and_shift_in_a_changed_segment() {
+    compare(
+        &[
+            0xbb, 0x40, 0x10, 0x8e, 0xc3, // MOV BX,1040h / MOV ES,BX
+            0xb9, 0x03, 0, // MOV CX,3
+            0xf9, 0x15, 0xff, 0xff, // STC / ADC AX,FFFFh
+            0x1d, 0, 0, // SBB AX,0
+            0x6b, 0xc0, 0xfb, // IMUL AX,AX,-5
+            0x26, 0x89, 0x06, 0xff, 1, // store across a physical page boundary
+            0xd3, 0xf8, // SAR AX,CL
+            0x41, 0xeb, 0xe4,
+        ],
+        15,
+    );
+}
+
+#[test]
+fn unaligned_memory_and_partial_registers_match() {
+    compare(
+        &[
+            0x41, 0x88, 0xcd, 0x80, 0xf5, 0xa5, 0x89, 0x0e, 1, 3, 0x8b, 0x1e, 1, 3, 0x88, 0x3e, 4,
+            3, 0xeb, 0xec,
+        ],
+        12,
+    );
+}

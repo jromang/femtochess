@@ -41,8 +41,10 @@ The guest still controls its search time.
 
 The [PC](../../crates/retro-cpu/src/i86/pc.rs) relocates an MZ executable in
 640 KiB of conventional memory. Eight programs run on the V20 interpreter.
-The [386 interpreter](../../crates/retro-cpu/src/i86/pc/wide.rs) runs the
-other thirteen. The virtual clock runs at 8 MHz. The 386 charges eight
+The other thirteen use the [386 core](../../crates/retro-cpu/src/i86/pc/wide.rs).
+On the CoreP4X, its [RV32 translator](rv32/i386.md) compiles frequently
+executed code and the interpreter handles the rest.
+The virtual clock runs at 8 MHz. The 386 charges eight
 ticks per instruction or string iteration. A second on the guest's clock
 can take several seconds on the board, especially during startup.
 The PC supplies just the BIOS and DOS services
@@ -75,7 +77,7 @@ the guest keyboard or mouse and checks the board against legal replies.
 Each program has its own memory layout and input loop. Reading the board
 during search can mistake a variation for a reply.
 
-## First reply on the CoreP4X
+## First reply on the CoreP4X with the interpreters
 
 The board diagnostic received each archive over USB into RAM. It started
 a fresh game for each of `1.e4` and `1.Na3`. All 42 replies matched the

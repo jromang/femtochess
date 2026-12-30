@@ -6,6 +6,7 @@ use super::{AX, BP, BX, Byte, CARRY, CX, DS, DX, Halt, Long, Mode, PSP, SP, Wide
 
 pub(super) const CODE: u32 = 0x100000;
 const DGROUP: u32 = 0x10000000;
+pub(super) const NEGATIVE: u32 = DGROUP.wrapping_neg();
 const PSP_SEL: u16 = 0x40;
 const ENV_SEL: u16 = 0x48;
 const HEAP: usize = 0x933000;
@@ -17,7 +18,7 @@ pub(super) fn linear(selector: u16, n: u32) -> u32 {
         PSP_SEL => u32::from(PSP) * 16,
         ENV_SEL => u32::from(PSP - 16) * 16,
         0x23 | 0x34 => 0,
-        _ if n >= DGROUP.wrapping_neg() => DGROUP,
+        _ if n >= NEGATIVE => DGROUP,
         _ => CODE,
     };
     base.wrapping_add(n)

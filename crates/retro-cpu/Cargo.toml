@@ -11,6 +11,7 @@ license.workspace = true
 rv32-bench = []
 board-bench = []
 bench-waits = ["board-bench", "m68k-jit"]
+i386-jit = ["dep:femtochess-rv32"]
 arm-jit = ["dep:femtochess-rv32"]
 arm-jit-check = ["arm-jit"]
 sparc-jit = ["dep:femtochess-rv32"]
@@ -26,7 +27,7 @@ m68k-jit-check = ["m68k-jit"]
 # The digests of the emitted instructions need every translator.
 jit-words = [
     "test-platform", "dep:sha2",
-    "m68k-jit", "h8-jit", "avr-jit", "sparc-jit", "arm-jit",
+    "m68k-jit", "h8-jit", "avr-jit", "sparc-jit", "arm-jit", "i386-jit",
 ]
 # Every JIT, each of its entries replayed through the interpreter: `cargo xtask test` runs the
 # tests of the emitted code with it, on the PC.

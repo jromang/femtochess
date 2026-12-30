@@ -48,6 +48,8 @@ macro_rules! machines {
 // The checked builds compare the whole memory after each entry: hours, with half a megabyte or
 // with a fast processor.
 machines! {
+    i386_real: "genius1";
+    i386_flat: "comet";
     h8: "gk2000";
     h8s: "ssapphire";
     avr: "avrmax";

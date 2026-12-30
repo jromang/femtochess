@@ -540,6 +540,34 @@ class BoardTest(unittest.TestCase):
             self.decode(self.trace.replace("e7e5", "a7a5", 1))
         self.assertEqual(error.exception.code, 1)
 
+    def test_recorded_trials_verify_black_and_summarise_each_turn(self) -> None:
+        expected = trials.recorded("risc2500")
+        args = ["trials.py", "--out", str(self.root), "--sets", "risc2500", "--golden"]
+        for wall in (20, 10, 5):
+            log = self.root / f"{wall}.log"
+            trace = self.trace
+            for (name, turn), (played, reply) in expected.items():
+                trace += f"BOARDTEST LINE {name} {turn} {played}\n"
+                if turn == 1:
+                    trace += "BOARDTEST PHASE boot 20 10\n"
+                trace += "BOARDTEST PHASE input 20 10\n"
+                trace += f"BOARDTEST PHASE search 20 {wall}\nBOARDTEST REPLY {reply}\n"
+            log.write_text(trace + "BOARDTEST FINISHED\n")
+            args.append(str(log))
+        with patch("sys.argv", args):
+            trials.main()
+            with (self.root / "line-summary.csv").open() as source:
+                rows = list(csv.DictReader(source))
+            self.assertEqual(len(rows), len(expected))
+            for row in rows:
+                self.assertEqual(
+                    [row[key] for key in ("min_x", "median_x", "max_x")], ["1.0", "2.0", "4.0"]
+                )
+            first = Path(args[-3])
+            first.write_text(first.read_text().replace("BOARDTEST REPLY ", "BOARDTEST REPLY x", 1))
+            with self.assertRaises(ValueError):
+                trials.main()
+
     def test_missing_reference(self) -> None:
         del self.refs["risc2500", "b1a3"]
         with (
@@ -555,3 +583,48 @@ class BoardTest(unittest.TestCase):
     def test_duplicate(self) -> None:
         with self.assertRaisesRegex(ValueError, "duplicate trial"):
             self.decode(self.trace * 2)
+
+    def test_continuations_cannot_overwrite_a_trial_or_skip_a_turn(self) -> None:
+        line = (
+            "BOARDTEST LINE risc2500 1 a2a3\n"
+            "BOARDTEST PHASE boot 20 10\n"
+            "BOARDTEST PHASE input 20 10\n"
+            "BOARDTEST PHASE search 20 10\n"
+            "BOARDTEST REPLY d7d5\n"
+        )
+        self.decode(self.trace + line, "--line", "risc2500 a2a3")
+        for bad in (
+            line * 2,
+            line.replace(" 1 ", " 2 ").replace("BOARDTEST PHASE boot 20 10\n", ""),
+            line + "BOARDTEST LINE risc2500 2 e2e4\n",
+            "BOARDTEST BEGIN mm4 b1a3\n" + line,
+            line.replace("search 20 10", "search 20 0"),
+        ):
+            with self.subTest(trace=bad), self.assertRaises(ValueError):
+                self.decode(self.trace + bad)
+
+    def test_one_recorded_line_per_machine_and_no_missing_or_changed_reply(self) -> None:
+        expected = trials.recorded("feagv5 feagv11")
+        self.assertEqual(len(expected), 12)
+        white = trials.white_moves(expected)
+        self.assertEqual(len(white.split(",")), 2)
+        self.assertEqual(board.expected_moves(white), {k: v[0] for k, v in expected.items()})
+        for invalid in ("", "mm4", "mm4 a2a3,mm4 e2e4", "mm4 a2a3,"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                board.expected_moves(invalid)
+        with self.assertRaises(ValueError):
+            trials.recorded("feagv11 unknown")
+        with self.assertRaises(ValueError):
+            trials.recorded("feagv11 feagv11")
+        path = self.root / "line.csv"
+        rows = [
+            [name, turn, played, reply, 20, 10, 2]
+            for (name, turn), (played, reply) in expected.items()
+        ]
+        header = "set turn played reply search_guest_us search_wall_us search_x".split()
+        board.write_csv(path, header, rows)
+        self.assertEqual(len(trials.check_line(path, expected)), 12)
+        for bad in (rows[1:], rows + rows[:1], [[*rows[0][:3], "0000", 20, 10, 2], *rows[1:]]):
+            board.write_csv(path, header, bad)
+            with self.assertRaises(ValueError):
+                trials.check_line(path, expected)

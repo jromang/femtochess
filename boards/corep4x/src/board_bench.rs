@@ -4,7 +4,7 @@
 use std::{path::Path, sync::mpsc, time::Instant};
 
 use femtochess_core::preferences::VINTAGE;
-use femtochess_engines::Engine;
+use femtochess_engines::{Engine, Limits};
 use femtochess_gaia::{Gaia, NETWORK};
 use femtochess_nn::Packed;
 use femtochess_platform::{ThreadClass, Threads};
@@ -88,7 +88,7 @@ fn vintage(set: &str) {
             return;
         };
         let started = Instant::now();
-        let reply = engine.go(&pos, &history, &Default::default());
+        let reply = engine.go(&pos, &history, &Limits::default());
         let wall = started.elapsed().as_micros();
         match reply {
             Some(reply) if pos.is_legal(reply.best) => {
@@ -101,7 +101,7 @@ fn vintage(set: &str) {
                         let mode = if first { "first" } else { "warm" };
                         println!("P4REPLAY BEGIN {set} {played} {mode}");
                         let repeat = retro::rv32::replay(first, || {
-                            engine.go(&pos, &history, &Default::default())
+                            engine.go(&pos, &history, &Limits::default())
                         });
                         let actual = repeat.map(|r| UciMove::from_standard(r.best));
                         if actual.as_ref() != Some(&best) {
@@ -115,10 +115,10 @@ fn vintage(set: &str) {
             _ => println!("BOARDTEST ERROR reply {set} {played}"),
         }
     }
-    // Keep an optional game separate from the two fresh-game timings.
-    // Supply the set followed by White's moves. Black must always play
-    // its own replies for the vintage machine to follow the position.
-    if let Some(line) = option_env!("FEMTOCHESS_BENCH_LINE") {
+    // Each comma-separated game names the set and White's moves. Black
+    // must supply its own replies for the machine to follow the position.
+    let games = option_env!("FEMTOCHESS_BENCH_LINE").unwrap_or_default();
+    for line in games.split(',') {
         let mut moves = line.split_whitespace();
         if moves.next() == Some(set)
             && let Some(mut engine) = program(set, rom.as_ref())
@@ -138,7 +138,7 @@ fn vintage(set: &str) {
                 history.push(pos.clone());
                 println!("BOARDTEST LINE {set} {} {played}", i + 1);
                 let Some(reply) = engine
-                    .go(&pos, &history, &Default::default())
+                    .go(&pos, &history, &Limits::default())
                     .filter(|r| pos.is_legal(r.best))
                 else {
                     println!("BOARDTEST ERROR game {set} {played}");
@@ -186,7 +186,10 @@ pub(crate) fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Er
         ThreadClass::Engine,
         Box::new(move || {
             for (index, set) in sets.into_iter().enumerate() {
-                let _ = tx.send((index, set));
+                if let Err(error) = tx.send((index, set)) {
+                    println!("BOARDTEST ERROR progress {set}: {error}");
+                    return;
+                }
                 crate::tasks::report("benchmark");
                 if set == "feagv11" {
                     retro::jit68k::check_copy();

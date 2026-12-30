@@ -25,6 +25,18 @@ Games = dict[Opening, tuple[str, Phases, int]]
 Replays = dict[Any, tuple[str, tuple[int, int], tuple[int, ...], list[int]]]
 
 
+def expected_moves(value: str) -> dict[tuple[str, int], str]:
+    """The board runs one independent game per named set."""
+    expected = {}
+    for game in value.split(","):
+        words = game.split()
+        if len(words) < 2 or (words[0], 1) in expected:
+            raise argparse.ArgumentTypeError("expected one set and its White moves per game")
+        for turn, move in enumerate(words[1:], 1):
+            expected[words[0], turn] = move
+    return expected
+
+
 def references(openings: Collection[str] = DEFAULT_OPENINGS) -> dict[Opening, str]:
     """Recorded opening replies for checking RV32 runs independently of speed."""
     replies = {}
@@ -160,7 +172,16 @@ def read_trace(
                 phases = {}
                 samples = {}
             case ["LINE", name, turn, move]:
-                active = name, int(turn), move
+                index = int(turn)
+                if (
+                    active
+                    or index < 1
+                    or (name, index) in lines
+                    or (index > 1 and (name, index - 1) not in lines)
+                ):
+                    raise ValueError(f"{path}:{n}: unexpected turn {turn} for {name}")
+                active = name, index, move
+                mode = "line"
                 phases = {}
                 samples = {}
             case ["PHASE", phase, guest, wall] if active and phase in PHASES:
@@ -186,12 +207,18 @@ def read_trace(
                 name, turn, move = active
                 if tuple(phases) != (PHASES if turn == 1 else PHASES[1:]):
                     raise ValueError(f"{path}:{n}: incomplete timing for {active}")
+                if phases["search"][1] <= 0:
+                    raise ValueError(f"{path}:{n}: invalid search time for {active}")
                 lines[name, turn] = move, reply, phases
                 counters[active] = samples
                 active = None
+            case ["REPLY" | "LINE", *_]:
+                raise ValueError(f"{path}:{n}: unexpected game boundary")
             case ["ERROR", *_]:
                 print(f"{path}:{n}: {' '.join(fields)}", file=sys.stderr)
                 active = None
+    if active and len(active) == 3:
+        raise ValueError(f"{path}: missing reply for {active}")
 
 
 def write_csv(path: Path, header: Iterable[str], rows: Iterable[Iterable]) -> None:
@@ -252,7 +279,9 @@ def main() -> None:
         action="store_true",
         help="require Gaia in a filtered run (FEMTOCHESS_BENCH_GAIA=1)",
     )
-    parser.add_argument("--line", help="expected set and White moves, as in FEMTOCHESS_BENCH_LINE")
+    parser.add_argument(
+        "--line", type=expected_moves, help="comma-separated games as in FEMTOCHESS_BENCH_LINE"
+    )
     parser.add_argument(
         "--replay", action="store_true", help="verify FEMTOCHESS_BENCH_REPLAY=1 runs"
     )
@@ -326,12 +355,8 @@ def main() -> None:
             rows,
         )
 
-    if args.line:
-        name, *moves = args.line.split()
-        if not moves or {(name, i): move for i, move in enumerate(moves, 1)} != {
-            key: row[0] for key, row in lines.items()
-        }:
-            parser.error("incomplete or unexpected game")
+    if args.line and args.line != {key: row[0] for key, row in lines.items()}:
+        parser.error("incomplete or unexpected game")
     if lines:
         rows = []
         for key, (move, reply, phases) in sorted(lines.items()):

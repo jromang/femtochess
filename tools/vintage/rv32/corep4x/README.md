@@ -282,10 +282,32 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 984 references for 492
-ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
+The decoder checks the two fresh openings against the recorded RV32 replies.
+The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.
+
+To include the host regression games, set the filter and generate the
+continuations **before** building the diagnostic above. Leave
+`FEMTOCHESS_BENCH_REPLAY` unset. Each comma-separated game names a set
+and supplies only White's moves. The machine starts afresh for the game
+and plays Black throughout, retaining its state between replies.
+
+```sh
+export FEMTOCHESS_BENCH_SETS="feagv5 feagv11 osa_sparc osa_bforce feagv10"
+export FEMTOCHESS_BENCH_LINE="$(python3 tools/vintage/rv32/trials.py \
+  --emit-lines --sets "$FEMTOCHESS_BENCH_SETS")"
+```
+
+After three separate boots, check both sides of each game against
+[`golden.tsv`](../../../../crates/retro/tests/it/golden.tsv) and compare
+the search ratios per turn in `line-summary.csv`. The two fresh openings
+still appear in `summary.csv`.
+
+```sh
+python3 tools/vintage/rv32/trials.py --golden --sets "$FEMTOCHESS_BENCH_SETS" \
+  --out target/corep4x-bench/games target/corep4x-bench/trial-{1,2,3}.log
+```
 
 The [Tasc Final ChessCard](chesscard.md) runs four G65SC02 programs.
 Each has a reference and a board capture for all twenty first moves.
@@ -325,3 +347,5 @@ fit in 32 bits (10.74 seconds at 400 MHz). Totals are accumulated in 64 bits.
 Use physical board measurements for speed claims.
 
 See the [physical measurements for issue #229](../../../../docs/measurements/vintage-rv32/corep4x/p4-229.md) for all three builds and the separate replay run.
+The [five-machine retest](../../../../docs/measurements/vintage-rv32/corep4x/p4-229-lines.md)
+adds six consecutive replies per machine, verified against the host games.

@@ -1,0 +1,43 @@
+name: Quick guides
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &inputs
+      - .github/workflows/manuals.yml
+      - tools/build-manuals.sh
+      - docs/manual/**
+      - docs/logo/**
+      - tools/manuals.py
+      - tools/femtotools.py
+      - sim/**
+      - crates/ui/**
+      - crates/ui-model/**
+      - crates/i18n/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+  pull_request:
+    paths: *inputs
+
+permissions:
+  contents: read
+
+jobs:
+  guides:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: manuals
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: bash tools/build-manuals.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: quick-guides
+          path: target/manuals/docs/*.pdf
+          if-no-files-found: error

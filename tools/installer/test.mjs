@@ -602,6 +602,22 @@ async function packOf(release, items) {
 const get = async (url) => bytes(url.split("?")[1]);
 const text = (card, path) => new TextDecoder().decode(card.files.get(path));
 
+test("manuals go on the card without adding site-relative URLs to the device's record", async () => {
+  const path = "docs/FemtoChess-fr.pdf";
+  const pack = await packOf(null, { book: { "books/test.bin": "line" }, manuals: { [path]: "guide" } });
+  const guides = pack.items[1];
+  guides.installerOnly = true;
+  guides.files[0].url = "manuals/FemtoChess-fr.pdf?guide";
+  const card = memoryCard();
+  await fillCard(card.root, fillPlan(pack, null, ["book", "manuals"]), { get });
+  assert.equal(text(card, path), "guide");
+  const record = await readCardRecord(card.root);
+  assert.deepEqual(record.installed, ["book"]);
+  assert.deepEqual(record.manifest.items, [pack.items[0]]);
+  assert.equal(fillPlan(pack, record, []).items.some((item) => item.id === "manuals"), false);
+  assert.equal(fillPlan(pack, null, ["manuals"]).items[0], guides);
+});
+
 test("fills the card, then writes its record last", async () => {
   // Gaia's network, once it is published, is an item like the others.
   const pack = await packOf(null, {

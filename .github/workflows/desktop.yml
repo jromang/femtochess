@@ -21,6 +21,8 @@ on:
       - tools/installer/sd-pack.json
       - sim/**
       - crates/ui/**
+      - crates/vintage-uci/**
+      - crates/retro/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -40,7 +42,9 @@ jobs:
     if: >-
       github.event_name != 'release' ||
       !contains(github.event.release.assets.*.name, 'FemtoChess-Windows-x64.zip') ||
-      !contains(github.event.release.assets.*.name, 'FemtoChess-macOS-universal.zip')
+      !contains(github.event.release.assets.*.name, 'FemtoChess-macOS-universal.zip') ||
+      !contains(github.event.release.assets.*.name, 'FemtoChess-Vintage-Windows-x64.zip') ||
+      !contains(github.event.release.assets.*.name, 'FemtoChess-Vintage-macOS-universal.zip')
     strategy:
       fail-fast: false
       matrix:
@@ -69,6 +73,21 @@ jobs:
         run: |
           rustup toolchain install --no-self-update
           rustup target add "$TARGET"
+      - name: Test and package the standalone vintage UCI engine
+        run: |
+          cargo test --locked --release --target "$TARGET" -p femtochess-vintage
+          cargo build --locked --release --target "$TARGET" -p femtochess-vintage
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            rustup target add x86_64-apple-darwin
+            cargo build --locked --release --target x86_64-apple-darwin -p femtochess-vintage
+          fi
+          ${{ matrix.python }} tools/desktop/vintage.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-vintage-${{ matrix.platform }}
+          path: dist/FemtoChess-Vintage-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          compression-level: 0
       # GitHub refuses the runners' downloads now and then. Each file is checked by its SHA-256
       # after the cache as after a download, and a release takes nothing from the cache.
       - if: github.event_name != 'release'
@@ -86,7 +105,6 @@ jobs:
       - name: Build the Intel half of the Mac application
         if: runner.os == 'macOS'
         run: |
-          rustup target add x86_64-apple-darwin
           cargo build --locked --release --target x86_64-apple-darwin -p femtochess-sim --bin femtochess-sim --features desktop-bundle
       - name: Package and test the extracted application
         run: ${{ matrix.python }} tools/desktop/package.py
@@ -108,14 +126,14 @@ jobs:
         with:
           pattern: desktop-*
           merge-multiple: true
-      - name: Attach both packages to the release
+      - name: Attach the simulator and vintage packages to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets"
-          for file in FemtoChess-Windows-x64.zip FemtoChess-macOS-universal.zip; do
+          for file in FemtoChess-{,Vintage-}{Windows-x64,macOS-universal}.zip; do
             if ! grep -Fxq "$file" "$RUNNER_TEMP/assets"; then
               gh release upload "$TAG" "$file"
             fi

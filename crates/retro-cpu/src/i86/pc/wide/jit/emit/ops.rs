@@ -1,8 +1,8 @@
-use super::super::super::{BP, DI, DX, ES, SI};
+use super::super::super::{BP, BX, DI, DX, ES, SI};
 use super::address::segment_slot;
 use super::{
     A, AF, AX, B, Builder, Byte, CF, CX, D, DS, E, Emitter, Flow, GPR, Halt, LEFT, Location, Long,
-    NEXT, NZ, OF, PF, Size, T, Test, U, Wide, Word, Z,
+    NEXT, NZ, OF, PF, SP, Size, T, Test, U, Wide, Word, Z,
 };
 use super::{FRAME, frame};
 use Flow::{FallThrough, Next, Transferred};
@@ -10,7 +10,7 @@ use Location::{Memory, Register};
 
 impl Builder {
     // Keep Z and S in a sign-extended result, V in bit 31 and A in bit
-    // four. Only JP/JNP and the return to Rust ever need actual parity.
+    // four. Only JP/JNP, LAHF and the return to Rust need actual parity.
     fn flags(&mut self, size: Size) {
         self.signed(NZ, D, size);
         self.mov(PF, D);
@@ -86,6 +86,15 @@ impl Builder {
         Ok(())
     }
 
+    fn odd_parity(&mut self) {
+        self.andi(T, PF, 255);
+        for n in [4, 2, 1] {
+            self.srli(U, T, n);
+            self.xor(T, T, U);
+        }
+        self.andi(T, T, 1);
+    }
+
     fn condition(&mut self, cc: u8) -> (Test, femtochess_rv32::Reg) {
         let (test, r) = match (cc >> 1) & 7 {
             0 => (Test::Lt, OF),
@@ -98,12 +107,7 @@ impl Builder {
             }
             4 => (Test::Lt, NZ),
             5 => {
-                self.andi(T, PF, 255);
-                for n in [4, 2, 1] {
-                    self.srli(U, T, n);
-                    self.xor(T, T, U);
-                }
-                self.andi(T, T, 1);
+                self.odd_parity();
                 (Test::Eq, T)
             }
             6 => {
@@ -190,7 +194,7 @@ impl Builder {
                 }
                 self.mov(NEXT, B);
                 self.addi(LEFT, LEFT, -1);
-                self.jump_to(self.exit);
+                self.jump_to(self.indirect);
                 return Ok(Transferred);
             }
             0xff if k == 6 => {
@@ -219,20 +223,18 @@ impl Builder {
     }
 
     fn segment(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
-        if pc.width() != Word {
+        if pc.width() != Word && !super::super::uses_le_selectors(pc) {
             return Err(Halt::Refused);
         }
         let m = pc.byte()?;
         let slot = segment_slot(usize::from(m >> 3 & 7)).ok_or(Halt::Refused)?;
         let operand = self.operand(pc, m, Word, op == 0x8c)?;
         if op == 0x8c {
-            self.lw(A, FRAME, slot);
-            self.srli(A, A, 4);
+            self.read_segment(pc, slot);
             self.write(operand, Word, A);
         } else {
             self.read(A, operand, Word);
-            self.slli(A, A, 4);
-            self.sw(A, FRAME, slot);
+            self.write_segment(pc, slot);
         }
         Ok(())
     }
@@ -383,6 +385,98 @@ impl Builder {
         self.binary(k, size, dst)
     }
 
+    fn flags_to_ah(&mut self) {
+        self.odd_parity();
+        self.xori(A, T, 1);
+        self.slli(A, A, 2);
+        self.ori(A, A, 2);
+        self.or(A, A, CF);
+        self.andi(T, AF, 16);
+        self.or(A, A, T);
+        self.seqz(T, NZ);
+        self.slli(T, T, 6);
+        self.or(A, A, T);
+        self.srli(T, NZ, 31);
+        self.slli(T, T, 7);
+        self.or(A, A, T);
+        self.write(Register(4), Byte, A);
+    }
+
+    fn flags_from_ah(&mut self) {
+        self.read(A, Register(4), Byte);
+        // A single signed result cannot represent SF and ZF both set.
+        self.andi(T, A, 0xc0);
+        self.addi(T, T, -0xc0);
+        self.require(Test::Ne, T, Z);
+        self.andi(CF, A, 1);
+        self.bexti(PF, A, 2);
+        self.xori(PF, PF, 1);
+        self.andi(AF, A, 16);
+        self.bexti(T, A, 6);
+        self.xori(T, T, 1);
+        self.andi(NZ, A, 128);
+        self.slli(NZ, NZ, 24);
+        self.or(NZ, NZ, T);
+    }
+
+    fn enter_frame(&mut self, pc: &mut Wide) -> Result<(), Halt> {
+        let bytes = pc.fetch(Word)?;
+        if pc.byte()? & 31 != 0 {
+            return Err(Halt::Refused);
+        }
+        self.push_value(pc, GPR[BP]);
+        self.write(Register(BP), pc.p.data, GPR[SP]);
+        self.mov(D, GPR[SP]);
+        self.plus(D, bytes.wrapping_neg());
+        self.write(Register(SP), pc.width(), D);
+        Ok(())
+    }
+
+    fn table_byte(&mut self, pc: &Wide) {
+        self.andi(A, GPR[AX], 255);
+        self.add(E, GPR[BX], A);
+        self.narrow(E, E, pc.p.address);
+        self.linear(pc, pc.p.segment.unwrap_or(DS));
+        self.pointer(Byte, false);
+        self.read(A, Memory, Byte);
+        self.write(Register(AX), Byte, A);
+    }
+
+    fn time_of_day(&mut self) {
+        // Flat DOS handles INT 21h directly. Any other service must
+        // resume at the interrupt with the original registers and flags.
+        self.read(A, Register(4), Byte);
+        self.addi(T, A, -0x2c);
+        self.require(Test::Eq, T, Z);
+        self.lw(A, FRAME, frame::offset(frame::IP));
+        self.bclri(A, A, frame::KEY_PENDING);
+        self.srli(GPR[CX], A, 16);
+        self.zext_h(GPR[DX], A);
+        self.mov(CF, Z);
+    }
+
+    fn flat_interrupt(&mut self, vector: u8) -> Result<(), Halt> {
+        match vector {
+            0x21 => self.time_of_day(),
+            0x16 => {
+                // Only an empty, non-consuming poll (AH=01h or 11h)
+                // leaves AX and the key queue unchanged. SF must stay
+                // clear for NZ to encode the resulting zero flag.
+                self.srli(A, GPR[AX], 8);
+                self.andi(A, A, 0xef);
+                self.addi(T, A, -1);
+                self.require(Test::Eq, T, Z);
+                self.lw(T, FRAME, frame::offset(frame::IP));
+                self.or(T, T, NZ);
+                self.require(Test::Ge, T, Z);
+                self.mov(CF, Z);
+                self.mov(NZ, Z);
+            }
+            _ => return Err(Halt::Refused),
+        }
+        Ok(())
+    }
+
     pub(super) fn translate(&mut self, pc: &mut Wide, op: u8) -> Result<Flow, Halt> {
         let d = pc.p.data;
         let s = if op & 1 == 0 { Byte } else { d };
@@ -434,6 +528,8 @@ impl Builder {
                 self.write(Register(DX), d, D);
             }
             0x9a | 0xca | 0xcb => return self.far_transfer(pc, op),
+            0x9e => self.flags_from_ah(),
+            0x9f => self.flags_to_ah(),
             0xa0..=0xa3 => self.absolute(pc, op, s)?,
             0xa4..=0xa7 | 0xaa..=0xaf => return self.string(pc, op, s),
             0xa8 | 0xa9 => {
@@ -451,14 +547,17 @@ impl Builder {
                 let extra = if op == 0xc2 { pc.fetch(Word)? } else { 0 };
                 self.pop_value(pc, NEXT, extra);
                 self.addi(LEFT, LEFT, -1);
-                self.jump_to(self.exit);
+                self.jump_to(self.indirect);
                 return Ok(Transferred);
             }
             0xc4 | 0xc5 => self.far_load(pc, op)?,
+            0xc8 => self.enter_frame(pc)?,
             0xc9 => {
                 self.pop_from(pc, A, 0, BP);
                 self.write(Register(BP), d, A);
             }
+            0xcd if pc.width() == Long => self.flat_interrupt(pc.byte()?)?,
+            0xd7 => self.table_byte(pc),
             0xe2 | 0xe3 | 0xe8 | 0xe9 | 0xeb => return self.jump(pc, op),
             0xf8 | 0xf9 => self.li(CF, u32::from(op & 1)),
             0xfc | 0xfd => {
@@ -494,30 +593,35 @@ impl Builder {
     // interrupted at a timer boundary or observed by a DOS driver.
     fn string(&mut self, pc: &Wide, op: u8, size: Size) -> Result<Flow, Halt> {
         let a = pc.p.address;
-        if pc.p.repeat.is_some() {
+        let repeat = pc.p.repeat.map(|rep| {
             self.read(A, Register(CX), a);
-            self.require(Test::Ne, A, Z);
-        }
+            (rep, self.code.hole())
+        });
+        let loc = if size == Byte {
+            Memory
+        } else {
+            Location::Packed
+        };
         let source = matches!(op, 0xa4..=0xa7 | 0xac | 0xad);
         let destination = !matches!(op, 0xac | 0xad);
         let compare = matches!(op, 0xa6 | 0xa7 | 0xae | 0xaf);
         if source {
             self.read(E, Register(SI), a);
             self.linear(pc, pc.p.segment.unwrap_or(DS));
-            self.pointer(size, false);
-            self.read(A, Memory, size);
+            self.checked_pointer(size, false, loc);
+            self.read(A, loc, size);
         } else {
             self.read(A, Register(AX), size);
         }
         if destination {
             self.read(E, Register(DI), a);
             self.linear(pc, ES);
-            self.pointer(size, !compare);
+            self.checked_pointer(size, !compare, loc);
             if compare {
-                self.read(B, Memory, size);
+                self.read(B, loc, size);
                 self.arithmetic(7, size, false)?;
             } else {
-                self.write(Memory, size, A);
+                self.write(loc, size, A);
             }
         } else {
             self.write(Register(AX), size, A);
@@ -530,10 +634,13 @@ impl Builder {
                 self.write(Register(reg), a, A);
             }
         }
-        if let Some(rep) = pc.p.repeat {
+        if let Some((rep, empty)) = repeat {
             self.addi(A, GPR[CX], -1);
             self.narrow(A, A, a);
             self.write(Register(CX), a, A);
+            // A zero initial count also costs one step. A stays zero
+            // on this path, so neither branch can repeat the string.
+            self.code.branch_here(empty, Test::Eq, A, Z);
             self.addi(LEFT, LEFT, -1);
             if compare {
                 self.conditional(Test::Eq.when(rep == 0xf3), NZ, pc.ip);

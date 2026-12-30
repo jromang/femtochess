@@ -48,7 +48,12 @@ impl Builder {
             self.require(Test::Ltu, E, T);
         }
         if let Some(slot) = segment_slot(seg) {
-            self.lw(T, super::FRAME, slot);
+            if super::super::uses_le_selectors(pc) {
+                self.lhu(T, super::FRAME, slot + 2);
+                self.slli(T, T, super::super::LE_SHIFT);
+            } else {
+                self.lw(T, super::FRAME, slot);
+            }
             self.add(E, E, T);
             return;
         }

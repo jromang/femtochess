@@ -70,6 +70,81 @@ fn writing_a_warm_loop_changes_the_next_execution() {
     assert_eq!(&pc.ram()[0x10300..0x10302], &4000u16.to_le_bytes());
 }
 
+fn flat_loop(body: &[u8]) -> Wide {
+    let mut exe = linear_image();
+    exe.truncate(512 + 10);
+    exe.extend_from_slice(body);
+    let last = (exe.len() - 512) as u32;
+    exe[64 + 44..64 + 48].copy_from_slice(&last.to_le_bytes());
+    Wide::load_le(files(exe)).expect("an LE executable with a relocated store and a loop")
+}
+
+#[test]
+fn a_flat_clock_poll_observes_the_next_hundredth_inside_one_run() {
+    host::install();
+    let mut pc = flat_loop(&[
+        0xb4, 0x2c, // MOV AH,2Ch
+        0xf9, 0xcd, 0x21, 0x72, 8, // STC, read time, trap if CF remains set
+        0x89, 0x15, 0, 0x10, 0x11, 0, // store EDX in the data object
+        0xeb, 0xf3, 0xeb, 0xfe,
+    ]);
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 10_007, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x111000..0x111004], &1u32.to_le_bytes());
+}
+
+#[test]
+fn an_empty_keyboard_poll_yields_when_a_key_arrives() {
+    host::install();
+    let mut pc = flat_loop(&[
+        0xb4, 1, 0xcd, 0x16, 0x74, 0xfa, // poll until a key is available
+        0xa2, 0, 0x10, 0x11, 0, 0xeb, 0xfe, // store AL and wait
+    ]);
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 6000, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    pc.text(b"e");
+    assert_eq!(pc.run(8 * 12, Some(21), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x111000], b'e');
+    assert!(pc.input_pending());
+}
+
+#[test]
+fn a_flat_copy_uses_the_selected_segment_and_restores_the_selector() {
+    host::install();
+    let mut pc = flat_loop(&[
+        0x06, 0x6a, 0x31, 0x07, // save ES and select conventional DOS memory
+        0xbe, 0, 0x10, 0x11, 0, 0xbf, 1, 4, 0, 0, // relocated source and odd destination
+        0xb9, 1, 0, 0, 0, 0xf3, 0xa5, 0xf3, 0xa5, // copy once, then with ECX zero
+        0x07, 0x8c, 0xc0, 0xa3, 0x10, 0x10, 0x11, 0, // restore ES and save its selector
+        0xeb, 0xdf,
+    ]);
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 8400, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x20401..0x20405], &[0x12, 0x34, 0x56, 0x78]);
+    assert_eq!(&pc.ram()[0x111010..0x111014], &0x24u32.to_le_bytes());
+}
+
+#[test]
+fn an_indirect_loop_preserves_flags_and_obeys_the_stop_address() {
+    host::install();
+    let exe = mz(&[
+        0xbc, 0, 8, 0xbe, 12, 0, // SP = 800h, SI = subroutine
+        0xff, 0xd6, 0x41, 0xeb, 0xfb, 0x90, // CALL SI, INC CX, repeat
+        0xc8, 4, 0, 0, // ENTER 4,0
+        0x9f, 0x30, 0xd2, 0x9e, // LAHF, XOR DL,DL, SAHF
+        0xc9, 0xc3, // LEAVE, RET
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("an indirect call to a local subroutine");
+    assert_eq!(pc.run(8 * 6002, None, &|| false), Ok(false));
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 100, Some(8), &|| false), Ok(true));
+    assert_eq!(pc.stack_pointer(), 0x800);
+    assert_eq!(host::entries().first - before, 1);
+}
+
 #[test]
 fn dos_file_read_replaces_code_during_a_single_run() {
     host::install();

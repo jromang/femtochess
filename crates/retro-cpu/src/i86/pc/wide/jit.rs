@@ -1,6 +1,7 @@
 //! Hot pages of writable DOS code. An image is immutable and shared across
 //! takebacks. A snapshot never has to roll the translation cache back: its
 //! code bytes are checked on first entry and after a possible write.
+use super::super::DosTime;
 use super::{
     AUX, CARRY, CS, DIRECTION, OVERFLOW, PARITY, PARITY_TABLE, SIGN, STEP_TICKS as TICKS, Wide,
     Word, ZERO, x32,
@@ -14,11 +15,73 @@ mod tests;
 
 const PAGE: usize = 512;
 const MASK: u32 = PAGE as u32 - 1;
-const SLOTS: usize = 1024;
+const SLOTS: usize = 2048;
 const WARM: u32 = 4096;
 const UNKNOWN: u8 = 0;
 const VALID: u8 = 1;
 const STALE: u8 = 2;
+
+// The LE loader's bases are multiples of 256. Keep a full selector
+// alongside the base because different selectors can share a base.
+const LE_SHIFT: u32 = 8;
+const _: () = {
+    let mut i = 0;
+    while i < super::le::BASES.len() {
+        let base = super::le::BASES[i].1;
+        assert!(base & 255 == 0 && base < (1 << 24));
+        i += 1;
+    }
+};
+
+fn uses_le_selectors(pc: &Wide) -> bool {
+    matches!(&pc.mode, super::Mode::Flat(ext) if !ext.is_x32())
+}
+
+fn load_segments(pc: &Wide, frame: &mut [u32; 23]) {
+    for (dst, seg) in frame[frame::SEGMENTS..]
+        .iter_mut()
+        .zip(super::DATA_SEGMENTS)
+    {
+        let base = pc.linear(seg, 0);
+        *dst = if uses_le_selectors(pc) {
+            (base << LE_SHIFT) | u32::from(pc.seg[seg])
+        } else {
+            base
+        };
+    }
+}
+
+fn restore_segments(pc: &mut Wide, frame: &[u32; 23]) {
+    let shift = if pc.width() == Word {
+        4
+    } else if uses_le_selectors(pc) {
+        0
+    } else {
+        return;
+    };
+    for (&value, seg) in frame[frame::SEGMENTS..].iter().zip(super::DATA_SEGMENTS) {
+        pc.seg[seg] = (value >> shift) as u16;
+    }
+}
+
+// Keep this local to a run. A takeback can move the clock backwards
+// while the translated pages are shared with later positions.
+#[derive(Default)]
+pub(super) struct Clock {
+    expires: u64,
+    packed: u32,
+}
+
+impl Clock {
+    fn limit(&mut self, now: u64, until: u64) -> u64 {
+        if now >= self.expires {
+            let t = DosTime::at(now);
+            self.packed = (u32::from(t.hours_minutes) << 16) | u32::from(t.seconds_hundredths);
+            self.expires = now.saturating_add(DosTime::PERIOD - now % DosTime::PERIOD);
+        }
+        until.min(self.expires)
+    }
+}
 
 // Linked uses word 16 for a checked dispatch and word 17 for its budget.
 // The first eight words follow x86 register order. The next five follow
@@ -32,6 +95,8 @@ mod frame {
     pub(super) const GOAL: usize = 13;
     pub(super) const DIRECTION: usize = 14;
     pub(super) const IP: usize = 15;
+    // Hours occupy bits 24..28 and cannot overlap the input flag.
+    pub(super) const KEY_PENDING: u32 = 31;
     pub(super) const ENTRY: usize = 16;
     pub(super) const LEFT: usize = 17;
     pub(super) const SEGMENTS: usize = 18;
@@ -216,11 +281,19 @@ impl Page {
 impl Cache {
     // Neighbouring pages can share the frame until a guard fails, DOS
     // needs control or the instruction budget runs out.
-    pub(super) fn execute(&mut self, pc: &mut Wide, until: u64, goal: Option<u32>) -> bool {
+    pub(super) fn execute(
+        &mut self,
+        pc: &mut Wide,
+        until: u64,
+        goal: Option<u32>,
+        clock: &mut Clock,
+    ) -> bool {
         let Some(mut page) = self.lookup(pc) else {
             return false;
         };
-        if pc.flag(SIGN) && pc.flag(ZERO) {
+        // LAHF emits the fixed bits of a normal x86 flags byte. A
+        // guest-supplied interrupt frame can contain other values.
+        if (pc.flag(SIGN) && pc.flag(ZERO)) || pc.flags & 0x2a != 2 {
             return false;
         }
         let mut frame = [0; 23];
@@ -236,17 +309,22 @@ impl Cache {
         frame[frame::PARITY] = u32::from(!pc.flag(PARITY));
         frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(pc.linear(CS, 0)));
         frame[frame::DIRECTION] = if pc.flag(DIRECTION) { u32::MAX } else { 1 };
-        frame[frame::IP] = pc.ip;
+        // A flat-mode INT 21h/2Ch can read the same value throughout
+        // this budget. The outer loop still owns the BIOS timer tick.
+        let until = if pc.width() == Word {
+            until
+        } else {
+            clock.limit(pc.cycles(), until)
+        };
         let budget = (until - pc.cycles()).div_ceil(TICKS) as u32;
         frame[frame::LEFT] = budget;
-        for (dst, seg) in frame[frame::SEGMENTS..]
-            .iter_mut()
-            .zip(super::DATA_SEGMENTS)
-        {
-            *dst = pc.linear(seg, 0);
-        }
+        load_segments(pc, &mut frame);
+        let input = clock.packed | (u32::from(pc.input_pending()) << frame::KEY_PENDING);
         loop {
             let offset = (pc.ip & MASK) as usize;
+            // The entry index selects the first instruction. Its IP
+            // output slot is available for the time until the epilogue.
+            frame[frame::IP] = input;
             frame[frame::ENTRY] = offset as u32 * 4;
             let left = frame[frame::LEFT];
             page.code.enter(
@@ -284,11 +362,7 @@ impl Cache {
             return false;
         }
         pc.r.copy_from_slice(&frame[..frame::RESULT]);
-        if pc.width() == Word {
-            for (&base, seg) in frame[frame::SEGMENTS..].iter().zip(super::DATA_SEGMENTS) {
-                pc.seg[seg] = (base >> 4) as u16;
-            }
-        }
+        restore_segments(pc, &frame);
         pc.mark(SIGN, frame[frame::RESULT] >> 31 != 0);
         pc.mark(ZERO, frame[frame::RESULT] == 0);
         pc.mark(CARRY, frame[frame::CARRY] != 0);

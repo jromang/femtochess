@@ -713,6 +713,8 @@ impl Wide {
         let shared = self.jit.clone();
         #[cfg(feature = "i386-jit")]
         let mut cache = shared.lock();
+        #[cfg(feature = "i386-jit")]
+        let mut clock = jit::Clock::default();
         // A different snapshot may have used the shared cache between runs.
         #[cfg(feature = "i386-jit")]
         self.checked.clear();
@@ -729,7 +731,7 @@ impl Wide {
                 } else {
                     #[cfg(feature = "i386-jit")]
                     if let Some(cache) = cache.as_deref_mut()
-                        && cache.execute(self, until, target)
+                        && cache.execute(self, until, target, &mut clock)
                     {
                         if target == Some(self.code()) {
                             return Ok(true);

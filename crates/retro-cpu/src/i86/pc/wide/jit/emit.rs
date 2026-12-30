@@ -16,6 +16,8 @@ const CHECKED: Reg = Reg::new(8);
 const RAM: Reg = Reg::new(11);
 const GPR: [Reg; 8] = Reg::all([12, 13, 14, 15, 16, 17, 28, 29]);
 const SAVE: [Reg; 12] = Reg::all([8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
+const SAVED_BASE: u32 = SAVE.len() as u32 * 4;
+const STACK_BYTES: i32 = (SAVED_BASE as i32 + 4 + 15) & !15;
 // AUIPC runs before the prologue saves the caller's registers.
 const BASE: Reg = A;
 const LEFT: Reg = Reg::new(9);
@@ -53,6 +55,7 @@ struct Builder {
     page: u32,
     start: u32,
     exit: usize,
+    indirect: usize,
     nearby_exit: usize,
 }
 
@@ -78,7 +81,8 @@ enum Flow {
 
 impl Builder {
     fn header(&mut self, pc: &Wide, base: u32, length: u32) {
-        self.addi(Reg::SP, Reg::SP, -48);
+        self.addi(Reg::SP, Reg::SP, -STACK_BYTES);
+        self.sw(BASE, Reg::SP, SAVED_BASE);
         for (i, r) in SAVE.into_iter().enumerate() {
             self.sw(r, Reg::SP, i as u32 * 4);
         }
@@ -90,12 +94,13 @@ impl Builder {
         self.li(TEXT, base);
         self.lw(LEFT, FRAME, frame::offset(frame::LEFT));
         self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
-        self.lw(NEXT, FRAME, frame::offset(frame::IP));
+        self.mov(NEXT, Z);
         self.lw(T, FRAME, frame::offset(frame::ENTRY));
         if pc.width() == Word {
             self.li(D, u32::from(pc.seg[super::CS]));
             self.sw(D, FRAME, frame::offset(frame::ENTRY));
         }
+        let dispatch = self.code.len();
         self.add(T, BASE, T);
         self.lw(T, T, 8);
         self.add(T, BASE, T);
@@ -113,8 +118,20 @@ impl Builder {
         for (i, r) in SAVE.into_iter().enumerate() {
             self.lw(r, Reg::SP, i as u32 * 4);
         }
-        self.addi(Reg::SP, Reg::SP, 48);
+        self.addi(Reg::SP, Reg::SP, STACK_BYTES);
         self.ret();
+
+        // A near return or indirect branch within this page can reuse
+        // the immutable entry table. Untranslated offsets point at the
+        // exit. An unsigned check rejects offsets below the page too.
+        self.indirect = self.code.len();
+        self.li(A, self.page);
+        self.sub(T, NEXT, A);
+        self.sltiu(U, T, PAGE as u32);
+        self.branch_to(Test::Eq, U, Z, self.exit);
+        self.slli(T, T, 2);
+        self.lw(BASE, Reg::SP, SAVED_BASE);
+        self.jump_to(dispatch);
     }
 
     fn leave(&mut self, ip: u32) {
@@ -202,6 +219,7 @@ pub(super) fn compile(
         page: ip,
         start: ip,
         exit: 0,
+        indirect: 0,
         nearby_exit: 0,
     };
     b.header(pc, base, bank as u32);
@@ -218,7 +236,7 @@ pub(super) fn compile(
         }
         // A conditional branch reaches 1024 words backwards. Keep the
         // common path straight through guards even in a large translation.
-        const MAX_WORDS: usize = 100;
+        const MAX_WORDS: usize = 128;
         b.code.reserve(MAX_WORDS + 2)?;
         if b.code.len() - b.nearby_exit > 1024 - MAX_WORDS {
             let skip = b.code.hole();

@@ -27,6 +27,7 @@ pub use femtochess_retro_cpu::checks;
 pub use femtochess_retro_cpu::jit68k;
 #[cfg(any(
     feature = "m68k-jit",
+    feature = "i386-jit",
     feature = "h8-jit",
     feature = "avr-jit",
     feature = "arm-jit",

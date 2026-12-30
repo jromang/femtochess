@@ -16,6 +16,7 @@ from harness.game_checks import (
     start_checks,
     tutor_checks,
 )
+from harness.vintage import AFTER_E4
 
 
 def failed(checks: list[Check]) -> list[str]:
@@ -142,6 +143,17 @@ def test_the_vintage_machines_that_install_an_sram_loop() -> None:
     assert names("feagv7") == ["Vintage feagv7", "68k JIT", "68k linked code"]
     assert names("fdes2325") == ["Vintage fdes2325", "68k linked code"]
     assert names("feagv5") == ["Vintage feagv5"]
+
+
+def test_dos_requires_native_code_only_on_the_386() -> None:
+    def missing(machine: str, publication: str = "") -> int:
+        log = Log(f"vintage programs: none, {machine}\n{publication}" + replies(*AFTER_E4[machine]))
+        return len(failed(opponent_checks(log, Played("game", vintage=machine))))
+
+    for machine in ("genius1", "comet"):
+        assert missing(machine) == 1
+        assert missing(machine, "386 JIT: linked 1024 bytes in PSRAM\n") == 0
+    assert missing("psion213") == 0
 
 
 def test_the_opponent_is_maia_unless_said_otherwise() -> None:

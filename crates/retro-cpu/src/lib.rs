@@ -92,6 +92,7 @@ pub mod mcs48;
 pub mod run;
 #[cfg(any(
     feature = "m68k-jit",
+    feature = "i386-jit",
     feature = "h8-jit",
     feature = "avr-jit",
     feature = "arm-jit",

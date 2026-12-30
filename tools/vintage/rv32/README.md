@@ -3,6 +3,9 @@
 This folder holds the benchmarks and the records that they, their tests or other pages use. The
 other records are in [docs/measurements/vintage-rv32](../../../docs/measurements/vintage-rv32).
 
+The [386 measurements](i386.md) cover the DOS programs that run in real
+mode or with a 32-bit DOS extender.
+
 For the [physical CoreP4X measurements](corep4x/README.md), see the runs on
 all 415 programs and GaiaChess P4-B n3200. The campaigns below describe
 earlier runs in QEMU and esp-emu. Use the physical timings for hardware

@@ -54,25 +54,29 @@ def h8(*replies: str) -> Machine:
     return Machine(list(replies), "H8")
 
 
+def i386(*replies: str) -> Machine:
+    return Machine(list(replies), "386")
+
+
 def interpreted(*replies: str) -> Machine:
     return Machine(list(replies))
 
 
 MACHINES = {
     "diogenes501": interpreted("g8f6", "d7d5", "d7d5"),
-    "fritz2": interpreted("e7e6", "f8a3", "f8a3"),
-    "genius1": interpreted("e7e5", "b8c6", "e5e4"),
-    "hiarcs71": interpreted("e7e5", "b8c6", "b8c6"),
-    "isichess25": interpreted("e7e5", "f8a3", "e5e4"),
-    "kallisto2": interpreted("e7e5", "e5d4", "f8a3"),
-    "comet": interpreted("g8f6", "e7e6", "b8a6"),
-    "socrates95": interpreted("g8f6", "d7d5", "b8c6"),
-    "wchess105": interpreted("g8f6", "d7d5", "d7d5"),
-    "zeus31": interpreted("g7g6", "e7e6", "c7c6"),
-    "tiger10": interpreted("g8f6", "e7e6", "b8c6"),
-    "mchess171": interpreted("d7d5", "g8f6", "g8f6"),
-    "rebel12": interpreted("d7d5", "e7e6", "b8c6"),
-    "nimzo35": interpreted("e7e5", "e5d4", "e5e4"),
+    "fritz2": i386("e7e6", "f8a3", "f8a3"),
+    "genius1": i386("e7e5", "b8c6", "e5e4"),
+    "hiarcs71": i386("e7e5", "b8c6", "b8c6"),
+    "isichess25": i386("e7e5", "f8a3", "e5e4"),
+    "kallisto2": i386("e7e5", "e5d4", "f8a3"),
+    "comet": i386("g8f6", "e7e6", "b8a6"),
+    "socrates95": i386("g8f6", "d7d5", "b8c6"),
+    "wchess105": i386("g8f6", "d7d5", "d7d5"),
+    "zeus31": i386("g7g6", "e7e6", "c7c6"),
+    "tiger10": i386("g8f6", "e7e6", "b8c6"),
+    "mchess171": i386("d7d5", "g8f6", "g8f6"),
+    "rebel12": i386("d7d5", "e7e6", "b8c6"),
+    "nimzo35": i386("e7e5", "e5d4", "e5e4"),
     "centaur3": interpreted("d7d5", "c7c5", "b8c6"),
     "colossus": interpreted("d7d5", "e7e6", "e7e6"),
     "hiarcs1": interpreted("e7e5", "b8c6", "b8c6"),

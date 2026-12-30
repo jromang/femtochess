@@ -1,10 +1,15 @@
-//! Linked code backend shared by the AVR8, H8, SPARClite and 68k translators. The first
-//! argument is a 23-word register frame (PC at 16, remaining clocks at 17),
+//! Linked code backend shared by the AVR8, H8, ARM, SPARClite, 386 and 68k translators.
+//! The first argument is a 23-word register frame (entry at 16, budget at 17),
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
-//! borrowed secondary bank or V5 worker handoff. Only the compilers create images. The platform
+//! borrowed secondary bank, code validity flags or V5 worker handoff. Only the compilers create images. The platform
 //! publishes them. Linked validates every call before platform dispatch.
 use femtochess_rv32::{Binary, Stats};
-#[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
+#[cfg(any(
+    feature = "arm-jit",
+    feature = "h8-jit",
+    feature = "sparc-jit",
+    feature = "i386-jit"
+))]
 use femtochess_rv32::{Code, Error, Header};
 use std::sync::{Arc, OnceLock};
 
@@ -48,7 +53,12 @@ impl Compiled {
 
 /// The code compressed, unless one of its jumps takes two instructions, which would have to
 /// change together.
-#[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
+#[cfg(any(
+    feature = "arm-jit",
+    feature = "h8-jit",
+    feature = "sparc-jit",
+    feature = "i386-jit"
+))]
 pub(crate) fn compacted(code: Code, header: Header) -> Result<Binary, Error> {
     if COMPRESSED && !code.iter().any(|word| word.is_address()) {
         code.finish_compact(header, |_, _| {})
@@ -235,8 +245,9 @@ impl RomCache {
 /// a [`Binary`], whose words are instructions that a compiler of this crate asked for one by one.
 /// Called through [`Linked`], which checks the memories against [`Bounds`] first, the code reads
 /// and writes nothing but the frame, the memories of the [`Call`], and its own stack frame: each
-/// access to an address of the guest comes after a [`mem_guard`] or is at an offset that its
-/// compiler checked against the same bounds. It goes nowhere but to its own instructions, to the
+/// access to an address of the guest comes after a [`mem_guard`], a 386 range and alignment
+/// check, or uses an offset that its compiler checked against the same bounds.
+/// It goes nowhere but to its own instructions, to the
 /// first translation's from a second one, and back to its caller, whose registers it gives back.
 /// The tests run it in memories that it cannot leave (`femtochess-rv32-sim`).
 ///

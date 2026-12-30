@@ -1,0 +1,208 @@
+use super::frame;
+use super::{
+    Builder, Byte, D, E, Emitter, GPR, Halt, LIMIT, Location, Long, PAGE, RAM, Reg, SP, SS, Size,
+    T, TEXT, Test, U, Wide, Word, Z,
+};
+use Location::{Memory, Packed, Register};
+
+pub(super) fn segment_slot(seg: usize) -> Option<u32> {
+    super::super::super::DATA_SEGMENTS
+        .iter()
+        .position(|&s| s == seg)
+        .map(|i| frame::offset(frame::SEGMENTS + i))
+}
+
+impl Builder {
+    pub(super) fn narrow(&mut self, to: Reg, from: Reg, size: Size) {
+        match size {
+            Byte => self.andi(to, from, 255),
+            Word => self.zext_h(to, from),
+            Long => self.mov(to, from),
+        }
+    }
+
+    pub(super) fn signed(&mut self, to: Reg, from: Reg, size: Size) {
+        match size {
+            Byte => self.sext_b(to, from),
+            Word => self.sext_h(to, from),
+            Long => self.mov(to, from),
+        }
+    }
+
+    fn plus(&mut self, r: Reg, value: u32) {
+        if value != 0 {
+            if (-2048..2048).contains(&(value as i32)) {
+                self.addi(r, r, value);
+            } else {
+                self.li(T, value);
+                self.add(r, r, T);
+            }
+        }
+    }
+
+    // An X-32 negative DGROUP offset uses another base. The interpreter
+    // handles those rare accesses, including any wrap into low memory.
+    pub(super) fn linear(&mut self, pc: &Wide, seg: usize) {
+        if matches!(&pc.mode, super::super::super::Mode::Flat(ext) if ext.is_x32()) {
+            self.li(T, super::super::super::x32::NEGATIVE);
+            self.require(Test::Ltu, E, T);
+        }
+        if let Some(slot) = segment_slot(seg) {
+            self.lw(T, super::FRAME, slot);
+            self.add(E, E, T);
+            return;
+        }
+        self.plus(E, pc.linear(seg, 0));
+    }
+
+    // The gate verifies RAM's length and word alignment. Natural alignment
+    // means the last possible start below LIMIT is a full operand.
+    pub(super) fn pointer(&mut self, size: Size, write: bool) {
+        self.checked_pointer(size, write, Memory);
+    }
+
+    fn checked_pointer(&mut self, size: Size, write: bool, location: Location) {
+        if matches!(location, Packed) {
+            self.addi(T, LIMIT, 1 - size.bytes() as i32);
+            self.require(Test::Ltu, E, T);
+        } else {
+            self.require(Test::Ltu, E, LIMIT);
+        }
+        if size != Byte && matches!(location, Memory) {
+            self.andi(T, E, size.bytes() - 1);
+            self.require(Test::Eq, T, Z);
+        }
+        if write {
+            // Include stores beginning before the first byte of this page.
+            self.sub(T, E, TEXT);
+            self.addi(T, T, size.bytes() - 1);
+            self.sltiu(T, T, PAGE as u32 + size.bytes() - 1);
+            self.require(Test::Eq, T, Z);
+            // A packed field may cross one extra physical bucket.
+            self.srli(T, E, PAGE.trailing_zeros());
+            self.add(T, T, super::CHECKED);
+            self.sb(Z, T, 0);
+            self.sb(Z, T, 1);
+            if matches!(location, Packed) {
+                self.sb(Z, T, 2);
+            }
+        }
+        self.add(E, RAM, E);
+    }
+
+    pub(super) fn offset(&mut self, pc: &mut Wide, m: u8) -> Result<usize, Halt> {
+        let addr = pc.address(m)?;
+        let base = addr.base.map_or(Z, |i| GPR[i]);
+        if let Some(i) = addr.index {
+            match addr.scale {
+                1 => self.sh1add(E, GPR[i], base),
+                2 => self.sh2add(E, GPR[i], base),
+                3 => self.sh3add(E, GPR[i], base),
+                _ => self.add(E, GPR[i], base),
+            }
+        } else {
+            self.mov(E, base);
+        }
+        self.plus(E, addr.displacement);
+        self.narrow(E, E, pc.p.address);
+        Ok(addr.segment)
+    }
+
+    pub(super) fn operand(
+        &mut self,
+        pc: &mut Wide,
+        m: u8,
+        size: Size,
+        write: bool,
+    ) -> Result<Location, Halt> {
+        if m >= 192 {
+            return Ok(Register(usize::from(m & 7)));
+        }
+        let seg = self.offset(pc, m)?;
+        self.linear(pc, seg);
+        let loc = if size == Byte { Memory } else { Packed };
+        self.checked_pointer(size, write, loc);
+        Ok(loc)
+    }
+
+    pub(super) fn read(&mut self, to: Reg, src: Location, size: Size) {
+        match src {
+            Register(i) if size == Byte && i >= 4 => {
+                self.srli(to, GPR[i - 4], 8);
+                self.andi(to, to, 255);
+            }
+            Register(i) => self.narrow(to, GPR[i], size),
+            Packed => {
+                self.lbu(to, E, 0);
+                for i in 1..size.bytes() {
+                    self.lbu(T, E, i);
+                    self.slli(T, T, 8 * i);
+                    self.or(to, to, T);
+                }
+            }
+            Memory => match size {
+                Byte => self.lbu(to, E, 0),
+                Word => self.lhu(to, E, 0),
+                Long => self.lw(to, E, 0),
+            },
+        }
+    }
+
+    pub(super) fn write(&mut self, dst: Location, size: Size, value: Reg) {
+        match dst {
+            Packed => {
+                self.sb(value, E, 0);
+                for i in 1..size.bytes() {
+                    self.srli(T, value, 8 * i);
+                    self.sb(T, E, i);
+                }
+            }
+            Memory => match size {
+                Byte => self.sb(value, E, 0),
+                Word => self.sh(value, E, 0),
+                Long => self.sw(value, E, 0),
+            },
+            Register(i) if size == Long => self.mov(GPR[i], value),
+            Register(i) => {
+                let high = size == Byte && i >= 4;
+                let reg = GPR[if high { i - 4 } else { i }];
+                self.narrow(U, value, size);
+                if high {
+                    self.slli(U, U, 8);
+                }
+                let mask = if high { 0xff00 } else { size.mask() };
+                if mask == 255 {
+                    self.andi(reg, reg, -256);
+                } else {
+                    self.li(T, mask);
+                    self.andn(reg, reg, T);
+                }
+                self.or(reg, reg, U);
+            }
+        }
+    }
+
+    pub(super) fn push_value(&mut self, pc: &Wide, value: Reg) {
+        let size = pc.p.data;
+        self.addi(D, GPR[SP], -(size.bytes() as i32));
+        self.narrow(E, D, pc.width());
+        self.linear(pc, SS);
+        self.pointer(size, true);
+        self.write(Memory, size, value);
+        self.write(Register(SP), pc.width(), D);
+    }
+
+    pub(super) fn pop_value(&mut self, pc: &Wide, to: Reg, extra: u32) {
+        self.pop_from(pc, to, extra, SP);
+    }
+
+    pub(super) fn pop_from(&mut self, pc: &Wide, to: Reg, extra: u32, from: usize) {
+        self.narrow(E, GPR[from], pc.width());
+        self.linear(pc, SS);
+        self.pointer(pc.p.data, false);
+        self.read(to, Memory, pc.p.data);
+        self.mov(D, GPR[from]);
+        self.plus(D, pc.p.data.bytes() + extra);
+        self.write(Register(SP), pc.width(), D);
+    }
+}

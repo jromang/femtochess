@@ -2,14 +2,14 @@ use super::super::tests::image;
 use super::{File, Halt, Wide};
 use std::sync::Arc;
 
-fn files(bytes: Vec<u8>) -> Arc<[File]> {
+pub(super) fn files(bytes: Vec<u8>) -> Arc<[File]> {
     Arc::from([File {
         name: "TEST.EXE",
         data: bytes.into(),
     }])
 }
 
-fn mz(body: &[u8]) -> Vec<u8> {
+pub(super) fn mz(body: &[u8]) -> Vec<u8> {
     let mut exe = image();
     exe.truncate(32);
     exe[6] = 0;
@@ -121,7 +121,7 @@ fn x32_spills_and_restores_an_extended_float() {
     }
 }
 
-fn linear_image() -> Vec<u8> {
+pub(super) fn linear_image() -> Vec<u8> {
     let mut exe = mz(&[0xeb, 0xfe]);
     exe.resize(512, 0);
     exe[60] = 64;

@@ -1,0 +1,297 @@
+//! Hot pages of writable DOS code. An image is immutable and shared across
+//! takebacks. A snapshot never has to roll the translation cache back: its
+//! code bytes are checked on first entry and after a possible write.
+use super::{
+    AUX, CARRY, CS, DIRECTION, OVERFLOW, PARITY, PARITY_TABLE, SIGN, STEP_TICKS as TICKS, Wide,
+    Word, ZERO, x32,
+};
+use crate::rv32::{INSTALL, Linked};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+mod emit;
+#[cfg(all(test, feature = "jit-check"))]
+mod tests;
+
+const PAGE: usize = 512;
+const MASK: u32 = PAGE as u32 - 1;
+const SLOTS: usize = 512;
+const WARM: u32 = 4096;
+const UNKNOWN: u8 = 0;
+const VALID: u8 = 1;
+const STALE: u8 = 2;
+
+// Linked uses word 16 for a checked dispatch and word 17 for its budget.
+// The first eight words follow x86 register order. The next five follow
+// the emitter's FLAGS, with parity and overflow evaluated on demand.
+mod frame {
+    pub(super) const RESULT: usize = 8;
+    pub(super) const CARRY: usize = 9;
+    pub(super) const OVERFLOW: usize = 10;
+    pub(super) const AUX: usize = 11;
+    pub(super) const PARITY: usize = 12;
+    pub(super) const GOAL: usize = 13;
+    pub(super) const DIRECTION: usize = 14;
+    pub(super) const IP: usize = 15;
+    pub(super) const ENTRY: usize = 16;
+    pub(super) const LEFT: usize = 17;
+    pub(super) const SEGMENTS: usize = 18;
+
+    pub(super) const fn offset(word: usize) -> u32 {
+        word as u32 * 4
+    }
+}
+
+// Code pages are relative to CS and need not be physically page-aligned.
+// The flag for a page starting in physical bucket i lives at i+1. A store
+// can also reach the preceding page, or cross into the following one.
+fn marks(bank: usize) -> usize {
+    bank.div_ceil(PAGE) + 2
+}
+
+pub(super) fn invalidate(checked: &mut [u8], address: u32) {
+    if let Some(mark) = checked
+        .get_mut(address as usize / PAGE..)
+        .and_then(|s| s.first_chunk_mut::<3>())
+    {
+        *mark = [UNKNOWN; 3];
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Shared(Option<Arc<Mutex<Cache>>>);
+
+impl Default for Shared {
+    fn default() -> Self {
+        Self(
+            INSTALL
+                .get()
+                .map(|_| Arc::new(Mutex::new(Cache::default()))),
+        )
+    }
+}
+impl Shared {
+    #[cfg(feature = "jit-check")]
+    pub(super) fn reference(&self, pc: &Wide) -> Option<Wide> {
+        self.0.as_ref()?;
+        let mut reference = pc.clone();
+        reference.interpret_only();
+        Some(reference)
+    }
+    #[cfg(feature = "jit-check")]
+    pub(super) fn disabled() -> Self {
+        Self(None)
+    }
+    pub(super) fn lock(&self) -> Option<MutexGuard<'_, Cache>> {
+        self.0
+            .as_ref()
+            .map(|c| c.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Cache {
+    slots: Vec<Option<Box<Slot>>>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct Starts([u32; PAGE / 32]);
+impl Starts {
+    fn add(&mut self, n: usize) {
+        self.0[n / 32] |= 1 << (n % 32);
+    }
+    fn has(&self, n: usize) -> bool {
+        self.0[n / 32] & (1 << (n % 32)) != 0
+    }
+}
+
+#[derive(Debug, Default)]
+struct Slot {
+    origin: Option<u32>,
+    seen: Starts,
+    tried: Starts,
+    visits: u32,
+    builds: u8,
+    image: Option<Page>,
+}
+
+#[derive(Debug)]
+struct Page {
+    code: Linked,
+    bank: usize,
+    entries: Starts,
+    original: Vec<u8>,
+    ip: u32,
+}
+
+impl Cache {
+    fn lookup(&mut self, pc: &mut Wide) -> Option<&mut Page> {
+        let ip = pc.ip & !MASK;
+        // A far return in 16-bit code can leave high bits in EIP. An X-32
+        // negative offset can alias the low memory window.
+        if (pc.width() == Word && ip > 65535) || ip >= x32::NEGATIVE {
+            return None;
+        }
+        let base = pc.linear(CS, ip);
+        let offset = (pc.ip & MASK) as usize;
+        let index = ((base as usize / PAGE) ^ (base >> 16) as usize) % SLOTS;
+        if self.slots.is_empty() {
+            self.slots.resize_with(SLOTS, || None);
+        }
+        let slot = self.slots[index].get_or_insert_with(Box::default);
+        if slot.origin != Some(base) {
+            // Keep a hot image when a rare call hashes to the same slot.
+            if slot.image.is_some() {
+                return None;
+            }
+            slot.origin = Some(base);
+            slot.seen = Starts::default();
+            slot.tried = Starts::default();
+            slot.visits = 0;
+        }
+        let index = base as usize / PAGE + 1;
+        if let Some(page) = &slot.image
+            && page.entries.has(offset)
+            && page.ip == ip
+            && page.bank <= pc.ram().len()
+            && page.current(pc, index, base)
+        {
+            return slot.image.as_mut();
+        }
+        if slot.tried.has(offset) && slot.image.as_ref().is_none_or(|p| !p.entries.has(offset)) {
+            return None;
+        }
+        slot.seen.add(offset);
+        slot.visits = slot.visits.saturating_add(1);
+        if slot.builds < 6 && slot.visits >= (WARM << slot.builds.min(2)) {
+            slot.visits = 0;
+            slot.builds += 1;
+            slot.tried = slot.seen;
+            if let Some(mark) = pc.checked.get_mut(index) {
+                *mark = UNKNOWN;
+            }
+            slot.image = Page::compile(pc, base, ip, &slot.seen);
+        }
+        None
+    }
+}
+
+impl Page {
+    fn current(&self, pc: &mut Wide, index: usize, base: u32) -> bool {
+        if pc.checked.len() < marks(self.bank) {
+            pc.checked.resize(marks(pc.ram().len()), UNKNOWN);
+        }
+        // The compiler accepted a full page in this bank at this origin.
+        if pc.checked[index] == UNKNOWN {
+            pc.checked[index] = if pc.ram()[base as usize..].starts_with(&self.original) {
+                VALID
+            } else {
+                STALE
+            };
+        }
+        pc.checked[index] == VALID
+    }
+
+    fn compile(pc: &mut Wide, base: u32, ip: u32, seen: &Starts) -> Option<Self> {
+        let original = pc.ram().get(base as usize..)?.get(..PAGE)?.to_vec();
+        let saved = (pc.ip, pc.start, pc.p);
+        let result = emit::compile(pc, base, ip, seen);
+        (pc.ip, pc.start, pc.p) = saved;
+        match result {
+            Ok(Some(compiled)) => Some(Self {
+                code: compiled.image.publish()?,
+                bank: pc.ram().len(),
+                entries: compiled.entries,
+                ip,
+                original,
+            }),
+            Ok(None) => None,
+            Err(error) => {
+                eprintln!("386 JIT: {error}");
+                None
+            }
+        }
+    }
+}
+
+impl Cache {
+    // No translated instruction changes CS or the direction flag.
+    // Neighbouring pages can share the frame until a guard fails, DOS
+    // needs control or the instruction budget runs out.
+    pub(super) fn execute(&mut self, pc: &mut Wide, until: u64, goal: Option<u32>) -> bool {
+        let Some(mut page) = self.lookup(pc) else {
+            return false;
+        };
+        if pc.flag(SIGN) && pc.flag(ZERO) {
+            return false;
+        }
+        let mut frame = [0; 23];
+        frame[..frame::RESULT].copy_from_slice(&pc.r);
+        frame[frame::RESULT] = if pc.flag(SIGN) {
+            u32::MAX
+        } else {
+            u32::from(!pc.flag(ZERO))
+        };
+        frame[frame::CARRY] = u32::from(pc.flag(CARRY));
+        frame[frame::OVERFLOW] = u32::from(pc.flag(OVERFLOW)) << 31;
+        frame[frame::AUX] = u32::from(pc.flags & AUX);
+        frame[frame::PARITY] = u32::from(!pc.flag(PARITY));
+        frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(pc.linear(CS, 0)));
+        frame[frame::DIRECTION] = if pc.flag(DIRECTION) { u32::MAX } else { 1 };
+        frame[frame::IP] = pc.ip;
+        let budget = (until - pc.cycles()).div_ceil(TICKS) as u32;
+        frame[frame::LEFT] = budget;
+        for (dst, seg) in frame[frame::SEGMENTS..]
+            .iter_mut()
+            .zip(super::DATA_SEGMENTS)
+        {
+            *dst = pc.linear(seg, 0);
+        }
+        loop {
+            let offset = (pc.ip & MASK) as usize;
+            frame[frame::ENTRY] = offset as u32 * 4;
+            let left = frame[frame::LEFT];
+            page.code.enter(
+                &mut frame,
+                &mut pc.pc.mem.ram[..page.bank],
+                &[],
+                Some(&mut pc.checked[..marks(page.bank)]),
+            );
+            if frame[frame::LEFT] == left {
+                if goal != Some(pc.code()) {
+                    // Don't keep paying the entry cost for a misaligned operand.
+                    page.entries.0[offset / 32] &= !(1 << (offset % 32));
+                }
+                break;
+            }
+            pc.ip = frame[frame::IP];
+            if frame[frame::LEFT] == 0 || goal == Some(pc.code()) {
+                break;
+            }
+            let Some(next) = self.lookup(pc) else {
+                break;
+            };
+            page = next;
+        }
+        if frame[frame::LEFT] == budget {
+            return false;
+        }
+        pc.r.copy_from_slice(&frame[..frame::RESULT]);
+        if pc.width() == Word {
+            for (&base, seg) in frame[frame::SEGMENTS..].iter().zip(super::DATA_SEGMENTS) {
+                pc.seg[seg] = (base >> 4) as u16;
+            }
+        }
+        pc.mark(SIGN, frame[frame::RESULT] >> 31 != 0);
+        pc.mark(ZERO, frame[frame::RESULT] == 0);
+        pc.mark(CARRY, frame[frame::CARRY] != 0);
+        pc.mark(OVERFLOW, frame[frame::OVERFLOW] >> 31 != 0);
+        pc.mark(AUX, frame[frame::AUX] & u32::from(AUX) != 0);
+        pc.mark(PARITY, PARITY_TABLE[frame[frame::PARITY] as u8 as usize]);
+        pc.pc.cycles = pc
+            .pc
+            .cycles
+            .saturating_add(u64::from(budget - frame[frame::LEFT]) * TICKS);
+        // On a miss the caller executes the pending instruction directly.
+        pc.cycles() >= until || goal == Some(pc.code())
+    }
+}

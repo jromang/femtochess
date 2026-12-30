@@ -214,7 +214,7 @@ impl Wide {
         }
         Ok(())
     }
-    fn immediate(&mut self, short: bool) -> Result<u32, Halt> {
+    pub(super) fn immediate(&mut self, short: bool) -> Result<u32, Halt> {
         if short {
             Ok(self.byte()? as i8 as u32 & self.p.data.mask())
         } else {

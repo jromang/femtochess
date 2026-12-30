@@ -10,6 +10,8 @@ mod alu;
 mod exec;
 mod extended;
 mod float;
+#[cfg(feature = "i386-jit")]
+mod jit;
 mod le;
 mod resident;
 #[cfg(test)]
@@ -18,6 +20,9 @@ mod x32;
 
 const FS: usize = 4;
 const GS: usize = 5;
+#[cfg(feature = "i386-jit")]
+const DATA_SEGMENTS: [usize; 5] = [ES, SS, DS, FS, GS];
+const STEP_TICKS: u64 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Size {
@@ -65,6 +70,15 @@ struct ModRm {
     reg: usize,
     rm: Operand,
 }
+/// The interpreter evaluates this expression with the current register file.
+/// The JIT needs the same expression with the registers still symbolic.
+struct Address {
+    base: Option<usize>,
+    index: Option<usize>,
+    scale: u8,
+    displacement: u32,
+    segment: usize,
+}
 #[derive(Clone, Copy, Debug)]
 struct Prefix {
     data: Size,
@@ -88,6 +102,10 @@ pub struct Wide {
     scratch: Option<Scratch>,
     p: Prefix,
     start: u32,
+    #[cfg(feature = "i386-jit")]
+    jit: jit::Shared,
+    #[cfg(feature = "i386-jit")]
+    checked: Vec<u8>,
 }
 #[derive(Debug, Clone)]
 enum Mode {
@@ -97,6 +115,12 @@ enum Mode {
 }
 
 impl Wide {
+    /// Keep a test reference on the interpreter even after installing the RV32 simulator.
+    #[cfg(feature = "jit-check")]
+    fn interpret_only(&mut self) {
+        self.jit = jit::Shared::disabled();
+    }
+
     pub fn load(files: Arc<[File]>) -> Result<Self, Halt> {
         Self::start(files, Mode::Real)
     }
@@ -155,6 +179,10 @@ impl Wide {
             },
             start: ip,
             scratch: None,
+            #[cfg(feature = "i386-jit")]
+            jit: jit::Shared::default(),
+            #[cfg(feature = "i386-jit")]
+            checked: Vec::new(),
         };
         if let Mode::Flat(ext) = &out.mode {
             if ext.is_x32() {
@@ -172,6 +200,8 @@ impl Wide {
         self.pc.ram()
     }
     pub fn compact(&mut self) {
+        #[cfg(feature = "i386-jit")]
+        self.checked.clear();
         self.pc.compact();
     }
     pub fn cycles(&self) -> u64 {
@@ -235,6 +265,8 @@ impl Wide {
         .ok_or(Halt::Crashed)
     }
     fn write(&mut self, at: u32, size: Size, x: u32) -> Result<(), Halt> {
+        #[cfg(feature = "i386-jit")]
+        jit::invalidate(&mut self.checked, at);
         let n = size.bytes() as usize;
         self.pc
             .mem
@@ -277,57 +309,75 @@ impl Wide {
         self.set(SP, self.width(), self.r[SP].wrapping_add(size.bytes()));
         Ok(x)
     }
-    fn effective(&mut self, m: u8, lea: bool) -> Result<u32, Halt> {
+    fn address(&mut self, m: u8) -> Result<Address, Halt> {
         let rm = usize::from(m & 7);
         let mode = m >> 6;
         let mut segment = DS;
         let a = self.p.address;
-        let base = if a == Word {
+        let mut scale = 0;
+        let (base, index) = if a == Word {
             if matches!(rm, 2 | 3) || rm == 6 && mode != 0 {
                 segment = SS;
             }
             match rm {
-                0 => self.r[BX].wrapping_add(self.r[SI]),
-                1 => self.r[BX].wrapping_add(self.r[DI]),
-                2 => self.r[BP].wrapping_add(self.r[SI]),
-                3 => self.r[BP].wrapping_add(self.r[DI]),
-                4 => self.r[SI],
-                5 => self.r[DI],
-                6 if mode == 0 => self.fetch(Word)?,
-                6 => self.r[BP],
-                _ => self.r[BX],
+                0 => (Some(BX), Some(SI)),
+                1 => (Some(BX), Some(DI)),
+                2 => (Some(BP), Some(SI)),
+                3 => (Some(BP), Some(DI)),
+                4 => (Some(SI), None),
+                5 => (Some(DI), None),
+                6 if mode == 0 => (None, None),
+                6 => (Some(BP), None),
+                _ => (Some(BX), None),
             }
         } else {
             let mut base = rm;
-            let mut index = 0;
+            let mut index = None;
             if rm == 4 {
                 let sib = self.byte()?;
                 base = usize::from(sib & 7);
                 let ix = usize::from(sib >> 3 & 7);
                 if ix != SP {
-                    index = self.r[ix] << (sib >> 6);
+                    index = Some(ix);
+                    scale = sib >> 6;
                 }
             }
             let value = if base == BP && mode == 0 {
-                self.fetch(Long)?
+                None
             } else {
                 if matches!(base, SP | BP) {
                     segment = SS;
                 }
-                self.r[base]
+                Some(base)
             };
-            value.wrapping_add(index)
+            (value, index)
         };
-        let disp = match mode {
+        let displacement = match mode {
+            0 if base.is_none() => self.fetch(a)?,
             1 => self.byte()? as i8 as u32,
             2 => self.fetch(a)?,
             _ => 0,
         };
-        let off = base.wrapping_add(disp) & a.mask();
+        Ok(Address {
+            base,
+            index,
+            scale,
+            displacement,
+            segment: self.p.segment.unwrap_or(segment),
+        })
+    }
+    fn effective(&mut self, m: u8, lea: bool) -> Result<u32, Halt> {
+        let addr = self.address(m)?;
+        let off = addr
+            .base
+            .map_or(0, |i| self.r[i])
+            .wrapping_add(addr.index.map_or(0, |i| self.r[i] << addr.scale))
+            .wrapping_add(addr.displacement)
+            & self.p.address.mask();
         Ok(if lea {
             off
         } else {
-            self.linear(self.p.segment.unwrap_or(segment), off)
+            self.linear(addr.segment, off)
         })
     }
     fn decode(&mut self) -> Result<ModRm, Halt> {
@@ -391,6 +441,8 @@ impl Wide {
         Ok(())
     }
     fn service(&mut self) -> Result<(), Halt> {
+        #[cfg(feature = "i386-jit")]
+        self.checked.clear();
         let pc = &mut self.pc;
         let c = &mut pc.cpu;
         c.ip = self.ip as u16;
@@ -626,12 +678,44 @@ impl Wide {
         stop: &dyn Fn() -> bool,
     ) -> Result<bool, Halt> {
         self.pc.restore()?;
+        #[cfg(feature = "jit-check")]
+        let reference = self.jit.reference(self);
+        let result = self.run_restored(cycles, goal, stop);
+        #[cfg(feature = "jit-check")]
+        if let Some(mut other) = reference
+            && !matches!(result, Err(Halt::Stopped))
+        {
+            let expected = other.run_restored(cycles, goal, &|| false);
+            assert_eq!(result, expected);
+            assert_eq!(self.cycles(), other.cycles());
+            assert_eq!(self.ip, other.ip);
+            assert_eq!(self.r, other.r);
+            assert_eq!(self.seg, other.seg);
+            assert_eq!(self.flags, other.flags);
+            assert!(self.ram() == other.ram());
+        }
+        result
+    }
+
+    fn run_restored(
+        &mut self,
+        cycles: u64,
+        goal: Option<u32>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<bool, Halt> {
         let origin = match &self.mode {
             Mode::Real | Mode::Resident => addr(LOAD, 0),
             Mode::Flat(ext) if ext.is_x32() => x32::CODE,
             Mode::Flat(_) => le::CODE,
         };
         let target = goal.and_then(|off| origin.checked_add(off));
+        #[cfg(feature = "i386-jit")]
+        let shared = self.jit.clone();
+        #[cfg(feature = "i386-jit")]
+        let mut cache = shared.lock();
+        // A different snapshot may have used the shared cache between runs.
+        #[cfg(feature = "i386-jit")]
+        self.checked.clear();
         let end = self.cycles().saturating_add(cycles);
         while self.cycles() < end {
             if stop() {
@@ -643,9 +727,18 @@ impl Wide {
                 if self.seg[CS] == BIOS && !matches!(self.mode, Mode::Flat(_)) {
                     self.service()?;
                 } else {
+                    #[cfg(feature = "i386-jit")]
+                    if let Some(cache) = cache.as_deref_mut()
+                        && cache.execute(self, until, target)
+                    {
+                        if target == Some(self.code()) {
+                            return Ok(true);
+                        }
+                        continue;
+                    }
                     self.step()?;
                 }
-                self.pc.cycles = self.pc.cycles.saturating_add(8);
+                self.pc.cycles = self.pc.cycles.saturating_add(STEP_TICKS);
                 if target == Some(self.code()) {
                     return Ok(true);
                 }

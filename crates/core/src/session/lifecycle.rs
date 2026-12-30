@@ -233,6 +233,7 @@ impl Session {
         }
         let mut effects = self.stop_engine();
         self.play.switches.push(self.play.game.ply_count());
+        self.play.switch_credit = None;
         self.play.aids.switched = true;
         self.take_other_side();
         effects.extend(self.continue_play(now));
@@ -261,6 +262,9 @@ impl Session {
         }
         let mut effects = self.stop_engine();
         self.play.switches.pop();
+        if let Some(credit) = self.play.switch_credit.take() {
+            self.play.clock.withdraw_credit(credit);
+        }
         self.play.aids.switched = !self.play.switches.is_empty();
         self.take_other_side();
         effects.extend(self.continue_play(now));
@@ -392,10 +396,19 @@ impl Session {
         })
     }
 
+    pub(super) fn complete_clock(&mut self, ply: usize, now: Duration) {
+        self.play.switch_credit = if self.play.switches.last() == Some(&ply) {
+            self.play.clock.before_credit(now)
+        } else {
+            None
+        };
+        self.play.clock.complete_move(now);
+    }
+
     pub(super) fn after_move(&mut self, now: Duration) -> Vec<Effect> {
         let mover = !self.play.game.current().turn();
         if self.play.clock.running() == Some(mover) {
-            self.play.clock.complete_move(now);
+            self.complete_clock(self.play.game.ply_count() - 1, now);
         } else if !self.play.remote()
             && self.play.game.ply_count() == 1
             && self.timed_play()
@@ -404,7 +417,7 @@ impl Session {
             // The game's first move, made before any clock ran: it counts on the mover's clock
             // (its increment, a tournament's moves), without time spent.
             self.play.clock.start(mover, now);
-            self.play.clock.complete_move(now);
+            self.complete_clock(0, now);
         }
         // The end of a game replayed is said, the game neither over nor saved.
         if self.replaying() {
@@ -532,6 +545,7 @@ impl Session {
         self.play.aids.taken_back |= taken > 0;
         let played = self.play.game.ply_count();
         self.play.switches.retain(|&at| at <= played);
+        self.play.switch_credit = None;
         self.set_note(Note::TakenBack(taken), now);
         self.announce(Announcement::TakenBack(taken));
         effects.extend(self.continue_play(now));

@@ -6,7 +6,7 @@ use shakmaty::{Color, Move};
 
 use super::book::BookTurn;
 use super::{Aids, Failure, Phase};
-use crate::clock::{Cadence, ChessClock};
+use crate::clock::{Cadence, ChessClock, MoveCredit};
 use crate::game::Game;
 use crate::movedetect::Correction;
 
@@ -67,6 +67,8 @@ pub(super) struct Play {
     pub(super) turned: bool,
     /// The moves played when the sides changed, each time.
     pub(super) switches: Vec<usize>,
+    /// A switched reply can be withdrawn even after the engine has stopped its clock.
+    pub(super) switch_credit: Option<MoveCredit>,
     pub(super) aids: Aids,
     pub(super) cadence: Cadence,
     pub(super) clock: ChessClock,
@@ -98,6 +100,7 @@ impl Play {
             human,
             turned: false,
             switches: Vec::new(),
+            switch_credit: None,
             aids: Aids::default(),
             cadence,
             clock: ChessClock::for_cadence(cadence),

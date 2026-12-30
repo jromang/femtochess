@@ -69,7 +69,7 @@ impl Session {
     }
 
     fn accept_reply(&mut self, m: Move, now: Duration) -> Vec<Effect> {
-        self.play.clock.complete_move(now);
+        self.complete_clock(self.play.game.ply_count(), now);
         self.play.phase = Phase::EngineMoveToPlay(m);
         let chosen = self.describe(m, true);
         self.announce(Announcement::EngineMove(chosen));

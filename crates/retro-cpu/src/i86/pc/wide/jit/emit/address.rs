@@ -29,7 +29,7 @@ impl Builder {
         }
     }
 
-    fn plus(&mut self, r: Reg, value: u32) {
+    pub(super) fn plus(&mut self, r: Reg, value: u32) {
         if value != 0 {
             if (-2048..2048).contains(&(value as i32)) {
                 self.addi(r, r, value);
@@ -61,7 +61,7 @@ impl Builder {
         self.checked_pointer(size, write, Memory);
     }
 
-    fn checked_pointer(&mut self, size: Size, write: bool, location: Location) {
+    pub(super) fn checked_pointer(&mut self, size: Size, write: bool, location: Location) {
         if matches!(location, Packed) {
             self.addi(T, LIMIT, 1 - size.bytes() as i32);
             self.require(Test::Ltu, E, T);

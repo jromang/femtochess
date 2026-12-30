@@ -158,6 +158,41 @@ fn carry_chains_multiply_and_shift_in_a_changed_segment() {
 }
 
 #[test]
+fn rotate_counts_and_bit_indices_cross_lane_boundaries() {
+    compare(
+        &[
+            0x41, 0x40, // INC CX, INC AX
+            0xd2, 0xc0, 0xd3, 0xc8, // ROL AL,CL / ROR AX,CL
+            0xd1, 0xd0, 0xd0, 0xd8, // RCL AX,1 / RCR AL,1
+            0x0f, 0xab, 0xc8, // BTS AX,CX
+            0x0f, 0xbc, 0xd0, 0x0f, 0xbd, 0xd8, // BSF DX,AX / BSR BX,AX
+            0x0f, 0xb3, 0xd0, // BTR AX,DX
+            0xba, 0xff, 0xff, // DX = -1
+            0x0f, 0xbb, 0x16, 3, 4, // BTC word [403h],DX
+            0xa3, 5, 4, 0xeb, 0xdd,
+        ],
+        19,
+    );
+}
+
+#[test]
+fn far_and_indirect_calls_restore_segments_and_stack() {
+    compare(
+        &[
+            0xbc, 0, 8, 0xbb, 15, 0, // SP = 800h, BX = subroutine
+            0xff, 0xd3, // CALL BX
+            0x9a, 0x26, 1, 0xff, 0x0f, // CALL 0fff:126h (offset 22)
+            0xeb, 0xf7, // back to CALL BX
+            0x1e, 0x0e, 0x1f, 0x99, 0x1f, 0x40,
+            0xc3, // change DS, CWD, restore DS, INC AX, RET
+            0x06, 0xfd, 0xc4, 0x3e, 1, 4, // PUSH ES, STD, LES DI,[401h]
+            0xfc, 0x07, 0xa3, 5, 4, 0xcb, // CLD, POP ES, save AX, RETF
+        ],
+        36,
+    );
+}
+
+#[test]
 fn unaligned_memory_and_partial_registers_match() {
     compare(
         &[

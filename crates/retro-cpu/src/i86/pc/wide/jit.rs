@@ -14,7 +14,7 @@ mod tests;
 
 const PAGE: usize = 512;
 const MASK: u32 = PAGE as u32 - 1;
-const SLOTS: usize = 512;
+const SLOTS: usize = 1024;
 const WARM: u32 = 4096;
 const UNKNOWN: u8 = 0;
 const VALID: u8 = 1;
@@ -214,7 +214,6 @@ impl Page {
 }
 
 impl Cache {
-    // No translated instruction changes CS or the direction flag.
     // Neighbouring pages can share the frame until a guard fails, DOS
     // needs control or the instruction budget runs out.
     pub(super) fn execute(&mut self, pc: &mut Wide, until: u64, goal: Option<u32>) -> bool {
@@ -264,6 +263,15 @@ impl Cache {
                 break;
             }
             pc.ip = frame[frame::IP];
+            // Real-mode code reuses the consumed table index for the
+            // return selector. A far transfer always ends the region.
+            if pc.width() == Word && pc.seg[CS] != frame[frame::ENTRY] as u16 {
+                pc.seg[CS] = frame[frame::ENTRY] as u16;
+                if pc.seg[CS] == super::BIOS {
+                    break;
+                }
+                frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(pc.linear(CS, 0)));
+            }
             if frame[frame::LEFT] == 0 || goal == Some(pc.code()) {
                 break;
             }
@@ -284,6 +292,7 @@ impl Cache {
         pc.mark(SIGN, frame[frame::RESULT] >> 31 != 0);
         pc.mark(ZERO, frame[frame::RESULT] == 0);
         pc.mark(CARRY, frame[frame::CARRY] != 0);
+        pc.mark(DIRECTION, frame[frame::DIRECTION] == u32::MAX);
         pc.mark(OVERFLOW, frame[frame::OVERFLOW] >> 31 != 0);
         pc.mark(AUX, frame[frame::AUX] & u32::from(AUX) != 0);
         pc.mark(PARITY, PARITY_TABLE[frame[frame::PARITY] as u8 as usize]);
@@ -292,6 +301,8 @@ impl Cache {
             .cycles
             .saturating_add(u64::from(budget - frame[frame::LEFT]) * TICKS);
         // On a miss the caller executes the pending instruction directly.
-        pc.cycles() >= until || goal == Some(pc.code())
+        pc.cycles() >= until
+            || goal == Some(pc.code())
+            || (pc.width() == Word && pc.seg[CS] == super::BIOS)
     }
 }

@@ -264,17 +264,16 @@ impl Wide {
             Mode::Flat(_) => Long,
         }
     }
+    #[inline(always)]
+    fn real_address(&self, s: usize, n: u32) -> u32 {
+        (u32::from(self.seg[s]) * 16).wrapping_add(n)
+    }
     fn linear(&self, s: usize, n: u32) -> u32 {
-        if let Mode::Flat(ext) = &self.mode
-            && ext.is_x32()
-        {
-            return x32::linear(self.seg[s], n);
+        match &self.mode {
+            Mode::Real | Mode::Resident => self.real_address(s, n),
+            Mode::Flat(ext) if ext.is_x32() => x32::linear(self.seg[s], n),
+            Mode::Flat(_) => le::base(self.seg[s]).wrapping_add(n),
         }
-        let base = match self.mode {
-            Mode::Real | Mode::Resident => u32::from(self.seg[s]) * 16,
-            Mode::Flat(_) => le::base(self.seg[s]),
-        };
-        base.wrapping_add(n)
     }
     // Keep the full segment calculation out of each operand fetch.
     // Only high instruction offsets can cross the X-32 address split.
@@ -426,33 +425,40 @@ impl Wide {
             segment: self.p.segment.unwrap_or(segment),
         })
     }
-    fn effective(&mut self, m: u8, lea: bool) -> Result<u32, Halt> {
-        let addr = self.address(m)?;
-        let off = addr
-            .base
+    #[inline(always)]
+    fn offset(&self, addr: &Address) -> u32 {
+        addr.base
             .map_or(0, |i| self.r[i])
             .wrapping_add(addr.index.map_or(0, |i| self.r[i] << addr.scale))
             .wrapping_add(addr.displacement)
-            & self.p.address.mask();
+            & self.p.address.mask()
+    }
+    fn effective(&mut self, m: u8, lea: bool) -> Result<u32, Halt> {
+        let addr = self.address(m)?;
+        let off = self.offset(&addr);
         Ok(if lea {
             off
         } else {
             self.linear(addr.segment, off)
         })
     }
-    // Register operands can go straight to the instruction. Share the
-    // larger memory path in effective() across all instruction families.
     #[inline(always)]
     fn decode(&mut self) -> Result<ModRm, Halt> {
         let m = self.byte()?;
-        self.operands(m)
+        self.operands::<false>(m)
     }
+    // The warm loop has already excluded prefixes and flat code. Keep
+    // its constant address size visible to the symbolic decoder so RV32
+    // can drop the scaled index and selector paths.
     #[inline(always)]
-    fn operands(&mut self, m: u8) -> Result<ModRm, Halt> {
+    fn operands<const WARM: bool>(&mut self, m: u8) -> Result<ModRm, Halt> {
         Ok(ModRm {
             reg: usize::from(m >> 3 & 7),
             rm: if m >= 192 {
                 Reg(usize::from(m & 7))
+            } else if WARM {
+                let addr = self.address(m)?;
+                Mem(self.real_address(addr.segment, self.offset(&addr)))
             } else {
                 Mem(self.effective(m, false)?)
             },

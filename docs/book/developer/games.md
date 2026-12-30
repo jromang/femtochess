@@ -104,8 +104,10 @@ each side also gets another 30 minutes on completing its own 40th move.
 
 Exchanging sides exchanges the clocks with them. A saved game records the two controls
 in `WhiteTimeControl` and `BlackTimeControl` in seconds. Equal times keep the usual
-`TimeControl`. Time odds do not apply to depth, nodes or time per move. Vintage machines
-use their own level settings and Lichess supplies the clocks for online play.
+`TimeControl`. Time odds do not apply to depth, nodes or time per move. A vintage machine
+with levels uses its selected level even when placing the pieces starts the first game
+after power-up. A program without levels keeps the chosen clock. Lichess supplies the
+clocks for online play.
 
 Maia and vintage machines play their own openings. The strong opponent and
 the provisional engine can play from a Polyglot book in

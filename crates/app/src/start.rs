@@ -325,7 +325,7 @@ fn open_tables(sd: &Path, list_folder: Option<ListFolder>) -> Option<Tablebases>
 /// Gaia watches only with its network.
 fn session_of(prefs: &Preferences, engines: &Engines) -> Session {
     Session::new(Settings {
-        cadence: prefs.cadence,
+        cadence: prefs.game_cadence(),
         mode: if engines.has_strong() {
             prefs.mode
         } else {

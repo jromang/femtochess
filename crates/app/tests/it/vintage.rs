@@ -25,6 +25,22 @@ use femtochess_ui_model::{Command, View, VintageItem, VintageTab};
 use crate::support::{Card, Device, HANG, Setup, SharedStore, locked};
 
 #[test]
+fn a_game_started_by_the_board_uses_the_vintage_level_after_boot() {
+    let card = Card::new("vintage-level-after-boot");
+    let prefs = Preferences {
+        opponent: Opponent::Vintage,
+        vintage: "microchess".into(),
+        vintage_level: 1,
+        cadence: Cadence::tournament(2, 20, 1, 2).with_black_minutes(1),
+        ..Preferences::default()
+    };
+    card.prefer(&prefs);
+    let device = Setup::on(&card).play();
+    assert_eq!(device.session().settings().cadence, prefs.game_cadence());
+    assert_eq!(device.ui().preferences().cadence, prefs.cadence);
+}
+
+#[test]
 #[ignore = "needs the Primo ROM"]
 fn manual_panel_shares_a_key_and_restores_the_guided_position() {
     use femtochess_ui_model::PanelAction;

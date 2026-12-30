@@ -21,6 +21,9 @@ const TEXT_BYTES: usize = PAGE + super::MAX_INSTRUCTION - 1;
 const MASK: u32 = PAGE as u32 - 1;
 const SLOTS: usize = 2048;
 const WARM: u32 = 4096;
+// A single uninterrupted run longer than the page must revisit code.
+// Leave part of the 1,024-step time slice to execute the translation.
+const LOOP_STEPS: u32 = 768;
 const MAX_BUILDS: u8 = 6;
 
 // Each physical bucket has one validation byte. A match for one way
@@ -206,7 +209,7 @@ struct Slot {
     stop: StopCheck,
     seen: Starts,
     tried: Starts,
-    visits: u32,
+    heat: u32,
     builds: u8,
     image: Option<Page>,
 }
@@ -295,7 +298,7 @@ impl Cache {
             slot.stop = StopCheck::Dispatch;
             slot.seen = Starts::default();
             slot.tried = Starts::default();
-            slot.visits = 0;
+            slot.heat = 0;
         }
         let index = base as usize / PAGE + 1;
         // A loop inside a page can only hit the driver's stopping address
@@ -340,8 +343,8 @@ impl Cache {
             return Lookup::Interpret;
         }
         slot.seen.add(offset);
-        slot.visits = slot.visits.saturating_add(1);
-        if slot.visits < slot.threshold() {
+        slot.heat = slot.heat.saturating_add(1);
+        if slot.heat < slot.threshold() {
             return Lookup::Warming(slot);
         }
         if slot.builds < MAX_BUILDS {
@@ -369,7 +372,7 @@ impl Slot {
         let segment = pc.seg[CS];
         let page = pc.ip & !MASK;
         let stop_ip = goal.map(|at| at.wrapping_sub(cs));
-        let threshold = self.threshold();
+        let last = (self.threshold() - 1).min(self.heat + LOOP_STEPS - 1);
         loop {
             pc.step(cs)?;
             pc.pc.cycles = pc.cycles().saturating_add(TICKS);
@@ -378,13 +381,17 @@ impl Slot {
                 || pc.seg[CS] != segment
                 || pc.ip & !MASK != page
                 || stop_ip == Some(pc.ip)
-                || self.visits + 1 == threshold
                 || self.tried.has(offset)
             {
                 return Ok(true);
             }
+            if self.heat == last {
+                // Dispatch must still check the next entry and the build limit.
+                self.heat = self.threshold() - 1;
+                return Ok(true);
+            }
             self.seen.add(offset);
-            self.visits += 1;
+            self.heat += 1;
         }
     }
 
@@ -408,7 +415,7 @@ impl Slot {
         if let Some(old) = &self.image {
             *links.row(old.ip) = [0; 4];
         }
-        self.visits = 0;
+        self.heat = 0;
         self.builds += 1;
         self.tried = self.seen;
         if let Some(mark) = pc.pc.mem.marks.tags.get_mut(index) {

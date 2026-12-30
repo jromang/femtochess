@@ -26,10 +26,12 @@ fn compare(body: &[u8], rounds: usize) {
     assert!(host::entries().first > before);
 }
 
+const COUNT_AND_STORE: &[u8] = &[0x40, 0xa3, 0, 3, 0xeb, 0xfa]; // INC AX, store, repeat
+
 #[test]
 fn cold_steps_stop_on_the_requested_instruction_or_clock_boundary() {
     host::install();
-    let exe = mz(&[0x40, 0xa3, 0, 3, 0xeb, 0xfa]); // INC AX, store, repeat
+    let exe = mz(COUNT_AND_STORE);
     let mut pc = Wide::load(files(exe)).expect("a short loop");
     assert_eq!(pc.run(100, Some(4), &|| false), Ok(true));
     assert_eq!(pc.cycles(), 16);
@@ -39,6 +41,32 @@ fn cold_steps_stop_on_the_requested_instruction_or_clock_boundary() {
     assert_eq!(pc.run(100, Some(4), &|| false), Ok(true));
     assert_eq!(pc.cycles(), 40);
     assert_eq!(&pc.ram()[0x10300..0x10302], &2u16.to_le_bytes());
+}
+
+#[test]
+fn a_tight_loop_enters_native_code_during_its_first_time_slice() {
+    host::install();
+    let exe = mz(COUNT_AND_STORE);
+    let mut pc = Wide::load(files(exe)).expect("a short loop");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 1023, None, &|| false), Ok(false));
+    assert_eq!(pc.cycles(), 8 * 1023);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &341u16.to_le_bytes());
+    assert!(host::entries().first > before);
+}
+
+#[test]
+fn short_visits_to_the_same_loop_still_need_the_normal_warm_up() {
+    host::install();
+    let mut pc = Wide::load(files(mz(COUNT_AND_STORE))).expect("a short loop");
+    let before = host::entries().first;
+    for _ in 0..8 {
+        assert_eq!(pc.run(8 * 510, None, &|| false), Ok(false));
+    }
+    assert_eq!(host::entries().first, before);
+    assert_eq!(pc.run(8 * 510, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10302], &1530u16.to_le_bytes());
+    assert!(host::entries().first > before);
 }
 
 #[test]
@@ -61,7 +89,11 @@ fn a_new_path_obeys_the_stop_and_rejoins_the_translated_loop() {
 
     // The second loop finishes below the rebuild threshold. Only the
     // jump back to the original loop can enter native code again.
-    let remaining = 1 + 3 * 1022 + 1;
+    for _ in 0..7 {
+        assert_eq!(pc.run(8 * 3 * 128, None, &|| false), Ok(false));
+    }
+    assert_eq!(host::entries().first, first);
+    let remaining = 1 + 3 * (1022 - 7 * 128) + 1;
     assert_eq!(pc.run(8 * (remaining + 100), None, &|| false), Ok(false));
     assert_eq!(&pc.ram()[0x10300..0x10302], &1024u16.to_le_bytes());
     assert!(host::entries().first > first);

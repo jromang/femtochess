@@ -289,7 +289,10 @@ impl Hot {
     /// Completes the table of `entry`, which goes to the address `image`. The hot code is at
     /// `own`, or else at the end of the image, where it is put.
     pub fn install(&self, entry: &mut Binary, image: u32, own: Option<u32>) -> Result<(), Error> {
-        let base = image.wrapping_add(entry.base);
+        if matches!(entry.header, Header::Pairs(_)) {
+            return Err(Error::PairedTable);
+        }
+        let base = image.wrapping_add(entry.header.base());
         let address = if let Some(address) = own {
             address
         } else {

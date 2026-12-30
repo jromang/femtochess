@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use super::{AX, BX, Bus, CARRY, CS, CX, DS, DX, ES, Halt, SP, SS, V20, ZERO};
-use crate::arm::Pages;
+use crate::arm::{Pages, Spare};
 
 pub mod wide;
 
@@ -45,7 +45,7 @@ struct Memory {
     pages: Pages,
     // Keep one contiguous PSRAM allocation across all plies. A fresh
     // allocation after the first snapshot can fail due to fragmentation.
-    spare: Arc<Mutex<Vec<u8>>>,
+    spare: Arc<Mutex<Spare>>,
     retrace: u8,
     keyboard: u8,
     key_pending: bool,
@@ -365,28 +365,22 @@ impl Pc {
         if self.mem.ram.is_empty() {
             return;
         }
-        self.mem.pages.snapshot(&self.mem.ram);
-        let mut ram = std::mem::take(&mut self.mem.ram);
-        ram.clear();
+        let parked = self.mem.pages.park(&mut self.mem.ram);
         let mut spare = self
             .mem
             .spare
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if ram.capacity() > spare.capacity() {
-            *spare = ram;
+        if parked.capacity() >= spare.capacity() {
+            *spare = parked;
         }
     }
     fn restore(&mut self) -> Result<(), Halt> {
         if self.mem.ram.is_empty() {
             let mut spare = self.mem.spare.lock().map_err(|_| Halt::Refused)?;
-            self.mem.ram = std::mem::take(&mut *spare);
+            let parked = std::mem::take(&mut *spare);
             drop(spare);
-            self.mem
-                .ram
-                .try_reserve_exact(self.mem.pages.byte_len())
-                .map_err(|_| Halt::Refused)?;
-            self.mem.pages.restore(&mut self.mem.ram);
+            self.mem.ram = self.mem.pages.resume(parked).map_err(|_| Halt::Refused)?;
         }
         Ok(())
     }

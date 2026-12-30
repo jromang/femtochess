@@ -543,7 +543,7 @@ impl Builder {
         self.binary(k, size, dst)
     }
 
-    fn flags_to_ah(&mut self) {
+    fn low_flags(&mut self) {
         self.odd_parity();
         self.xori(A, T, 1);
         self.slli(A, A, 2);
@@ -557,7 +557,69 @@ impl Builder {
         self.srli(T, SIGN_PARITY, 31);
         self.slli(T, T, 7);
         self.or(A, A, T);
+    }
+
+    fn flags_to_ah(&mut self) {
+        self.low_flags();
         self.write(Register(4), Byte, A);
+    }
+
+    // The video BIOS ignores cursor and character output. INT and the
+    // BIOS return still take two steps and leave a frame below SP.
+    fn video_interrupt(&mut self, pc: &Wide) {
+        use super::super::super::{
+            BIOS, CS, DIRECTION, OVERFLOW, SET_CURSOR, VIDEO, WRITE_CHARACTER, addr,
+        };
+        let vector = u32::from(VIDEO);
+        self.li(T, 1);
+        self.require(Test::Ne, LEFT, T);
+        self.li(
+            T,
+            addr(BIOS, u16::from(VIDEO)).wrapping_sub(pc.linear(CS, 0)),
+        );
+        self.require(Test::Ne, super::GOAL, T);
+        self.read(A, Register(4), Byte);
+        self.xori(T, A, u32::from(SET_CURSOR));
+        self.xori(U, A, u32::from(WRITE_CHARACTER));
+        self.seqz(T, T);
+        self.seqz(U, U);
+        self.or(T, T, U);
+        self.require(Test::Ne, T, Z);
+        // The guest may hook the vector, even between two calls.
+        // A compiled page guarantees at least PAGE bytes of RAM.
+        self.lw(T, super::RAM, vector * 4);
+        self.li(U, (u32::from(BIOS) << 16) | vector);
+        self.require(Test::Eq, T, U);
+
+        // Wrapped, unaligned and vector-aliasing pushes need the
+        // interpreter's exact sequence of stores and vector reads.
+        const BYTES: u32 = 6;
+        self.zext_h(E, GPR[SP]);
+        self.li(T, BYTES);
+        self.require(Test::Geu, E, T);
+        self.addi(E, E, -(BYTES as i32));
+        self.linear(pc, super::SS);
+        self.li(T, vector * 4 + 4);
+        self.require(Test::Geu, E, T);
+        self.andi(T, E, 1);
+        self.require(Test::Eq, T, Z);
+        self.checked_bytes(BYTES, true, Location::Packed);
+
+        self.low_flags();
+        self.lw(T, FRAME, frame::offset(frame::IP));
+        self.or(A, A, T);
+        self.lw(T, FRAME, frame::offset(frame::DIRECTION));
+        self.andi(T, T, u32::from(DIRECTION));
+        self.or(A, A, T);
+        self.srli(T, OF, 31);
+        self.slli(T, T, OVERFLOW.trailing_zeros());
+        self.or(A, A, T);
+        self.sh(A, E, 4);
+        self.li(A, u32::from(pc.seg[CS]));
+        self.sh(A, E, 2);
+        self.li(A, pc.ip);
+        self.sh(A, E, 0);
+        self.addi(LEFT, LEFT, -1);
     }
 
     fn flags_from_ah(&mut self) {
@@ -713,6 +775,7 @@ impl Builder {
                 self.write(Register(BP), d, A);
             }
             0xcd if pc.width() == Long => self.flat_interrupt(pc.byte()?)?,
+            0xcd if pc.byte()? == super::super::super::VIDEO => self.video_interrupt(pc),
             0xd7 => self.table_byte(pc),
             0xe2 | 0xe3 | 0xe8 | 0xe9 | 0xeb => return self.jump(pc, op),
             0xf8 | 0xf9 => self.li(CF, u32::from(op & 1)),

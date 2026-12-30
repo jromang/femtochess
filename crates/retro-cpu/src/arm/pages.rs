@@ -6,6 +6,22 @@ use std::sync::{Arc, Mutex, Weak};
 // A weak reference lets either reuse the last saved pages, while each
 // snapshot owns the exact data it needs, including the hash table.
 type PageList = Vec<Arc<[u8]>>;
+
+/// Keep the contiguous allocation without keeping a discarded ply alive.
+#[derive(Default)]
+pub(crate) struct Spare {
+    ram: Vec<u8>,
+    source: Weak<PageList>,
+}
+
+debug_of! { [impl std::fmt::Debug for Spare] "Spare" }
+
+impl Spare {
+    pub(crate) fn capacity(&self) -> usize {
+        self.ram.capacity()
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Pages {
     pub(super) saved: Arc<PageList>,
@@ -17,6 +33,29 @@ impl Pages {
     pub fn save(&mut self, ram: &mut Vec<u8>) {
         self.snapshot(ram);
         *ram = Vec::new();
+    }
+
+    pub(crate) fn park(&mut self, ram: &mut Vec<u8>) -> Spare {
+        self.snapshot(ram);
+        Spare {
+            ram: std::mem::take(ram),
+            source: Arc::downgrade(&self.saved),
+        }
+    }
+
+    pub(crate) fn resume(
+        &self,
+        spare: Spare,
+    ) -> Result<Vec<u8>, std::collections::TryReserveError> {
+        let mut ram = spare.ram;
+        // The weak reference prevents address reuse. Only the exact
+        // immutable snapshot can resume without reconstructing the bytes.
+        if spare.source.as_ptr() != Arc::as_ptr(&self.saved) {
+            ram.clear();
+            ram.try_reserve_exact(self.byte_len())?;
+            self.restore(&mut ram);
+        }
+        Ok(ram)
     }
 
     pub(crate) fn snapshot(&mut self, ram: &[u8]) {

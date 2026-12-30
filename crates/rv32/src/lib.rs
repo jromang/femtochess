@@ -66,6 +66,8 @@ pub enum Error {
     Destination(usize),
     #[error("entry {0} of the table is nowhere")]
     Entry(usize),
+    #[error("paired offsets require an even number of entries and a single translation")]
+    PairedTable,
     #[error("nothing to translate again")]
     NothingSelected,
     #[error("too long: {0}")]

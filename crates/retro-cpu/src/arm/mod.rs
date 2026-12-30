@@ -15,6 +15,7 @@ pub use module::{LoadedModule, Message};
 #[cfg(feature = "arm-jit")]
 use native::{Cache, Native};
 pub use pages::Pages;
+pub(crate) use pages::Spare;
 use registers::Registers;
 use std::sync::Arc;
 

@@ -14,6 +14,7 @@ mod emit;
 mod tests;
 
 const PAGE: usize = 512;
+const ENTRY_BYTES: u32 = size_of::<u16>() as u32;
 // The final opcode can extend into the next page. Invalidation covers
 // two physical buckets, including when CS is not page-aligned.
 const TEXT_BYTES: usize = PAGE + super::MAX_INSTRUCTION - 1;
@@ -78,6 +79,16 @@ pub(super) struct Clock {
 }
 
 impl Clock {
+    fn input(&self, pc: &Wide) -> u32 {
+        // Real-mode INT pushes the full flags word. The high bits other
+        // than DF and OF stay constant throughout a translated region.
+        if pc.width() == Word {
+            u32::from(pc.flags & !(0xff | DIRECTION | OVERFLOW))
+        } else {
+            self.packed | (u32::from(pc.input_pending()) << frame::KEY_PENDING)
+        }
+    }
+
     fn limit(&mut self, now: u64, until: u64) -> u64 {
         if now >= self.expires {
             let t = DosTime::at(now);
@@ -523,12 +534,12 @@ impl Cache {
         let budget = (until - pc.cycles()).div_ceil(TICKS) as u32;
         frame[frame::LEFT] = budget;
         load_segments(pc, &mut frame);
-        let input = clock.packed | (u32::from(pc.input_pending()) << frame::KEY_PENDING);
+        let input = clock.input(pc);
         loop {
             let offset = (pc.ip & MASK) as usize;
-            // Entry uses the table index, leaving the IP slot free for DOS time.
+            // The IP output slot also carries the mode-specific input.
             frame[frame::IP] = input;
-            frame[frame::ENTRY] = offset as u32 * 4;
+            frame[frame::ENTRY] = offset as u32 * ENTRY_BYTES;
             let left = frame[frame::LEFT];
             ready.enter(pc, &mut frame);
             if frame[frame::LEFT] == left {

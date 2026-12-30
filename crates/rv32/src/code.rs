@@ -243,7 +243,7 @@ impl Code {
 
     /// The size of the image in words, as long as nothing is compressed.
     pub fn image_words(&self, header: Header) -> usize {
-        header.words() + self.table.len() + self.body.len()
+        header.words() + header.table_words(self.table.len()) + self.body.len()
     }
 
     /// The code with its header and its table, as it is.
@@ -253,7 +253,7 @@ impl Code {
         let mut binary = Binary::new(&header, self.table.len(), self.body.len())?;
         for (index, entry) in self.table.iter().enumerate() {
             let at = entry.place().ok_or(Error::Entry(index))?;
-            binary.push_entry(bytes(at)?);
+            binary.push_entry(index, bytes(at)?)?;
         }
         binary
             .words
@@ -275,7 +275,7 @@ impl Code {
         let mut binary = Binary::new(&header, self.table.len(), packed.words())?;
         for (index, entry) in self.table.iter().enumerate() {
             let at = entry.place().ok_or(Error::Entry(index))?;
-            binary.push_entry(packed.offset(at));
+            binary.push_entry(index, packed.offset(at))?;
         }
         packed.write(&mut binary.words)?;
         Ok(binary)
@@ -288,6 +288,9 @@ impl Code {
         len: usize,
         table: &[u32],
     ) -> Result<Binary, Error> {
+        if matches!(header, Header::Pairs(_)) {
+            return Err(Error::PairedTable);
+        }
         let mut body = Vec::new();
         body.try_reserve_exact(len)?;
         body.extend_from_slice(self.body.get(..len).ok_or(Error::Destination(len))?);
@@ -360,14 +363,25 @@ pub enum Header {
     Jump,
     /// The image's address in a register, then the jump. The entries count from that address.
     Address(Reg),
+    /// Like Address, with two unsigned 16-bit byte offsets per table word.
+    /// Only for a single translation whose entries all fit in 64 KiB.
+    Pairs(Reg),
 }
 
 impl Header {
+    const fn table_words(self, entries: usize) -> usize {
+        if matches!(self, Self::Pairs(_)) {
+            entries.div_ceil(2)
+        } else {
+            entries
+        }
+    }
+
     fn write(self, entries: usize, words: &mut Vec<u32>) -> Result<(), Error> {
         match self {
             Self::None => return Ok(()),
             Self::Jump => {}
-            Self::Address(rd) => {
+            Self::Address(rd) | Self::Pairs(rd) => {
                 let value = Upper::ZERO;
                 words.push(Inst::Auipc { rd, value }.encode().bits());
             }
@@ -381,15 +395,15 @@ impl Header {
         match self {
             Self::None => 0,
             Self::Jump => 1,
-            Self::Address(_) => 2,
+            Self::Address(_) | Self::Pairs(_) => 2,
         }
     }
 
     /// What the entries count from, in bytes from the image's start.
-    const fn base(self) -> u32 {
+    pub(crate) const fn base(self) -> u32 {
         match self {
             Self::Jump => 4,
-            Self::None | Self::Address(_) => 0,
+            Self::None | Self::Address(_) | Self::Pairs(_) => 0,
         }
     }
 }
@@ -400,13 +414,16 @@ impl Header {
 pub struct Binary {
     pub(crate) words: Vec<u32>,
     pub(crate) table: Range<usize>,
-    /// What the entries count from, in bytes from the start.
-    pub(crate) base: u32,
+    pub(crate) header: Header,
 }
 
 impl Binary {
     /// The header, with room for `entries` and for `body` words.
     fn new(header: &Header, entries: usize, body: usize) -> Result<Self, Error> {
+        if matches!(header, Header::Pairs(_)) && !entries.is_multiple_of(2) {
+            return Err(Error::PairedTable);
+        }
+        let entries = header.table_words(entries);
         let start = header.words();
         let mut words = Vec::new();
         words.try_reserve_exact(start + entries + body)?;
@@ -414,33 +431,52 @@ impl Binary {
         Ok(Self {
             words,
             table: start..start + entries,
-            base: header.base(),
+            header: *header,
         })
     }
 
     /// The next entry of the table, `offset` bytes after the first instruction.
-    fn push_entry(&mut self, offset: u32) {
+    fn push_entry(&mut self, index: usize, offset: u32) -> Result<(), Error> {
         let first = self.table.end * 4;
         let first = u32::try_from(first).unwrap_or(u32::MAX);
-        self.words
-            .push(first.wrapping_add(offset).wrapping_sub(self.base));
+        if matches!(self.header, Header::Pairs(_)) {
+            let value = first.saturating_add(offset);
+            let half = u16::try_from(value).map_err(|_| Error::TooLong(value as usize))?;
+            if index.is_multiple_of(2) {
+                self.words.push(u32::from(half));
+            } else {
+                *self.words.last_mut().ok_or(Error::Entry(index))? |= u32::from(half) << 16;
+            }
+        } else {
+            self.words
+                .push(first.wrapping_add(offset).wrapping_sub(self.header.base()));
+        }
+        Ok(())
     }
 
     pub fn words(&self) -> &[u32] {
         &self.words
     }
 
-    /// The entries, as the code finds them.
+    /// The table words as the code finds them, including both offsets of each pair.
     pub fn table(&self) -> &[u32] {
         &self.words[self.table.clone()]
     }
 
     /// The address of each entry of the table once the image is at `image`.
     pub fn addresses(&self, image: u32) -> impl Iterator<Item = u32> {
-        let base = image.wrapping_add(self.base);
-        self.table()
-            .iter()
-            .map(move |entry| base.wrapping_add(*entry))
+        let base = image.wrapping_add(self.header.base());
+        let table = self.table();
+        let paired = matches!(self.header, Header::Pairs(_));
+        let count = if paired { table.len() * 2 } else { table.len() };
+        (0..count).map(move |i| {
+            let offset = if paired {
+                (table[i / 2] >> ((i % 2) * 16)) & 0xffff
+            } else {
+                table[i]
+            };
+            base.wrapping_add(offset)
+        })
     }
 }
 
@@ -536,6 +572,46 @@ mod tests {
         // auipc, jal, the table, ret: the table counts from the start.
         assert_eq!(binary.words(), [0x297, 0x00c0_006f, 16, 16, 0x8067]);
         assert!(binary.addresses(0x4000_0000).eq([0x4000_0010; 2]));
+    }
+
+    #[test]
+    fn paired_entries_follow_the_final_instruction_sizes() {
+        let mut code = Code::with_capacity(2, 2).expect("space for two entries");
+        code.set_entry(0, Some(1));
+        code.set_entry(1, Some(0));
+        code.ret();
+        code.ret();
+        let header = Header::Pairs(T0);
+        assert_eq!(code.image_words(header), 5);
+        let plain = code
+            .duplicate()
+            .and_then(|c| c.finish(header))
+            .expect("two short offsets");
+        assert_eq!(
+            plain.words(),
+            [0x297, 0x0080_006f, 0x000c_0010, 0x8067, 0x8067]
+        );
+        assert!(plain.addresses(0x1000).eq([0x1010, 0x100c]));
+        let compact = code
+            .finish_compact(header, |_, _| {})
+            .expect("two compressed returns");
+        assert_eq!(compact.table(), [0x000c_000e]);
+        assert!(compact.addresses(0x1000).eq([0x100e, 0x100c]));
+    }
+
+    #[test]
+    fn paired_entries_cannot_lose_or_truncate_a_destination() {
+        let header = Header::Pairs(T0);
+        let mut odd = Code::with_capacity(1, 1).expect("one entry");
+        odd.set_entry(0, Some(0));
+        odd.ret();
+        assert_eq!(odd.finish(header).err(), Some(Error::PairedTable));
+
+        let mut code = Code::with_capacity(2, 16382).expect("an image just over 64 KiB");
+        code.set_entry(0, Some(0));
+        code.set_entry(1, Some(16381));
+        code.extend(std::iter::repeat_n(Word::RETURN, 16382));
+        assert_eq!(code.finish(header).err(), Some(Error::TooLong(65536)));
     }
 
     #[test]

@@ -71,21 +71,25 @@ impl Builder {
     }
 
     pub(super) fn checked_pointer(&mut self, size: Size, write: bool, location: Location) {
+        self.checked_bytes(size.bytes(), write, location);
+    }
+
+    pub(super) fn checked_bytes(&mut self, bytes: u32, write: bool, location: Location) {
         if matches!(location, Packed) {
-            self.addi(T, LIMIT, 1 - size.bytes() as i32);
+            self.addi(T, LIMIT, 1 - bytes as i32);
             self.require(Test::Ltu, E, T);
         } else {
             self.require(Test::Ltu, E, LIMIT);
         }
-        if size != Byte && matches!(location, Memory) {
-            self.andi(T, E, size.bytes() - 1);
+        if bytes != 1 && matches!(location, Memory) {
+            self.andi(T, E, bytes - 1);
             self.require(Test::Eq, T, Z);
         }
         if write {
             // Include stores beginning before the first byte of this page.
             self.sub(T, E, TEXT);
-            self.addi(T, T, size.bytes() - 1);
-            self.sltiu(T, T, super::super::TEXT_BYTES as u32 + size.bytes() - 1);
+            self.addi(T, T, bytes - 1);
+            self.sltiu(T, T, super::super::TEXT_BYTES as u32 + bytes - 1);
             self.require(Test::Eq, T, Z);
             // A packed field may cross one extra physical bucket.
             self.srli(T, E, PAGE.trailing_zeros());

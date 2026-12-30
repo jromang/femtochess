@@ -23,6 +23,9 @@ const GS: usize = 5;
 #[cfg(feature = "i386-jit")]
 const DATA_SEGMENTS: [usize; 5] = [ES, SS, DS, FS, GS];
 const STEP_TICKS: u64 = 8;
+const VIDEO: u8 = 0x10;
+const SET_CURSOR: u8 = 0x02;
+const WRITE_CHARACTER: u8 = 0x09;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Size {
@@ -279,6 +282,9 @@ impl Wide {
         };
         base.wrapping_add(n)
     }
+    // Keep the full segment calculation out of each operand fetch.
+    // Only high instruction offsets can cross the X-32 address split.
+    #[inline(never)]
     fn code(&self) -> u32 {
         self.linear(CS, self.ip)
     }
@@ -451,6 +457,7 @@ impl Wide {
     fn branch(&mut self, disp: u32) {
         self.ip = self.ip.wrapping_add(disp) & self.width().mask();
     }
+    #[inline(always)]
     fn prefixes(&mut self, code_base: u32) -> Result<u8, Halt> {
         self.start = self.ip;
         let width = self.width();
@@ -499,6 +506,14 @@ impl Wide {
         Ok(())
     }
     fn service(&mut self) -> Result<(), Halt> {
+        // Cursor positioning and character output have no side effects
+        // in the headless video BIOS. The interrupt's stack stores have
+        // already invalidated any translated bytes they touched.
+        if self.ip == u32::from(VIDEO)
+            && matches!((self.r[AX] >> 8) as u8, SET_CURSOR | WRITE_CHARACTER)
+        {
+            return self.return_from_bios();
+        }
         #[cfg(feature = "i386-jit")]
         self.checked.clear();
         let pc = &mut self.pc;
@@ -586,6 +601,10 @@ impl Wide {
             self.set(i, Word, u32::from(self.pc.cpu.regs[i]));
         }
         self.seg[..4].copy_from_slice(&self.pc.cpu.sregs);
+        self.return_from_bios()
+    }
+
+    fn return_from_bios(&mut self) -> Result<(), Halt> {
         self.ip = self.pop(Word)?;
         self.seg[CS] = self.pop(Word)? as u16;
         self.flags = self.pop(Word)? as u16;

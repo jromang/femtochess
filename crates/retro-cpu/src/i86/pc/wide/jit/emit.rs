@@ -54,6 +54,11 @@ struct Edge {
     conditional: bool,
 }
 
+struct Guard {
+    at: usize,
+    ip: u32,
+}
+
 struct Builder {
     code: Code,
     stop: StopCheck,
@@ -63,7 +68,7 @@ struct Builder {
     exit: usize,
     indirect: usize,
     chain: usize,
-    nearby_exit: usize,
+    guards: Vec<Guard>,
 }
 
 impl Emitter for Builder {
@@ -114,11 +119,10 @@ impl Builder {
         }
         let dispatch = self.code.len();
         self.add(T, BASE, T);
-        self.lw(T, T, 8);
+        self.lhu(T, T, 8);
         self.add(T, BASE, T);
         self.jump_register(T);
         self.exit = self.code.len();
-        self.nearby_exit = self.exit;
         for entry in 0..PAGE {
             self.code.set_entry(entry, Some(self.exit));
         }
@@ -140,7 +144,7 @@ impl Builder {
         self.sub(T, NEXT, IP_BASE);
         self.sltiu(U, T, PAGE as u32);
         let outside = self.code.hole();
-        self.slli(T, T, 2);
+        self.slli(T, T, super::ENTRY_BYTES.trailing_zeros());
         self.lw(BASE, Reg::SP, SAVED_BASE);
         self.jump_to(dispatch);
         self.chain = self.code.len();
@@ -151,7 +155,7 @@ impl Builder {
     // Only near transfers keep CS. A different stop can require the
     // destination to be recompiled with per-instruction checks.
     fn chain_page(&mut self, dispatch: usize) {
-        self.require(Test::Ne, LEFT, Z);
+        self.branch_to(Test::Eq, LEFT, Z, self.exit);
         self.srli(T, NEXT, PAGE.trailing_zeros());
         self.andi(T, T, Links::COUNT as u32 - 1);
         self.slli(T, T, Links::STRIDE.trailing_zeros());
@@ -159,25 +163,25 @@ impl Builder {
         self.add(A, A, T);
         self.lw(U, A, 0);
         self.andi(T, NEXT, -(PAGE as i32));
-        self.require(Test::Eq, U, T);
+        self.branch_to(Test::Ne, U, T, self.exit);
         self.andi(T, GOAL, -(PAGE as i32));
-        self.require(Test::Ne, U, T);
+        self.branch_to(Test::Eq, U, T, self.exit);
         self.lw(D, A, 4);
         self.sub(B, TEXT, IP_BASE);
         self.add(B, B, U);
-        self.require(Test::Eq, D, B);
+        self.branch_to(Test::Ne, D, B, self.exit);
 
         // A matching nonzero RAM extent also proves the destination
         // bucket lies in this call's validation window. Stores clear
         // the mark before modified text can be executed.
         self.lw(E, A, 8);
         self.andi(T, E, -4);
-        self.require(Test::Eq, T, LIMIT);
+        self.branch_to(Test::Ne, T, LIMIT, self.exit);
         self.srli(T, D, PAGE.trailing_zeros());
         self.add(T, CHECKED, T);
         self.lbu(T, T, 1);
         self.andi(E, E, 3);
-        self.require(Test::Eq, T, E);
+        self.branch_to(Test::Ne, T, E, self.exit);
 
         // Only a published image supplies BASE. The guest selects a
         // bounded slot in its immutable table, including on a miss.
@@ -186,7 +190,7 @@ impl Builder {
         self.mov(TEXT, D);
         self.sw(BASE, Reg::SP, SAVED_BASE);
         self.andi(T, NEXT, super::MASK);
-        self.slli(T, T, 2);
+        self.slli(T, T, super::ENTRY_BYTES.trailing_zeros());
         self.jump_to(dispatch);
     }
 
@@ -206,7 +210,40 @@ impl Builder {
 
     // All the guards of an instruction precede its first architectural write.
     fn require(&mut self, test: Test, a: Reg, b: Reg) {
-        self.branch_to(test.inverse(), a, b, self.nearby_exit);
+        let at = self.code.len();
+        self.guards.push(Guard { at, ip: self.start });
+        self.branch_to(test.inverse(), a, b, at);
+    }
+
+    // Keep resume addresses off the successful path. Guards for the
+    // same instruction all return to the same guest IP. Where a driver
+    // stop already requires NEXT, every guard can share one jump.
+    fn exits(&mut self, fall: bool) -> Result<(), Error> {
+        if self.guards.is_empty() {
+            return Ok(());
+        }
+        self.code.reserve(1 + 2 * self.guards.len())?;
+        let skip = fall.then(|| self.code.hole());
+        let mut previous = None;
+        let mut to = self.code.len();
+        if self.stop == StopCheck::Instruction {
+            self.jump_to(self.exit);
+        }
+        for i in 0..self.guards.len() {
+            let Guard { at, ip } = self.guards[i];
+            if self.stop == StopCheck::Dispatch && previous != Some(ip) {
+                to = self.code.len();
+                self.addi(NEXT, IP_BASE, ip - self.page);
+                self.jump_to(self.exit);
+                previous = Some(ip);
+            }
+            self.code.set_destination(at, to);
+        }
+        self.guards.clear();
+        if let Some(skip) = skip {
+            self.code.jump_here(skip);
+        }
+        Ok(())
     }
 
     fn edge(&mut self, target: u32) {
@@ -254,8 +291,8 @@ impl Builder {
         self.start = self.page + offset as u32;
         pc.ip = self.start;
         let op = pc.prefixes(pc.linear(super::CS, 0))?;
-        self.addi(NEXT, IP_BASE, offset as u32);
         if self.stop == StopCheck::Instruction {
+            self.addi(NEXT, IP_BASE, offset as u32);
             self.require(Test::Ne, NEXT, GOAL);
         }
         self.require(Test::Ne, LEFT, Z);
@@ -290,7 +327,7 @@ pub(super) fn compile(
         exit: 0,
         indirect: 0,
         chain: 0,
-        nearby_exit: 0,
+        guards: Vec::new(),
     };
     b.header(pc, base, bank as u32);
     let mut entries = Starts::default();
@@ -300,23 +337,23 @@ pub(super) fn compile(
         if !seen.has(offset) {
             continue;
         }
+        // A forward branch reaches 1023 words. Reserve space for the
+        // next instruction, a jump over the exits and a pair per guard.
+        const MAX_WORDS: usize = 128;
+        if let Some(first) = b.guards.first()
+            && b.code.len() - first.at + 2 * b.guards.len() + MAX_WORDS + 3 >= 1024
+        {
+            b.exits(fall.is_some())?;
+        }
         if let Some(target) = fall.take()
             && target != ip + offset as u32
         {
             b.edge(target);
         }
-        // A conditional branch reaches 1024 words backwards. Keep the
-        // common path straight through guards even in a large translation.
-        const MAX_WORDS: usize = 128;
         b.code.reserve(MAX_WORDS + 2)?;
-        if b.code.len() - b.nearby_exit > 1024 - MAX_WORDS {
-            let skip = b.code.hole();
-            b.nearby_exit = b.code.len();
-            b.jump_to(b.exit);
-            b.code.jump_here(skip);
-        }
         let start = b.code.len();
         let edges = b.edges.len();
+        let guards = b.guards.len();
         match b.emit(pc, offset) {
             Ok(flow) => {
                 b.code.set_entry(offset, Some(start));
@@ -338,6 +375,7 @@ pub(super) fn compile(
                 // the instruction, including any precise fault.
                 b.code.truncate(start);
                 b.edges.truncate(edges);
+                b.guards.truncate(guards);
                 b.leave(ip + offset as u32);
             }
             Err(Halt::Stopped) => return Ok(None),
@@ -352,10 +390,11 @@ pub(super) fn compile(
     if source.is_empty() {
         return Ok(None);
     }
+    b.exits(false)?;
     b.link(&entries);
-    let binary = crate::rv32::compacted(b.code, Header::Address(BASE))?;
+    let binary = crate::rv32::compacted(b.code, Header::Pairs(BASE))?;
     let image = Compiled { binary, seed: None }.image(Bounds {
-        text: (PAGE * 4) as u32,
+        text: PAGE as u32 * super::ENTRY_BYTES,
         bank,
         rom_bytes: Links::BYTES,
         window_bytes: super::marks(bank),

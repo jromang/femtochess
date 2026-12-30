@@ -1,6 +1,6 @@
 //! The device's settings and its vintage collection, from a browser.
 
-use femtochess_core::preferences::CADENCES;
+use femtochess_core::clock::Cadence;
 use femtochess_core::vintage::PROGRAMS;
 use femtochess_core::zones;
 use femtochess_platform::Files as _;
@@ -123,7 +123,7 @@ impl App {
         let p = self.ui.preferences();
         let language = self.ui.language();
         let packs = self.ui.voice_packs();
-        let clocks = CADENCES.iter().copied().flatten();
+        let clocks = self.ui.profile_clocks();
         let books = self.ui.books();
         Settings {
             battery: self.ui.battery_summary(language),
@@ -181,7 +181,10 @@ impl App {
             clocks: clocks
                 .map(|cadence| Choice {
                     id: cadence.text(),
-                    name: text::cadence(language, cadence),
+                    name: match cadence {
+                        Cadence::Odds(odds) => text::custom_odds(language, odds),
+                        _ => text::cadence(language, &cadence),
+                    },
                 })
                 .collect(),
             book: p.book.clone().filter(|b| books.position(b).is_some()),

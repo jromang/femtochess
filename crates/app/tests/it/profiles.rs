@@ -8,12 +8,8 @@ use femtochess_web::api::{
 
 use crate::support::{Card, Setup};
 
-#[test]
-fn a_profile_keeps_both_starting_times_across_a_restart() {
-    use femtochess_core::pgn::TimeTags;
-    use femtochess_core::record::Record;
-    let card = Card::new("profile-time-odds");
-    let mut device = Setup::without_board(&card).start();
+fn save_time_odds(card: &Card) -> String {
+    let mut device = Setup::without_board(card).start();
     for command in [
         Command::OpenNewGame,
         Command::Color(ColorChoice::White),
@@ -29,9 +25,16 @@ fn a_profile_keeps_both_starting_times_across_a_restart() {
     ] {
         device.touch(command);
     }
-    let profile = &device.settings().profiles.items[0].profile;
-    assert_eq!(profile.clock, "15:14+10");
-    drop(device);
+    device.settings().profiles.items[0].profile.clock.clone()
+}
+
+#[test]
+fn a_profile_keeps_both_starting_times_across_a_restart() {
+    use femtochess_core::pgn::TimeTags;
+    use femtochess_core::record::Record;
+    let card = Card::new("profile-time-odds");
+    let clock = save_time_odds(&card);
+    assert_eq!(clock, "15:14+10");
     let mut device = Setup::without_board(&card).start();
     for command in [
         Command::OpenSettings,
@@ -41,7 +44,7 @@ fn a_profile_keeps_both_starting_times_across_a_restart() {
     ] {
         device.touch(command);
     }
-    assert_eq!(device.session().settings().cadence.text(), "15:14+10");
+    assert_eq!(device.session().settings().cadence.text(), clock);
     let pgn = device.game_pgn();
     let game = Record::read(pgn.as_bytes()).expect("the game's PGN");
     assert_eq!(
@@ -51,6 +54,53 @@ fn a_profile_keeps_both_starting_times_across_a_restart() {
             black: "840+10".into()
         })
     );
+}
+
+#[test]
+fn both_editors_keep_the_clocks_of_older_profiles_in_the_same_order() {
+    use ProfileTouch as T;
+    use femtochess_core::preferences::CADENCES;
+    let card = Card::new("profile-clock-choices");
+    let prior = save_time_odds(&card);
+    // The profile outlives the device settings from which it was saved.
+    card.prefer(&femtochess_core::preferences::Preferences::default());
+    let mut device = Setup::without_board(&card).start();
+    let game = device.session().game_id();
+    let settings = device.settings();
+    let ids: Vec<_> = settings
+        .clocks
+        .iter()
+        .map(|clock| clock.id.clone())
+        .collect();
+    let defaults: Vec<_> = CADENCES
+        .iter()
+        .copied()
+        .flatten()
+        .map(femtochess_core::clock::Cadence::text)
+        .collect();
+    assert!(ids.starts_with(&defaults));
+    assert_eq!(ids.iter().filter(|id| **id == prior).count(), 1);
+    let caption = &settings
+        .clocks
+        .iter()
+        .find(|c| c.id == prior)
+        .expect("a profile clock")
+        .name;
+    assert_ne!(caption, &prior);
+    assert!(caption.contains("15") && caption.contains("14"));
+
+    let press = Command::Profile;
+    device.touch(Command::OpenSettings);
+    device.touch(Command::OpenProfiles);
+    device.touch(press(T::Open(0)));
+    device.touch(press(T::Edit));
+    for _ in &ids {
+        device.touch(press(T::Clock));
+    }
+    device.touch(Command::SaveProfile);
+    let after = device.settings();
+    assert_eq!(after.profiles.items[0].profile.clock, prior);
+    assert_eq!(device.session().game_id(), game);
 }
 
 #[test]

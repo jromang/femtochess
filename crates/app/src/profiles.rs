@@ -11,7 +11,7 @@ use femtochess_core::{
     books::BookPlay,
     clock::Cadence,
     personal::Problem,
-    preferences::{self, CADENCES, ColorChoice, Opponent, TutorLevel},
+    preferences::{self, ColorChoice, Opponent, TutorLevel},
 };
 use femtochess_ui_model::{
     HostEvent, MAX_PROFILES, PlayingProfile, ProfileNews, profile_name as name,
@@ -360,15 +360,7 @@ impl App {
             warn!("a browser's profile: {e}");
             WebError::NotOffered
         })?;
-        let offered = p.cadence == base.cadence
-            || CADENCES.iter().any(|group| group.contains(&p.cadence))
-            || base.custom_times.contains(&Some(p.cadence))
-            || self
-                .ui
-                .profiles()
-                .iter()
-                .any(|other| other.cadence == p.cadence);
-        if !offered {
+        if !self.ui.profile_clocks().any(|clock| clock == p.cadence) {
             return Err(WebError::NotOffered);
         }
         if self.ui.profile_missing(&p).is_some() {

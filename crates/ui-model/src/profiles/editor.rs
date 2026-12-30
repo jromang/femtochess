@@ -1,6 +1,6 @@
 //! Edits stay separate from the next game's draft and the game in progress.
 use femtochess_core::preferences::{
-    CADENCES, ColorChoice, ELO_MAX, ELO_MIN, Opponent, TutorLevel, vintage_levels,
+    ColorChoice, ELO_MAX, ELO_MIN, Opponent, TutorLevel, vintage_levels,
 };
 
 use super::{MAX_PROFILES, PlayingProfile, SettingsPage};
@@ -75,14 +75,7 @@ impl Ui {
                     (p.elo + 50).min(ELO_MAX)
                 };
             }
-            T::Clock => advance(
-                &mut p.cadence,
-                CADENCES
-                    .into_iter()
-                    .flatten()
-                    .copied()
-                    .chain(self.prefs.custom_times.into_iter().flatten()),
-            ),
+            T::Clock => advance(&mut p.cadence, self.profile_clocks()),
             T::Colour => advance(
                 &mut p.color,
                 [ColorChoice::White, ColorChoice::Random, ColorChoice::Black],

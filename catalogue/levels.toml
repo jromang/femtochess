@@ -20,6 +20,11 @@ depth_1_4 = [
 ]
 
 # Factory settings. Use a nominal move clock for the game UI.
+instant = [{ option = "default", move = 1 }]
+move_2s = [{ option = "default", move = 2 }]
+game_5m = [{ option = "default", game = 5 }]
+depth_2 = [{ option = "default", depth = 2 }]
+
 factory_10s = [
     { option = "default", move = 10 },
 ]

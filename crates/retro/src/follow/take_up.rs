@@ -161,7 +161,7 @@ impl<M: Hands> Follower<M> {
             Attempt::Hurried(_) => 0.0,
         };
         let (before, theirs) = self.before_thinking(position)?;
-        let mut machine = before.machine.clone();
+        let mut machine = before.machine.clone().ok_or(FollowError::Gap)?;
         let ready = machine.run(wait, stop).and_then(|()| match theirs {
             Some(theirs) => machine.play(&before.position, theirs, stop),
             None => machine.go(stop),

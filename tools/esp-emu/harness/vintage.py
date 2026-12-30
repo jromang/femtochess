@@ -18,7 +18,30 @@ class Machine:
 
 
 # The replies after 1. e4 in place of 1. Na3.
-AFTER_E4 = {"feagv10": ["e7e6", "d7d5", "d7d5"]}
+AFTER_E4 = {
+    "feagv10": ["e7e6", "d7d5", "d7d5"],
+    "diogenes501": ["e7e6", "d7d5", "d7d5"],
+    "centaur3": ["e7e6", "d7d5", "d7d5"],
+    "colossus": ["e7e5", "e5d4", "b8c6"],
+    "fritz2": ["e7e6", "d7d5", "d7d5"],
+    "genius1": ["d7d6", "g8f6", "g7g6"],
+    "hiarcs71": ["c7c5", "c5d4", "d7d6"],
+    "isichess25": ["d7d5", "d5e4", "d5e4"],
+    "kallisto2": ["e7e6", "f8b4", "b8c6"],
+    "comet": ["e7e5", "e5d4", "b8c6"],
+    "socrates95": ["e7e5", "e5d4", "g8f6"],
+    "wchess105": ["e7e5", "b8c6", "b8c6"],
+    "zeus31": ["e7e5", "e5d4", "b8c6"],
+    "tiger10": ["e7e5", "e5d4", "b8c6"],
+    "mchess171": ["e7e5", "e5d4", "b8c6"],
+    "rebel12": ["d7d5", "d5e4", "d5e4"],
+    "nimzo35": ["e7e5", "e5d4", "b8c6"],
+    "hiarcs1": ["e7e5", "e5d4", "b8c6"],
+    "nero53": ["e7e5", "e5d4", "b8c6"],
+    "psion213": ["c7c5", "c5d4", "b8c6"],
+    "rex230": ["e7e5", "e5d4", "b8c6"],
+    "zarkov304": ["e7e5", "b8c6", "b8c6"],
+}
 # The Genius 68030's (`--genius`), after 1. e4.
 GENIUS = ["e7e5", "e5d4", "b8c6"]
 
@@ -36,6 +59,27 @@ def interpreted(*replies: str) -> Machine:
 
 
 MACHINES = {
+    "diogenes501": interpreted("g8f6", "d7d5", "d7d5"),
+    "fritz2": interpreted("e7e6", "f8a3", "f8a3"),
+    "genius1": interpreted("e7e5", "b8c6", "e5e4"),
+    "hiarcs71": interpreted("e7e5", "b8c6", "b8c6"),
+    "isichess25": interpreted("e7e5", "f8a3", "e5e4"),
+    "kallisto2": interpreted("e7e5", "e5d4", "f8a3"),
+    "comet": interpreted("g8f6", "e7e6", "b8a6"),
+    "socrates95": interpreted("g8f6", "d7d5", "b8c6"),
+    "wchess105": interpreted("g8f6", "d7d5", "d7d5"),
+    "zeus31": interpreted("g7g6", "e7e6", "c7c6"),
+    "tiger10": interpreted("g8f6", "e7e6", "b8c6"),
+    "mchess171": interpreted("d7d5", "g8f6", "g8f6"),
+    "rebel12": interpreted("d7d5", "e7e6", "b8c6"),
+    "nimzo35": interpreted("e7e5", "e5d4", "e5e4"),
+    "centaur3": interpreted("d7d5", "c7c5", "b8c6"),
+    "colossus": interpreted("d7d5", "e7e6", "e7e6"),
+    "hiarcs1": interpreted("e7e5", "b8c6", "b8c6"),
+    "nero53": interpreted("b8c6", "g8f6", "g8f6"),
+    "psion213": interpreted("e7e5", "e5d4", "e5e4"),
+    "rex230": interpreted("e7e5", "f8a3", "b8c6"),
+    "zarkov304": interpreted("d7d5", "c8f5", "c8f5"),
     "feagv5": interpreted("d7d5", "e7e6", "e7e6"),
     "feagv7": m68k("e7e6", "d7d5", "g8f6"),
     "feagv10": m68k("e7e6", "d7d5", "g8f6"),

@@ -5913,3 +5913,192 @@ maker = "Atari"
 author = "L. Wagner, B. Whitehead"
 family = "videochs"
 levels = "factory_30s"
+
+[[machine]]
+set = "nero53"
+name = "Nero 5.3"
+levels = "factory_10s"
+year = 2003
+maker = "PC DOS"
+author = "Jari Huikari"
+keys = ["sides"]
+
+[[machine]]
+set = "hiarcs1"
+name = "HIARCS 1"
+levels = "instant"
+year = 1990
+maker = "PC DOS"
+author = "Mark Uniacke"
+keys = ["sides"]
+
+[[machine]]
+set = "colossus"
+name = "Colossus X"
+levels = "factory_10s"
+year = 1990
+maker = "PC DOS"
+author = "Martin Bryant"
+keys = ["sides"]
+
+[[machine]]
+set = "centaur3"
+name = "Centaur 3.0"
+levels = "factory_10s"
+year = 2003
+maker = "PC DOS"
+author = "Viktor Vikhrev"
+keys = ["sides"]
+
+[[machine]]
+set = "psion213"
+name = "Psion Chess 2.13"
+levels = "factory_10s"
+year = 1987
+maker = "PC DOS"
+author = "Richard Lang"
+keys = ["sides"]
+
+[[machine]]
+set = "diogenes501"
+name = "Diogenes 5.01"
+levels = "factory_10s"
+year = 1999
+maker = "PC DOS"
+author = "J. Burwitz"
+keys = ["sides"]
+
+[[machine]]
+set = "rex230"
+name = "RexChess 2.30"
+year = 1990
+maker = "PC DOS"
+author = "L. Kaufman, D. Dailey"
+levels = "depth_1_4"
+keys = ["sides"]
+
+[[machine]]
+set = "zarkov304"
+name = "Zarkov 3.04"
+levels = "factory_10s"
+year = 1994
+maker = "PC DOS"
+author = "J. Stanback"
+keys = ["sides"]
+
+[[machine]]
+set = "genius1"
+name = "Chess Genius 1"
+levels = "factory_10s"
+year = 1992
+maker = "PC DOS"
+author = "Richard Lang"
+keys = ["sides"]
+
+[[machine]]
+set = "isichess25"
+name = "IsiChess 2.5"
+levels = "factory_10s"
+year = 1996
+maker = "PC DOS"
+author = "Gerd Isenberg"
+keys = ["sides"]
+
+[[machine]]
+set = "hiarcs71"
+name = "HIARCS 7.1"
+levels = "instant"
+year = 1999
+maker = "PC DOS"
+author = "Mark Uniacke"
+keys = ["sides"]
+
+[[machine]]
+set = "fritz2"
+name = "Fritz 2"
+levels = "factory_10s"
+year = 1993
+maker = "PC DOS"
+author = "Frans Morsch"
+keys = ["sides"]
+
+[[machine]]
+set = "socrates95"
+name = "Socrates Aegon 95"
+levels = "factory_10s"
+year = 1995
+maker = "PC DOS"
+author = "Don Dailey & Larry Kaufman"
+keys = ["sides"]
+
+[[machine]]
+set = "kallisto2"
+name = "Kallisto II"
+levels = "factory_10s"
+year = 1998
+maker = "PC DOS"
+author = "Bart Weststrate"
+keys = ["sides"]
+
+[[machine]]
+set = "comet"
+name = "Comet B62"
+levels = "depth_2"
+year = 2003
+maker = "PC DOS"
+author = "Ulrich Türke"
+keys = ["sides"]
+
+[[machine]]
+set = "wchess105"
+name = "WChess 1.05"
+levels = "factory_10s"
+year = 1995
+maker = "PC DOS"
+author = "David Kittinger"
+keys = ["sides"]
+
+[[machine]]
+set = "zeus31"
+name = "Zeus 3.1"
+levels = "factory_10s"
+year = 1996
+maker = "PC DOS"
+author = "Gerardo Castaño"
+keys = ["sides"]
+
+[[machine]]
+set = "nimzo35"
+name = "Nimzo 3.5"
+levels = "factory_10s"
+year = 1995
+maker = "PC DOS"
+author = "Chrilly Donninger"
+keys = ["sides"]
+
+[[machine]]
+set = "tiger10"
+name = "Chess Tiger 10"
+levels = "game_5m"
+year = 1998
+maker = "PC DOS"
+author = "Christophe Théron"
+keys = ["sides"]
+
+[[machine]]
+set = "mchess171"
+name = "MChess 1.71"
+levels = "factory_10s"
+year = 1992
+maker = "PC DOS"
+author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
+set = "rebel12"
+name = "Rebel 12"
+levels = "move_2s"
+year = 2004
+maker = "PC DOS"
+author = "Ed Schröder"
+keys = ["sides"]

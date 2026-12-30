@@ -1,0 +1,177 @@
+use super::super::tests::image;
+use super::{File, Halt, Wide};
+use std::sync::Arc;
+
+fn files(bytes: Vec<u8>) -> Arc<[File]> {
+    Arc::from([File {
+        name: "TEST.EXE",
+        data: bytes.into(),
+    }])
+}
+
+fn mz(body: &[u8]) -> Vec<u8> {
+    let mut exe = image();
+    exe.truncate(32);
+    exe[6] = 0;
+    exe.extend_from_slice(body);
+    exe[2] = exe.len() as u8;
+    exe
+}
+
+#[test]
+fn address_and_operand_overrides_survive_a_snapshot() {
+    let exe = mz(&[
+        0x66, 0xbb, 0x00, 0x03, 0, 0, // EBX = 0x300
+        0x66, 0xb9, 3, 0, 0, 0, // ECX = 3
+        0x66, 0xb8, 0xff, 0xff, 0xff, 0x7f, 0x66, 0x40, // INC EAX
+        0x67, 0x66, 0x89, 0x44, 0x8b, 4, // DS:[EBX + ECX*4 + 4]
+        0xb4, 8, 0xcd, 0x21, 0xa2, 0x14, 0x03, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("well-formed test EXE");
+    assert_eq!(pc.run(2000, Some(26), &|| false), Ok(true));
+    pc.compact();
+    for key in b"ed" {
+        let mut branch = pc.clone();
+        branch.text(&[*key]);
+        assert_eq!(branch.run(2000, Some(33), &|| false), Ok(true));
+        assert_eq!(&branch.ram()[0x10310..0x10315], &[0, 0, 0, 128, *key]);
+    }
+}
+
+#[test]
+fn bad_effective_address_stops_the_guest() {
+    let mut pc = Wide::load(files(mz(&[0x67, 0x66, 0xa1, 0xfc, 0xff, 0xff, 0x7f])))
+        .expect("valid image with an invalid guest read");
+    assert_eq!(pc.run(500, None, &|| false), Err(Halt::Crashed));
+}
+
+#[test]
+fn overlay_relocations_use_the_requested_fixup_segment() {
+    let mut exe = mz(&[
+        0xba, 0x10, 0x01, 0xbb, 0x1a, 0x01, 0xb8, 3, 0x4b, 0xcd, 0x21, 0xeb, 0xfe,
+    ]);
+    exe.resize(48, 0);
+    exe.extend_from_slice(b"PART.EXE\0\0\0\x30\x34\x12");
+    exe[2] = exe.len() as u8;
+    let mut pc = Wide::load(Arc::from([
+        File {
+            name: "TEST.EXE",
+            data: exe.into(),
+        },
+        File {
+            name: "PART.EXE",
+            data: image().into(),
+        },
+    ]))
+    .expect("valid overlay pair");
+    assert_eq!(pc.run(2000, Some(11), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x30000..0x30003], &[0xb8, 0x34, 0x12]);
+}
+
+#[test]
+fn resident_handler_is_visible_to_the_second_program() {
+    let helper = mz(&[
+        0x0e, 0x1f, // DS = CS
+        0xba, 0x11, 0x00, 0xb8, 0x60, 0x25, 0xcd, 0x21, // hook INT 60h
+        0xba, 0x40, 0, 0xb4, 0x31, 0xcd, 0x21, // keep 64 paragraphs
+        0xb0, 0x56, 0xcf, // handler
+    ]);
+    let second = mz(&[0xcd, 0x60, 0xa2, 0, 2, 0xeb, 0xfe]);
+    let mut pc = Wide::load_resident(Arc::from([
+        File {
+            name: "TSR.EXE",
+            data: helper.into(),
+        },
+        File {
+            name: "MAIN.EXE",
+            data: second.into(),
+        },
+    ]))
+    .expect("TSR and main image");
+    // The new PSP follows the resident block and its allocation header.
+    assert_eq!(pc.run(2000, Some(0x415), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x10610], 0x56);
+}
+
+#[test]
+fn x32_spills_and_restores_an_extended_float() {
+    let mut exe = mz(&[0xeb, 0xfe]);
+    let mut nested = mz(&[1, 0]);
+    nested.resize(32 + 16 + 13, 0);
+    nested.extend_from_slice(&[
+        0xd9, 0xe8, // FLD1
+        0xdb, 0x3d, 0, 0x10, 0, 0, // FSTP tbyte [1000h]
+        0xdb, 0x2d, 0, 0x10, 0, 0, // FLD tbyte [1000h]
+        0xdd, 0x1d, 0, 0x20, 0, 0, // FSTP qword [2000h]
+        0xeb, 0xfe,
+    ]);
+    exe.extend_from_slice(&nested);
+    let mut pc = Wide::load_x32(files(exe)).expect("nested DOS executable");
+    assert_eq!(pc.run(1000, Some(33), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x101007..0x10100a], &[0x80, 0xff, 0x3f]);
+    assert_eq!(&pc.ram()[0x102000..0x102008], &1f64.to_le_bytes());
+    let arena = pc.ram().as_ptr();
+    pc.compact();
+    for _ in 0..3 {
+        let mut branch = pc.clone();
+        assert_eq!(branch.run(1000, Some(33), &|| false), Ok(true));
+        assert_eq!(branch.ram().as_ptr(), arena);
+        assert_eq!(&branch.ram()[0x102000..0x102008], &1f64.to_le_bytes());
+        branch.compact();
+    }
+}
+
+fn linear_image() -> Vec<u8> {
+    let mut exe = mz(&[0xeb, 0xfe]);
+    exe.resize(512, 0);
+    exe[60] = 64;
+    let h = &mut exe[64..];
+    h[..2].copy_from_slice(b"LE");
+    // One code page and a zero-filled data object, one internal fixup.
+    for (offset, n) in [
+        (20, 1u32),
+        (24, 1),
+        (32, 2),
+        (36, 4096),
+        (40, 4096),
+        (44, 12),
+        (64, 160),
+        (68, 2),
+        (72, 208),
+        (104, 212),
+        (108, 220),
+        (128, 512),
+        (160, 4096),
+        (164, 65536),
+        (172, 1),
+        (176, 1),
+        (184, 4096),
+        (188, 65536 + 4096),
+        (196, 2),
+        (216, 7),
+    ] {
+        h[offset..offset + 4].copy_from_slice(&n.to_le_bytes());
+    }
+    h[210] = 1;
+    h[220..227].copy_from_slice(&[7, 0, 2, 0, 2, 0, 0]);
+    exe.extend_from_slice(&[0xc7, 5, 0, 0, 0, 0, 0x12, 0x34, 0x56, 0x78, 0xeb, 0xfe]);
+    exe
+}
+
+#[test]
+fn linear_executable_writes_through_relocated_data_pointer() {
+    let mut pc = Wide::load_le(files(linear_image())).expect("two LE objects");
+    assert_eq!(pc.run(2000, Some(10), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x111000..0x111004], &[0x12, 0x34, 0x56, 0x78]);
+}
+
+#[test]
+fn rejects_truncated_pages_and_bad_fixups() {
+    let mut short = linear_image();
+    short.pop();
+    assert!(matches!(Wide::load_le(files(short)), Err(Halt::Crashed)));
+    let mut broken = linear_image();
+    broken[64 + 224] = 3;
+    assert!(matches!(Wide::load_le(files(broken)), Err(Halt::Crashed)));
+    assert!(Wide::load_x32(files(image())).is_err());
+}

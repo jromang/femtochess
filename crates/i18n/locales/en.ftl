@@ -815,11 +815,11 @@ tutor-in-use = In use
 # device's memory); "· needs Gaia" (Gaia is not on the card); "· openings only" (Maia is not there
 # to say what players play but in the openings, from the card's opening tree).
 tutor-row-no-gaia = needs Gaia
-tutor-row-no-room = not against Maia
+tutor-row-no-room = insufficient memory
 tutor-row-tree-only = openings only
 # The same, once in a game's news (one line of the game's screen).
 tutor-notice-no-gaia = Tutor: no verdict without Gaia
-tutor-notice-no-room = Tutor: no verdict against Maia here
+tutor-notice-no-room = Tutor: insufficient memory
 tutor-notice-tree-only = Tutor: players only in the openings
 # The marks' names: on the tutor's screen after the mark ("?? Blunder"); in the game's news
 # ("?! Dubious move").
@@ -1694,6 +1694,27 @@ vintage-about-im01 = The program of Svetlana's Soviet Elektronika IM-01, from yo
 vintage-about-im01t = The improved program of Svetlana's Elektronika IM-01T, from your ROM
 vintage-about-im05 = The program of Svetlana's Elektronika IM-05, from your ROM
 vintage-about-debutm = Vladimir Rybinkin's Mirage program for Energopribor's Debut-M, from your ROM
+vintage-about-diogenes501 = Jörg Burwitz’s DOS program with its opening book, from your archive
+vintage-about-rex230 = The DOS program by Larry Kaufman and Don Dailey, from your archive
+vintage-about-zarkov304 = The DOS program by John Stanback, from your archive
+vintage-about-psion213 = The DOS program by Richard Lang, from your archive
+vintage-about-rebel12 = The DOS program by Ed Schröder, from your archive
+vintage-about-mchess171 = The DOS program by Marty Hirsch, from your archive
+vintage-about-tiger10 = The DOS program by Christophe Théron, from your archive
+vintage-about-nimzo35 = The DOS program by Chrilly Donninger, from your archive
+vintage-about-zeus31 = The DOS program by Gerardo Castaño, from your archive
+vintage-about-wchess105 = The DOS program by David Kittinger, from your archive
+vintage-about-comet = The DOS program by Ulrich Türke, from your archive
+vintage-about-kallisto2 = The DOS program by Bart Weststrate, from your archive
+vintage-about-socrates95 = The DOS program by Don Dailey & Larry Kaufman, from your archive
+vintage-about-fritz2 = The DOS program by Frans Morsch, from your archive
+vintage-about-hiarcs71 = The DOS program by Mark Uniacke, from your archive
+vintage-about-isichess25 = The DOS program by Gerd Isenberg, from your archive
+vintage-about-genius1 = The DOS program by Richard Lang, from your archive
+vintage-about-centaur3 = The DOS program by Viktor Vikhrev, from your archive
+vintage-about-colossus = The DOS program by Martin Bryant, from your archive
+vintage-about-hiarcs1 = The DOS program by Mark Uniacke, from your archive
+vintage-about-nero53 = The DOS program by Jari Huikari, from your archive
 vintage-about-chesskng = The chess program of I-Star's Chess King handheld, from your ROM
 vintage-about-cc1 = Ron Nelson's program for the Fidelity Chess Challenger, the first chess computer sold, from your ROM
 vintage-about-cc1x = Ron Nelson's program for the Fidelity Chess Challenger 1 (modified coordinate display), from your ROM

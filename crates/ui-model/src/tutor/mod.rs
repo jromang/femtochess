@@ -27,20 +27,37 @@ use crate::{TreeFor, TreeRequest, Ui, text};
 
 impl Ui {
     /// What the device has for the tutor, for the opponent `plays` in `mode`.
-    pub(crate) fn have(&self, plays: Opponent, mode: Mode) -> Have {
-        Have {
+    pub(crate) fn tutor_for(&self, mode: Mode) -> Sources {
+        let plays = self.plays();
+        let have = Have {
             plays,
             maia: self.card.maia,
             gaia: self.card.available.contains(&Opponent::Strong),
             computer: self.prefs.computer.is_some() && self.missing(Part::Wifi).is_none(),
             together: self.capabilities.maia_and_gaia,
             watching: mode == Mode::Observe,
+        };
+        if plays == Opponent::Vintage
+            && !femtochess_core::vintage::local_analysis_fits(
+                &self.prefs.vintage,
+                self.capabilities.engine_memory,
+            )
+        {
+            return Sources {
+                judge: if have.computer {
+                    Judge::Computer
+                } else {
+                    Judge::Missing(Missing::Room)
+                },
+                share: ShareFrom::Tree,
+            };
         }
+        sources(have)
     }
 
     /// The engines the tutor uses in the session's game.
     pub fn tutor_sources(&self, session: &Session) -> Sources {
-        sources(self.have(self.plays(), session.mode()))
+        self.tutor_for(session.mode())
     }
 
     /// The game, the player and the device, as the tutor needs them.

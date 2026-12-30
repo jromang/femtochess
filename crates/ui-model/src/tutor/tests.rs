@@ -553,6 +553,29 @@ fn the_tutors_settings() {
     assert_eq!(row(&ui, &s), lacking(TutorLevel::Players, Missing::Gaia));
 }
 
+#[test]
+fn extended_dos_keeps_the_opening_tree_when_neural_analysis_does_not_fit() {
+    let session = Session::new(Settings::default());
+    let mut ui = Ui::new(
+        Preferences {
+            opponent: Opponent::Vintage,
+            vintage: "rebel12".into(),
+            tutor: TutorLevel::Players,
+            ..Preferences::default()
+        },
+        vec![Opponent::Vintage, Opponent::Strong],
+        1,
+    );
+    let mut board = crate::device::everything();
+    board.engine_memory = 24 * 1024 * 1024;
+    ui.set_capabilities(board);
+    let sources = ui.tutor_sources(&session);
+    assert_eq!(sources.judge, Judge::Missing(Missing::Room));
+    assert_eq!(sources.share, ShareFrom::Tree);
+    ui.set_capabilities(crate::device::everything());
+    assert_eq!(ui.tutor_sources(&session).judge, Judge::Beside);
+}
+
 /// Observe: two players on the board, both judged from the analysis of the engine watching, the
 /// position after each move the next one's.
 #[test]

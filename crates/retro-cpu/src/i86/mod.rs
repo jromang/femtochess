@@ -56,6 +56,7 @@ use timing::EA_TIMING;
 mod alu;
 mod exec;
 mod nec;
+pub mod pc;
 mod string;
 mod timing;
 

@@ -11,6 +11,7 @@ use crate::rom::{self, VerifiedSet};
 
 pub mod applied_concepts;
 pub mod cxg;
+pub mod dos;
 pub mod fidelity;
 pub mod gdr;
 pub mod mephisto;
@@ -85,6 +86,7 @@ static FAMILIES: &[MachineFamily] = families![
     cxg::sphinx400::Machine<cxg::sphinx400::Junior>,
     cxg::sphinx400::Machine<cxg::sphinx400::Royal>,
     cxg::sphinx40::Machine,
+    dos::Machine,
     fidelity::cc1::Player,
     fidelity::challenger::Machine,
     fidelity::chesster::Machine,

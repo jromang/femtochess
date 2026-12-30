@@ -37,6 +37,11 @@ startup setting. For programs without an explicit time control, the menu
 uses a nominal ten seconds per move, or one second for HIARCS Instant.
 The guest still controls its search time.
 
+The [DOS reference PCs](pcbench/README.md) run the same two openings on
+three emulated Intel processors. See the [86Box results](pcbench/results.csv)
+for response times and the [FemtoChess replies](rv32/dos-openings.csv)
+for independent checks of the drivers.
+
 ## What runs on the P4
 
 The [PC](../../crates/retro-cpu/src/i86/pc.rs) relocates an MZ executable in

@@ -397,14 +397,14 @@ test("reject truncated, corrupt, duplicate, unsupported and unsafe archives", as
 });
 
 test("personal backups check the chip catalogue, version and record names", async () => {
-  const chips = ["test program", "test module"].map(encode);
+  const chips = [encode("test program"), new Uint8Array(4 * 1024 * 1024)];
   const catalogue = chips.map((bytes) => ({
     set: "testset",
     size: bytes.length,
     sha256: createHash("sha256").update(bytes).digest("hex"),
   }));
   const files = {
-    "roms/testset.rom": new Uint8Array([...chips[0], ...chips[1]]),
+    "roms/testset.rom": Buffer.concat(chips),
     "config/settings.toml": encode("settings"),
     "config/puzzles.toml": encode("puzzles"),
     "config/rating.toml": encode("rating"),

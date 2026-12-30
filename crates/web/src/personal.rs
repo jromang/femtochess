@@ -12,8 +12,8 @@ use std::collections::HashSet;
 use std::io::Read as _;
 
 pub(super) const MAX_RECORD: usize = 64 * 1024;
-/// A set of chips, or the archive that holds them.
-pub(super) const MAX_ROM: usize = 2 * 1024 * 1024;
+/// The largest DOS sets exceed 4 MiB even before adding the ZIP directory.
+pub(super) const MAX_ROM: usize = 5 * 1024 * 1024;
 const RECORDS: [&str; 4] = [
     "settings.toml",
     "rating.toml",
@@ -164,13 +164,13 @@ pub(super) fn roms(card: Option<&FolderFiles>) -> Result<Vec<String>, WebError> 
 
 /// A whole file of at most `limit` bytes.
 fn read(folder: &Folder, name: &str, limit: usize) -> Result<Vec<u8>, WebError> {
-    let mut data = Vec::new();
-    library::opened(folder, name)?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut data)?;
-    if data.len() > limit {
+    let mut file = library::opened(folder, name)?;
+    if file.length() > limit as u64 {
         return Err(WebError::FileTooLarge);
     }
+    // Keep room for the verified chips alongside the archive in PSRAM.
+    let mut data = vec![0; file.length() as usize];
+    file.read_exact(&mut data)?;
     Ok(data)
 }
 
@@ -325,6 +325,30 @@ mod tests {
             let size: usize = rom::set_files(chip.set).map(|chip| chip.size).sum();
             assert!(size <= MAX_ROM, "{}: {size}", chip.set);
         }
+    }
+
+    #[test]
+    #[ignore = "needs the largest ROM set in the catalogue"]
+    fn the_largest_set_can_be_exported_after_restoring_it() {
+        let set = rom::KNOWN
+            .iter()
+            .map(|chip| chip.set)
+            .max_by_key(|set| rom::set_files(set).map(|chip| chip.size).sum::<usize>())
+            .expect("the catalogue contains at least one set");
+        let archive = femtochess_test_support::rom_archive(set);
+        let chips = rom::load_set(&archive, set).expect("catalogued chips");
+        let root = tempfile::tempdir().expect("temporary card");
+        let files = FolderFiles::new(root.path().to_owned());
+        library::install_rom(
+            Some(&files),
+            set,
+            chips.bytes().len(),
+            &mut chips.bytes(),
+            &std::sync::atomic::AtomicBool::new(false),
+        )
+        .expect("restore the set");
+        let exported = export_rom(Some(&files), set).expect("export the restored ZIP");
+        assert!(exported == chips.bytes());
     }
 
     #[test]

@@ -733,7 +733,7 @@ impl Wide {
                 } else {
                     #[cfg(feature = "i386-jit")]
                     if let Some(cache) = cache.as_deref_mut()
-                        && cache.execute(self, until, target, &mut clock)
+                        && cache.execute(self, until, target, &mut clock)?
                     {
                         if target == Some(self.code()) {
                             return Ok(true);

@@ -1,6 +1,6 @@
 use super::super::{
     File, Wide,
-    tests::{files, linear_image, mz},
+    tests::{files, linear_image, mz, x32_image},
 };
 use crate::rv32::host;
 
@@ -23,6 +23,41 @@ fn compare(body: &[u8], rounds: usize) {
             native = native.clone();
         }
     }
+    assert!(host::entries().first > before);
+}
+
+#[test]
+fn cold_steps_stop_on_the_requested_instruction_or_clock_boundary() {
+    host::install();
+    let exe = mz(&[0x40, 0xa3, 0, 3, 0xeb, 0xfa]); // INC AX, store, repeat
+    let mut pc = Wide::load(files(exe)).expect("a short loop");
+    assert_eq!(pc.run(100, Some(4), &|| false), Ok(true));
+    assert_eq!(pc.cycles(), 16);
+    assert_eq!(pc.run(9, Some(4), &|| false), Ok(false));
+    assert_eq!(pc.cycles(), 32);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &1u16.to_le_bytes());
+    assert_eq!(pc.run(100, Some(4), &|| false), Ok(true));
+    assert_eq!(pc.cycles(), 40);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &2u16.to_le_bytes());
+}
+
+#[test]
+fn x32_segment_changes_preserve_selectors_and_their_bases() {
+    host::install();
+    let exe = x32_image(&[
+        0xbc, 0, 0x40, 0, 0, // ESP = 4000h
+        0xb8, 0x34, 0, 0, 0, // zero-base selector
+        0x1e, 0x8e, 0xd8, // PUSH DS, MOV DS,AX
+        0x8c, 0x1d, 0, 0x20, 0, 0,    // store DS in conventional RAM
+        0x07, // POP ES
+        0x26, 0x8c, 0x05, 0, 0x20, 0, 0, // store ES in the flat image
+        0x06, 0x1f, 0xeb, 0xeb, // PUSH ES, POP DS, repeat from PUSH DS
+    ]);
+    let mut pc = Wide::load_x32(files(exe)).expect("an X-32 loop with two selectors");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 9002, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x2000..0x2002], &0x34u16.to_le_bytes());
+    assert_eq!(&pc.ram()[0x102000..0x102002], &0x33u16.to_le_bytes());
     assert!(host::entries().first > before);
 }
 
@@ -95,6 +130,40 @@ fn a_divide_fault_in_a_warm_loop_reaches_the_interpreter() {
         assert_eq!(pc.run(8 * 9000, None, &|| false), Err(crate::Halt::Crashed));
         assert!(host::entries().first > before);
     }
+}
+
+#[test]
+fn double_shifts_use_the_other_operand_and_preserve_flags_for_zero_counts() {
+    compare(
+        &[
+            0x66, 0xb8, 0x91, 0x22, 0x33, 0x44, // MOV EAX,44332291h
+            0x66, 0xbb, 0x88, 0x77, 0x66, 0x55, // MOV EBX,55667788h
+            0x0f, 0xa4, 0xd8, 16, // SHLD AX,BX,16
+            0x0f, 0xac, 0xc3, 7, // SHRD BX,AX,7
+            0x66, 0x0f, 0xa5, 0xd8, // SHLD EAX,EBX,CL
+            0x66, 0x0f, 0xad, 0xc3, // SHRD EBX,EAX,CL
+            0x9f, 0x66, 0xa3, 0, 3, // LAHF, store EAX
+            0x41, 0xeb, 0xe8, // INC CX, repeat from SHLD AX
+        ],
+        18,
+    );
+}
+
+#[test]
+fn a_saved_sign_and_zero_survive_a_native_exit() {
+    host::install();
+    let exe = mz(&[
+        0xb4, 0xd7, 0x9e, // SAHF with SF, ZF, AF, PF and CF
+        0xb4, 0, 0x9f, // clear AH, LAHF
+        0x88, 0x26, 0, 3, // store AH
+        0xeb, 0xf6, // back to SAHF
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a flag round trip");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 5002, None, &|| false), Ok(false));
+    assert_eq!(pc.run(8 * 3, None, &|| false), Ok(false));
+    assert_eq!(pc.ram()[0x10300], 0xd7);
+    assert!(host::entries().first > before);
 }
 
 #[test]

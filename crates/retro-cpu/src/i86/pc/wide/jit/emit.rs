@@ -1,7 +1,7 @@
 //! One RV32 region per page. Only observed x86 instruction boundaries
 //! are eligible entry points. No indirect jump ever uses a guest address.
 use super::super::{AX, Byte, CX, DS, Halt, Long, SP, SS, Size, Wide, Word};
-use super::{PAGE, Starts, frame};
+use super::{PAGE, Starts, StopCheck, frame};
 use crate::rv32::{Bounds, Compiled, Image};
 use femtochess_rv32::{Code, Emitter, Error, Header, Reg, Test};
 
@@ -28,7 +28,7 @@ const NZ: Reg = Reg::new(18);
 const CF: Reg = Reg::new(19);
 const OF: Reg = Reg::new(20);
 const AF: Reg = Reg::new(21);
-const PF: Reg = Reg::new(22);
+const SIGN_PARITY: Reg = Reg::new(22);
 const LIMIT: Reg = Reg::new(23);
 const TEXT: Reg = Reg::new(24);
 const GOAL: Reg = Reg::new(25);
@@ -39,7 +39,7 @@ const B: Reg = Reg::new(6);
 const D: Reg = Reg::new(7);
 const T: Reg = Reg::new(30);
 const NEXT: Reg = Reg::new(31);
-const FLAGS: [Reg; 5] = [NZ, CF, OF, AF, PF];
+const FLAGS: [Reg; 5] = [NZ, CF, OF, AF, SIGN_PARITY];
 
 pub(super) struct Translation {
     pub image: Image,
@@ -55,6 +55,7 @@ struct Edge {
 
 struct Builder {
     code: Code,
+    stop: StopCheck,
     edges: Vec<Edge>,
     page: u32,
     start: u32,
@@ -87,7 +88,12 @@ impl Builder {
     fn header(&mut self, pc: &Wide, base: u32, length: u32) {
         self.addi(Reg::SP, Reg::SP, -STACK_BYTES);
         self.sw(BASE, Reg::SP, SAVED_BASE);
-        for (i, r) in SAVE.into_iter().enumerate() {
+        let stop = self.stop;
+        let saved = SAVE
+            .into_iter()
+            .enumerate()
+            .filter(|&(_, r)| r != GOAL || stop == StopCheck::Instruction);
+        for (i, r) in saved.clone() {
             self.sw(r, Reg::SP, i as u32 * 4);
         }
         self.mov(CHECKED, Reg::new(13));
@@ -98,7 +104,9 @@ impl Builder {
         self.li(TEXT, base);
         self.li(IP_BASE, self.page);
         self.lw(LEFT, FRAME, frame::offset(frame::LEFT));
-        self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
+        if self.stop == StopCheck::Instruction {
+            self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
+        }
         self.mov(NEXT, Z);
         self.lw(T, FRAME, frame::offset(frame::ENTRY));
         if pc.width() == Word {
@@ -120,7 +128,7 @@ impl Builder {
         }
         self.sw(NEXT, FRAME, frame::offset(frame::IP));
         self.sw(LEFT, FRAME, frame::offset(frame::LEFT));
-        for (i, r) in SAVE.into_iter().enumerate() {
+        for (i, r) in saved {
             self.lw(r, Reg::SP, i as u32 * 4);
         }
         self.addi(Reg::SP, Reg::SP, STACK_BYTES);
@@ -199,7 +207,9 @@ impl Builder {
         pc.ip = self.start;
         let op = pc.prefixes()?;
         self.addi(NEXT, IP_BASE, offset as u32);
-        self.require(Test::Ne, NEXT, GOAL);
+        if self.stop == StopCheck::Instruction {
+            self.require(Test::Ne, NEXT, GOAL);
+        }
         self.require(Test::Ne, LEFT, Z);
         let flow = self.translate(pc, op)?;
         if pc.ip <= self.start || pc.ip - self.start > super::super::MAX_INSTRUCTION as u32 {
@@ -217,6 +227,7 @@ pub(super) fn compile(
     base: u32,
     ip: u32,
     seen: &Starts,
+    stop: StopCheck,
 ) -> Result<Option<Translation>, Error> {
     let bank = pc.ram().len();
     if !bank.is_multiple_of(4) || bank > u32::MAX as usize {
@@ -224,6 +235,7 @@ pub(super) fn compile(
     }
     let mut b = Builder {
         code: Code::with_capacity(PAGE, 1024)?,
+        stop,
         edges: Vec::new(),
         page: ip,
         start: ip,

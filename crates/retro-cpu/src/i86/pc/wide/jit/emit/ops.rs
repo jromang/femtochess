@@ -2,18 +2,19 @@ use super::super::super::{BP, BX, DI, DX, ES, SI};
 use super::address::segment_slot;
 use super::{
     A, AF, AX, B, Builder, Byte, CF, CX, D, DS, E, Emitter, Flow, GPR, Halt, LEFT, Location, Long,
-    NEXT, NZ, OF, PF, SP, Size, T, Test, U, Wide, Word, Z,
+    NEXT, NZ, OF, SIGN_PARITY, SP, Size, T, Test, U, Wide, Word, Z,
 };
 use super::{FRAME, frame};
 use Flow::{FallThrough, Next, Transferred};
 use Location::{Memory, Register};
 
 impl Builder {
-    // Keep Z and S in a sign-extended result, V in bit 31 and A in bit
-    // four. Only JP/JNP, LAHF and the return to Rust need actual parity.
+    // Bit scans and keyboard polls can change ZF without changing SF.
+    // Sign extension puts SF in bit 31 while leaving the parity byte
+    // intact. Only JP/JNP, LAHF and the return to Rust need actual parity.
     fn flags(&mut self, size: Size) {
         self.signed(NZ, D, size);
-        self.mov(PF, D);
+        self.mov(SIGN_PARITY, NZ);
     }
 
     fn logical_flags(&mut self) {
@@ -25,8 +26,8 @@ impl Builder {
     // TEST r,r and CMP r,0 both leave the operand intact and set the
     // sign, zero and parity flags from its low bits.
     fn test_value(&mut self, src: Location, size: Size) {
-        self.read(PF, src, size);
-        self.signed(NZ, PF, size);
+        self.read(NZ, src, size);
+        self.signed(SIGN_PARITY, NZ, size);
         self.logical_flags();
     }
 
@@ -108,7 +109,7 @@ impl Builder {
     }
 
     fn odd_parity(&mut self) {
-        self.andi(T, PF, 255);
+        self.andi(T, SIGN_PARITY, 255);
         for n in [4, 2, 1] {
             self.srli(U, T, n);
             self.xor(T, T, U);
@@ -126,17 +127,17 @@ impl Builder {
                 self.or(T, T, CF);
                 (Test::Ne, T)
             }
-            4 => (Test::Lt, NZ),
+            4 => (Test::Lt, SIGN_PARITY),
             5 => {
                 self.odd_parity();
                 (Test::Eq, T)
             }
             6 => {
-                self.xor(T, NZ, OF);
+                self.xor(T, SIGN_PARITY, OF);
                 (Test::Lt, T)
             }
             _ => {
-                self.xor(T, NZ, OF);
+                self.xor(T, SIGN_PARITY, OF);
                 self.srai(T, T, 31);
                 self.seqz(U, NZ);
                 self.or(T, T, U);
@@ -250,9 +251,6 @@ impl Builder {
     }
 
     fn segment(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
-        if pc.width() != Word && !super::super::uses_le_selectors(pc) {
-            return Err(Halt::Refused);
-        }
         let m = pc.byte()?;
         let slot = segment_slot(usize::from(m >> 3 & 7)).ok_or(Halt::Refused)?;
         let operand = self.operand(pc, m, Word, op == 0x8c)?;
@@ -445,6 +443,44 @@ impl Builder {
         self.code.branch_here(skip, Test::Eq, B, Z);
     }
 
+    // SHLD and SHRD take the incoming bits from the opposite end of
+    // the source register. Only the shifted-out destination sets CF.
+    fn double_shift(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
+        let m = pc.byte()?;
+        let size = pc.p.data;
+        let bits = size.bytes() * 8;
+        let dst = self.operand(pc, m, size, true)?;
+        self.read(A, dst, size);
+        self.read(B, Register(usize::from(m >> 3 & 7)), size);
+        if op & 1 == 0 {
+            self.li(T, u32::from(pc.byte()? & 31));
+        } else {
+            self.andi(T, GPR[CX], 31);
+        }
+        let skip = self.code.hole();
+        if size == Word {
+            self.li(U, bits + 1);
+            self.require(Test::Ltu, T, U);
+        }
+        self.li(U, bits);
+        self.sub(U, U, T);
+        if op & 8 == 0 {
+            self.bext(CF, A, U);
+            self.sll(D, A, T);
+            self.srl(B, B, U);
+        } else {
+            self.srl(D, A, T);
+            self.addi(T, T, -1);
+            self.bext(CF, A, T);
+            self.sll(B, B, U);
+        }
+        self.or(D, D, B);
+        self.flags(size);
+        self.write(dst, size, D);
+        self.code.branch_here(skip, Test::Eq, T, Z);
+        Ok(())
+    }
+
     fn extended(&mut self, pc: &mut Wide) -> Result<Flow, Halt> {
         let op = pc.byte()?;
         let d = pc.p.data;
@@ -455,6 +491,7 @@ impl Builder {
                 return Ok(FallThrough);
             }
             0xaf => self.multiply(pc, op)?,
+            0xa4 | 0xa5 | 0xac | 0xad => self.double_shift(pc, op)?,
             0xa3 | 0xab | 0xb3 | 0xba | 0xbb => self.bit_test(pc, op)?,
             0xbc | 0xbd => self.scan(pc, op)?,
             0xb6 | 0xb7 | 0xbe | 0xbf => {
@@ -489,7 +526,7 @@ impl Builder {
                     }
                     5..=7 => {
                         self.mov(NZ, Z);
-                        self.mov(PF, Z);
+                        self.mov(SIGN_PARITY, Z);
                         self.logical_flags();
                         if k != 7 {
                             self.write_narrowed(reg, size, Z);
@@ -517,7 +554,7 @@ impl Builder {
         self.seqz(T, NZ);
         self.slli(T, T, 6);
         self.or(A, A, T);
-        self.srli(T, NZ, 31);
+        self.srli(T, SIGN_PARITY, 31);
         self.slli(T, T, 7);
         self.or(A, A, T);
         self.write(Register(4), Byte, A);
@@ -525,19 +562,14 @@ impl Builder {
 
     fn flags_from_ah(&mut self) {
         self.read(A, Register(4), Byte);
-        // A single signed result cannot represent SF and ZF both set.
-        self.andi(T, A, 0xc0);
-        self.addi(T, T, -0xc0);
-        self.require(Test::Ne, T, Z);
         self.andi(CF, A, 1);
-        self.bexti(PF, A, 2);
-        self.xori(PF, PF, 1);
+        self.bexti(SIGN_PARITY, A, 2);
+        self.xori(SIGN_PARITY, SIGN_PARITY, 1);
+        self.slli(T, A, 24);
+        self.or(SIGN_PARITY, SIGN_PARITY, T);
         self.andi(AF, A, 16);
         self.bexti(T, A, 6);
-        self.xori(T, T, 1);
-        self.andi(NZ, A, 128);
-        self.slli(NZ, NZ, 24);
-        self.or(NZ, NZ, T);
+        self.xori(NZ, T, 1);
     }
 
     fn enter_frame(&mut self, pc: &mut Wide) -> Result<(), Halt> {
@@ -581,14 +613,12 @@ impl Builder {
             0x21 => self.time_of_day(),
             0x16 => {
                 // Only an empty, non-consuming poll (AH=01h or 11h)
-                // leaves AX and the key queue unchanged. SF must stay
-                // clear for NZ to encode the resulting zero flag.
+                // leaves AX and the key queue unchanged.
                 self.srli(A, GPR[AX], 8);
                 self.andi(A, A, 0xef);
                 self.addi(T, A, -1);
                 self.require(Test::Eq, T, Z);
                 self.lw(T, FRAME, frame::offset(frame::IP));
-                self.or(T, T, NZ);
                 self.require(Test::Ge, T, Z);
                 self.mov(CF, Z);
                 self.mov(NZ, Z);

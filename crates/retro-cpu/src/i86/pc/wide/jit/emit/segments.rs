@@ -1,5 +1,5 @@
-use super::super::super::{CS, ES};
-use super::super::{LE_SHIFT, uses_le_selectors};
+use super::super::super::{CS, ES, Mode, le, x32};
+use super::super::BASE_SHIFT;
 use super::address::segment_slot;
 use super::{
     A, B, Builder, D, DS, E, Emitter, FRAME, Flow, GPR, Halt, LEFT, LIMIT, Location, Long, NEXT,
@@ -9,7 +9,7 @@ use Location::{Packed, Register};
 
 impl Builder {
     pub(super) fn read_segment(&mut self, pc: &Wide, slot: u32) {
-        if uses_le_selectors(pc) {
+        if pc.width() == Long {
             self.lhu(A, FRAME, slot);
         } else {
             self.lw(A, FRAME, slot);
@@ -19,14 +19,27 @@ impl Builder {
 
     pub(super) fn write_segment(&mut self, pc: &Wide, slot: u32) {
         self.zext_h(A, A);
-        if uses_le_selectors(pc) {
-            for (selector, base) in super::super::super::le::BASES {
+        if let Mode::Flat(ext) = &pc.mode {
+            let bases = if ext.is_x32() {
+                &x32::BASES[..]
+            } else {
+                &le::BASES[..]
+            };
+            self.li(
+                D,
+                if ext.is_x32() {
+                    x32::CODE << BASE_SHIFT
+                } else {
+                    0
+                },
+            );
+            for &(selector, base) in bases {
                 self.xori(T, A, u32::from(selector));
                 let skip = self.code.hole();
-                self.li(D, base << LE_SHIFT);
-                self.or(A, A, D);
+                self.li(D, base << BASE_SHIFT);
                 self.code.branch_here(skip, Test::Ne, T, super::Z);
             }
+            self.or(A, A, D);
         } else {
             self.slli(A, A, 4);
         }
@@ -34,7 +47,7 @@ impl Builder {
     }
 
     pub(super) fn segment_stack(&mut self, pc: &Wide, op: u8) -> Result<(), Halt> {
-        if pc.width() != Word && (!uses_le_selectors(pc) || op == 0x0e) {
+        if pc.width() != Word && op == 0x0e {
             return Err(Halt::Refused);
         }
         let seg = usize::from(op >> 3);
@@ -56,7 +69,7 @@ impl Builder {
 
     pub(super) fn far_load(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
         let m = pc.byte()?;
-        if (pc.width() != Word && !uses_le_selectors(pc)) || m >= 192 {
+        if m >= 192 {
             return Err(Halt::Refused);
         }
         let seg = self.offset(pc, m)?;

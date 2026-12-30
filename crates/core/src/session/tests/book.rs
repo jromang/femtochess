@@ -93,6 +93,24 @@ fn changing_whites_first_move_does_not_repeat_the_increment() {
 }
 
 #[test]
+fn switching_back_after_replacing_whites_first_reply_withdraws_its_credit() {
+    let mut s = Session::new(Settings::default());
+    s.on_board(&codes(&Board::new()), T(0));
+    let initial = s.clock().remaining(Color::White, T(0));
+    let id = search_id(&s.switch_sides(T(100)));
+    s.on_book_reply(id, replies(&s, ["e2e4", "d2d4", "c2c4"]), T(200));
+    s.on_board(&codes(&s.expected_board()), T(300));
+    s.another_reply(T(400));
+    s.on_board(&codes(&Board::new()), T(500));
+    assert!(s.can_switch_back());
+    s.switch_back(T(600));
+    assert_eq!(s.clock().remaining(Color::White, T(600)), initial);
+    assert_eq!(s.clock().moves_made(Color::White), 0);
+    assert_eq!(s.game().ply_count(), 0);
+    assert_eq!(s.human(), Color::White);
+}
+
+#[test]
 fn withdrawing_a_capture_restores_both_pieces_before_the_alternative() {
     let mut s = Session::new(Settings::default());
     s.on_board(&codes(&Board::new()), T(0));

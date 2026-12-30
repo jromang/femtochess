@@ -108,6 +108,64 @@ fn switching_back() {
 }
 
 #[test]
+fn withdrawing_a_pending_switch_keeps_elapsed_time_but_not_the_move_credit() {
+    let cadence = Cadence::Tournament {
+        moves: 2,
+        base: T(60_000),
+        then: T(30_000),
+        increment: T(2_000),
+    };
+    let mut s = Session::new(Settings {
+        cadence,
+        ..Settings::default()
+    });
+    s.on_board(&codes(&Board::new()), T(0));
+    exchange(&mut s, "e2e4", "e7e5", 998);
+    let other = s.clock().remaining(Color::Black, T(1000));
+    assert_eq!(s.clock().remaining(Color::White, T(1000)), T(62_000));
+    for (start, remaining) in [(2000, 60_000), (5000, 58_000)] {
+        let id = search_id(&s.switch_sides(T(start)));
+        let suggested = mv(s.game().current(), "g1f3");
+        s.on_engine_move(id, suggested, T(start + 1000));
+        assert!(s.can_switch_back());
+        assert_eq!(
+            s.clock().remaining(Color::White, T(start + 1000)),
+            T(remaining + 32_000)
+        );
+        s.switch_back(T(start + 2000));
+        assert_eq!(s.human(), Color::White);
+        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(
+            s.clock().remaining(Color::White, T(start + 2000)),
+            T(remaining)
+        );
+        assert_eq!(s.clock().remaining(Color::Black, T(start + 2000)), other);
+        assert_eq!(s.clock().moves_to_go(Color::White), Some(1));
+        assert_eq!(s.game().ply_count(), 2);
+    }
+    s.on_board(&codes(&board_after(&s, "b1c3")), T(8000));
+    assert_eq!(s.clock().remaining(Color::White, T(8000)), T(89_000));
+    assert_eq!(s.clock().moves_made(Color::White), 2);
+    assert_eq!(s.clock().moves_to_go(Color::White), None);
+}
+
+#[test]
+fn withdrawing_a_switch_does_not_restart_the_per_move_budget() {
+    let mut s = Session::new(Settings {
+        cadence: Cadence::MoveTime(T(10_000)),
+        ..Settings::default()
+    });
+    s.on_board(&codes(&Board::new()), T(0));
+    exchange(&mut s, "e2e4", "e7e5", 998);
+    let id = search_id(&s.switch_sides(T(3000)));
+    s.on_engine_move(id, mv(s.game().current(), "g1f3"), T(4000));
+    s.switch_back(T(5000));
+    assert_eq!(s.clock().remaining(Color::White, T(6000)), T(6000));
+    assert_eq!(s.clock().remaining(Color::Black, T(6000)), T(10_000));
+    assert_eq!(s.clock().moves_made(Color::White), 1);
+}
+
+#[test]
 fn move_now_while_the_engine_thinks_only() {
     let mut s = on_the_board();
     assert!(s.move_now().is_empty());

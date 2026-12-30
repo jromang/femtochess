@@ -209,6 +209,14 @@ impl Cadence {
 /// over as many.
 const SPREAD: u32 = 10;
 
+/// Before the increment, any second period or the reset of a per-move clock.
+#[derive(Clone, Debug)]
+pub(crate) struct MoveCredit {
+    color: Color,
+    remaining: Duration,
+    made: u32,
+}
+
 /// Two clocks, at most one running.
 #[derive(Clone, Debug)]
 pub struct ChessClock {
@@ -336,6 +344,21 @@ impl ChessClock {
             *self.remaining.get_mut(color) = self.remaining(color, now);
             self.running = None;
         }
+    }
+
+    pub(crate) fn before_credit(&self, now: Duration) -> Option<MoveCredit> {
+        let color = self.running()?;
+        Some(MoveCredit {
+            color,
+            remaining: self.remaining(color, now),
+            made: self.moves_made(color),
+        })
+    }
+
+    /// Withdrawing a proposed move leaves both players' elapsed time untouched.
+    pub(crate) fn withdraw_credit(&mut self, credit: MoveCredit) {
+        *self.remaining.get_mut(credit.color) = credit.remaining;
+        *self.moves.get_mut(credit.color) = credit.made;
     }
 
     /// The running side has moved: its clock stops and gains the increment, and the second

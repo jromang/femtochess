@@ -376,6 +376,7 @@ export default {
   "say-takes": "takes",
   "schedule": "Schedule",
   "scheduled-start": "Scheduled start",
+  "scoresheet": "Scoresheet",
   "search": "Search",
   "search-by-player": "Search by player",
   "select": "Select",

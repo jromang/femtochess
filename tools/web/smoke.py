@@ -27,6 +27,7 @@ from photograph import photograph
 from players import players
 from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 from readers import readers
+from scoresheet import scoresheet
 from speech import announcements
 from study_smoke import (
     diagrams,
@@ -750,6 +751,7 @@ if __name__ == "__main__":
             personal_transfer(browser)
             transfer(browser)
             keyboard_game(browser)
+            scoresheet(browser)
             opponent(browser)
             broadcast(browser)
             announcements(browser)

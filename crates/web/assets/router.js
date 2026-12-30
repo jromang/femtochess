@@ -63,6 +63,7 @@ export function showTab(name) {
 
 /** Shows the board and its panel, for a view that has no clocks. */
 export function showBoard() {
+  $("scoresheet").hidden = true;
   page.hidden = true;
   $("workspace").hidden = false;
   $("topSide").hidden = $("bottomSide").hidden = true;
@@ -79,6 +80,7 @@ export async function navigate(name) {
   if (!isOwner()) name = "Play";
   underway.refresh = null;
   showTab(name);
+  $("scoresheet").hidden = true;
   $("workspace").hidden = !["Play", "Analyse"].includes(name);
   page.hidden = !$("workspace").hidden;
   page.replaceChildren(title(t(titles[name])));

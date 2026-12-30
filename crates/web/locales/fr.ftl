@@ -122,6 +122,7 @@ move-now = Jouer maintenant
 switch-sides = Changer de camp
 flip = Retourner
 clock = Pendule
+scoresheet = Feuille de partie
 spectator-link = Lien spectateur
 invite-player = Inviter un joueur
 invite-colour = Couleur de l’invité

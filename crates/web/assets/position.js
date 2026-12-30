@@ -33,12 +33,21 @@ export function squareName(i) {
 export const sideToMove = (fen) => (fen.split(" ")[1] === "w" ? "white" : "black");
 
 /**
+ * @param {string} fen
+ * @param {boolean} previous True for the move that led to this position.
+ */
+export function moveNumber(fen, previous = false) {
+  const white = sideToMove(fen) === "white";
+  const number = Number(fen.split(" ")[5]) - Number(previous && white);
+  return number + (white !== previous ? "." : "…");
+}
+
+/**
  * A move with its number, as a game's text has it: `3. Bb5`, `3… a6`.
  * @param {string} fen The position it is played from.
  * @param {string | undefined} san
  */
-export const numbered = (fen, san) =>
-  fen.split(" ")[5] + (sideToMove(fen) === "white" ? ". " : "… ") + san;
+export const numbered = (fen, san) => `${moveNumber(fen)} ${san}`;
 
 // Occupancy sensors cannot tell two pieces on the same square apart.
 /**

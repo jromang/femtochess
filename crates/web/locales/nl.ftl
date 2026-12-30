@@ -122,6 +122,7 @@ move-now = Zet nu
 switch-sides = Wissel kleur
 flip = Draaien
 clock = Klok
+scoresheet = Notatieformulier
 spectator-link = Toeschouwerlink
 invite-player = Speler uitnodigen
 invite-colour = Kleur van de gast

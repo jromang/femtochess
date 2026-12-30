@@ -24,11 +24,12 @@ import {
   row,
   run,
   title,
+  wrap,
 } from "../dom.js";
 import { t } from "../locale.js";
-import { corrections } from "../position.js";
+import { corrections, moveNumber } from "../position.js";
 import { underway } from "../router.js";
-import { game, store } from "../store.js";
+import { game, save, store, stored } from "../store.js";
 import { showAnnotations, startReview, stopLesson } from "./replay.js";
 import { setup } from "./setup.js";
 import { exploreVariations } from "./variations.js";
@@ -47,10 +48,13 @@ const phases = {
 /** The last drawing of the live game, so that nothing moves while nothing changes. */
 let drawn = { key: "" };
 let lessonOpen = false;
+let preferSheet = false;
+const sheet = $("scoresheet");
 
 /** The live game, which follows the board. */
 export function play() {
   lessonOpen = false;
+  preferSheet = canReadMoves(game()) && stored("playView") === "scoresheet";
   drawn = { key: "" };
   underway.refresh = live;
   return live();
@@ -67,6 +71,7 @@ function clock() {
     const elapsed = running ? performance.now() - receivedAt : 0;
     const seconds = Math.max(0, Math.ceil((left - elapsed) / 1000));
     el.classList.toggle("running", running);
+    el.classList.toggle("white", i === 0);
     el.classList.toggle("urgent", state.timed && running && seconds <= 10);
     time.textContent = state.timed ? clockText(seconds) : "—";
     name.textContent = joined(
@@ -79,7 +84,10 @@ setInterval(clock, 200);
 
 /** Leaves the clocks' full screen. */
 function exitClock() {
+  if (!document.body.classList.contains("clock")) return;
   document.body.classList.remove("clock");
+  const list = sheet.querySelector(".moves");
+  if (list) list.scrollTop = list.scrollHeight;
   if (document.fullscreenElement) document.exitFullscreen();
 }
 $("table").addEventListener("click", () => {
@@ -89,8 +97,48 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") exitClock();
 });
 
-/** @param {State} s */
-function position(s) {
+function clockButton() {
+  return button(t("clock"), () => {
+    document.body.classList.add("clock");
+    // Without full screen, which a browser may refuse, the clocks still fill the page.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  });
+}
+
+/** @param {boolean} show */
+function chooseView(show) {
+  preferSheet = show;
+  save("playView", show ? "scoresheet" : "chessboard");
+  const updating = live();
+  if (window.scrollY > 0) $("workspace").scrollIntoView();
+  return updating;
+}
+
+/** @param {State} s @param {string} heading */
+function scoresheet(s, heading) {
+  const selected = node("span", t("scoresheet"));
+  selected.setAttribute("aria-current", "true");
+  const back = button(t("chessboard"), () => chooseView(false));
+  const latest = node("div", "", "latest");
+  latest.setAttribute("role", "status");
+  // The engine's reply only joins the PGN when the player copies it to the board.
+  const san = s.pending || s.last;
+  if (san) latest.append(node("small", moveNumber(s.fen, !s.pending)), node("strong", san));
+  latest.append(node("div", heading));
+  const history = wrap(
+    "div",
+    "score-history",
+    wrap("div", "score-head", node("span"), node("span", t("white")), node("span", t("black"))),
+  );
+  if (!s.ply) history.append(node("p", t("no-moves"), "muted"));
+  sheet.replaceChildren(wrap("div", "score-views", back, selected, clockButton()), latest, history);
+  return history;
+}
+
+/** @param {State} s @param {boolean} showSheet */
+function position(s, showSheet) {
+  sheet.hidden = !showSheet;
+  if (!showSheet) sheet.replaceChildren();
   const shared = s.guest && !s.online && s.lesson;
   if (!shared) lessonOpen = false;
   $("topSide").hidden = $("bottomSide").hidden = lessonOpen;
@@ -106,7 +154,6 @@ function position(s) {
   }
   const placement = s.expected || s.fen;
   const changes = corrections(placement, s);
-  draw(placement, null, { changes, marked: s.highlight });
   const heading = s.paused
     ? t("pause")
     : s.phase === "end"
@@ -116,22 +163,28 @@ function position(s) {
           ? t("phase-turn")
           : t("invite-wait")
         : t(phases[s.phase]);
-  panel.replaceChildren(node("small", t("live-game")), title(heading));
-  panel.append(node("p", joined(s.last, s.opening)));
+  panel.replaceChildren();
+  if (!showSheet) {
+    draw(placement, null, { changes, marked: s.highlight });
+    panel.append(
+      node("small", t("live-game")),
+      title(heading),
+      node("p", joined(s.last, s.opening)),
+    );
+  }
   if (changes.length) panel.append(node("p", correctionText(changes), "corrections"));
   if (s.occupied) panel.append(node("p", t("occupancy-only"), "muted"));
-  if (s.pending) panel.append(title(s.pending));
+  if (s.pending && !showSheet) panel.append(title(s.pending));
   if (s.connected === false) panel.append(node("p", t("board-disconnected")));
-  panel.append(
-    row(
-      button(t("flip"), flip),
-      button(t("clock"), () => {
-        document.body.classList.add("clock");
-        // Without full screen, which a browser may refuse, the clocks still fill the page.
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      }),
-    ),
-  );
+  if (showSheet) return scoresheet(s, heading);
+  const views = row(button(t("flip"), flip), clockButton());
+  if (canReadMoves(s)) views.append(button(t("scoresheet"), () => chooseView(true)));
+  panel.append(views);
+}
+
+/** Only local play has access to the game's PGN. @param {State} s */
+function canReadMoves(s) {
+  return !visiting && !s.guest && !s.online && s.invited === undefined;
 }
 
 function flip() {
@@ -475,8 +528,12 @@ async function showSpectatorLink() {
 async function live() {
   clock();
   const s = game();
+  const showSheet = preferSheet && canReadMoves(s);
   const key = JSON.stringify([
+    showSheet,
     s.id,
+    s.ply,
+    s.last,
     s.keyboard,
     s.invited,
     s.broadcast,
@@ -499,7 +556,7 @@ async function live() {
   if (drawn.key === key) return;
   const drawing = { key };
   drawn = drawing;
-  position(s);
+  const history = position(s, showSheet);
   if (s.lesson && !s.online && !visiting && !lessonOpen) {
     panel.append(
       s.guest ? button(t("lesson-title"), toggleLesson) : button(t("lesson-stop"), stopLesson),
@@ -531,7 +588,7 @@ async function live() {
     played.loadPgn(pgn);
     if (s.phase === "end") controls.append(button(t("replay"), () => startReview(pgn)));
     const list = moveList(played, (i) => startReview(pgn, i), s.ply);
-    panel.append(list);
+    (history ?? panel).append(list);
     list.scrollTop = list.scrollHeight;
   }
   panel.append(

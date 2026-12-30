@@ -122,6 +122,7 @@ move-now = Mover ahora
 switch-sides = Cambiar lado
 flip = Girar
 clock = Reloj
+scoresheet = Planilla
 spectator-link = Enlace de espectador
 invite-player = Invitar a un jugador
 invite-colour = Color del invitado

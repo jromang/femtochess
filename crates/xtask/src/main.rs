@@ -310,6 +310,7 @@ fn scripts(run: &Runner) -> Outcome {
         "tools/web/test.mjs",
         "tools/web/speech.test.mjs",
         "tools/web/page.test.mjs",
+        "tools/web/scoresheet.test.mjs",
         "tools/web/inventory.test.mjs",
         "tools/installer/test.mjs",
         "tools/installer/voice/test.mjs",

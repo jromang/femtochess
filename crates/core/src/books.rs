@@ -12,7 +12,7 @@ pub const INI: &str = "books/engine/books.ini";
 /// PicoChess's book without a move, "No book" in the list.
 pub const EMPTY: &str = "a-nobook.bin";
 
-pub use femtochess_polyglot::{BookPlay, BookShare, Selection, Share};
+pub use femtochess_polyglot::{BookMove, BookPlay, BookReplies, BookShare, Selection, Share};
 
 /// A book of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]

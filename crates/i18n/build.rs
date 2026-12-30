@@ -22,10 +22,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     println!("cargo:rerun-if-changed={ENGLISH}");
     println!("cargo:rerun-if-changed=src/variables.rs");
-    let source = std::fs::read_to_string(ENGLISH)?;
-    let battery = "locales/battery/en.ftl";
-    println!("cargo:rerun-if-changed={battery}");
-    let source = format!("{source}\n{}", std::fs::read_to_string(battery)?);
+    let mut source = std::fs::read_to_string(ENGLISH)?;
+    for path in ["locales/battery/en.ftl", "locales/books/en.ftl"] {
+        println!("cargo:rerun-if-changed={path}");
+        source.push('\n');
+        source.push_str(&std::fs::read_to_string(path)?);
+    }
     #[cfg(feature = "desktop")]
     let source = {
         let desktop = "locales/desktop/en.ftl";

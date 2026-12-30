@@ -188,7 +188,15 @@ fn root_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View 
     match session.phase() {
         Phase::EngineMoveToPlay(m) => {
             let online = online.is_some();
-            View::EngineMove(engine_move_view(lang, session, m, opponent, online, now))
+            View::EngineMove(engine_move_view(
+                lang,
+                session,
+                m,
+                opponent,
+                online,
+                now,
+                ui.another_reply(session),
+            ))
         }
         _ => View::Game(game_view(lang, session, ui, opponent, now)),
     }

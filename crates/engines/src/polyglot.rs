@@ -7,7 +7,9 @@
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use femtochess_polyglot::{BookPlay, BookShare, Selection, Share, decode, encode, key};
+use femtochess_polyglot::{
+    BookMove, BookPlay, BookReplies, BookShare, Selection, Share, decode, encode, key,
+};
 use femtochess_random::Xorshift64;
 use log::warn;
 use shakmaty::{Chess, Move, Position};
@@ -77,6 +79,12 @@ pub struct Book<R> {
 struct PositionEntries {
     moves: Vec<(Move, u16)>,
     complete: bool,
+}
+
+struct WeightedMove {
+    best: Move,
+    weight: u64,
+    first: usize,
 }
 
 impl<R: Read + Seek> Book<R> {
@@ -179,7 +187,7 @@ impl<R: Read + Seek> Book<R> {
             ));
         }
         let original: u64 = moves.iter().map(|&(_, w)| u64::from(w)).sum();
-        let chosen = |best, weight: u64| -> io::Result<Choice> {
+        let chosen = |best, weight: u64| -> io::Result<BookMove> {
             let share = if let Some(rounded) = (weight * 100 + original / 2).checked_div(original) {
                 let percent = u8::try_from(rounded)
                     .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
@@ -190,41 +198,57 @@ impl<R: Read + Seek> Book<R> {
             } else {
                 BookShare::Unweighted
             };
-            Ok(Choice::Book { best, share })
+            Ok(BookMove { best, share })
         };
         let minimum = u64::from(self.play.minimum.percent());
-        if minimum > 0 || self.play.selection == Selection::Highest {
-            // Count duplicates together, but retain file order for reproducible draws.
-            // Even the largest legal sum is bounded by MOST times u16::MAX.
-            let mut weights = std::collections::BTreeMap::<u16, u64>::new();
-            for &(m, w) in &moves {
-                *weights.entry(encode(m)).or_default() += u64::from(w);
-            }
-            let weight = |m| weights.get(&encode(m)).copied().unwrap_or_default();
-            if minimum > 0 {
-                moves.retain(|&(m, _)| original > 0 && weight(m) * 100 >= minimum * original);
-            }
-            if self.play.selection == Selection::Highest {
-                // max_by_key keeps the last maximum. Reverse to prefer the first on disk.
-                return moves
-                    .iter()
-                    .rev()
-                    .max_by_key(|(m, _)| weight(*m))
-                    .map(|&(m, _)| chosen(m, weight(m)))
-                    .transpose();
-            }
+        // Even the largest legal sum is bounded by MOST times u16::MAX.
+        let mut weights = std::collections::BTreeMap::new();
+        for (first, &(best, w)) in moves.iter().enumerate() {
+            weights
+                .entry(encode(best))
+                .or_insert(WeightedMove {
+                    best,
+                    weight: 0,
+                    first,
+                })
+                .weight += u64::from(w);
         }
-        // All entries for the same move pass or fail the filter together.
-        draw(&moves, random)
-            .map(|best| {
-                let weight = moves
-                    .iter()
-                    .filter(|(m, _)| *m == best)
-                    .map(|&(_, w)| u64::from(w))
-                    .sum();
-                chosen(best, weight)
-            })
-            .transpose()
+        if minimum > 0 {
+            weights.retain(|_, entry| original > 0 && entry.weight * 100 >= minimum * original);
+            moves.retain(|&(m, _)| weights.contains_key(&encode(m)));
+        }
+        // Preserve the original file order and probabilities for the initial draw. Only
+        // the untried replies follow descending weight, breaking ties by first occurrence.
+        let first = match self.play.selection {
+            Selection::Weighted => draw(&moves, random),
+            Selection::Highest => weights
+                .values()
+                .min_by_key(|entry| entry.rank())
+                .map(|entry| entry.best),
+        };
+        let Some(first) = first else { return Ok(None) };
+        let Some(selected) = weights.remove(&encode(first)) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "missing weight for book reply",
+            ));
+        };
+        let mut others: Vec<_> = weights.into_values().collect();
+        others.sort_unstable_by_key(WeightedMove::rank);
+        let remaining = others
+            .into_iter()
+            .map(|entry| chosen(entry.best, entry.weight))
+            .collect::<io::Result<_>>()?;
+        Ok(Some(Choice::Book(BookReplies::new(
+            chosen(first, selected.weight)?,
+            remaining,
+        ))))
+    }
+}
+
+impl WeightedMove {
+    fn rank(&self) -> (std::cmp::Reverse<u64>, usize) {
+        (std::cmp::Reverse(self.weight), self.first)
     }
 }
 
@@ -596,6 +620,47 @@ mod tests {
         }
         b.configure(BookPlay::default());
         assert!(b.pick(&again, 0).expect("a valid book").is_some());
+    }
+
+    #[test]
+    fn alternatives_are_distinct_eligible_replies_in_weight_then_file_order() {
+        let start = Chess::default();
+        let mut b = book(&mut [
+            entry(&start, "e2e4", 10),
+            entry(&start, "g1f3", 30),
+            entry(&start, "c2c4", 20),
+            entry(&start, "d2d4", 30),
+            entry(&start, "a2a3", 4),
+            entry(&start, "c2c4", 6),
+        ]);
+        b.configure(BookPlay {
+            minimum: 10.try_into().expect("a percentage"),
+            ..BookPlay::default()
+        });
+        let Some(Choice::Book(mut line)) = b.choice(&start, 0).expect("a readable book") else {
+            panic!("a book reply")
+        };
+        assert_eq!(line.total(), 4);
+        for (index, (uci, percent)) in [("e2e4", 10), ("g1f3", 30), ("d2d4", 30), ("c2c4", 26)]
+            .into_iter()
+            .enumerate()
+        {
+            let current = line.selected();
+            assert_eq!(
+                current
+                    .best
+                    .to_uci(shakmaty::CastlingMode::Standard)
+                    .to_string(),
+                uci
+            );
+            assert_eq!(
+                current.share,
+                BookShare::Percent(percent.try_into().expect("a percentage"))
+            );
+            assert_eq!(line.number(), index + 1);
+            assert_eq!(line.advance().is_some(), index < 3);
+        }
+        assert_eq!(line.next_reply(), None);
     }
 
     #[test]

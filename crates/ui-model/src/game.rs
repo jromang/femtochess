@@ -91,6 +91,7 @@ pub struct EngineMoveView {
     pub news: String,
     /// Take back the player's move, or their change of sides; not online.
     pub undo: Option<Action>,
+    pub another: Option<Action>,
 }
 
 /// A game a power cut interrupted: its position to set up, and the choice.
@@ -129,6 +130,12 @@ impl Ui {
                 applied.effects = session.undo_without_board(now);
             }
             GameCommand::Undo => applied.effects = session.undo(now),
+            GameCommand::AnotherReply => {
+                if self.another_reply(session).is_some() {
+                    applied.effects = session.another_reply(now);
+                    self.show_game();
+                }
+            }
             // Nothing to come back from, or not what the opponent can do.
             GameCommand::SwitchBack => {}
             GameCommand::MoveNow => {
@@ -440,9 +447,7 @@ pub(crate) fn game_view(
     GameView {
         opponent: PlayerLine {
             name: opponent.to_string(),
-            detail: session
-                .book_share()
-                .map_or_else(|| rating(!human), |share| text::book_move(lang, share)),
+            detail: book_progress(lang, session).unwrap_or_else(|| rating(!human)),
             clock: shown(!human),
             running: clock.running() == Some(!human),
         },
@@ -471,6 +476,16 @@ pub(crate) fn game_view(
     }
 }
 
+fn book_progress(lang: Language, session: &Session) -> Option<String> {
+    let replies = session.book_replies()?;
+    let share = text::book_move(lang, replies.selected().share);
+    Some(format!(
+        "{}/{} · {share}",
+        replies.number(),
+        replies.total()
+    ))
+}
+
 pub(crate) fn engine_move_view(
     lang: Language,
     session: &Session,
@@ -478,6 +493,7 @@ pub(crate) fn engine_move_view(
     opponent: &str,
     online: bool,
     now: Duration,
+    another: Option<Action>,
 ) -> EngineMoveView {
     let current = session.game().current();
     let mover = current.turn();
@@ -496,8 +512,8 @@ pub(crate) fn engine_move_view(
             Color::Black => text::now_black(lang),
         });
     }
-    if let Some(share) = session.book_share() {
-        news.push(text::book_move(lang, share));
+    if let Some(progress) = book_progress(lang, session) {
+        news.push(progress);
     }
     EngineMoveView {
         title: text::plays(lang, opponent),
@@ -520,12 +536,15 @@ pub(crate) fn engine_move_view(
         board: board_view(current.board(), session.facing(), &marks, &[], arrow),
         news: news.join(" · "),
         undo: (!online).then(|| {
-            if session.can_switch_back() {
+            if another.is_some() {
+                Action::new(text::undo(lang), Command::Undo)
+            } else if session.can_switch_back() {
                 Action::new(text::switch_back(lang), Command::SwitchBack)
             } else {
                 Action::new(text::undo_my_move(lang), Command::Undo)
             }
         }),
+        another,
     }
 }
 

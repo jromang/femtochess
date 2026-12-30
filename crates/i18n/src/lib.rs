@@ -71,13 +71,17 @@ macro_rules! messages {
         const TEXT: &str = concat!(
             include_str!(concat!("../locales/", $file)),
             "\n",
-            include_str!(concat!("../locales/battery/", $file))
+            include_str!(concat!("../locales/battery/", $file)),
+            "\n",
+            include_str!(concat!("../locales/books/", $file))
         );
         #[cfg(feature = "desktop")]
         const TEXT: &str = concat!(
             include_str!(concat!("../locales/", $file)),
             "\n",
             include_str!(concat!("../locales/battery/", $file)),
+            "\n",
+            include_str!(concat!("../locales/books/", $file)),
             "\n",
             include_str!(concat!("../locales/desktop/", $file))
         );

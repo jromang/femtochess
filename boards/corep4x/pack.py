@@ -115,7 +115,9 @@ def sources() -> dict[str, bytes]:
     # The dictionary is the first language. Keep the others in a reproducible order.
     paths = sorted(LOCALES.glob("*.ftl"), key=lambda p: (p.stem != "en", p.stem))
     return {
-        path.stem: path.read_bytes() + b"\n" + (LOCALES / "battery" / path.name).read_bytes()
+        path.stem: b"\n".join(
+            (LOCALES / folder / path.name).read_bytes() for folder in ("", "battery", "books")
+        )
         for path in paths
     }
 

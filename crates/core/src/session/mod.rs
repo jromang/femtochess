@@ -8,6 +8,7 @@
 //! the clocks and the end come from the server; the player's moves go out as
 //! [`Effect::SendMove`], and no search is ever asked for.
 
+mod book;
 mod engine;
 mod events;
 mod lifecycle;

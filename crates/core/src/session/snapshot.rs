@@ -360,6 +360,14 @@ impl Session {
             return Vec::new();
         }
         if self.play.sync {
+            if self.book_replies().is_some()
+                && matches!(self.phase(), Phase::EngineMoveToPlay(_))
+                && actual == self.play.game.current().board()
+            {
+                self.play.sync = false;
+                self.clear_mismatch(now);
+                return Vec::new();
+            }
             // In a replay, the position its next move is made from.
             let expected = if self.replaying() {
                 self.play.game.current().board().clone()
@@ -459,8 +467,9 @@ impl Session {
             self.note = None;
             let played = self.describe(m, true);
             self.announce(Announcement::Moved(played));
-            let book = self.play.book;
-            self.play.game.play_reply(m, book);
+            let share = self.book_share();
+            let book = std::mem::take(&mut self.play.book);
+            self.play.game.play_reply(m, share);
             let effects = self.after_move(now);
             self.play.book = book;
             return effects;
@@ -477,7 +486,7 @@ impl Session {
                     && !self.replaying() =>
             {
                 self.clear_mismatch(now);
-                self.play.book = None;
+                self.play.book = super::book::BookTurn::None;
                 let played = self.describe(other, true);
                 self.announce(Announcement::Moved(played));
                 self.play.game.play(other);

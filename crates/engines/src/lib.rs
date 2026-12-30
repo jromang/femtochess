@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use femtochess_polyglot::BookShare;
+use femtochess_polyglot::{BookReplies, BookShare};
 use shakmaty::{Chess, Color, Move};
 
 pub mod panel;
@@ -118,29 +118,29 @@ pub struct SearchResult {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Choice {
     Calculated(SearchResult),
-    Book { best: Move, share: BookShare },
+    Book(BookReplies),
 }
 
 impl Choice {
     pub fn best(&self) -> Move {
         match self {
             Self::Calculated(result) => result.best,
-            Self::Book { best, .. } => *best,
+            Self::Book(line) => line.selected().best,
         }
     }
 
     pub fn book(&self) -> Option<BookShare> {
         match self {
             Self::Calculated(_) => None,
-            Self::Book { share, .. } => Some(*share),
+            Self::Book(line) => Some(line.selected().share),
         }
     }
 
     pub fn result(self) -> SearchResult {
         match self {
             Self::Calculated(result) => result,
-            Self::Book { best, .. } => SearchResult {
-                best,
+            Self::Book(line) => SearchResult {
+                best: line.selected().best,
                 ponder: None,
                 score: None,
             },

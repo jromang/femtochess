@@ -465,9 +465,10 @@ impl App {
                 } => self.hint(id, position, history),
                 Effect::Command(command) => {
                     let effects = self.told(HostEvent::BoardCommand(command));
-                    if changes_preferences(&effects) {
-                        // The book chosen on the board wins over the overrides' from now on.
-                        self.roster.book_chosen();
+                    if matches!(command, femtochess_core::commands::BoardCommand::Book(_))
+                        && changes_preferences(&effects)
+                    {
+                        self.book_chosen();
                     }
                     self.carry_out(effects);
                 }
@@ -529,11 +530,16 @@ impl App {
                 Command::SetVoice(_) | Command::SetLanguage(_) => {
                     self.sound.voice_chosen();
                 }
-                Command::PickBook(_) => self.roster.book_chosen(),
+                Command::PickBook(_) => self.book_chosen(),
                 _ => {}
             }
         }
         self.carry_out(effects);
+    }
+
+    fn book_chosen(&mut self) {
+        self.session.book_changed();
+        self.roster.book_chosen();
     }
 
     /// The preferences changed: applied, and kept.

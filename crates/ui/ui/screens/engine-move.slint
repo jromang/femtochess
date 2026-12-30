@@ -17,10 +17,12 @@ export struct EngineMoveData {
     news: string,
     has-undo: bool,
     undo: string,
+    another: string,
 }
 
 export global EngineMoveTouches {
     callback undo();
+    callback another();
 }
 
 export component EngineMoveScreen inherits VerticalLayout {
@@ -70,6 +72,7 @@ export component EngineMoveScreen inherits VerticalLayout {
     }
     if root.move.has-undo: HorizontalLayout {
         height: Bar.foot;
+        spacing: Space.small;
         padding-left: Space.large;
         padding-right: Space.large;
         padding-bottom: Space.large;
@@ -78,6 +81,11 @@ export component EngineMoveScreen inherits VerticalLayout {
             clicked => {
                 EngineMoveTouches.undo();
             }
+        }
+        if root.move.another != "": FlatButton {
+            text: root.move.another;
+            ink: Theme.blue-text;
+            clicked => { EngineMoveTouches.another(); }
         }
     }
 }

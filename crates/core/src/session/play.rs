@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use shakmaty::{Color, Move};
 
+use super::book::BookTurn;
 use super::{Aids, Failure, Phase};
-use crate::books::BookShare;
 use crate::clock::{Cadence, ChessClock};
 use crate::game::Game;
 use crate::movedetect::Correction;
@@ -60,7 +60,7 @@ pub(super) struct Play {
     pub(super) game: Game,
     pub(super) phase: Phase,
     /// The announced reply, until the player answers it or the line is abandoned.
-    pub(super) book: Option<BookShare>,
+    pub(super) book: BookTurn,
     pub(super) human: Color,
     /// The player has the side opposite them: they switched sides, the pieces staying as they
     /// stand.
@@ -94,7 +94,7 @@ impl Play {
             kind,
             game,
             phase: Phase::WaitingForStart,
-            book: None,
+            book: BookTurn::None,
             human,
             turned: false,
             switches: Vec::new(),

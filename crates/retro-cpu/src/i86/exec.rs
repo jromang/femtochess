@@ -7,7 +7,7 @@ use super::{
 
 /// The segment register a prefix byte selects, if it is one.
 #[inline(always)]
-pub(super) fn segment_prefix(op: u8) -> Option<u8> {
+pub(super) const fn segment_prefix(op: u8) -> Option<u8> {
     match op {
         0x26 => Some(ES as u8),
         0x2e => Some(CS as u8),

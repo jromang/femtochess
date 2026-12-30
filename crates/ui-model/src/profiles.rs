@@ -1,6 +1,6 @@
 //! Playing profiles change the New game draft. Only Start applies it.
 use femtochess_core::commands::Mode;
-use femtochess_core::preferences::{ColorChoice, Opponent, TutorLevel};
+use femtochess_core::preferences::{CADENCES, ColorChoice, Opponent, TutorLevel};
 
 use crate::new_game::NewGame;
 use crate::settings::SettingsPage;
@@ -52,6 +52,27 @@ impl Ui {
 
     pub fn profiles(&self) -> &[PlayingProfile] {
         &self.profiles.kept
+    }
+
+    /// Old browser profiles store a preset index. Keep that prefix intact and append
+    /// each extra clock once, even when several profiles share a former custom value.
+    pub fn profile_clocks(&self) -> impl Iterator<Item = Cadence> + '_ {
+        let presets = CADENCES.into_iter().flatten().copied();
+        let mut seen = Vec::new();
+        let extra = self
+            .prefs
+            .custom_times
+            .into_iter()
+            .flatten()
+            .chain([self.prefs.cadence])
+            .chain(self.profiles().iter().map(|p| p.cadence));
+        presets.chain(extra.filter(move |clock| {
+            if CADENCES.iter().any(|group| group.contains(clock)) || seen.contains(clock) {
+                return false;
+            }
+            seen.push(*clock);
+            true
+        }))
     }
 
     pub(crate) fn set_profiles(&mut self, profiles: Vec<PlayingProfile>) {

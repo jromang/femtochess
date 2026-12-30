@@ -54,6 +54,7 @@ fn main() {
         None => real_time(Setup::on(&card)).play(),
         Some("books") => {
             card.add_engines();
+            card.prefer(&with_time_odds());
             card.write(
                 "books/engine/books.ini",
                 "[a.bin]\nlarge = A\n[b.bin]\nlarge = B\n",
@@ -139,6 +140,13 @@ fn main() {
         device.tick();
         std::thread::sleep(TICK);
     }
+}
+
+fn with_time_odds() -> Preferences {
+    let mut prefs = Preferences::default();
+    let odds = femtochess_core::clock::Cadence::tournament(40, 75, 15, 30).with_black_minutes(70);
+    prefs.custom_times[odds.mode()] = Some(odds);
+    prefs
 }
 
 /// On this PC's clock, its page on any free port.

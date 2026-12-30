@@ -19,6 +19,31 @@ pub(super) fn mz(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn a_prefix_at_the_segment_end_wraps_to_the_first_opcode() {
+    let mut exe = mz(&[
+        0xb8, 0x34, 0x12, 0xcd, 0xab, // MOV EAX,ABCD1234h with the preceding prefix
+        0x66, 0xa3, 0, 3, // store EAX
+        0x2e, 0xc6, 0x06, 0xff, 0xff, 0x66, // CS:[FFFFh] = operand-size override
+        0xeb, 0xee, // JMP FFFFh
+    ]);
+    exe[20] = 9; // start at the store to CS
+    let mut pc = Wide::load(files(exe)).expect("an executable with a wrapping code offset");
+    assert_eq!(pc.run(80, Some(9), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10304], &0xabcd1234u32.to_le_bytes());
+}
+
+#[test]
+fn the_prefix_limit_includes_the_opcode() {
+    let mut body = vec![0x66; super::MAX_INSTRUCTION - 1];
+    body.push(0x90);
+    let mut pc = Wide::load(files(mz(&body))).expect("a prefixed NOP");
+    assert_eq!(pc.run(8, None, &|| false), Ok(false));
+    body.insert(0, 0x66);
+    let mut pc = Wide::load(files(mz(&body))).expect("a DOS image with too many prefixes");
+    assert_eq!(pc.run(8, None, &|| false), Err(Halt::Crashed));
+}
+
+#[test]
 fn address_and_operand_overrides_survive_a_snapshot() {
     let exe = mz(&[
         0x66, 0xbb, 0x00, 0x03, 0, 0, // EBX = 0x300
@@ -36,6 +61,20 @@ fn address_and_operand_overrides_survive_a_snapshot() {
         assert_eq!(branch.run(2000, Some(33), &|| false), Ok(true));
         assert_eq!(&branch.ram()[0x10310..0x10315], &[0, 0, 0, 128, *key]);
     }
+}
+
+#[test]
+fn a_truncated_store_does_not_change_the_tail_of_ram() {
+    let exe = mz(&[
+        0xb8, 0xff, 0xff, 0x8e, 0xc0, // ES = last paragraph in the real-mode window
+        0x66, 0xb8, 1, 2, 3, 4, // EAX = 04030201h
+        0x26, 0x66, 0xa3, 13, 0, // three bytes remain at ES:000Dh
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("an executable with a truncated store");
+    let tail = pc.ram().len() - 3;
+    let original = pc.ram()[tail..].to_vec();
+    assert_eq!(pc.run(100, None, &|| false), Err(Halt::Crashed));
+    assert_eq!(&pc.ram()[tail..], original);
 }
 
 #[test]

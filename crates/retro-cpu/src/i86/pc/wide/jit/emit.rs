@@ -146,6 +146,39 @@ impl Builder {
         self.jump_to(dispatch);
     }
 
+    // Every translated offset is a possible entry. Even a register that
+    // is only written needs its input value if another path exits first.
+    // Scan the linked body, including the indirect dispatch and exits.
+    fn trim_frame(&mut self) {
+        let mut read = 0;
+        let mut written = 0;
+        for word in &self.code[self.indirect..] {
+            read |= word.reads();
+            written |= word.writes();
+        }
+        let guest = GPR
+            .into_iter()
+            .chain(FLAGS)
+            .fold(0, |mask, r| mask | r.bit());
+        let optional = guest | CHECKED.bit() | LIMIT.bit() | TEXT.bit() | E.bit();
+        let unused = optional & !(read | written);
+        let unchanged = guest & !written;
+        // ECX's register carries the incoming validation pointer until
+        // dispatch. Drop stack saves only, never a copy from that input.
+        for word in &mut self.code[..self.exit] {
+            if word.writes() & unused != 0
+                || word.reads() & Reg::SP.bit() != 0 && word.reads() & unused != 0
+            {
+                *word = femtochess_rv32::Word::NOP;
+            }
+        }
+        for word in &mut self.code[self.exit..self.indirect] {
+            if word.writes() & unused != 0 || word.reads() & unchanged != 0 {
+                *word = femtochess_rv32::Word::NOP;
+            }
+        }
+    }
+
     fn leave(&mut self, ip: u32) {
         let delta = ip.wrapping_sub(self.page) as i32;
         if (-2048..2048).contains(&delta) {
@@ -205,7 +238,7 @@ impl Builder {
     fn emit(&mut self, pc: &mut Wide, offset: usize) -> Result<Flow, Halt> {
         self.start = self.page + offset as u32;
         pc.ip = self.start;
-        let op = pc.prefixes()?;
+        let op = pc.prefixes(pc.linear(super::CS, 0))?;
         self.addi(NEXT, IP_BASE, offset as u32);
         if self.stop == StopCheck::Instruction {
             self.require(Test::Ne, NEXT, GOAL);
@@ -304,6 +337,7 @@ pub(super) fn compile(
         return Ok(None);
     }
     b.link(&entries);
+    b.trim_frame();
     let binary = crate::rv32::compacted(b.code, Header::Address(BASE))?;
     let image = Compiled { binary, seed: None }.image(Bounds {
         text: (PAGE * 4) as u32,

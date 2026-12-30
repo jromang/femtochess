@@ -438,6 +438,23 @@ fn overlapping_code_segments_validate_their_own_translated_bytes() {
 }
 
 #[test]
+fn a_store_only_callee_keeps_the_callers_registers_and_flags() {
+    compare(
+        &[
+            0xbc, 0, 8, 0xb9, 0x34, 0x12, // SP = 800h, CX = 1234h
+            0x2e, 0xc7, 0x06, 0, 2, 0xa3, 0, // MOV [400h],AX at CS:200h
+            0x2e, 0xc7, 0x06, 2, 2, 4, 0xc3, // final address byte, RET
+            0x40, 0xf9, // INC AX, STC
+            0xe8, 0xe7, 1, // CALL 200h
+            0x11, 0xca, // ADC DX,CX
+            0x89, 0x16, 2, 4, // store DX
+            0xeb, 0xf3, // repeat from INC
+        ],
+        24,
+    );
+}
+
+#[test]
 fn a_native_store_can_replace_a_cached_callee_on_another_page() {
     host::install();
     let exe = mz(&[

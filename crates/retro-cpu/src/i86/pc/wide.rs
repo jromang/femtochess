@@ -81,12 +81,60 @@ struct Address {
 }
 const MAX_INSTRUCTION: usize = 15;
 
+// Most instructions start with an opcode. Keep the loop that handles
+// overrides off that path, using the same classification for later bytes.
+#[derive(Clone, Copy)]
+enum Lead {
+    Opcode,
+    Data,
+    Address,
+    Segment(u8),
+    Repeat,
+    Lock,
+}
+
+const LEAD: [Lead; 256] = {
+    let mut table = [Lead::Opcode; 256];
+    let mut i = 0;
+    while i < table.len() {
+        table[i] = match i {
+            0x66 => Lead::Data,
+            0x67 => Lead::Address,
+            0x64 => Lead::Segment(FS as u8),
+            0x65 => Lead::Segment(GS as u8),
+            0xf2 | 0xf3 => Lead::Repeat,
+            0xf0 => Lead::Lock,
+            _ => match super::super::exec::segment_prefix(i as u8) {
+                Some(s) => Lead::Segment(s),
+                None => Lead::Opcode,
+            },
+        };
+        i += 1;
+    }
+    table
+};
+
 #[derive(Clone, Copy, Debug)]
 struct Prefix {
+    code_base: u32,
+    ip_mask: u32,
     data: Size,
     address: Size,
     segment: Option<usize>,
     repeat: Option<u8>,
+}
+
+impl Prefix {
+    fn new(code_base: u32, width: Size) -> Self {
+        Self {
+            code_base,
+            ip_mask: width.mask(),
+            data: width,
+            address: width,
+            segment: None,
+            repeat: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -173,12 +221,7 @@ impl Wide {
             mode,
             mouse: Mouse::default(),
             callback: None,
-            p: Prefix {
-                data: Word,
-                address: Word,
-                segment: None,
-                repeat: None,
-            },
+            p: Prefix::new(addr(cs, 0), Word),
             start: ip,
             scratch: None,
             #[cfg(feature = "i386-jit")]
@@ -269,19 +312,31 @@ impl Wide {
     fn write(&mut self, at: u32, size: Size, x: u32) -> Result<(), Halt> {
         #[cfg(feature = "i386-jit")]
         jit::invalidate(&mut self.checked, at);
-        let n = size.bytes() as usize;
-        self.pc
+        // Fixed-size stores avoid a call to memcpy for a single operand
+        // while checking the whole range before changing its first byte.
+        let b = self
+            .pc
             .mem
             .ram
             .get_mut(at as usize..)
-            .and_then(|b| b.get_mut(..n))
-            .ok_or(Halt::Crashed)?
-            .copy_from_slice(&x.to_le_bytes()[..n]);
+            .ok_or(Halt::Crashed)?;
+        match size {
+            Byte => *b.first_mut().ok_or(Halt::Crashed)? = x as u8,
+            Word => *b.first_chunk_mut().ok_or(Halt::Crashed)? = (x as u16).to_le_bytes(),
+            Long => *b.first_chunk_mut().ok_or(Halt::Crashed)? = x.to_le_bytes(),
+        }
         Ok(())
     }
     fn fetch(&mut self, size: Size) -> Result<u32, Halt> {
-        let x = self.read(self.code(), size)?;
-        self.ip = self.ip.wrapping_add(size.bytes()) & self.width().mask();
+        // A far transfer changes CS only after consuming its operands.
+        // X-32 negative offsets can switch bases within an instruction.
+        let at = if self.ip < x32::NEGATIVE {
+            self.p.code_base.wrapping_add(self.ip)
+        } else {
+            self.code()
+        };
+        let x = self.read(at, size)?;
+        self.ip = self.ip.wrapping_add(size.bytes()) & self.p.ip_mask;
         Ok(x)
     }
     fn byte(&mut self) -> Result<u8, Halt> {
@@ -396,35 +451,36 @@ impl Wide {
     fn branch(&mut self, disp: u32) {
         self.ip = self.ip.wrapping_add(disp) & self.width().mask();
     }
-    fn prefixes(&mut self) -> Result<u8, Halt> {
+    fn prefixes(&mut self, code_base: u32) -> Result<u8, Halt> {
         self.start = self.ip;
         let width = self.width();
-        let other = if width == Word { Long } else { Word };
-        self.p = Prefix {
-            data: width,
-            address: width,
-            segment: None,
-            repeat: None,
-        };
-        for _ in 0..MAX_INSTRUCTION {
-            let op = self.byte()?;
-            match op {
-                0x66 => self.p.data = other,
-                0x67 => self.p.address = other,
-                0x64 => self.p.segment = Some(FS),
-                0x65 => self.p.segment = Some(GS),
-                0xf2 | 0xf3 => self.p.repeat = Some(op),
-                0xf0 => {}
-                _ => {
-                    if let Some(s) = super::super::exec::segment_prefix(op) {
-                        self.p.segment = Some(usize::from(s));
-                    } else {
-                        return Ok(op);
-                    }
-                }
-            }
+        self.p = Prefix::new(code_base, width);
+        let op = self.byte()?;
+        if matches!(LEAD[usize::from(op)], Lead::Opcode) {
+            return Ok(op);
         }
-        Err(Halt::Crashed)
+        self.prefixed(op, width)
+    }
+
+    #[inline(never)]
+    fn prefixed(&mut self, mut op: u8, width: Size) -> Result<u8, Halt> {
+        let other = if width == Word { Long } else { Word };
+        let mut remaining = MAX_INSTRUCTION;
+        loop {
+            match LEAD[usize::from(op)] {
+                Lead::Opcode => return Ok(op),
+                Lead::Data => self.p.data = other,
+                Lead::Address => self.p.address = other,
+                Lead::Segment(s) => self.p.segment = Some(usize::from(s)),
+                Lead::Repeat => self.p.repeat = Some(op),
+                Lead::Lock => {}
+            }
+            remaining -= 1;
+            if remaining == 0 {
+                return Err(Halt::Crashed);
+            }
+            op = self.byte()?;
+        }
     }
 }
 
@@ -740,7 +796,7 @@ impl Wide {
                         }
                         continue;
                     }
-                    self.step()?;
+                    self.step(self.linear(CS, 0))?;
                 }
                 self.pc.cycles = self.pc.cycles.saturating_add(STEP_TICKS);
                 if target == Some(self.code()) {

@@ -312,12 +312,18 @@ impl Cache {
 impl Slot {
     // Until the first compilation, every instruction in this page
     // needs the interpreter. Reuse its slot across near transfers.
-    fn warm(&mut self, pc: &mut Wide, until: u64, goal: Option<u32>) -> Result<bool, Halt> {
+    fn warm(
+        &mut self,
+        pc: &mut Wide,
+        cs: u32,
+        until: u64,
+        goal: Option<u32>,
+    ) -> Result<bool, Halt> {
         let segment = pc.seg[CS];
         let page = pc.ip & !MASK;
-        let stop_ip = goal.map(|at| at.wrapping_sub(pc.linear(CS, 0)));
+        let stop_ip = goal.map(|at| at.wrapping_sub(cs));
         loop {
-            pc.step()?;
+            pc.step(cs)?;
             pc.pc.cycles = pc.cycles().saturating_add(TICKS);
             if pc.cycles() >= until
                 || pc.seg[CS] != segment
@@ -431,7 +437,7 @@ impl Cache {
     ) -> Result<bool, Halt> {
         let mut cs = pc.linear(CS, 0);
         let mut page = match self.lookup(pc, cs, goal) {
-            Lookup::Warming(slot) => return slot.warm(pc, until, goal),
+            Lookup::Warming(slot) => return slot.warm(pc, cs, until, goal),
             Lookup::Interpret => return Ok(false),
             Lookup::Ready(page) => page,
         };

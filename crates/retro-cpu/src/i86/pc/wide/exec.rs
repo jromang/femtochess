@@ -4,8 +4,8 @@ use super::{
 };
 
 impl Wide {
-    pub(super) fn step(&mut self) -> Result<(), Halt> {
-        let op = self.prefixes()?;
+    pub(super) fn step(&mut self, code_base: u32) -> Result<(), Halt> {
+        let op = self.prefixes(code_base)?;
         let d = self.p.data;
         let s = if op & 1 == 0 { Byte } else { d };
         let i = usize::from(op & 7);

@@ -98,6 +98,27 @@ fn a_word_move_can_wrap_before_the_modrm_byte_or_the_displacement() {
 }
 
 #[test]
+fn short_branches_observe_the_flags_and_stop_after_the_displacement() {
+    host::install();
+    let exe = mz(&[
+        0xbc, 0, 8, 0x54, 0x5b, // PUSH SP saves the value before the decrement
+        0x89, 0x1e, 0, 3, // save BX
+        0xb8, 0xff, 0x80, 0x88, 0xe1, // AX = 80FFh, CL = AH
+        0x2a, 0xc8, 0x80, 0xd1, 0x7e, // SUB CL,AL borrows, ADC CL,7Eh gives zero
+        0x75, 2, 0x74, 1, 0xf4, // JNZ falls through, JZ skips HLT
+        0x83, 0xc3, 0xff, 0xc1, 0xeb, 4, // BX = (0800h - 1) >> 4
+        0x88, 0x1e, 2, 3, 0xeb, 0xfe, // save BL and loop
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("an executable with short jumps");
+    assert_eq!(pc.run(200, Some(24), &|| false), Ok(true));
+    assert_eq!(pc.cycles(), 10 * super::TICKS);
+    assert_eq!(&pc.ram()[0x10300..0x10302], &0x800u16.to_le_bytes());
+    assert_eq!(pc.run(4 * super::TICKS, Some(34), &|| false), Ok(true));
+    assert_eq!(pc.cycles(), 13 * super::TICKS);
+    assert_eq!(pc.ram()[0x10302], 0x7f);
+}
+
+#[test]
 fn a_new_path_obeys_the_stop_and_rejoins_the_translated_loop() {
     host::install();
     let exe = mz(&[

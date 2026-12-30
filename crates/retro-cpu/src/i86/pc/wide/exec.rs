@@ -4,27 +4,69 @@ use super::{
 };
 
 impl Wide {
-    // During page warm-up, word MOVs are frequent enough to avoid a call
-    // through the full dispatcher. A prefix, a wide IP or a wrapping fetch
-    // needs the normal decoder, including its precise fault position.
+    // Keep frequent unprefixed operations in the loop that records new
+    // instruction boundaries. A wrapping or truncated pair needs the
+    // normal decoder, including its precise fault position.
     #[cfg(feature = "i386-jit")]
     #[inline(always)]
     pub(super) fn warm_step(&mut self, code_base: u32) -> Result<(), Halt> {
-        if self.width() == Word
-            && self.ip < u32::from(u16::MAX)
-            && let Some(at) = code_base.checked_add(self.ip)
-            && let Some(&[op @ (0x89 | 0x8b), fields]) = self
-                .ram()
-                .get(at as usize..)
-                .and_then(|bytes| bytes.first_chunk())
-        {
-            self.start = self.ip;
-            self.ip = (self.ip + 2) & Word.mask();
-            self.p = super::Prefix::new(code_base, Word);
-            let m = self.operands(fields)?;
-            return self.mov(op, Word, m);
+        if self.width() != Word || self.ip >= u32::from(u16::MAX) {
+            return self.step(code_base);
         }
-        self.step(code_base)
+        let Some(&[op, second]) = code_base
+            .checked_add(self.ip)
+            .and_then(|at| self.ram().get(at as usize..))
+            .and_then(|bytes| bytes.first_chunk())
+        else {
+            return self.step(code_base);
+        };
+        match op {
+            0x50..=0x5f => {
+                self.ip += 1;
+                self.stack_register(op, Word)
+            }
+            0x70..=0x7f | 0xeb => {
+                self.ip = (self.ip + 2) & Word.mask();
+                if op == 0xeb || self.condition(op) {
+                    self.branch(second as i8 as u32);
+                }
+                Ok(())
+            }
+            0x00..=0x3b if op & 4 == 0 => self.warm_operand(code_base, op, second),
+            0x80..=0x83 | 0x88..=0x8b | 0xc0 | 0xc1 => self.warm_operand(code_base, op, second),
+            _ => self.step(code_base),
+        }
+    }
+
+    #[cfg(feature = "i386-jit")]
+    #[inline(always)]
+    fn warm_operand(&mut self, code_base: u32, op: u8, fields: u8) -> Result<(), Halt> {
+        self.start = self.ip;
+        self.ip = (self.ip + 2) & Word.mask();
+        self.p = super::Prefix::new(code_base, Word);
+        let m = self.operands(fields)?;
+        let size = if op & 1 == 0 { Byte } else { Word };
+        match op {
+            0x88..=0x8b => self.mov(op, size, m),
+            0x80..=0x83 => self.group_immediate(op, size, m),
+            0xc0 | 0xc1 => {
+                let count = u32::from(self.byte()?);
+                self.shift_operand(m, size, count)
+            }
+            _ => self.arithmetic_operand(op, size, m),
+        }
+    }
+
+    #[inline(always)]
+    fn stack_register(&mut self, op: u8, size: Size) -> Result<(), Halt> {
+        let i = usize::from(op & 7);
+        if op & 8 == 0 {
+            self.push(self.reg(i, size), size)
+        } else {
+            let value = self.pop(size)?;
+            self.set(i, size, value);
+            Ok(())
+        }
     }
 
     #[inline(always)]
@@ -63,11 +105,7 @@ impl Wide {
                 let v = self.inc(d, self.reg(i, d), op & 8 != 0);
                 self.set(i, d, v);
             }
-            0x50..=0x57 => self.push(self.reg(i, d), d)?,
-            0x58..=0x5f => {
-                let v = self.pop(d)?;
-                self.set(i, d, v);
-            }
+            0x50..=0x5f => self.stack_register(op, d)?,
             0x60 => {
                 let sp = self.reg(SP, d);
                 for j in 0..8 {
@@ -101,12 +139,7 @@ impl Wide {
             }
             0x80..=0x83 => {
                 let m = self.decode()?;
-                let b = if op == 0x83 {
-                    self.immediate(true)?
-                } else {
-                    self.fetch(s)?
-                };
-                self.binary(m.reg, s, m.rm, b)?;
+                self.group_immediate(op, s, m)?;
             }
             0x84..=0x8f | 0xc4..=0xc7 => self.transfer(op, s)?,
             0x90..=0x97 => {
@@ -172,8 +205,7 @@ impl Wide {
                 } else {
                     self.r[CX]
                 };
-                let x = self.shift(m.reg, s, self.get(m.rm, s)?, count);
-                self.put(m.rm, s, x)?;
+                self.shift_operand(m, s, count)?;
             }
             _ => return self.misc_instruction(op, s),
         }
@@ -254,20 +286,34 @@ impl Wide {
             self.fetch(self.p.data)
         }
     }
+    fn shift_operand(&mut self, m: super::ModRm, s: Size, count: u32) -> Result<(), Halt> {
+        let x = self.shift(m.reg, s, self.get(m.rm, s)?, count);
+        self.put(m.rm, s, x)
+    }
+    fn group_immediate(&mut self, op: u8, s: Size, m: super::ModRm) -> Result<(), Halt> {
+        let b = if op == 0x83 {
+            self.immediate(true)?
+        } else {
+            self.fetch(s)?
+        };
+        self.binary(m.reg, s, m.rm, b)
+    }
     fn arithmetic(&mut self, op: u8, s: Size) -> Result<(), Halt> {
-        let k = usize::from(op >> 3);
         if op & 4 != 0 {
             let b = self.fetch(s)?;
-            self.binary(k, s, Reg(AX), b)
+            self.binary(usize::from(op >> 3), s, Reg(AX), b)
         } else {
             let m = self.decode()?;
-            let (to, from) = if op & 2 == 0 {
-                (m.rm, Reg(m.reg))
-            } else {
-                (Reg(m.reg), m.rm)
-            };
-            self.binary(k, s, to, self.get(from, s)?)
+            self.arithmetic_operand(op, s, m)
         }
+    }
+    fn arithmetic_operand(&mut self, op: u8, s: Size, m: super::ModRm) -> Result<(), Halt> {
+        let (to, from) = if op & 2 == 0 {
+            (m.rm, Reg(m.reg))
+        } else {
+            (Reg(m.reg), m.rm)
+        };
+        self.binary(usize::from(op >> 3), s, to, self.get(from, s)?)
     }
     fn transfer(&mut self, op: u8, s: Size) -> Result<(), Halt> {
         if op == 0x8d {

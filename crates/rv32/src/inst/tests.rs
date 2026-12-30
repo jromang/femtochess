@@ -22,6 +22,7 @@ fn alu(op: Alu) -> sim::Alu {
         Alu::Mul => To::Mul,
         Alu::Mulh => To::Mulh,
         Alu::Mulhu => To::Mulhu,
+        Alu::Div => To::Div,
         Alu::Divu => To::Divu,
         Alu::Remu => To::Remu,
         Alu::Minu => To::Minu,

@@ -79,6 +79,8 @@ struct Address {
     displacement: u32,
     segment: usize,
 }
+const MAX_INSTRUCTION: usize = 15;
+
 #[derive(Clone, Copy, Debug)]
 struct Prefix {
     data: Size,
@@ -404,7 +406,7 @@ impl Wide {
             segment: None,
             repeat: None,
         };
-        for _ in 0..15 {
+        for _ in 0..MAX_INSTRUCTION {
             let op = self.byte()?;
             match op {
                 0x66 => self.p.data = other,

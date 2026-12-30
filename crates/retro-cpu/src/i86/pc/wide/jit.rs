@@ -14,12 +14,23 @@ mod emit;
 mod tests;
 
 const PAGE: usize = 512;
+// The final opcode can extend into the next page. Invalidation covers
+// two physical buckets, including when CS is not page-aligned.
+const TEXT_BYTES: usize = PAGE + super::MAX_INSTRUCTION - 1;
 const MASK: u32 = PAGE as u32 - 1;
 const SLOTS: usize = 2048;
 const WARM: u32 = 4096;
 const UNKNOWN: u8 = 0;
-const VALID: u8 = 1;
-const STALE: u8 = 2;
+
+// Each physical bucket has one validation byte. A match for one way
+// says nothing about the other's source bytes. The complemented value
+// records a mismatch until the next write or change of snapshot.
+#[derive(Clone, Copy, Debug)]
+#[repr(u8)]
+enum Way {
+    Primary = 1,
+    Secondary = 2,
+}
 
 // The LE loader's bases are multiples of 256. Keep a full selector
 // alongside the base because different selectors can share a base.
@@ -184,7 +195,9 @@ struct Page {
     code: Linked<0>,
     bank: usize,
     mark_count: usize,
+    way: Way,
     entries: Starts,
+    ranges: Vec<std::ops::Range<usize>>,
     original: Vec<u8>,
     ip: u32,
 }
@@ -212,6 +225,22 @@ impl Cache {
         if self.slots.is_empty() {
             self.allocate();
         }
+        // Different real-mode segments can place two code pages in
+        // the same physical bucket. Separate them even while warming
+        // up, or a far call can reset both visit counts on every trip.
+        let way = if self.slots[index].as_ref().is_some_and(|s| {
+            s.origin.is_some_and(|other| {
+                other != base && (s.image.is_some() || other & !MASK == base & !MASK)
+            })
+        }) {
+            Way::Secondary
+        } else {
+            Way::Primary
+        };
+        let index = match way {
+            Way::Primary => index,
+            Way::Secondary => index ^ (SLOTS / 2),
+        };
         let slot = self.slots[index].get_or_insert_with(Slot::allocate);
         if slot.origin != Some(base) {
             // Keep a hot image when a rare call hashes to the same slot.
@@ -228,18 +257,27 @@ impl Cache {
             && page.entries.has(offset)
             && page.ip == ip
             && page.bank <= pc.ram().len()
-            && (pc.checked.len() >= page.mark_count && pc.checked.get(index) == Some(&VALID)
-                || page.current(pc, index, base))
+            && (pc.checked.len() >= page.mark_count
+                && pc.checked.get(index) == Some(&(page.way as u8))
+                || page.current(pc, index))
         {
             return slot.image.as_mut();
         }
-        if slot.tried.has(offset) && slot.image.as_ref().is_none_or(|p| !p.entries.has(offset)) {
+        // A DOS allocation can put a formerly unreachable operand in RAM.
+        // Existing hits can use the smaller bank until repeated misses
+        // trigger recompilation with the larger bounds.
+        if slot.tried.has(offset)
+            && slot
+                .image
+                .as_ref()
+                .is_none_or(|p| p.bank >= pc.ram().len() && !p.entries.has(offset))
+        {
             return None;
         }
         slot.seen.add(offset);
         slot.visits = slot.visits.saturating_add(1);
         if slot.builds < 6 && slot.visits >= (WARM << slot.builds.min(2)) {
-            slot.compile(pc, base, ip, index);
+            slot.compile(pc, base, ip, index, way);
         }
         None
     }
@@ -254,48 +292,68 @@ impl Slot {
 
     #[cold]
     #[inline(never)]
-    fn compile(&mut self, pc: &mut Wide, base: u32, ip: u32, index: usize) {
+    fn compile(&mut self, pc: &mut Wide, base: u32, ip: u32, index: usize, way: Way) {
         self.visits = 0;
         self.builds += 1;
         self.tried = self.seen;
         if let Some(mark) = pc.checked.get_mut(index) {
             *mark = UNKNOWN;
         }
-        self.image = Page::compile(pc, base, ip, &self.seen);
+        self.image = Page::compile(pc, base, ip, &self.seen, way);
     }
 }
 
 impl Page {
     #[inline(never)]
-    fn current(&self, pc: &mut Wide, index: usize, base: u32) -> bool {
+    fn current(&self, pc: &mut Wide, index: usize) -> bool {
         if pc.checked.len() < self.mark_count {
             pc.checked.resize(marks(pc.ram().len()), UNKNOWN);
         }
-        // The compiler accepted a full page in this bank at this origin.
-        if pc.checked[index] == UNKNOWN {
-            pc.checked[index] = if pc.ram()[base as usize..].starts_with(&self.original) {
-                VALID
+        // DOS programs can keep changing data beside the translated text.
+        let tag = self.way as u8;
+        if pc.checked[index] != tag && pc.checked[index] != !tag {
+            let mut original = self.original.as_slice();
+            pc.checked[index] = if self.ranges.iter().all(|span| {
+                let (expected, rest) = original.split_at(span.len());
+                original = rest;
+                pc.ram().get(span.clone()) == Some(expected)
+            }) {
+                tag
             } else {
-                STALE
+                !tag
             };
         }
-        pc.checked[index] == VALID
+        pc.checked[index] == tag
     }
 
-    fn compile(pc: &mut Wide, base: u32, ip: u32, seen: &Starts) -> Option<Self> {
-        let original = pc.ram().get(base as usize..)?.get(..PAGE)?.to_vec();
+    fn compile(pc: &mut Wide, base: u32, ip: u32, seen: &Starts, way: Way) -> Option<Self> {
+        if (base & MASK) as usize + TEXT_BYTES > 2 * PAGE {
+            return None;
+        }
+        pc.ram().get(base as usize..)?.get(..PAGE)?;
         let saved = (pc.ip, pc.start, pc.p);
         let result = emit::compile(pc, base, ip, seen);
         (pc.ip, pc.start, pc.p) = saved;
         match result {
-            Ok(Some(compiled)) => Some(Self {
-                code: compiled.image.publish_page()?,
-                bank: pc.ram().len(),
-                mark_count: marks(pc.ram().len()),
-                entries: compiled.entries,
-                ip,
-                original,
-            }),
+            Ok(Some(mut compiled)) => {
+                let mut original =
+                    Vec::with_capacity(compiled.source.iter().map(ExactSizeIterator::len).sum());
+                for span in &mut compiled.source {
+                    span.start = (base as usize).checked_add(span.start)?;
+                    span.end = (base as usize).checked_add(span.end)?;
+                    original.extend_from_slice(pc.ram().get(span.clone())?);
+                }
+                Some(Self {
+                    code: compiled.image.publish_page()?,
+                    bank: pc.ram().len(),
+                    mark_count: marks(pc.ram().len()),
+                    way,
+                    entries: compiled.entries,
+                    ip,
+                    ranges: compiled.source,
+                    original,
+                })
+            }
             Ok(None) => None,
             Err(error) => {
                 eprintln!("386 JIT: {error}");

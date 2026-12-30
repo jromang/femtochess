@@ -95,6 +95,18 @@ A time control of the player's own (`crates/ui-model/src/custom.rs`) is kept for
 time, and what it saved or overdrew until then: its own time management does the rest, Maia's
 human-like one too. Neither side can lose on time.
 
+For time odds, open the custom clock in game or tournament mode. Set the minutes for
+both sides first, then select Black and adjust that side alone. Once the times differ,
+the first minutes field controls White. Set the two times equal to link them again.
+The profile stores White's minutes before Black's. For example, `20:1+3` gives White
+20 minutes, Black one minute and both three seconds per move. With `40/20:1/30+3`,
+each side also gets another 30 minutes on completing its own 40th move.
+
+Exchanging sides exchanges the clocks with them. A saved game records the two controls
+in `WhiteTimeControl` and `BlackTimeControl` in seconds. Equal times keep the usual
+`TimeControl`. Time odds do not apply to depth, nodes or time per move. Vintage machines
+use their own level settings and Lichess supplies the clocks for online play.
+
 Maia and vintage machines play their own openings. The strong opponent and
 the provisional engine can play from a Polyglot book in
 `books/engine/` of the card, where the installer puts PicoChess's 40 books and their list,

@@ -116,7 +116,8 @@ def sources() -> dict[str, bytes]:
     paths = sorted(LOCALES.glob("*.ftl"), key=lambda p: (p.stem != "en", p.stem))
     return {
         path.stem: b"\n".join(
-            (LOCALES / folder / path.name).read_bytes() for folder in ("", "battery", "books")
+            (LOCALES / folder / path.name).read_bytes()
+            for folder in ("", "battery", "books", "clock")
         )
         for path in paths
     }

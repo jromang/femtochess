@@ -9,6 +9,51 @@ use femtochess_web::api::{
 use crate::support::{Card, Setup};
 
 #[test]
+fn a_profile_keeps_both_starting_times_across_a_restart() {
+    use femtochess_core::pgn::TimeTags;
+    use femtochess_core::record::Record;
+    let card = Card::new("profile-time-odds");
+    let mut device = Setup::without_board(&card).start();
+    for command in [
+        Command::OpenNewGame,
+        Command::Color(ColorChoice::White),
+        Command::OpenClock,
+        Command::ClockMode(0),
+        Command::OpenCustom,
+        Command::CustomField(2),
+        Command::CustomDown,
+        Command::UseCustom,
+        Command::OpenSettings,
+        Command::OpenProfiles,
+        Command::SaveProfile,
+    ] {
+        device.touch(command);
+    }
+    let profile = &device.settings().profiles.items[0].profile;
+    assert_eq!(profile.clock, "15:14+10");
+    drop(device);
+    let mut device = Setup::without_board(&card).start();
+    for command in [
+        Command::OpenSettings,
+        Command::OpenProfiles,
+        Command::PickProfile(0),
+        Command::Start,
+    ] {
+        device.touch(command);
+    }
+    assert_eq!(device.session().settings().cadence.text(), "15:14+10");
+    let pgn = device.game_pgn();
+    let game = Record::read(pgn.as_bytes()).expect("the game's PGN");
+    assert_eq!(
+        game.tags.time_control,
+        Some(TimeTags::Separate {
+            white: "900+10".into(),
+            black: "840+10".into()
+        })
+    );
+}
+
+#[test]
 fn touchscreen_edits_round_trip_to_the_browser_without_starting_a_game() {
     use ProfileTouch as T;
     let card = Card::new("touch-profiles");

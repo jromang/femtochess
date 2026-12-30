@@ -46,11 +46,47 @@ impl TimeControl {
     }
 }
 
-/// A game's time control, as PicoChess offers them.
+/// A common second period, awarded independently when each colour reaches the move count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecondPeriod {
+    pub moves: u32,
+    pub then: Duration,
+}
+
+/// Starting minutes belong to colours even when the players exchange sides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeOdds {
+    pub white_minutes: u64,
+    pub black_minutes: u64,
+    pub increment_seconds: u64,
+    pub period: Option<SecondPeriod>,
+}
+
+impl TimeOdds {
+    pub fn for_side(self, color: Color) -> Cadence {
+        let base = minutes(match color {
+            Color::White => self.white_minutes,
+            Color::Black => self.black_minutes,
+        });
+        let increment = Duration::from_secs(self.increment_seconds);
+        match self.period {
+            Some(SecondPeriod { moves, then }) => Cadence::Tournament {
+                moves,
+                base,
+                then,
+                increment,
+            },
+            None => Cadence::Game(TimeControl { base, increment }),
+        }
+    }
+}
+
+/// A game's time control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cadence {
     /// A base time and an increment per move (none: sudden death).
     Game(TimeControl),
+    Odds(TimeOdds),
     /// `moves` moves in `base`, then `then` more for the rest of the game; an increment per
     /// move.
     Tournament {
@@ -76,6 +112,39 @@ const fn minutes(m: u64) -> Duration {
 }
 
 impl Cadence {
+    /// Equal allocations retain the original game and tournament representations.
+    #[must_use]
+    pub fn with_black_minutes(self, black_minutes: u64) -> Self {
+        let (base, increment, period) = match self {
+            Self::Game(tc) => (tc.base, tc.increment, None),
+            Self::Tournament {
+                moves,
+                base,
+                then,
+                increment,
+            } => (base, increment, Some(SecondPeriod { moves, then })),
+            Self::Odds(odds) => {
+                return odds
+                    .for_side(Color::White)
+                    .with_black_minutes(black_minutes);
+            }
+            Self::Depth(_) | Self::Nodes(_) | Self::MoveTime(_) | Self::MoveAverage(_) => {
+                return self;
+            }
+        };
+        let white_minutes = base.as_secs() / 60;
+        if black_minutes == white_minutes {
+            self
+        } else {
+            Self::Odds(TimeOdds {
+                white_minutes,
+                black_minutes,
+                increment_seconds: increment.as_secs(),
+                period,
+            })
+        }
+    }
+
     /// `moves` moves in `base` minutes, then `then` minutes, `increment` seconds a move.
     pub const fn tournament(moves: u32, base: u64, then: u64, increment: u64) -> Cadence {
         Cadence::Tournament {
@@ -90,6 +159,7 @@ impl Cadence {
     pub fn mode(&self) -> usize {
         match self {
             Cadence::Game(_) => 0,
+            Cadence::Odds(odds) => usize::from(odds.period.is_some()),
             Cadence::Tournament { .. } => 1,
             Cadence::MoveTime(_) | Cadence::MoveAverage(_) => 2,
             Cadence::Depth(_) => 3,
@@ -106,6 +176,16 @@ impl Cadence {
     pub fn text(&self) -> String {
         match *self {
             Cadence::Game(tc) => tc.label(),
+            Cadence::Odds(odds) => {
+                let base = format!("{}:{}", odds.white_minutes, odds.black_minutes);
+                let increment = odds.increment_seconds;
+                match odds.period {
+                    None => format!("{base}+{increment}"),
+                    Some(SecondPeriod { moves, then }) => {
+                        format!("{moves}/{base}/{}+{increment}", then.as_secs() / 60)
+                    }
+                }
+            }
             Cadence::Tournament {
                 moves,
                 base,
@@ -156,24 +236,51 @@ impl Cadence {
                 Cadence::MoveTime(time)
             });
         }
-        if text.contains('/') {
-            let (periods, increment) = text.split_once('+').unwrap_or((text, "0"));
+        Self::parse_clock(text)
+    }
+
+    fn parse_clock(text: &str) -> Option<Cadence> {
+        let (periods, increment) = text.split_once('+').unwrap_or((text, "0"));
+        let increment = read_time(increment, 1)?;
+        let (base, stage) = if periods.contains('/') {
             let mut parts = periods.split('/');
             let (Some(moves), Some(base), Some(then), None) =
                 (parts.next(), parts.next(), parts.next(), parts.next())
             else {
                 return None;
             };
-            return Some(Cadence::Tournament {
-                moves: moves.trim().parse().ok().filter(|&moves| moves > 0)?,
-                base: read_time(base, 60).filter(|base| !base.is_zero())?,
-                then: read_time(then, 60)?,
-                increment: read_time(increment, 1)?,
-            });
-        }
-        TimeControl::parse(text)
-            .filter(|tc| !tc.base.is_zero())
-            .map(Cadence::Game)
+            let Ok(moves @ 1..) = moves.trim().parse::<u32>() else {
+                return None;
+            };
+            (
+                base,
+                Some(SecondPeriod {
+                    moves,
+                    then: read_time(then, 60)?,
+                }),
+            )
+        } else if text.contains('+') {
+            (periods, None)
+        } else {
+            return None;
+        };
+        let (white, black) = match base.split_once(':') {
+            Some((white, black)) => (white, Some(read_time(black, 60).filter(|t| !t.is_zero())?)),
+            None => (base, None),
+        };
+        let base = read_time(white, 60).filter(|t| !t.is_zero())?;
+        let cadence = match stage {
+            None => Self::Game(TimeControl { base, increment }),
+            Some(SecondPeriod { moves, then }) => Self::Tournament {
+                moves,
+                base,
+                then,
+                increment,
+            },
+        };
+        Some(black.map_or(cadence, |time| {
+            cadence.with_black_minutes(time.as_secs() / 60)
+        }))
     }
 
     /// The PGN's TimeControl tag: "900+10", "40/5400+30:1800+30"; `None` without a clock.
@@ -197,7 +304,8 @@ impl Cadence {
                 period(base, increment),
                 period(then, increment)
             )),
-            Cadence::MoveTime(_)
+            Cadence::Odds(_)
+            | Cadence::MoveTime(_)
             | Cadence::MoveAverage(_)
             | Cadence::Depth(_)
             | Cadence::Nodes(_) => None,
@@ -241,6 +349,12 @@ impl ChessClock {
     pub fn for_cadence(cadence: Cadence) -> ChessClock {
         let (base, increment, period, per_move) = match cadence {
             Cadence::Game(tc) => (tc.base, tc.increment, None, None),
+            Cadence::Odds(odds) => (
+                minutes(odds.white_minutes),
+                Duration::from_secs(odds.increment_seconds),
+                odds.period.map(|p| (p.moves, p.then)),
+                None,
+            ),
             Cadence::Tournament {
                 moves,
                 base,
@@ -255,7 +369,10 @@ impl ChessClock {
         ChessClock {
             remaining: ByColor {
                 white: base,
-                black: base,
+                black: match cadence {
+                    Cadence::Odds(odds) => minutes(odds.black_minutes),
+                    _ => base,
+                },
             },
             increment,
             running: None,

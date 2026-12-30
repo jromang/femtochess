@@ -1,0 +1,57 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Custom(
+    CustomView {
+        title: "Custom clock",
+        headline: "40/75:70/15+30",
+        words: "White 75 min, Black 70 min, +30 s per move. Add 15 min after 40 moves.",
+        choices: [
+            Choice {
+                label: "Moves",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "White",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Then",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "+ s",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Black",
+                selected: true,
+                enabled: true,
+            },
+        ],
+        commands: [
+            CustomField(
+                0,
+            ),
+            CustomField(
+                1,
+            ),
+            CustomField(
+                2,
+            ),
+            CustomField(
+                3,
+            ),
+            CustomField(
+                4,
+            ),
+        ],
+        value: "70",
+        unit: "min",
+        save: "Use 40/75:70/15+30",
+    },
+)

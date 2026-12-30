@@ -110,6 +110,17 @@ clock: Clock
 clock-custom: Custom
   → Clock: CloseCustom
   → NewGame [preferences]: UseCustom
+clock-odds: Custom
+  → Clock: CloseCustom
+  → NewGame [preferences]: UseCustom
+clock-odds-stage: Custom
+  → Clock: CloseCustom
+  → NewGame [preferences]: UseCustom
+clock-odds-setup: NewGame
+  → Clock: OpenClock
+  → Game [Announce, preferences]: Start
+  → Home: CloseNewGame
+  → Lichess: OpenLichess
 game-start: Game
   → Game · menu: OpenMore
   → Home: Home

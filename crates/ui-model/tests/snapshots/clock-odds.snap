@@ -1,0 +1,41 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Custom(
+    CustomView {
+        title: "Custom clock",
+        headline: "20:1+10",
+        words: "White 20 min, Black 1 min, +10 s each move",
+        choices: [
+            Choice {
+                label: "White",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Increment",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Black",
+                selected: true,
+                enabled: true,
+            },
+        ],
+        commands: [
+            CustomField(
+                0,
+            ),
+            CustomField(
+                1,
+            ),
+            CustomField(
+                2,
+            ),
+        ],
+        value: "1",
+        unit: "min",
+        save: "Use 20:1+10",
+    },
+)

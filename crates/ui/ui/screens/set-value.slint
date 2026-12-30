@@ -47,14 +47,14 @@ export component SetValueScreen inherits VerticalLayout {
             Text {
                 text: root.value.headline;
                 font-family: Theme.mono;
-                font-size: TextSize.set-time;
+                font-size: root.value.headline.character-count > 13 ? TextSize.value : TextSize.set-time;
                 font-weight: 700;
                 color: Theme.text;
                 horizontal-alignment: center;
             }
             Text {
                 text: root.value.words;
-                font-size: TextSize.body;
+                font-size: root.value.words.character-count > 70 ? TextSize.note : TextSize.body;
                 color: Theme.muted;
                 horizontal-alignment: center;
                 wrap: word-wrap;

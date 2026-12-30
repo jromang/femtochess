@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use femtochess_core::clock::{Cadence, TimeControl};
+use femtochess_core::shakmaty::Color;
 
 use crate::cadence::summary;
 use crate::command::CustomCommand;
@@ -104,13 +105,29 @@ impl Custom {
         }
     }
 
+    fn black_field(&self) -> bool {
+        matches!((self.cadence.mode(), self.field), (0, 2) | (1, 4))
+    }
+
     /// The field's value, its steps and its least.
     fn field(&self) -> (u32, Steps, u32) {
         match (self.cadence, self.field) {
-            (Cadence::Game(tc), 0) => (whole(tc.base, 60), MINUTES, 1),
+            (Cadence::Odds(odds), _) => {
+                let side = if self.black_field() {
+                    Color::Black
+                } else {
+                    Color::White
+                };
+                Self {
+                    cadence: odds.for_side(side),
+                    ..*self
+                }
+                .field()
+            }
+            (Cadence::Game(tc), 0 | 2) => (whole(tc.base, 60), MINUTES, 1),
             (Cadence::Game(tc), _) => (whole(tc.increment, 1), INCREMENT, 0),
             (Cadence::Tournament { moves, .. }, 0) => (moves, MOVES, 1),
-            (Cadence::Tournament { base, .. }, 1) => (whole(base, 60), MINUTES, 1),
+            (Cadence::Tournament { base, .. }, 1 | 4) => (whole(base, 60), MINUTES, 1),
             (Cadence::Tournament { then, .. }, 2) => (whole(then, 60), MINUTES, 1),
             (Cadence::Tournament { increment, .. }, _) => (whole(increment, 1), INCREMENT, 0),
             (Cadence::MoveTime(time) | Cadence::MoveAverage(time), _) => {
@@ -124,7 +141,19 @@ impl Custom {
     pub(crate) fn step(&mut self, up: bool) {
         let (value, steps, least) = self.field();
         let to = next(steps, least, value, up);
+        if self.black_field() {
+            self.cadence = self.cadence.with_black_minutes(to.into());
+            return;
+        }
         match (&mut self.cadence, self.field) {
+            (Cadence::Odds(odds), _) => {
+                let mut white = Self {
+                    cadence: odds.for_side(Color::White),
+                    field: self.field,
+                };
+                white.step(up);
+                self.cadence = white.cadence.with_black_minutes(odds.black_minutes);
+            }
             (Cadence::Game(tc), 0) => tc.base = minutes(to),
             (Cadence::Game(tc), _) => tc.increment = seconds(to),
             (Cadence::Tournament { moves, .. }, 0) => *moves = to,
@@ -154,6 +183,7 @@ impl Custom {
 
     fn words(&self, lang: Language) -> String {
         match self.cadence {
+            Cadence::Odds(odds) => text::custom_odds(lang, odds),
             Cadence::Game(tc) => {
                 text::custom_game(lang, whole(tc.base, 60), whole(tc.increment, 1))
             }
@@ -192,17 +222,31 @@ impl Custom {
             (choices, commands)
         };
         let (choices, commands): (Vec<Choice>, Vec<Command>) = match self.cadence {
-            Cadence::Game(_) => of(
-                vec![text::field_minutes(lang), text::field_increment(lang)],
+            Cadence::Game(_)
+            | Cadence::Odds(femtochess_core::clock::TimeOdds { period: None, .. }) => of(
+                vec![
+                    if matches!(self.cadence, Cadence::Odds(_)) {
+                        text::white(lang)
+                    } else {
+                        text::field_minutes(lang)
+                    },
+                    text::field_increment(lang),
+                    text::black(lang),
+                ],
                 self.field,
                 Command::CustomField,
             ),
-            Cadence::Tournament { .. } => of(
+            Cadence::Tournament { .. } | Cadence::Odds(_) => of(
                 vec![
                     text::field_moves(lang),
-                    text::unit_minutes(lang),
+                    if matches!(self.cadence, Cadence::Odds(_)) {
+                        text::white(lang)
+                    } else {
+                        text::unit_minutes(lang)
+                    },
                     text::field_then(lang),
                     format!("+ {}", text::unit_seconds(lang)),
+                    text::black(lang),
                 ],
                 self.field,
                 Command::CustomField,
@@ -214,11 +258,9 @@ impl Custom {
             ),
             Cadence::Depth(_) | Cadence::Nodes(_) => (Vec::new(), Vec::new()),
         };
-        let unit = match (self.cadence, self.field) {
-            (Cadence::Game(_), 0) | (Cadence::Tournament { .. }, 1 | 2) => text::unit_minutes(lang),
-            (Cadence::Tournament { .. }, 0) => String::new(),
-            (Cadence::Depth(_), _) => String::new(),
-            (Cadence::Nodes(_), _) => String::new(),
+        let unit = match (self.cadence.mode(), self.field) {
+            (0, 0 | 2) | (1, 1 | 2 | 4) => text::unit_minutes(lang),
+            (1, 0) | (3 | 4, _) => String::new(),
             _ => text::unit_seconds(lang),
         };
         CustomView {
@@ -344,7 +386,7 @@ mod tests {
             (v.save, v.unit),
             (text::custom_use(EN, "25+9"), text::unit_seconds(EN))
         );
-        assert!(v.choices[1].selected && v.commands.len() == 2);
+        assert!(v.choices[1].selected && v.commands.len() == 3);
         let applied = ui.apply(&mut s, Command::UseCustom, T);
         assert!(applied.preferences_changed, "kept at once");
         let View::NewGame(v) = view(&s, &ui, "Maia", T) else {
@@ -368,13 +410,56 @@ mod tests {
     }
 
     #[test]
+    fn black_can_have_a_shorter_first_period_and_rejoin_white() {
+        for (mode, field, odds, linked) in [
+            (0, 2, "15:14+10", "15+10"),
+            (1, 4, "40/75:70/15+30", "40/75/15+30"),
+        ] {
+            let (mut s, mut ui) = clock(mode);
+            for command in [
+                Command::OpenCustom,
+                Command::CustomField(field),
+                Command::CustomDown,
+                Command::UseCustom,
+            ] {
+                ui.apply(&mut s, command, T);
+            }
+            assert_eq!(
+                ui.preferences().custom_times[mode]
+                    .map(|c| c.text())
+                    .as_deref(),
+                Some(odds)
+            );
+            let View::NewGame(v) = view(&s, &ui, "Maia", T) else {
+                panic!("game setup")
+            };
+            assert_eq!(v.time_control, odds);
+            for command in [
+                Command::OpenClock,
+                Command::OpenCustom,
+                Command::CustomField(field),
+                Command::CustomUp,
+                Command::UseCustom,
+            ] {
+                ui.apply(&mut s, command, T);
+            }
+            assert_eq!(
+                ui.preferences().custom_times[mode]
+                    .map(|c| c.text())
+                    .as_deref(),
+                Some(linked)
+            );
+        }
+    }
+
+    #[test]
     fn the_other_modes() {
         let (mut s, mut ui) = clock(1);
         ui.apply(&mut s, Command::OpenCustom, T);
         ui.apply(&mut s, Command::CustomField(1), T);
         ui.apply(&mut s, Command::CustomUp, T);
         let v = shown(&s, &ui);
-        assert_eq!((v.headline.as_str(), v.choices.len()), ("40/80+15", 4));
+        assert_eq!((v.headline.as_str(), v.choices.len()), ("40/80+15", 5));
         assert_eq!(v.words, text::custom_tournament(EN, 40, 80, 15, 30));
 
         let (mut s, mut ui) = clock(2);

@@ -1,7 +1,7 @@
 //! Sending a local game is opt-in. The account and local player must still match when
 //! consent is used. Dismissing an upload does not retry or publish the game again.
 
-use femtochess_core::{record::Record, session::Session};
+use femtochess_core::{pgn::TimeTags, record::Record, session::Session};
 use femtochess_lichess::share::{Link, RequestId, Submission};
 use serde::{Deserialize, Serialize};
 
@@ -215,6 +215,13 @@ impl Ui {
         let Some(game) = Record::read(pgn.as_bytes()).filter(|r| self.can_share_record(r)) else {
             return Dialog::ReadFailed(ReadError::Invalid);
         };
+        let clock = match game.tags.time_control {
+            Some(TimeTags::Shared(control)) => control,
+            Some(TimeTags::Separate { white, black }) => {
+                format!("{} · {white} / {black}", text::odds_label(self.language()))
+            }
+            None => "–".to_owned(),
+        };
         let summary = format!(
             "{} – {} · {}\n{} · {}",
             game.tags.white,
@@ -224,7 +231,7 @@ impl Ui {
                 "share-moves",
                 &[("n", (game.game.ply_count().div_ceil(2) as u32).into())]
             ),
-            game.tags.time_control.as_deref().unwrap_or("–")
+            clock
         );
         Dialog::Confirm {
             submission: Submission {

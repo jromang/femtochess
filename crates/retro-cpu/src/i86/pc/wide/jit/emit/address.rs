@@ -30,13 +30,17 @@ impl Builder {
     }
 
     pub(super) fn plus(&mut self, r: Reg, value: u32) {
-        if value != 0 {
-            if (-2048..2048).contains(&(value as i32)) {
-                self.addi(r, r, value);
-            } else {
-                self.li(T, value);
-                self.add(r, r, T);
-            }
+        self.add_offset(r, r, value);
+    }
+
+    fn add_offset(&mut self, to: Reg, base: Reg, value: u32) {
+        if value == 0 {
+            self.mov(to, base);
+        } else if (-2048..2048).contains(&(value as i32)) {
+            self.addi(to, base, value);
+        } else {
+            self.li(T, value);
+            self.add(to, base, T);
         }
     }
 
@@ -110,11 +114,8 @@ impl Builder {
                 _ => self.add(E, GPR[i], base),
             }
             self.plus(E, addr.displacement);
-        } else if (-2048..2048).contains(&(addr.displacement as i32)) {
-            self.addi(E, base, addr.displacement);
         } else {
-            self.li(T, addr.displacement);
-            self.add(E, base, T);
+            self.add_offset(E, base, addr.displacement);
         }
         self.narrow(E, E, pc.p.address);
         Ok(addr.segment)
@@ -182,7 +183,33 @@ impl Builder {
         }
     }
 
+    // MOV can use the native register itself unless it needs to extract
+    // a high byte or merge a partial destination.
+    pub(super) fn transfer(&mut self, dst: Location, size: Size, src: Location) {
+        match (dst, src) {
+            (Register(i), _) if size == Long => self.read(GPR[i], src, size),
+            (Memory | Packed, Register(i)) if size != Byte || i < 4 => {
+                self.write(dst, size, GPR[i]);
+            }
+            _ => {
+                self.read(super::A, src, size);
+                self.write_narrowed(dst, size, super::A);
+            }
+        }
+    }
+
     pub(super) fn write(&mut self, dst: Location, size: Size, value: Reg) {
+        if matches!(dst, Register(_)) && size != Long {
+            self.narrow(U, value, size);
+            self.write_narrowed(dst, size, U);
+        } else {
+            self.write_narrowed(dst, size, value);
+        }
+    }
+
+    // A partial register write needs a zero-extended temporary because
+    // clearing the destination also destroys any alias of that register.
+    pub(super) fn write_narrowed(&mut self, dst: Location, size: Size, value: Reg) {
         match dst {
             Packed => {
                 let done = self.aligned_long(size, |b| b.sw(value, E, 0));
@@ -204,9 +231,8 @@ impl Builder {
             Register(i) => {
                 let high = size == Byte && i >= 4;
                 let reg = GPR[if high { i - 4 } else { i }];
-                self.narrow(U, value, size);
                 if high {
-                    self.slli(U, U, 8);
+                    self.slli(U, value, 8);
                 }
                 let mask = if high { 0xff00 } else { size.mask() };
                 if size == Word {
@@ -218,7 +244,7 @@ impl Builder {
                     self.li(T, mask);
                     self.andn(reg, reg, T);
                 }
-                self.or(reg, reg, U);
+                self.or(reg, reg, if high { U } else { value });
             }
         }
     }
@@ -242,8 +268,7 @@ impl Builder {
         self.linear(pc, SS);
         self.pointer(pc.p.data, false);
         self.read(to, Memory, pc.p.data);
-        self.mov(D, GPR[from]);
-        self.plus(D, pc.p.data.bytes() + extra);
+        self.add_offset(D, GPR[from], pc.p.data.bytes() + extra);
         self.write(Register(SP), pc.width(), D);
     }
 }

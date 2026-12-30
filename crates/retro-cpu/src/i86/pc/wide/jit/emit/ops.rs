@@ -16,7 +16,21 @@ impl Builder {
         self.mov(PF, D);
     }
 
-    fn arithmetic(&mut self, k: u8, size: Size, keep_carry: bool) -> Result<(), Halt> {
+    fn logical_flags(&mut self) {
+        self.mov(CF, Z);
+        self.mov(OF, Z);
+        self.mov(AF, Z);
+    }
+
+    // TEST r,r and CMP r,0 both leave the operand intact and set the
+    // sign, zero and parity flags from its low bits.
+    fn test_value(&mut self, src: Location, size: Size) {
+        self.read(PF, src, size);
+        self.signed(NZ, PF, size);
+        self.logical_flags();
+    }
+
+    fn arithmetic(&mut self, k: u8, size: Size) -> Result<(), Halt> {
         let sub = matches!(k, 3 | 5 | 7);
         match k {
             0 => self.add(D, A, B),
@@ -37,9 +51,7 @@ impl Builder {
         self.narrow(D, D, size);
         self.flags(size);
         if matches!(k, 1 | 4 | 6) {
-            self.mov(CF, Z);
-            self.mov(OF, Z);
-            self.mov(AF, Z);
+            self.logical_flags();
         } else {
             self.xor(AF, A, B);
             self.xor(T, A, D);
@@ -52,18 +64,16 @@ impl Builder {
             if size != Long {
                 self.slli(OF, OF, 32 - size.bytes() * 8);
             }
-            if !keep_carry {
-                let (lhs, rhs) = if sub { (A, B) } else { (D, A) };
-                if matches!(k, 2 | 3) {
-                    // The incoming carry breaks ties for ADC and SBB.
-                    self.xor(T, lhs, rhs);
-                    self.seqz(T, T);
-                    self.and(CF, CF, T);
-                    self.sltu(T, lhs, rhs);
-                    self.or(CF, CF, T);
-                } else {
-                    self.sltu(CF, lhs, rhs);
-                }
+            let (lhs, rhs) = if sub { (A, B) } else { (D, A) };
+            if matches!(k, 2 | 3) {
+                // The incoming carry breaks ties for ADC and SBB.
+                self.xor(T, lhs, rhs);
+                self.seqz(T, T);
+                self.and(CF, CF, T);
+                self.sltu(T, lhs, rhs);
+                self.or(CF, CF, T);
+            } else {
+                self.sltu(CF, lhs, rhs);
             }
         }
         Ok(())
@@ -71,19 +81,30 @@ impl Builder {
 
     fn binary(&mut self, k: u8, size: Size, dst: Location) -> Result<(), Halt> {
         self.read(A, dst, size);
-        self.arithmetic(k, size, false)?;
+        self.arithmetic(k, size)?;
         if k != 7 {
-            self.write(dst, size, D);
+            self.write_narrowed(dst, size, D);
         }
         Ok(())
     }
 
-    fn inc_dec(&mut self, dec: bool, size: Size, dst: Location) -> Result<(), Halt> {
+    fn inc_dec(&mut self, dec: bool, size: Size, dst: Location) {
         self.read(A, dst, size);
-        self.li(B, 1);
-        self.arithmetic(if dec { 5 } else { 0 }, size, true)?;
-        self.write(dst, size, D);
-        Ok(())
+        self.addi(D, A, if dec { -1 } else { 1 });
+        self.narrow(D, D, size);
+        self.flags(size);
+        // Adding or subtracting one leaves CF alone. OF is the sign
+        // change in the direction opposite to the unit step.
+        self.xor(AF, A, D);
+        if dec {
+            self.andn(OF, A, D);
+        } else {
+            self.andn(OF, D, A);
+        }
+        if size != Long {
+            self.slli(OF, OF, 32 - size.bytes() * 8);
+        }
+        self.write_narrowed(dst, size, D);
     }
 
     fn odd_parity(&mut self) {
@@ -162,13 +183,18 @@ impl Builder {
                 } else {
                     pc.fetch(size)?
                 };
-                self.li(B, value);
-                self.binary(k, size, rm)?;
+                if k == 7 && value == 0 {
+                    self.test_value(rm, size);
+                } else {
+                    self.li(B, value);
+                    self.binary(k, size, rm)?;
+                }
             }
+            0x84 | 0x85 if rm == reg => self.test_value(reg, size),
             0x84 | 0x85 => {
                 self.read(A, rm, size);
                 self.read(B, reg, size);
-                self.arithmetic(4, size, false)?;
+                self.arithmetic(4, size)?;
             }
             0x86 | 0x87 => {
                 self.read(A, rm, size);
@@ -178,14 +204,13 @@ impl Builder {
             }
             0x88..=0x8b => {
                 let (src, dst) = if op & 2 == 0 { (reg, rm) } else { (rm, reg) };
-                self.read(A, src, size);
-                self.write(dst, size, A);
+                self.transfer(dst, size, src);
             }
             0xc6 | 0xc7 => {
                 self.li(A, pc.fetch(size)?);
-                self.write(rm, size, A);
+                self.write_narrowed(rm, size, A);
             }
-            0xfe | 0xff if k <= 1 => self.inc_dec(k == 1, size, rm)?,
+            0xfe | 0xff if k <= 1 => self.inc_dec(k == 1, size, rm),
             0xff if matches!(k, 2 | 4) => {
                 self.read(B, rm, size);
                 if k == 2 {
@@ -204,7 +229,7 @@ impl Builder {
             0xf6 | 0xf7 if k <= 1 => {
                 self.read(A, rm, size);
                 self.li(B, pc.fetch(size)?);
-                self.arithmetic(4, size, false)?;
+                self.arithmetic(4, size)?;
             }
             0xf6 | 0xf7 if k == 2 => {
                 self.read(A, rm, size);
@@ -214,7 +239,7 @@ impl Builder {
             0xf6 | 0xf7 if k == 3 => {
                 self.read(B, rm, size);
                 self.mov(A, Z);
-                self.arithmetic(5, size, false)?;
+                self.arithmetic(5, size)?;
                 self.write(rm, size, D);
             }
             _ => return Err(Halt::Refused),
@@ -378,6 +403,24 @@ impl Builder {
             let m = pc.byte()?;
             let rm = self.operand(pc, m, size, op & 2 == 0 && k != 7)?;
             let reg = Register(usize::from(m >> 3 & 7));
+            if rm == reg {
+                match k {
+                    1 | 4 => {
+                        self.test_value(reg, size);
+                        return Ok(());
+                    }
+                    5..=7 => {
+                        self.mov(NZ, Z);
+                        self.mov(PF, Z);
+                        self.logical_flags();
+                        if k != 7 {
+                            self.write_narrowed(reg, size, Z);
+                        }
+                        return Ok(());
+                    }
+                    _ => {}
+                }
+            }
             let (from, to) = if op & 2 == 0 { (reg, rm) } else { (rm, reg) };
             self.read(B, from, size);
             to
@@ -485,7 +528,7 @@ impl Builder {
             0x00..=0x3d if i < 6 => self.alu_operand(pc, op, s)?,
             0x06 | 0x07 | 0x0e | 0x16 | 0x17 | 0x1e | 0x1f => self.segment_stack(pc, op)?,
             0x0f => return self.extended(pc),
-            0x40..=0x4f => self.inc_dec(op & 8 != 0, d, Register(i))?,
+            0x40..=0x4f => self.inc_dec(op & 8 != 0, d, Register(i)),
             0x50..=0x57 => self.push_value(pc, GPR[i]),
             0x58..=0x5f => {
                 self.pop_value(pc, A, 0);
@@ -535,12 +578,17 @@ impl Builder {
             0xa8 | 0xa9 => {
                 self.li(B, pc.fetch(s)?);
                 self.read(A, Register(AX), s);
-                self.arithmetic(4, s, false)?;
+                self.arithmetic(4, s)?;
             }
             0xb0..=0xbf => {
                 let size = if op & 8 == 0 { Byte } else { d };
-                self.li(A, pc.fetch(size)?);
-                self.write(Register(i), size, A);
+                let value = pc.fetch(size)?;
+                if size == Long {
+                    self.li(GPR[i], value);
+                } else {
+                    self.li(A, value);
+                    self.write_narrowed(Register(i), size, A);
+                }
             }
             0xc0 | 0xc1 | 0xd0..=0xd3 => self.shift(pc, op, s)?,
             0xc2 | 0xc3 => {
@@ -584,8 +632,7 @@ impl Builder {
         } else {
             (Register(AX), loc)
         };
-        self.read(A, src, size);
-        self.write(dst, size, A);
+        self.transfer(dst, size, src);
         Ok(())
     }
 
@@ -619,7 +666,7 @@ impl Builder {
             self.checked_pointer(size, !compare, loc);
             if compare {
                 self.read(B, loc, size);
-                self.arithmetic(7, size, false)?;
+                self.arithmetic(7, size)?;
             } else {
                 self.write(loc, size, A);
             }

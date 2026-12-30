@@ -27,6 +27,47 @@ fn compare(body: &[u8], rounds: usize) {
 }
 
 #[test]
+fn unit_steps_preserve_carry_across_signed_overflow() {
+    compare(
+        &[
+            0x66, 0xb8, 0xff, 0xff, 0xff, 0x7f, // MOV EAX,7fffffffh
+            0xf9, // STC
+            0x66, 0x40, // INC EAX
+            0x70, 1, 0x43, // skip INC BX on overflow
+            0x72, 1, 0x41, // skip INC CX on carry
+            0x66, 0x48, // DEC EAX
+            0x71, 1, 0x42, // count overflows in DX
+            0x40, 0x48, // INC AX, DEC AX
+            0xfe, 0xc4, 0xfe, 0xcc, // INC AH, DEC AH
+            0x66, 0xa3, 0, 3, // MOV [300h],EAX
+            0xeb, 0xe6, // JMP back to STC
+        ],
+        16,
+    );
+}
+
+#[test]
+fn transfers_preserve_the_other_lanes_and_the_address_source() {
+    compare(
+        &[
+            0x66, 0xba, 0x12, 0x80, 0x34, 0x56, // MOV EDX,56348012h
+            0xbb, 0x03, 0x08, // MOV BX,0803h
+            0x88, 0xf0, // MOV AL,DH
+            0x88, 0xc4, // MOV AH,AL
+            0x84, 0xe4, // TEST AH,AH
+            0x79, 1, 0x41, // count negative values in CX
+            0x30, 0xe4, // XOR AH,AH
+            0x83, 0xf8, 0, // CMP AX,0
+            0x88, 0xc2, // MOV DL,AL
+            0x66, 0x89, 0x17, // MOV [BX],EDX
+            0x66, 0x8b, 0x1f, // MOV EBX,[BX]
+            0xeb, 0xe5, // JMP back to MOV BX
+        ],
+        16,
+    );
+}
+
+#[test]
 fn aligned_and_unaligned_dwords_match_the_interpreter() {
     compare(
         &[

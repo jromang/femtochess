@@ -525,11 +525,22 @@ wifi-failed
     CloseSettings: 9
     WifiCancel: 80
 web
+    AskDirectAccess: 40
     CloseSettings: 9
     PickWebTheme(0): 18
     PickWebTheme(1): 18
     PickWebTheme(2): 18
-    ToggleWeb: 80
+    ToggleWeb: 40
+web-confirm
+    CloseSettings: 45
+    SetWebAccess(Direct): 44
+web-direct
+    CloseSettings: 9
+    PickWebTheme(0): 18
+    PickWebTheme(1): 18
+    PickWebTheme(2): 18
+    SetWebAccess(Pin): 44
+    ToggleWeb: 36
 computers
     CancelPairing: 100
     CloseSettings: 9

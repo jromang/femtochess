@@ -200,15 +200,15 @@ pub(crate) fn interrupted(error: io::Error) -> WebError {
 
 fn pair(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     // A page of another site cannot send this header without asking first.
-    if call.head.get("x-femto") != "pair" {
-        return Err(WebError::NotUnderstood);
+    match call.head.get("x-femto") {
+        // Checking the access mode never spends a PIN attempt.
+        "direct" if call.body.length == 0 => Content::json(&worker.direct_key()),
+        "pair" => {
+            worker.check_pin_length(call.body.length)?;
+            Content::json(&worker.pair(&call.body.whole()?)?)
+        }
+        _ => Err(WebError::NotUnderstood),
     }
-    if !worker.may_pair() || call.body.length != worker.code.len() {
-        return Err(WebError::WrongPin);
-    }
-    let pin = call.body.whole()?;
-    let token = worker.pair(&pin).ok_or(WebError::WrongPin)?;
-    Content::json(&Key { token })
 }
 
 // ---- What the application answers ----

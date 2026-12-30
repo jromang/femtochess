@@ -59,6 +59,7 @@ export class Device {
   /** The code of the refusal that answers a request, whatever it asks: by `op` or by address. */
   refused = new Map();
   offline = false;
+  direct = false;
   games = new Map();
   repertoires = new Map();
   config = new Map([["rating.toml", "games = 3\n"]]);
@@ -220,7 +221,10 @@ export class Device {
     if (!spoken) this.log.push(`${method} ${path}`);
     if (this.refused.has(path)) return refuse(this.refused.get(path));
     if (path === "pair") {
-      if (headers["X-Femto"] !== "pair" || data.toString() !== PIN) return refuse("wrongPin");
+      if (headers["X-Femto"] === "direct" && !data.length)
+        return json(this.direct ? { token: OWNER } : null);
+      if (this.direct || headers["X-Femto"] !== "pair" || data.toString() !== PIN)
+        return refuse("wrongPin");
       return json({ token: OWNER });
     }
     if (headers.Authorization !== `Bearer ${OWNER}`) return refuse("accessEnded");

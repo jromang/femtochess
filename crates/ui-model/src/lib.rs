@@ -116,7 +116,7 @@ pub use vintage::{
     RowSide, VintageItem, VintageModule, VintageRow, VintageScreen, VintageTab, VintageView,
 };
 pub use voice::{HeardLine, HeardMark, VoiceTouch, VoiceView};
-pub use wifi::WifiView;
+pub use wifi::{WebAccess, WifiView};
 
 use card::Card;
 use command::{HostCommand, Of};
@@ -135,6 +135,7 @@ use wifi::Network;
 pub(crate) struct Applied {
     player: Option<LocalPlayer>,
     sharing: Option<ShareSetting>,
+    web_access: Option<WebAccess>,
     pub(crate) effects: Vec<Effect>,
     /// The preferences changed: save them and apply them (engine level, sounds).
     pub(crate) preferences_changed: bool,

@@ -34,6 +34,7 @@ use crate::tutor::{Heard, Lines, News};
 mod clocks;
 mod panels;
 mod spoken;
+mod web;
 
 use crate::{Command, Found, HostEffect, HostEvent, Ui, View, VintageTab, view};
 
@@ -846,7 +847,7 @@ fn profile_details(lang: Language) -> Table {
     table
 }
 
-const SETTINGS: [Sample; 23] = [
+const SETTINGS: [Sample; 25] = [
     ("settings", |l| at(l, [Command::OpenSettings])),
     ("languages", |l| {
         at(l, [Command::OpenSettings, Command::OpenLanguages])
@@ -893,11 +894,9 @@ const SETTINGS: [Sample; 23] = [
         t.ui.on_wifi(wifi_setup(true));
         t
     }),
-    ("web", |l| {
-        let mut t = at(l, [Command::OpenSettings, Command::OpenWeb]);
-        t.ui.web_status(Some("http://192.168.1.20:8647/"), Some("4f1c22ab90"), false);
-        t
-    }),
+    ("web", web::protected),
+    ("web-confirm", web::warning),
+    ("web-direct", web::direct),
     ("computers", |l| {
         let mut t = at(l, [Command::OpenSettings, Command::OpenComputers]);
         t.ui.on_computers(ComputerEvent::Found(vec![Computer {

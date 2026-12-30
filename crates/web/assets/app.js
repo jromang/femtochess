@@ -1,4 +1,4 @@
-import { hasToken } from "./api.js";
+import { directAccess, hasToken } from "./api.js";
 import { Chess } from "./chess.js";
 import { connect, join, login, pair } from "./connection.js";
 import { $, run } from "./dom.js";
@@ -86,4 +86,13 @@ const key = link.get("watch") ?? hasToken();
 if (invited !== null) run(() => join(invited));
 else if (pin !== null) run(() => pair(pin));
 else if (key) connect(key);
-else login();
+else
+  run(async () => {
+    const access = await directAccess().catch((error) => {
+      login();
+      throw error;
+    });
+    // A bookmark can obtain a fresh key on each load, even after a simulator restart.
+    if (access) connect(access.token, false);
+    else login();
+  });

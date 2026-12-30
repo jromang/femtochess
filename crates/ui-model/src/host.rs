@@ -186,6 +186,8 @@ pub enum PhoneNews {
 /// FemtoChess Web's.
 #[derive(Debug)]
 pub enum WebNews {
+    Access(crate::WebAccess),
+    AccessNotSaved,
     Confirm(crate::ConnectionChange),
     Closed,
     /// The device has no address on the network.
@@ -224,6 +226,7 @@ pub enum ProfileNews {
 pub enum HostEffect {
     SelectPlayer(crate::LocalPlayer),
     KeepSharing(crate::ShareSetting),
+    KeepWebAccess(crate::WebAccess),
     /// The next start is the voice recorder's (a restart follows).
     VoiceRecorder,
     /// The board asked to be switched off or restarted.
@@ -294,6 +297,7 @@ impl From<Applied> for Vec<HostEffect> {
         effects.extend(applied.games.map(HostEffect::Games));
         effects.extend(applied.player.map(HostEffect::SelectPlayer));
         effects.extend(applied.sharing.map(HostEffect::KeepSharing));
+        effects.extend(applied.web_access.map(HostEffect::KeepWebAccess));
         effects.extend(applied.repertoire.map(HostEffect::Repertoire));
         effects.extend(flag(applied.repertoires_changed, HostEffect::KeepOpenings));
         effects.extend(flag(applied.estimate_changed, HostEffect::KeepRating));
@@ -525,6 +529,11 @@ impl Ui {
 
     fn on_web(&mut self, news: WebNews, now: Duration) {
         match news {
+            WebNews::Access(access) => {
+                self.network.web_access = Some(access);
+                self.network.web = None;
+            }
+            WebNews::AccessNotSaved => self.web_access_error(),
             WebNews::Confirm(change) => self.request_connection(change, now),
             WebNews::Closed => {
                 self.connection_change = None;

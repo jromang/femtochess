@@ -62,6 +62,7 @@ impl App {
     fn carry_out_one(&mut self, effect: HostEffect) -> Option<HostEvent> {
         match effect {
             HostEffect::SelectPlayer(player) => self.pick_player(player),
+            HostEffect::KeepWebAccess(access) => return Some(self.keep_web_access(access)),
             HostEffect::KeepSharing(choice) => {
                 let player = self.ui.local_players()?.active;
                 let key = crate::players::share_key(player);

@@ -343,12 +343,16 @@ alone 448 × 32 semibold × 2 · A page's headline
     scan checking not-signed-in cannot-sign-in looking starting updates-firmware updates-release
     updates-downloading-release updates-ready-headline updates-ready-files-headline
     updates-installing on-your-phone not-set-up offline web-paired web-restart voice-quiet
-    voice-table voice-thanks
+    voice-table voice-thanks web-pin-required web-disable-pin
+alone 220 × 26 semibold × 2 · Beside the Web address QR code
+    web-no-pin
+alone 440 × 24 regular × 4 · Confirm Web access without a PIN
+    web-pin-warning
 alone 448 × 24 regular × 3 · Under a page's headline
     scan-hint ready-online lichess-* updates-text-* updates-progress update-failed-*
     updates-after-the-game none-in-range wifi-why could-not-join choose-on-phone
     try-again-on-phone connecting checking-wifi web-trusted scan-wifi-hint voice-distance
-    voice-hint-* voice-paused-text voice-problem voice-on-card
+    voice-hint-* voice-paused-text voice-problem voice-on-card web-pin-not-saved
 alone 448 × 24 regular × 5 · Under it, nothing below
     updates-text-ready
 alone 448 × 24 regular × 2 · An address, or a name and its password
@@ -357,7 +361,11 @@ bar 480 × 24 regular · Under a page
     another-network forget
     set-up-a-network
     cancel
-    web-enable
+    web-enable web-disable-pin
+    web-enable web-require-pin
+    web-stop web-disable-pin
+    web-stop web-require-pin
+    web-disable-pin cancel
     web-disable
     updates-download updates-check-now
     try-again updates-check-now

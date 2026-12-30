@@ -6,6 +6,46 @@ use femtochess_wifi::service::{Setup, State};
 
 use crate::{Action, Command, Language, Qr, Ui, text};
 
+/// Only hosts with a local access setting offer a choice of pairing mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebAccess {
+    Pin,
+    Direct,
+}
+
+pub(super) fn may_change_access(
+    page: &crate::settings::SettingsPage,
+    current: Option<WebAccess>,
+    requested: WebAccess,
+) -> bool {
+    use crate::settings::SettingsPage::{ConfirmDirectAccess, Web};
+    matches!(
+        (page, current, requested),
+        (Web, Some(WebAccess::Direct), WebAccess::Pin)
+            | (ConfirmDirectAccess, Some(WebAccess::Pin), WebAccess::Direct)
+    )
+}
+
+pub(super) fn confirm_direct(lang: Language) -> WifiView {
+    WifiView {
+        title: text::FEMTOCHESS_WEB.into(),
+        problem: true,
+        detail: text::web_trusted(lang),
+        ..view(
+            lang,
+            text::web_disable_pin(lang),
+            text::web_pin_warning(lang),
+            vec![
+                Action::new(
+                    text::web_disable_pin(lang),
+                    Command::SetWebAccess(WebAccess::Direct),
+                ),
+                Action::new(text::cancel(lang), Command::CloseSettings),
+            ],
+        )
+    }
+}
+
 /// The Wi-Fi screen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WifiView {
@@ -82,8 +122,11 @@ pub(crate) fn wifi_view(lang: Language, ui: &Ui) -> WifiView {
     page
 }
 
-fn web_view(lang: Language, url: Option<&str>, code: Option<&str>, error: bool) -> WifiView {
+fn web_view(ui: &Ui, url: Option<&str>, code: Option<&str>, error: bool) -> WifiView {
+    let lang = ui.language();
     let headline = match (url, code) {
+        _ if ui.web_access() == Some(WebAccess::Direct) => text::web_no_pin(lang),
+        (None, _) if ui.web_access() == Some(WebAccess::Pin) => text::web_pin_required(lang),
         (None, _) => text::FEMTOCHESS_WEB.into(),
         (Some(_), Some("")) => text::web_paired(lang),
         (Some(_), Some(_)) => text::QR_PIN.into(),
@@ -94,10 +137,10 @@ fn web_view(lang: Language, url: Option<&str>, code: Option<&str>, error: bool) 
         None if error => text::offline(lang),
         None => text::web_trusted(lang),
     };
-    let button = if url.is_some() {
-        text::web_disable(lang)
-    } else {
-        text::web_enable(lang)
+    let button = match url {
+        None => text::web_enable(lang),
+        Some(_) if ui.web_access().is_some() => text::web_stop(lang),
+        Some(_) => text::web_disable(lang),
     };
     let actions = vec![Action::new(button, Command::ToggleWeb)];
     let mut page = WifiView {
@@ -105,11 +148,13 @@ fn web_view(lang: Language, url: Option<&str>, code: Option<&str>, error: bool) 
         problem: error,
         ..view(lang, headline, words, actions)
     };
-    if let (Some(url), Some(pin)) = (url, code)
-        && !pin.is_empty()
-    {
-        page.qr = Qr::new(&format!("{url}#pair={pin}"));
-        page.detail = format!("PIN  {pin}");
+    if let Some(url) = url {
+        if ui.web_access() == Some(WebAccess::Direct) {
+            page.qr = Qr::new(url);
+        } else if let Some(pin) = code.filter(|s| !s.is_empty()) {
+            page.qr = Qr::new(&format!("{url}#pair={pin}"));
+            page.detail = format!("PIN  {pin}");
+        }
     }
     page
 }
@@ -197,6 +242,7 @@ pub(crate) struct Network {
     code: Option<Qr>,
     /// FemtoChess Web's page.
     pub(crate) web: Option<WifiView>,
+    pub(crate) web_access: Option<WebAccess>,
 }
 
 impl Default for Network {
@@ -207,15 +253,39 @@ impl Default for Network {
             wifi: State::default(),
             code: None,
             web: None,
+            web_access: None,
         }
     }
 }
 
 impl Ui {
+    pub fn web_access(&self) -> Option<WebAccess> {
+        self.network.web_access
+    }
+
+    pub(crate) fn web_access_error(&mut self) {
+        let lang = self.language();
+        let mut page = web_view(self, None, None, true);
+        page.text = text::web_pin_not_saved(lang);
+        self.network.web = Some(page);
+    }
+
     pub(crate) fn web_page(&self) -> WifiView {
-        let closed = || web_view(self.language(), None, None, false);
+        let closed = || web_view(self, None, None, false);
         use femtochess_core::preferences::WebTheme;
         let mut page = self.network.web.clone().unwrap_or_else(closed);
+        let lang = self.language();
+        match self.web_access() {
+            Some(WebAccess::Pin) => page.actions.push(Action::new(
+                text::web_disable_pin(lang),
+                Command::AskDirectAccess,
+            )),
+            Some(WebAccess::Direct) => page.actions.push(Action::new(
+                text::web_require_pin(lang),
+                Command::SetWebAccess(WebAccess::Pin),
+            )),
+            None => {}
+        }
         page.palettes = WebTheme::ALL
             .into_iter()
             .map(|theme| crate::Choice {
@@ -260,12 +330,12 @@ impl Ui {
         {
             return;
         }
-        self.network.web = Some(web_view(self.language(), url, code, error));
+        self.network.web = Some(web_view(self, url, code, error));
     }
 
     /// The network has an address but the local server failed to start.
     pub(crate) fn web_start_error(&mut self, ip: std::net::IpAddr, why: String) {
-        let mut view = web_view(self.language(), None, None, true);
+        let mut view = web_view(self, None, None, true);
         view.text = why;
         view.detail = ip.to_string();
         self.network.web = Some(view);

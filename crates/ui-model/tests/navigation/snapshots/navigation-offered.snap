@@ -310,6 +310,14 @@ wifi-failed: Wifi · WifiCancel
   → stays [WifiCancel]: WifiCancel
 web: Wifi · ToggleWeb
   → Settings · OpenLanguages: CloseSettings
+  → Wifi · SetWebAccess: AskDirectAccess
+  → stays [preferences]: PickWebTheme(1)
+web-confirm: Wifi · SetWebAccess
+  → Wifi · ToggleWeb: CloseSettings
+  → Wifi · ToggleWeb [WebAccessDirect]: SetWebAccess(Direct)
+web-direct: Wifi · ToggleWeb
+  → Settings · OpenLanguages: CloseSettings
+  → stays [WebAccessPin]: SetWebAccess(Pin)
   → stays [preferences]: PickWebTheme(1)
 computers: Settings · CancelPairing
   → Settings · OpenLanguages [ComputersCancelPairing]: CloseSettings

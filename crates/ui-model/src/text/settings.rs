@@ -352,6 +352,13 @@ pub fn not_paired(lang: Language, why: crate::NotPaired) -> String {
 texts! {
     web_enable = "web-enable";
     web_disable = "web-disable";
+    web_disable_pin = "web-disable-pin";
+    web_stop = "web-stop";
+    web_pin_required = "web-pin-required";
+    web_require_pin = "web-require-pin";
+    web_no_pin = "web-no-pin";
+    web_pin_warning = "web-pin-warning";
+    web_pin_not_saved = "web-pin-not-saved";
     /// While it is closed.
     web_trusted = "web-trusted";
     /// A browser holds the board's code.

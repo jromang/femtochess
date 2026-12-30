@@ -4,8 +4,9 @@
 use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::follow::Clocked;
+use femtochess_retro::follow::{Clocked, Hands};
 use femtochess_retro::machines::fidelity::challenger::{Key, Machine, Model};
+use femtochess_retro::opponent::Program;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 
@@ -16,6 +17,38 @@ fn levels(model: Model) -> &'static [&'static str] {
         Model::Cc10 | Model::Cc10a => &["1", "2", "3", "4", "5", "10", "9", "8"],
         _ => &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
     }
+}
+
+#[test]
+#[ignore = "needs the ROMs"]
+fn the_avcc_check_lamp_accompanies_a_mating_move() {
+    let mut machine = Machine::new(Model::Avcc, &roms::load(Model::Avcc.set()));
+    machine
+        .begin(machine.first_level(), &NEVER)
+        .expect("level one");
+    let mut position = Chess::default();
+    for text in ["f2f3", "e7e5", "g2g4"] {
+        let m = text
+            .parse::<UciMove>()
+            .expect("UCI")
+            .to_move(&position)
+            .expect("legal opening");
+        if text == "g2g4" {
+            machine
+                .play(&position, m, &NEVER)
+                .expect("ask for Black's reply");
+        } else {
+            machine
+                .record_move(&position, m, &NEVER)
+                .expect("double move");
+        }
+        position.play_unchecked(m);
+    }
+    let reply = machine
+        .answer_within(&position, 20., &NEVER)
+        .expect("Black's move");
+    position.play_unchecked(reply.m);
+    assert!(position.is_checkmate());
 }
 
 /// Every machine plays both sides, at its quickest level.

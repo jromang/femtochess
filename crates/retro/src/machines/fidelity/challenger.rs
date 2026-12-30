@@ -23,7 +23,7 @@
 
 use std::sync::Arc;
 
-use shakmaty::{Chess, Move, Role, Square};
+use shakmaty::{Chess, Move, Position, Role, Square};
 
 use crate::cpu::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::run::run80::{Memories, Timebase};
@@ -161,6 +161,8 @@ impl Key {
 /// The keypad and the display, as every board has them.
 #[derive(Clone, Debug, Default)]
 struct Panel {
+    /// On the voice models PB0 selects an extra LED alongside the seven segments.
+    lamp: bool,
     /// The keys held down, by line.
     keys: [u8; 4],
     /// The keypad's lines selected (a set bit each).
@@ -187,7 +189,7 @@ impl Panel {
     fn sample(&mut self) {
         self.display.sample(
             u32::from(self.digits & 0x0f),
-            u32::from(self.segments & 0x7f),
+            u32::from(self.segments & 0x7f) | (u32::from(self.lamp) << 7),
         );
     }
 }
@@ -256,6 +258,7 @@ impl<const VOICE: bool> PpiIo<VOICE> {
 
     /// Port B: the digits (bits 2 to 5), the LEDs (bits 0 and 1).
     fn port_b(&mut self, data: u8) {
+        self.panel.lamp = VOICE && data & 1 != 0;
         self.panel.digits = data >> 2 & 0x0f;
     }
 
@@ -467,9 +470,12 @@ impl Machine {
     /// The display's four digits over the look since the last call, left to right, as
     /// 7-segment patterns (bit 0 segment a … bit 6 g).
     pub(crate) fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().display.take_bright(50, 4);
-        std::array::from_fn(|digit| lit.row(digit) as u8)
+        digits(self.panel().display.take_bright(50, 4))
     }
+}
+
+fn digits(lit: Lit) -> [u8; 4] {
+    std::array::from_fn(|digit| (lit.row(digit) & 0x7f) as u8)
 }
 
 // ---- The machine as an engine ----
@@ -514,6 +520,14 @@ impl Machine {
     }
 }
 
+fn displayed_move(position: &Chess, d: [u8; 4]) -> Option<Move> {
+    keypad::move_shown(
+        position,
+        seg7::square_in(d[0], d[1], &seg7::FILES_LOW_G, &seg7::RANKS),
+        seg7::square_in(d[2], d[3], &seg7::FILES_LOW_G, &seg7::RANKS),
+    )
+}
+
 impl Keypad for Machine {
     /// A look lasts a second: a move that mates (the Voice Chess Challenger's, found a few
     /// moves ahead) flashes, dark for a quarter of a second or more.
@@ -528,12 +542,23 @@ impl Keypad for Machine {
 
     /// The move on the four digits: its squares' file and rank.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
-        let d = self.display();
-        keypad::move_shown(
-            position,
-            seg7::square_in(d[0], d[1], &seg7::FILES_LOW_G, &seg7::RANKS),
-            seg7::square_in(d[2], d[3], &seg7::FILES_LOW_G, &seg7::RANKS),
-        )
+        displayed_move(position, self.display())
+    }
+
+    fn read_reply(&mut self, position: &Chess) -> Result<Option<Move>, FollowError> {
+        let lit = self.panel().display.take_bright(50, 4);
+        let d = digits(lit);
+        // The AVCC lights LOSE beside the first digit and displays the move
+        // number. CHECK beside the second digit still accompanies a move.
+        if self.model == Model::Avcc && lit.on(0, 7) {
+            let number = d.into_iter().try_fold(0_u32, |n, digit| {
+                seg7::digit(digit).map(|value| n * 10 + u32::from(value))
+            });
+            if number == Some(position.fullmoves().get()) {
+                return Err(FollowError::Resigned);
+            }
+        }
+        Ok(displayed_move(position, d))
     }
 }
 

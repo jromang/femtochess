@@ -124,6 +124,8 @@ pub enum FollowError {
     /// Its program played a move that the rules forbid.
     #[error("it played a move that the rules forbid")]
     Illegal,
+    #[error("the machine signalled that it resigns")]
+    Resigned,
     #[error("the game did not start from the starting position")]
     OtherStart,
     /// It does not find again a move of its side in the game, and cannot be given it.
@@ -139,7 +141,7 @@ impl FollowError {
     pub(crate) fn is_failure(self) -> bool {
         !matches!(
             self,
-            FollowError::Halted(Halt::Stopped) | FollowError::Illegal
+            FollowError::Halted(Halt::Stopped) | FollowError::Illegal | FollowError::Resigned
         )
     }
 

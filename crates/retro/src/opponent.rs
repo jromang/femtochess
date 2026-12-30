@@ -333,7 +333,11 @@ mod tests {
             };
             assert_eq!(cause.downcast_ref(), Some(&why));
         }
-        for why in [FollowError::Illegal, FollowError::Halted(Halt::Stopped)] {
+        for why in [
+            FollowError::Illegal,
+            FollowError::Resigned,
+            FollowError::Halted(Halt::Stopped),
+        ] {
             let (found, failure) = asked(Ends(Some(why)), &start);
             assert!(found.is_none() && failure.is_none(), "{why}");
         }

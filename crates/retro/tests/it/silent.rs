@@ -4,8 +4,8 @@
 use crate::support::{keyed::uci, roms, wall::Fake};
 use femtochess_core::preferences::{default_vintage_level, vintage_levels};
 use femtochess_engines::{Engine, Limits, provisional::Provisional};
-use femtochess_retro::follow::REAL_TIME;
-use femtochess_retro::machines::{cxg, fidelity, gdr, novag, other, saitek};
+use femtochess_retro::follow::{FollowError, REAL_TIME};
+use femtochess_retro::machines::{cxg, fidelity, gdr, mephisto, novag, other, saitek};
 use femtochess_retro::models::Catalogued;
 use femtochess_retro::opponent::{Opponent, Program};
 use femtochess_retro::rom::VerifiedSet;
@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 enum Game {
     Report(&'static str),
+    Resignation(&'static str),
     SelfPlay,
     Provisional,
 }
@@ -35,14 +36,13 @@ fn replay<M: Program>(set: &str, new: fn(M::Model, &VerifiedSet) -> M, game: Gam
     // The reported lines end with the player's move. In self-play one copy
     // stays switched on while the other runs at full speed.
     let mut moves = match game {
-        Game::Report(line) => Some(line.split_whitespace()),
+        Game::Report(line) | Game::Resignation(line) => Some(line.split_whitespace()),
         Game::SelfPlay | Game::Provisional => None,
     };
     let recorded = moves.clone().map(Iterator::count);
-    let side = match game {
-        Game::SelfPlay | Game::Provisional => Color::Black,
-        Game::Report(_) if recorded.is_some_and(|plies| !plies.is_multiple_of(2)) => Color::Black,
-        Game::Report(_) => Color::White,
+    let side = match recorded {
+        Some(plies) if plies.is_multiple_of(2) => Color::White,
+        _ => Color::Black,
     };
     let live = side.is_black();
     machine.set_option(REAL_TIME, if live { "live" } else { "off" });
@@ -58,9 +58,12 @@ fn replay<M: Program>(set: &str, new: fn(M::Model, &VerifiedSet) -> M, game: Gam
         }
         let expected = moves.as_mut().and_then(Iterator::next);
         let played = if position.turn() == side {
-            let m = machine
-                .find_within(&position, &history, 120., &|| false)
-                .unwrap_or_else(|e| panic!("{set} ply {}: {e:?}", ply + 1));
+            let reply = machine.find_within(&position, &history, 120., &|| false);
+            if matches!(game, Game::Resignation(_)) && recorded == Some(ply) {
+                assert_eq!(reply, Err(FollowError::Resigned));
+                return;
+            }
+            let m = reply.unwrap_or_else(|e| panic!("{set} ply {}: {e:?}", ply + 1));
             if let Some(text) = expected {
                 assert_eq!(uci(m), text, "{set} ply {}", ply + 1);
             }
@@ -83,6 +86,56 @@ fn replay<M: Program>(set: &str, new: fn(M::Model, &VerifiedSet) -> M, game: Gam
         position.play_unchecked(played);
         history.push(position.clone());
     }
+}
+
+#[test]
+#[ignore = "needs the ROMs"]
+fn rebel_after_bxc6() {
+    replay::<mephisto::mm2::Machine>(
+        "rebel5",
+        mephisto::mm2::Machine::new,
+        Game::Report("e2e4 e7e6 d2d4 b8c6 f1b5 h7h5 g1f3 d7d5 f3e5 f8b4 c2c3 b4d6 e5c6 b7c6"),
+    );
+}
+
+#[test]
+#[ignore = "needs the ROMs"]
+fn rebel_after_qh4() {
+    replay::<mephisto::mm2::Machine>(
+        "rebel5",
+        mephisto::mm2::Machine::new,
+        Game::Report(
+            "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 b1c3 g8f6 d2d3 d7d6 c1g5 h7h6 g5f6 d8f6 c3d5 f6d8
+             c2c3 c6e7 d3d4 e7d5 e4d5 e5d4 d1e2 e8f8 b2b4 c5b6 f3d4 b6d4 c3d4 d8h4",
+        ),
+    );
+}
+
+#[test]
+#[ignore = "needs the ROMs"]
+fn mm4_after_fxe6() {
+    replay::<mephisto::mm2::Machine>(
+        "mm4",
+        mephisto::mm2::Machine::new,
+        Game::Report(
+            "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f6e4 d2d4 b7b5 a4b3 d7d5
+             d4e5 c8e6 b1d2 e4c5 c2c3 d5d4 c3d4 c6d4 f3d4 d8d4 d1f3 a8d8 b3e6 f7e6",
+        ),
+    );
+}
+
+#[test]
+#[ignore = "needs the ROMs"]
+fn avcc_resigns_after_exf4() {
+    replay::<fidelity::challenger::Machine>(
+        "avcc",
+        fidelity::challenger::Machine::new,
+        Game::Resignation(
+            "e2e4 c7c6 b1c3 d7d5 g1f3 c8g4 h2h3 d5e4 h3g4 e4f3 g2f3 e7e5 f1e2 f8c5 h1h5 b8d7
+             d2d3 g8f6 h5f5 g7g6 f5g5 h7h6 d3d4 c5d4 c1e3 d4c3 b2c3 h6g5 e3g5 h8h1 e2f1 d8a5
+             g5f6 a5c3 e1e2 d7f6 a1b1 a8d8 d1c1 c3c4 e2e3 f6d5 e3d2 c4c3 d2e2 d5f4 c1f4 e5f4",
+        ),
+    );
 }
 
 macro_rules! game {

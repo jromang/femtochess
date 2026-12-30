@@ -1,4 +1,4 @@
-use super::super::super::{BP, DI, ES, SI};
+use super::super::super::{BP, DI, DX, ES, SI};
 use super::address::segment_slot;
 use super::{
     A, AF, AX, B, Builder, Byte, CF, CX, D, DS, E, Emitter, Flow, GPR, Halt, LEFT, Location, Long,
@@ -131,7 +131,7 @@ impl Builder {
         );
     }
 
-    fn group(&mut self, pc: &mut Wide, op: u8, size: Size) -> Result<(), Halt> {
+    fn group(&mut self, pc: &mut Wide, op: u8, size: Size) -> Result<Flow, Halt> {
         let m = pc.byte()?;
         let k = m >> 3 & 7;
         let reg = Register(usize::from(k));
@@ -141,7 +141,7 @@ impl Builder {
             }
             self.offset(pc, m)?;
             self.write(reg, size, E);
-            return Ok(());
+            return Ok(Next);
         }
         let write = match op {
             0x80..=0x83 => k != 7,
@@ -182,6 +182,17 @@ impl Builder {
                 self.write(rm, size, A);
             }
             0xfe | 0xff if k <= 1 => self.inc_dec(k == 1, size, rm)?,
+            0xff if matches!(k, 2 | 4) => {
+                self.read(B, rm, size);
+                if k == 2 {
+                    self.li(A, pc.ip);
+                    self.push_value(pc, A);
+                }
+                self.mov(NEXT, B);
+                self.addi(LEFT, LEFT, -1);
+                self.jump_to(self.exit);
+                return Ok(Transferred);
+            }
             0xff if k == 6 => {
                 self.read(A, rm, size);
                 self.push_value(pc, A);
@@ -204,7 +215,7 @@ impl Builder {
             }
             _ => return Err(Halt::Refused),
         }
-        Ok(())
+        Ok(Next)
     }
 
     fn segment(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
@@ -259,8 +270,12 @@ impl Builder {
         let m = pc.byte()?;
         let k = m >> 3 & 7;
         let rm = self.operand(pc, m, size, true)?;
+        if k < 4 {
+            return self.rotate(pc, op, k, rm, size);
+        }
         if op >= 0xd2 {
-            return self.variable_shift(k, rm, size);
+            self.variable_shift(k, rm, size);
+            return Ok(());
         }
         let n = if op < 0xd0 {
             u32::from(pc.byte()? & 31)
@@ -268,7 +283,7 @@ impl Builder {
             1
         };
         let bits = size.bytes() * 8;
-        if n == 0 || n >= bits || k < 4 {
+        if n == 0 || n >= bits {
             return Err(Halt::Refused);
         }
         self.read(A, rm, size);
@@ -293,13 +308,10 @@ impl Builder {
         Ok(())
     }
 
-    fn variable_shift(&mut self, k: u8, rm: Location, size: Size) -> Result<(), Halt> {
-        if k < 4 {
-            return Err(Halt::Refused);
-        }
+    fn variable_shift(&mut self, k: u8, rm: Location, size: Size) {
         let bits = size.bytes() * 8;
         self.andi(B, GPR[CX], 31);
-        self.require(Test::Ne, B, Z);
+        let skip = self.code.hole();
         if size != Long {
             self.li(T, bits);
             self.require(Test::Ltu, B, T);
@@ -325,7 +337,7 @@ impl Builder {
         }
         self.flags(size);
         self.write(rm, size, D);
-        Ok(())
+        self.code.branch_here(skip, Test::Eq, B, Z);
     }
 
     fn extended(&mut self, pc: &mut Wide) -> Result<Flow, Halt> {
@@ -338,6 +350,8 @@ impl Builder {
                 return Ok(FallThrough);
             }
             0xaf => self.multiply(pc, op)?,
+            0xa3 | 0xab | 0xb3 | 0xba | 0xbb => self.bit_test(pc, op)?,
+            0xbc | 0xbd => self.scan(pc, op)?,
             0xb6 | 0xb7 | 0xbe | 0xbf => {
                 let s = if op & 1 == 0 { Byte } else { Word };
                 let m = pc.byte()?;
@@ -375,6 +389,7 @@ impl Builder {
         let i = usize::from(op & 7);
         match op {
             0x00..=0x3d if i < 6 => self.alu_operand(pc, op, s)?,
+            0x06 | 0x07 | 0x0e | 0x16 | 0x17 | 0x1e | 0x1f => self.segment_stack(pc, op)?,
             0x0f => return self.extended(pc),
             0x40..=0x4f => self.inc_dec(op & 8 != 0, d, Register(i))?,
             0x50..=0x57 => self.push_value(pc, GPR[i]),
@@ -399,7 +414,7 @@ impl Builder {
             }
             0x8c | 0x8e => self.segment(pc, op)?,
             0x80..=0x8b | 0x8d | 0xc6 | 0xc7 | 0xfe | 0xff | 0xf6 | 0xf7 => {
-                self.group(pc, op, s)?;
+                return self.group(pc, op, s);
             }
             // DOS Memory has no output port devices. OUT DX consumes a step.
             0x90 | 0x9b | 0xee | 0xef => {}
@@ -413,19 +428,13 @@ impl Builder {
                 self.signed(D, GPR[AX], if d == Long { Word } else { Byte });
                 self.write(Register(AX), d, D);
             }
-            0xa0..=0xa3 => {
-                let off = pc.fetch(pc.p.address)?;
-                self.li(E, off);
-                self.linear(pc, pc.p.segment.unwrap_or(DS));
-                self.pointer(s, op & 2 != 0);
-                let (src, dst) = if op & 2 == 0 {
-                    (Memory, Register(AX))
-                } else {
-                    (Register(AX), Memory)
-                };
-                self.read(A, src, s);
-                self.write(dst, s, A);
+            0x99 => {
+                self.signed(A, GPR[AX], d);
+                self.srai(D, A, 31);
+                self.write(Register(DX), d, D);
             }
+            0x9a | 0xca | 0xcb => return self.far_transfer(pc, op),
+            0xa0..=0xa3 => self.absolute(pc, op, s)?,
             0xa4..=0xa7 | 0xaa..=0xaf => return self.string(pc, op, s),
             0xa8 | 0xa9 => {
                 self.li(B, pc.fetch(s)?);
@@ -445,15 +454,40 @@ impl Builder {
                 self.jump_to(self.exit);
                 return Ok(Transferred);
             }
+            0xc4 | 0xc5 => self.far_load(pc, op)?,
             0xc9 => {
                 self.pop_from(pc, A, 0, BP);
                 self.write(Register(BP), d, A);
             }
             0xe2 | 0xe3 | 0xe8 | 0xe9 | 0xeb => return self.jump(pc, op),
             0xf8 | 0xf9 => self.li(CF, u32::from(op & 1)),
+            0xfc | 0xfd => {
+                self.li(T, if op == 0xfc { 1 } else { u32::MAX });
+                self.sw(T, FRAME, frame::offset(frame::DIRECTION));
+            }
             _ => return Err(Halt::Refused),
         }
         Ok(Next)
+    }
+
+    fn absolute(&mut self, pc: &mut Wide, op: u8, size: Size) -> Result<(), Halt> {
+        let off = pc.fetch(pc.p.address)?;
+        self.li(E, off);
+        self.linear(pc, pc.p.segment.unwrap_or(DS));
+        let loc = if size == Byte {
+            Memory
+        } else {
+            Location::Packed
+        };
+        self.checked_pointer(size, op & 2 != 0, loc);
+        let (src, dst) = if op & 2 == 0 {
+            (loc, Register(AX))
+        } else {
+            (Register(AX), loc)
+        };
+        self.read(A, src, size);
+        self.write(dst, size, A);
+        Ok(())
     }
 
     // One iteration per guest step. Even an overlapping copy can be

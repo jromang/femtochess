@@ -6,7 +6,9 @@ use crate::rv32::{Bounds, Compiled, Image};
 use femtochess_rv32::{Code, Emitter, Error, Header, Reg, Test};
 
 mod address;
+mod bits;
 mod ops;
+mod segments;
 
 const Z: Reg = Reg::ZERO;
 const FRAME: Reg = Reg::new(10);
@@ -75,7 +77,7 @@ enum Flow {
 }
 
 impl Builder {
-    fn header(&mut self, base: u32, length: u32) {
+    fn header(&mut self, pc: &Wide, base: u32, length: u32) {
         self.addi(Reg::SP, Reg::SP, -48);
         for (i, r) in SAVE.into_iter().enumerate() {
             self.sw(r, Reg::SP, i as u32 * 4);
@@ -90,6 +92,10 @@ impl Builder {
         self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
         self.lw(NEXT, FRAME, frame::offset(frame::IP));
         self.lw(T, FRAME, frame::offset(frame::ENTRY));
+        if pc.width() == Word {
+            self.li(D, u32::from(pc.seg[super::CS]));
+            self.sw(D, FRAME, frame::offset(frame::ENTRY));
+        }
         self.add(T, BASE, T);
         self.lw(T, T, 8);
         self.add(T, BASE, T);
@@ -198,7 +204,7 @@ pub(super) fn compile(
         exit: 0,
         nearby_exit: 0,
     };
-    b.header(base, bank as u32);
+    b.header(pc, base, bank as u32);
     let mut entries = Starts::default();
     let mut fall = None;
     for offset in 0..PAGE {

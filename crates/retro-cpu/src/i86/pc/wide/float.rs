@@ -50,10 +50,7 @@ impl Wide {
                 f.fpop();
                 self.pc
                     .mem
-                    .ram
-                    .get_mut(i as usize..)
-                    .and_then(|b| b.get_mut(..10))
-                    .ok_or(Halt::Crashed)?
+                    .edit(i as usize, bytes.len())?
                     .copy_from_slice(&bytes);
             }
             (0xdb, 5) => {

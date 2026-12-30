@@ -185,7 +185,7 @@ impl Wide {
         down: bool,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.pc.restore()?;
+        self.restore()?;
         let callback = self.callback.ok_or(Halt::Refused)?;
         let event = if self.mouse.down == down {
             1
@@ -398,12 +398,6 @@ impl Wide {
         Ok(())
     }
     fn file32(&mut self, ah: u8, buf: usize) -> Result<(), Halt> {
-        // File reads and directory searches copy into guest memory outside
-        // Wide::write. Clock, keyboard and mouse polls leave the code intact.
-        #[cfg(feature = "i386-jit")]
-        if matches!(ah, 0x3f | 0x4e) {
-            self.checked.clear();
-        }
         let handle = self.r[BX] as u16;
         match ah {
             0x3c => {
@@ -448,13 +442,7 @@ impl Wide {
                 self.pc.readers.remove(&handle);
             }
             0x3f => {
-                let b = self
-                    .pc
-                    .mem
-                    .ram
-                    .get_mut(buf..)
-                    .and_then(|b| b.get_mut(..self.r[CX] as usize))
-                    .ok_or(Halt::Crashed)?;
+                let b = self.pc.mem.edit(buf, self.r[CX] as usize)?;
                 let r = self.pc.readers.get_mut(&handle).ok_or(Halt::Crashed)?;
                 self.r[AX] = r.read(b) as u32;
             }

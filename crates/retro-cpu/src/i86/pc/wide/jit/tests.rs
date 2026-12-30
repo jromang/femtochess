@@ -432,6 +432,42 @@ fn an_indirect_loop_preserves_flags_and_obeys_the_stop_address() {
 }
 
 #[test]
+fn siblings_preserve_both_pages_of_an_unaligned_native_store() {
+    host::install();
+    let exe = mz(&[
+        0x66, 0x05, 1, 1, 1, 1, // ADD EAX,01010101h
+        0x66, 0xa3, 0xff, 0x17, // store across a snapshot boundary
+        0xeb, 0xf4,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a loop with a four-byte store");
+    let counter = |pc: &Wide| {
+        let bytes = pc.ram()[0x117ff..0x11803]
+            .try_into()
+            .expect("a four-byte counter");
+        u32::from_le_bytes(bytes)
+    };
+    assert_eq!(pc.run(8 * 3 * 2000, None, &|| false), Ok(false));
+    let old = counter(&pc);
+    pc.compact();
+    let mut earlier = pc.clone();
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 3, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    let new = old.wrapping_add(0x0101_0101);
+    assert_eq!(counter(&pc), new);
+    pc.compact();
+
+    // Alternate the siblings so neither can reclaim its own parked RAM.
+    // The earlier one saves again without touching the counter.
+    assert_eq!(earlier.run(8, None, &|| false), Ok(false));
+    earlier.compact();
+    assert_eq!(pc.run(8, None, &|| false), Ok(false));
+    assert_eq!(counter(&pc), new);
+    assert_eq!(earlier.run(0, None, &|| false), Ok(false));
+    assert_eq!(counter(&earlier), old);
+}
+
+#[test]
 fn dos_file_read_replaces_code_during_a_single_run() {
     host::install();
     let mut exe = linear_image();

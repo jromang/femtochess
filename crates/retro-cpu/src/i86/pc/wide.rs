@@ -157,8 +157,6 @@ pub struct Wide {
     start: u32,
     #[cfg(feature = "i386-jit")]
     jit: jit::Shared,
-    #[cfg(feature = "i386-jit")]
-    checked: Vec<u8>,
 }
 #[derive(Debug, Clone)]
 enum Mode {
@@ -229,8 +227,6 @@ impl Wide {
             scratch: None,
             #[cfg(feature = "i386-jit")]
             jit: jit::Shared::default(),
-            #[cfg(feature = "i386-jit")]
-            checked: Vec::new(),
         };
         if let Mode::Flat(ext) = &out.mode {
             if ext.is_x32() {
@@ -248,8 +244,6 @@ impl Wide {
         self.pc.ram()
     }
     pub fn compact(&mut self) {
-        #[cfg(feature = "i386-jit")]
-        self.checked.clear();
         self.pc.compact();
     }
     pub fn cycles(&self) -> u64 {
@@ -317,7 +311,7 @@ impl Wide {
     }
     fn write(&mut self, at: u32, size: Size, x: u32) -> Result<(), Halt> {
         #[cfg(feature = "i386-jit")]
-        jit::invalidate(&mut self.checked, at);
+        self.pc.mem.marks.store(at);
         // Fixed-size stores avoid a call to memcpy for a single operand
         // while checking the whole range before changing its first byte.
         let b = self
@@ -520,8 +514,6 @@ impl Wide {
         {
             return self.return_from_bios();
         }
-        #[cfg(feature = "i386-jit")]
-        self.checked.clear();
         let pc = &mut self.pc;
         let c = &mut pc.cpu;
         c.ip = self.ip as u16;
@@ -754,13 +746,22 @@ impl Wide {
         }
         Ok(())
     }
+    fn restore(&mut self) -> Result<(), Halt> {
+        if self.pc.mem.ram.is_empty() {
+            self.pc.restore()?;
+            #[cfg(feature = "i386-jit")]
+            self.pc.mem.marks.restored(self.pc.mem.ram.len());
+        }
+        Ok(())
+    }
+
     pub fn run(
         &mut self,
         cycles: u64,
         goal: Option<u32>,
         stop: &dyn Fn() -> bool,
     ) -> Result<bool, Halt> {
-        self.pc.restore()?;
+        self.restore()?;
         #[cfg(feature = "jit-check")]
         let reference = self.jit.reference(self);
         let result = self.run_restored(cycles, goal, stop);
@@ -800,7 +801,7 @@ impl Wide {
         let mut clock = jit::Clock::default();
         // A different snapshot may have used the shared cache between runs.
         #[cfg(feature = "i386-jit")]
-        self.checked.clear();
+        self.pc.mem.marks.forget_code();
         let end = self.cycles().saturating_add(cycles);
         while self.cycles() < end {
             if stop() {
@@ -850,7 +851,7 @@ impl Wide {
         Ok(false)
     }
     pub fn key(&mut self, sc: u8, ascii: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.pc.restore()?;
+        self.restore()?;
         if matches!(self.mode, Mode::Flat(_)) {
             self.pc.keys.push_back(u16::from_le_bytes([ascii, sc]));
         } else if self.read(38, Word)? != u32::from(BIOS) {

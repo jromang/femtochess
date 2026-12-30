@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 use super::{AX, BX, Bus, CARRY, CS, CX, DS, DX, ES, Halt, SP, SS, V20, ZERO};
 use crate::arm::{Pages, Spare};
 
+#[cfg(feature = "i386-jit")]
+mod marks;
 pub mod wide;
 
 const PSP: u16 = 0x1000;
@@ -42,6 +44,8 @@ fn addr(seg: u16, off: u16) -> u32 {
 #[derive(Clone, Debug)]
 struct Memory {
     ram: Vec<u8>,
+    #[cfg(feature = "i386-jit")]
+    marks: marks::Marks,
     pages: Pages,
     // Keep one contiguous PSRAM allocation across all plies. A fresh
     // allocation after the first snapshot can fail due to fragmentation.
@@ -49,6 +53,32 @@ struct Memory {
     retrace: u8,
     keyboard: u8,
     key_pending: bool,
+}
+
+// The V20 never executes translated code. Keep the validation table
+// out of its instruction loop and compare its small RAM at snapshot time.
+struct V20Bus<'a>(&'a mut Memory);
+
+impl Bus for V20Bus<'_> {
+    fn interrupt_ack(&mut self) -> u8 {
+        self.0.interrupt_ack()
+    }
+
+    fn read(&mut self, a: u32) -> u8 {
+        self.0.read(a)
+    }
+
+    fn write(&mut self, a: u32, v: u8) {
+        self.0.store_byte(a, v);
+    }
+
+    fn fetch(&mut self, a: u32) -> u8 {
+        self.0.fetch(a)
+    }
+
+    fn input(&mut self, port: u16) -> u8 {
+        self.0.input(port)
+    }
 }
 
 impl Bus for Memory {
@@ -64,9 +94,9 @@ impl Bus for Memory {
         self.ram.get(a as usize).copied().unwrap_or(0xff)
     }
     fn write(&mut self, a: u32, v: u8) {
-        if let Some(b) = self.ram.get_mut(a as usize) {
-            *b = v;
-        }
+        #[cfg(feature = "i386-jit")]
+        self.marks.store(a);
+        self.store_byte(a, v);
     }
     fn fetch(&mut self, a: u32) -> u8 {
         // IRET from each emulated service, using the guest's own interrupt frame.
@@ -218,6 +248,31 @@ fn word(bytes: &[u8], at: usize) -> Result<u16, Halt> {
 }
 
 impl Memory {
+    fn store_byte(&mut self, a: u32, v: u8) {
+        if let Some(b) = self.ram.get_mut(a as usize) {
+            *b = v;
+        }
+    }
+
+    fn copy_within(&mut self, from: usize, to: usize, len: usize) -> Result<(), Halt> {
+        let end = from
+            .checked_add(len)
+            .filter(|&n| n <= self.ram.len())
+            .ok_or(Halt::Crashed)?;
+        self.edit(to, len)?;
+        self.ram.copy_within(from..end, to);
+        Ok(())
+    }
+
+    // DOS, BIOS and FPU transfers can span many physical buckets.
+    fn edit(&mut self, start: usize, len: usize) -> Result<&mut [u8], Halt> {
+        let end = start.checked_add(len).ok_or(Halt::Crashed)?;
+        let bytes = self.ram.get_mut(start..end).ok_or(Halt::Crashed)?;
+        #[cfg(feature = "i386-jit")]
+        self.marks.edit(start..end);
+        Ok(bytes)
+    }
+
     // A geometrically growing Vec can temporarily need twice the RAM the
     // guest requests. Refuse a DOS allocation if no contiguous block fits.
     fn grow(&mut self, size: usize) -> Result<(), Halt> {
@@ -241,12 +296,13 @@ impl Memory {
             return Err(Halt::Crashed);
         }
         let body = exe.get(header..).ok_or(Halt::Crashed)?;
-        self.ram
-            .get_mut(..usize::from(TOP) * 16)
-            .and_then(|b| b.get_mut(base..))
-            .and_then(|b| b.get_mut(..body.len()))
-            .ok_or(Halt::Crashed)?
-            .copy_from_slice(body);
+        if base
+            .checked_add(body.len())
+            .is_none_or(|end| end > usize::from(TOP) * 16)
+        {
+            return Err(Halt::Crashed);
+        }
+        self.edit(base, body.len())?.copy_from_slice(body);
         let table = usize::from(word(exe, 24)?);
         // All header fields are words. Even the largest segment plus offset fits in 21 bits.
         let relocations = exe[..header]
@@ -268,6 +324,8 @@ impl Pc {
     pub fn load(exe: &[u8], files: Arc<[File]>) -> Result<Self, Halt> {
         let mut mem = Memory {
             ram: vec![0; usize::from(TOP) * 16],
+            #[cfg(feature = "i386-jit")]
+            marks: marks::Marks::default(),
             pages: Pages::default(),
             spare: Arc::default(),
             retrace: 0,
@@ -322,12 +380,8 @@ impl Pc {
     }
 
     pub fn command_tail(&mut self, tail: &[u8]) -> Result<(), Halt> {
-        let psp = self
-            .mem
-            .ram
-            .get_mut(addr(PSP, 0x80) as usize..)
-            .ok_or(Halt::Crashed)?;
-        if tail.len() > 126 || psp.len() < 128 {
+        let psp = self.mem.edit(addr(PSP, 0x80) as usize, 128)?;
+        if tail.len() > 126 {
             return Err(Halt::Refused);
         }
         psp[0] = tail.len() as u8;
@@ -365,7 +419,13 @@ impl Pc {
         if self.mem.ram.is_empty() {
             return;
         }
-        let parked = self.mem.pages.park(&mut self.mem.ram);
+        #[cfg(feature = "i386-jit")]
+        let clean = |range| self.mem.marks.unchanged(range);
+        #[cfg(not(feature = "i386-jit"))]
+        let clean = |_| false;
+        let parked = self.mem.pages.park(&mut self.mem.ram, clean);
+        #[cfg(feature = "i386-jit")]
+        self.mem.marks.tags.clear();
         let mut spare = self
             .mem
             .spare
@@ -435,7 +495,7 @@ impl Pc {
                 if self.cpu.sregs[CS] == BIOS {
                     self.service()?;
                 }
-                let spent = self.cpu.step(&mut self.mem);
+                let spent = self.cpu.step(&mut V20Bus(&mut self.mem));
                 self.cycles = self.cycles.saturating_add(u64::from(spent.max(1)));
                 let ip = addr(self.cpu.sregs[CS], self.cpu.ip);
                 if goals.contains(&ip) {
@@ -528,12 +588,7 @@ impl Pc {
     // The overlay loader uses the original DOS file control block (FCB) API.
     // A caller can copy its FCB, so resolve the padded name on each request.
     fn fcb(&mut self, operation: u8, at: usize) -> Result<(), Halt> {
-        let block = self
-            .mem
-            .ram
-            .get_mut(at..)
-            .and_then(|b| b.get_mut(..37))
-            .ok_or(Halt::Crashed)?;
+        let block = self.mem.edit(at, 37)?;
         let file = self.files.iter().find(|f| {
             f.name.split_once('.').is_some_and(|(stem, ext)| {
                 block[1..9]
@@ -565,12 +620,7 @@ impl Pc {
         let count = requested.min(file.data.len() - start);
         let next = start.checked_add(count).ok_or(Halt::Crashed)?;
         block[33..37].copy_from_slice(&(next as u32).to_le_bytes());
-        let out = self
-            .mem
-            .ram
-            .get_mut(self.transfer_area..)
-            .and_then(|b| b.get_mut(..count))
-            .ok_or(Halt::Crashed)?;
+        let out = self.mem.edit(self.transfer_area, count)?;
         out.copy_from_slice(&file.data[start..next]);
         self.cpu.regs[CX] = count as u16;
         self.cpu.set_al(u8::from(count != requested));
@@ -599,12 +649,7 @@ impl Pc {
         }
         if operation == 0x4e {
             // FindFirst for an exact name. No directory enumeration or host access.
-            let entry = self
-                .mem
-                .ram
-                .get_mut(self.transfer_area..)
-                .and_then(|b| b.get_mut(..43))
-                .ok_or(Halt::Crashed)?;
+            let entry = self.mem.edit(self.transfer_area, 43)?;
             entry.fill(0);
             entry[26..30].copy_from_slice(&(file.data.len() as u32).to_le_bytes());
             entry[30..42]
@@ -680,11 +725,7 @@ impl Pc {
                 self.readers.remove(&c.regs[BX]);
             }
             0x3f => {
-                let out = m
-                    .ram
-                    .get_mut(buf..)
-                    .and_then(|b| b.get_mut(..usize::from(c.regs[CX])))
-                    .ok_or(Halt::Crashed)?;
+                let out = m.edit(buf, usize::from(c.regs[CX]))?;
                 c.regs[AX] = self
                     .readers
                     .get_mut(&c.regs[BX])

@@ -2,6 +2,7 @@
 //! takebacks. A snapshot never has to roll the translation cache back: its
 //! code bytes are checked on first entry and after a possible write.
 use super::super::DosTime;
+use super::super::marks::{PAGE, UNKNOWN, count as marks};
 use super::{
     AUX, CARRY, CS, DIRECTION, Halt, OVERFLOW, PARITY, PARITY_TABLE, SIGN, STEP_TICKS as TICKS,
     Wide, Word, ZERO, x32,
@@ -13,7 +14,6 @@ mod emit;
 #[cfg(all(test, feature = "jit-check"))]
 mod tests;
 
-const PAGE: usize = 512;
 const ENTRY_BYTES: u32 = size_of::<u16>() as u32;
 // The final opcode can extend into the next page. Invalidation covers
 // two physical buckets, including when CS is not page-aligned.
@@ -22,7 +22,6 @@ const MASK: u32 = PAGE as u32 - 1;
 const SLOTS: usize = 2048;
 const WARM: u32 = 4096;
 const MAX_BUILDS: u8 = 6;
-const UNKNOWN: u8 = 0;
 
 // Each physical bucket has one validation byte. A match for one way
 // says nothing about the other's source bytes. The complemented value
@@ -119,22 +118,6 @@ mod frame {
 
     pub(super) const fn offset(word: usize) -> u32 {
         word as u32 * 4
-    }
-}
-
-// Code pages are relative to CS and need not be physically page-aligned.
-// The flag for a page starting in physical bucket i lives at i+1. A store
-// can also reach the preceding page, or cross into the following one.
-fn marks(bank: usize) -> usize {
-    bank.div_ceil(PAGE) + 2
-}
-
-pub(super) fn invalidate(checked: &mut [u8], address: u32) {
-    if let Some(mark) = checked
-        .get_mut(address as usize / PAGE..)
-        .and_then(|s| s.first_chunk_mut::<3>())
-    {
-        *mark = [UNKNOWN; 3];
     }
 }
 
@@ -251,7 +234,7 @@ impl Ready<'_> {
             frame,
             &mut pc.pc.mem.ram[..self.page.bank],
             bytemuck::cast_slice(&self.links.0),
-            Some(&mut pc.checked[..self.page.mark_count]),
+            Some(&mut pc.pc.mem.marks.tags[..self.page.mark_count]),
         );
     }
 }
@@ -333,8 +316,8 @@ impl Cache {
             && page.entries.has(offset)
             && page.ip == ip
             && page.bank <= pc.ram().len()
-            && (pc.checked.len() >= page.mark_count
-                && pc.checked.get(index) == Some(&(page.way as u8))
+            && (pc.pc.mem.marks.tags.len() >= page.mark_count
+                && pc.pc.mem.marks.tags.get(index) == Some(&(page.way as u8))
                 || page.current(pc, index))
         {
             self.links.record(page, base);
@@ -428,7 +411,7 @@ impl Slot {
         self.visits = 0;
         self.builds += 1;
         self.tried = self.seen;
-        if let Some(mark) = pc.checked.get_mut(index) {
+        if let Some(mark) = pc.pc.mem.marks.tags.get_mut(index) {
             *mark = UNKNOWN;
         }
         self.image = Page::compile(pc, base, ip, &self.seen, way, self.stop);
@@ -438,24 +421,26 @@ impl Slot {
 impl Page {
     #[inline(never)]
     fn current(&self, pc: &mut Wide, index: usize) -> bool {
-        if pc.checked.len() < self.mark_count {
-            pc.checked.resize(marks(pc.ram().len()), UNKNOWN);
+        let mem = &mut pc.pc.mem;
+        if mem.marks.tags.len() < self.mark_count && !mem.marks.ensure(mem.ram.len(), UNKNOWN) {
+            return false;
         }
+        let tags = &mut mem.marks.tags;
         // DOS programs can keep changing data beside the translated text.
         let tag = self.way as u8;
-        if pc.checked[index] != tag && pc.checked[index] != !tag {
+        if tags[index] != tag && tags[index] != !tag {
             let mut original = self.original.as_slice();
-            pc.checked[index] = if self.ranges.iter().all(|span| {
+            tags[index] = if self.ranges.iter().all(|span| {
                 let (expected, rest) = original.split_at(span.len());
                 original = rest;
-                pc.ram().get(span.clone()) == Some(expected)
+                mem.ram.get(span.clone()) == Some(expected)
             }) {
                 tag
             } else {
                 !tag
             };
         }
-        pc.checked[index] == tag
+        tags[index] == tag
     }
 
     fn compile(

@@ -12,11 +12,7 @@ const BPB: [u8; 25] = [
 ];
 
 fn buffer(pc: &mut Pc, start: u32, len: usize) -> Result<&mut [u8], Halt> {
-    pc.mem
-        .ram
-        .get_mut(start as usize..)
-        .and_then(|b| b.get_mut(..len))
-        .ok_or(Halt::Crashed)
+    pc.mem.edit(start as usize, len)
 }
 
 impl Wide {
@@ -54,7 +50,7 @@ impl Wide {
         let exe = &pc.files.get(1).ok_or(Halt::Refused)?.data;
         let a = addr(psp, 0);
         let start = addr(PSP, 0) as usize;
-        pc.mem.ram.copy_within(start..start + 256, a as usize);
+        pc.mem.copy_within(start, a as usize, 256)?;
         let block = start as u32 - 16;
         pc.mem.write(block, b'M');
         pc.mem.write_word(block + 1, PSP);
@@ -156,7 +152,7 @@ pub(super) fn filesystem(pc: &mut Pc, at: u32, flags: u16, ah: u8) -> Result<(),
             pc.mem.write_word(0x71e, PSP - 1);
             pc.mem.write_word(0x742, 0xffff);
             pc.mem.write_word(0x746, 0x8004);
-            pc.mem.ram[0x74c..0x754].copy_from_slice(b"NUL     ");
+            pc.mem.edit(0x74c, 8)?.copy_from_slice(b"NUL     ");
         }
         0x57 => {
             c.regs[CX] = TIME;
@@ -172,8 +168,7 @@ pub(super) fn filesystem(pc: &mut Pc, at: u32, flags: u16, ah: u8) -> Result<(),
                 .position(|x| *x == 0)
                 .ok_or(Halt::Crashed)?
                 + 1;
-            buffer(pc, dst, len)?;
-            pc.mem.ram.copy_within(src..src + len, dst as usize);
+            pc.mem.copy_within(src, dst as usize, len)?;
         }
         _ => return Err(Halt::Refused),
     }

@@ -103,7 +103,7 @@ impl App {
             engines,
             threads.clone(),
             Pace::of(scripted),
-            capabilities.maia_and_gaia,
+            &capabilities,
             &prefs,
         )
         .map_err(StartError::Opponent)?;

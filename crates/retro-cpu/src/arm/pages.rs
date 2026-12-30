@@ -15,6 +15,11 @@ pub struct Pages {
 debug_of! { [impl std::fmt::Debug for Pages] "Pages" }
 impl Pages {
     pub fn save(&mut self, ram: &mut Vec<u8>) {
+        self.snapshot(ram);
+        *ram = Vec::new();
+    }
+
+    pub(crate) fn snapshot(&mut self, ram: &[u8]) {
         if ram.is_empty() {
             return;
         }
@@ -26,21 +31,35 @@ impl Pages {
         let base = previous.as_ref().unwrap_or(&self.saved);
         let (pages, rest) = ram.as_chunks::<1024>();
         assert!(rest.is_empty());
+        // DOS programs initialise large hash tables with a repeated pattern.
+        // Share consecutive identical pages even in the very first snapshot.
+        let mut last_new: Option<Arc<[u8]>> = None;
         self.saved = Arc::new(
             pages
                 .iter()
                 .enumerate()
                 .map(|(i, page)| match base.get(i) {
                     Some(shared) if **shared == page[..] => shared.clone(),
-                    _ => Arc::from(&page[..]),
+                    _ => {
+                        if let Some(shared) = &last_new
+                            && **shared == page[..]
+                        {
+                            return shared.clone();
+                        }
+                        let new: Arc<[u8]> = Arc::from(&page[..]);
+                        last_new = Some(new.clone());
+                        new
+                    }
                 })
                 .collect(),
         );
         *last = Arc::downgrade(&self.saved);
-        *ram = Vec::new();
+    }
+    pub(crate) fn byte_len(&self) -> usize {
+        self.saved.len() * 1024
     }
     pub fn restore(&self, ram: &mut Vec<u8>) {
-        ram.reserve_exact(self.saved.len() * 1024);
+        ram.reserve_exact(self.byte_len());
         for p in self.saved.iter() {
             ram.extend_from_slice(p);
         }

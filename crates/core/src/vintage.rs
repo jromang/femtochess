@@ -53,6 +53,12 @@ pub fn program(set: &str) -> Option<&'static VintageProgram> {
     found.ok().map(|at| program(programs::BY_SET[at]))
 }
 
+/// The extended DOS heap and its takeback snapshots compete with the
+/// local analysis engines for the CoreP4X's 32 MiB of PSRAM.
+pub fn local_analysis_fits(set: &str, engine_memory: usize) -> bool {
+    engine_memory > 32 * 1024 * 1024 || program(set).and_then(|p| p.processor) != Some("i386")
+}
+
 /// The keys of the program `set`: none for one not tried, or that has no such key.
 pub fn keys(set: &str) -> Keys {
     program(set).map_or_else(Keys::default, |program| program.keys)

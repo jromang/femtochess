@@ -667,6 +667,10 @@ impl Clocked for Toy {
 }
 
 impl Hands for Toy {
+    fn snapshot_limit(&self) -> Option<usize> {
+        Some(4)
+    }
+
     fn play(&mut self, _: &Chess, _: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.run(1.0, stop)?;
         self.thinks = Some(self.seconds + 10.0);
@@ -740,7 +744,8 @@ fn thought(follower: &Follower<Toy>) -> f64 {
     let [.., before, after] = known.as_slice() else {
         panic!("two positions")
     };
-    after.machine.seconds - before.machine.seconds
+    after.machine.as_ref().expect("latest snapshot").seconds
+        - before.machine.as_ref().expect("preceding snapshot").seconds
 }
 
 /// "Move now": its key pressed after a second, the move comes; a machine lost by the key
@@ -757,12 +762,44 @@ fn hurried() {
         follower.hurried_by(&hurry);
         next(&mut follower, lost, &mut game, true).expect("a move");
         let last = follower.known.last().expect("known");
-        assert_eq!(last.machine.hurried, !lost);
+        assert_eq!(
+            last.machine.as_ref().expect("latest snapshot").hurried,
+            !lost
+        );
         let seconds = thought(&follower);
         assert!(
             if lost { seconds > 9.9 } else { seconds < 2.5 },
             "{seconds}"
         );
+    }
+}
+
+#[test]
+fn distant_takebacks_replay_the_game_but_recent_ones_reuse_the_snapshot() {
+    let mut follower = Follower::default();
+    let mut game = vec![Chess::default()];
+    let replies: Vec<_> = (0..5)
+        .map(|_| next(&mut follower, false, &mut game, true).expect("a legal reply"))
+        .collect();
+    let boots = Cell::new(0);
+    for (ply, expected_boots) in [(9, 0), (3, 1)] {
+        let reply = follower.find(
+            || {
+                boots.set(boots.get() + 1);
+                Ok(Toy {
+                    seconds: 0.0,
+                    thinks: None,
+                    lost: false,
+                    hurried: false,
+                })
+            },
+            &game[ply],
+            &game[..=ply],
+            60.0,
+            &NEVER,
+        );
+        assert_eq!(reply.expect("a reply after taking back"), replies[ply / 2]);
+        assert_eq!(boots.get(), expected_boots);
     }
 }
 

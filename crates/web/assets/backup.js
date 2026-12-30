@@ -203,8 +203,8 @@ const ofFiles = (all, files) =>
     Object.entries(all).filter(([id]) => files.has(id.slice(0, id.lastIndexOf("-") + 1))),
   );
 
-const maxSize = (/** @type {Kind} */ folder) =>
-  folder === "config" ? 65536 : folder === "roms" ? 2 * 1024 * 1024 : maxFile;
+// ROMs also pass checkSet, which enforces the exact size of each catalogue entry.
+const maxSize = (/** @type {Kind} */ folder) => (folder === "config" ? 65536 : maxFile);
 
 /**
  * @param {Pick<Archive, "zip">} archive

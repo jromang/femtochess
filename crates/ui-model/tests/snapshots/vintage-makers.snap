@@ -81,6 +81,19 @@ Vintage(
             ),
             Row(
                 VintageRow {
+                    name: "PC DOS",
+                    detail: "21 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        4,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
                     name: "CXG",
                     detail: "15 programs · none on the card",
                     elo: "",
@@ -88,7 +101,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        4,
+                        5,
                     ),
                 },
             ),
@@ -101,7 +114,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        5,
+                        6,
                     ),
                 },
             ),
@@ -114,7 +127,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        6,
+                        7,
                     ),
                 },
             ),
@@ -127,7 +140,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        7,
+                        8,
                     ),
                 },
             ),
@@ -140,7 +153,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        8,
+                        9,
                     ),
                 },
             ),
@@ -153,7 +166,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        9,
+                        10,
                     ),
                 },
             ),
@@ -166,7 +179,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        10,
+                        11,
                     ),
                 },
             ),
@@ -179,7 +192,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        11,
+                        12,
                     ),
                 },
             ),
@@ -192,7 +205,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        12,
+                        13,
                     ),
                 },
             ),
@@ -205,7 +218,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        13,
+                        14,
                     ),
                 },
             ),
@@ -218,7 +231,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        14,
+                        15,
                     ),
                 },
             ),
@@ -231,7 +244,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        15,
+                        16,
                     ),
                 },
             ),
@@ -244,7 +257,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        16,
+                        17,
                     ),
                 },
             ),
@@ -257,7 +270,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        17,
+                        18,
                     ),
                 },
             ),
@@ -270,7 +283,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        18,
+                        19,
                     ),
                 },
             ),
@@ -283,7 +296,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        19,
+                        20,
                     ),
                 },
             ),
@@ -296,7 +309,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        20,
+                        21,
                     ),
                 },
             ),
@@ -309,7 +322,7 @@ Vintage(
                     selected: false,
                     missing: true,
                     command: OpenVintageMaker(
-                        21,
+                        22,
                     ),
                 },
             ),
@@ -322,7 +335,7 @@ Vintage(
                     selected: false,
                     missing: false,
                     command: OpenVintageMaker(
-                        22,
+                        23,
                     ),
                 },
             ),

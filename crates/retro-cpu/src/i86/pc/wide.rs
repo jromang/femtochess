@@ -1,0 +1,711 @@
+//! 386 integer instructions for DOS. All transfers go through the checked RAM
+//! window, including instruction fetches and effective addresses built with SIB.
+use super::super::{
+    AUX, BP, CARRY, DI, DIRECTION, INTERRUPT, OVERFLOW, PARITY, PARITY_TABLE, SI, SIGN, ZERO,
+};
+use super::{
+    AX, Arc, BIOS, BX, Bus, CS, CX, DS, DX, ES, File, Halt, LOAD, PSP, Pc, SP, SS, TICK, addr,
+};
+mod alu;
+mod exec;
+mod extended;
+mod float;
+mod le;
+mod resident;
+#[cfg(test)]
+mod tests;
+mod x32;
+
+const FS: usize = 4;
+const GS: usize = 5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Size {
+    Byte,
+    Word,
+    Long,
+}
+
+use Size::{Byte, Long, Word};
+impl Size {
+    fn bytes(self) -> u32 {
+        match self {
+            Byte => 1,
+            Word => 2,
+            Long => 4,
+        }
+    }
+    fn mask(self) -> u32 {
+        match self {
+            Byte => 255,
+            Word => 65535,
+            Long => u32::MAX,
+        }
+    }
+    fn sign(self) -> u32 {
+        1 << (self.bytes() * 8 - 1)
+    }
+    fn signed(self, x: u32) -> i32 {
+        match self {
+            Byte => i32::from(x as i8),
+            Word => i32::from(x as i16),
+            Long => x as i32,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Operand {
+    Reg(usize),
+    Mem(u32),
+}
+use Operand::{Mem, Reg};
+#[derive(Clone, Copy, Debug)]
+struct ModRm {
+    reg: usize,
+    rm: Operand,
+}
+#[derive(Clone, Copy, Debug)]
+struct Prefix {
+    data: Size,
+    address: Size,
+    segment: Option<usize>,
+    repeat: Option<u8>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Wide {
+    pc: Pc,
+    psp: u16,
+    r: [u32; 8],
+    seg: [u16; 6],
+    ip: u32,
+    flags: u16,
+    cr0: u32,
+    mode: Mode,
+    mouse: Mouse,
+    callback: Option<le::Callback>,
+    scratch: Option<Scratch>,
+    p: Prefix,
+    start: u32,
+}
+#[derive(Debug, Clone)]
+enum Mode {
+    Real,
+    Resident,
+    Flat(Box<le::Extender>),
+}
+
+impl Wide {
+    pub fn load(files: Arc<[File]>) -> Result<Self, Halt> {
+        Self::start(files, Mode::Real)
+    }
+    pub fn load_resident(files: Arc<[File]>) -> Result<Self, Halt> {
+        Self::start(files, Mode::Resident)
+    }
+    pub fn load_x32(files: Arc<[File]>) -> Result<Self, Halt> {
+        Self::start(files, Mode::Flat(Box::new(le::Extender::x32())))
+    }
+    pub fn load_le(files: Arc<[File]>) -> Result<Self, Halt> {
+        Self::start(files, Mode::Flat(Box::default()))
+    }
+    fn start(files: Arc<[File]>, mode: Mode) -> Result<Self, Halt> {
+        let exe = &files.first().ok_or(Halt::Crashed)?.data;
+        let exe = le::stub(exe)?;
+        let mut pc = Pc::load(exe, files.clone())?;
+        let [es, cs, ss, ds] = pc.cpu.sregs;
+        let ip = u32::from(pc.cpu.ip);
+        let r = pc.cpu.regs.map(u32::from);
+        let max = super::word(exe, 12)?;
+        let paragraphs = exe.len().div_ceil(16) - usize::from(super::word(exe, 8)?);
+        let size = (paragraphs + 16 + usize::from(max)).min(usize::from(super::TOP - PSP)) as u16;
+        pc.blocks.0.insert(PSP, size);
+        pc.mem.write_word(addr(PSP, 2), PSP + size);
+        pc.mem.grow(0x10_0000)?;
+        pc.mem.write(0x489, 1);
+        pc.mem.write(0x484, 24);
+        pc.mem.write(0x485, 16);
+        pc.mem.write(0x410, 0x21);
+        let env = format!(
+            "PATH=C:\\\0CONFIG=DOS\0COMSPEC=C:\\COMMAND.COM\0\0\x01\0C:\\{}\0",
+            files[0].name
+        );
+        let at = usize::from(PSP - 16) * 16;
+        pc.mem.ram[at..at + 256]
+            .get_mut(..env.len())
+            .ok_or(Halt::Refused)?
+            .copy_from_slice(env.as_bytes());
+        pc.enable_ega();
+        let mut out = Self {
+            pc,
+            psp: PSP,
+            r,
+            seg: [es, cs, ss, ds, 0, 0],
+            ip,
+            flags: INTERRUPT | 2,
+            cr0: 0x10,
+            mode,
+            mouse: Mouse::default(),
+            callback: None,
+            p: Prefix {
+                data: Word,
+                address: Word,
+                segment: None,
+                repeat: None,
+            },
+            start: ip,
+            scratch: None,
+        };
+        if let Mode::Flat(ext) = &out.mode {
+            if ext.is_x32() {
+                out.map_x32(&files[0].data)?;
+            } else {
+                out.map_le(&files[0].data)?;
+            }
+        }
+        Ok(out)
+    }
+    pub fn command_tail(&mut self, bytes: &[u8]) -> Result<(), Halt> {
+        self.pc.command_tail(bytes)
+    }
+    pub fn ram(&self) -> &[u8] {
+        self.pc.ram()
+    }
+    pub fn compact(&mut self) {
+        self.pc.compact();
+    }
+    pub fn cycles(&self) -> u64 {
+        self.pc.cycles()
+    }
+    pub fn stack_pointer(&self) -> u16 {
+        self.r[SP] as u16
+    }
+    pub fn text(&mut self, keys: &[u8]) {
+        self.pc.type_keys(keys);
+    }
+    pub fn input_pending(&self) -> bool {
+        !self.pc.keys.is_empty()
+    }
+    fn width(&self) -> Size {
+        match self.mode {
+            Mode::Real | Mode::Resident => Word,
+            Mode::Flat(_) => Long,
+        }
+    }
+    fn linear(&self, s: usize, n: u32) -> u32 {
+        if let Mode::Flat(ext) = &self.mode
+            && ext.is_x32()
+        {
+            return x32::linear(self.seg[s], n);
+        }
+        let base = match self.mode {
+            Mode::Real | Mode::Resident => u32::from(self.seg[s]) * 16,
+            Mode::Flat(_) => le::base(self.seg[s]),
+        };
+        base.wrapping_add(n)
+    }
+    fn code(&self) -> u32 {
+        self.linear(CS, self.ip)
+    }
+    fn reg(&self, i: usize, size: Size) -> u32 {
+        if size == Byte && i >= 4 {
+            self.r[i - 4] >> 8 & 255
+        } else {
+            self.r[i] & size.mask()
+        }
+    }
+    fn set(&mut self, i: usize, size: Size, x: u32) {
+        if size == Byte && i >= 4 {
+            self.r[i - 4] = (self.r[i - 4] & !0xff00) | ((x & 255) << 8);
+        } else {
+            self.r[i] = (self.r[i] & !size.mask()) | (x & size.mask());
+        }
+    }
+    fn read(&self, at: u32, size: Size) -> Result<u32, Halt> {
+        let b = self.pc.mem.ram.get(at as usize..).ok_or(Halt::Crashed)?;
+        match size {
+            Byte => b.first().copied().map(u32::from),
+            Word => b
+                .first_chunk()
+                .copied()
+                .map(u16::from_le_bytes)
+                .map(u32::from),
+            Long => b.first_chunk().copied().map(u32::from_le_bytes),
+        }
+        .ok_or(Halt::Crashed)
+    }
+    fn write(&mut self, at: u32, size: Size, x: u32) -> Result<(), Halt> {
+        let n = size.bytes() as usize;
+        self.pc
+            .mem
+            .ram
+            .get_mut(at as usize..)
+            .and_then(|b| b.get_mut(..n))
+            .ok_or(Halt::Crashed)?
+            .copy_from_slice(&x.to_le_bytes()[..n]);
+        Ok(())
+    }
+    fn fetch(&mut self, size: Size) -> Result<u32, Halt> {
+        let x = self.read(self.code(), size)?;
+        self.ip = self.ip.wrapping_add(size.bytes()) & self.width().mask();
+        Ok(x)
+    }
+    fn byte(&mut self) -> Result<u8, Halt> {
+        Ok(self.fetch(Byte)? as u8)
+    }
+    fn get(&self, op: Operand, size: Size) -> Result<u32, Halt> {
+        match op {
+            Reg(i) => Ok(self.reg(i, size)),
+            Mem(a) => self.read(a, size),
+        }
+    }
+    fn put(&mut self, op: Operand, size: Size, x: u32) -> Result<(), Halt> {
+        match op {
+            Reg(i) => {
+                self.set(i, size, x);
+                Ok(())
+            }
+            Mem(a) => self.write(a, size, x),
+        }
+    }
+    fn push(&mut self, x: u32, size: Size) -> Result<(), Halt> {
+        self.set(SP, self.width(), self.r[SP].wrapping_sub(size.bytes()));
+        self.write(self.linear(SS, self.reg(SP, self.width())), size, x)
+    }
+    fn pop(&mut self, size: Size) -> Result<u32, Halt> {
+        let x = self.read(self.linear(SS, self.reg(SP, self.width())), size)?;
+        self.set(SP, self.width(), self.r[SP].wrapping_add(size.bytes()));
+        Ok(x)
+    }
+    fn effective(&mut self, m: u8, lea: bool) -> Result<u32, Halt> {
+        let rm = usize::from(m & 7);
+        let mode = m >> 6;
+        let mut segment = DS;
+        let a = self.p.address;
+        let base = if a == Word {
+            if matches!(rm, 2 | 3) || rm == 6 && mode != 0 {
+                segment = SS;
+            }
+            match rm {
+                0 => self.r[BX].wrapping_add(self.r[SI]),
+                1 => self.r[BX].wrapping_add(self.r[DI]),
+                2 => self.r[BP].wrapping_add(self.r[SI]),
+                3 => self.r[BP].wrapping_add(self.r[DI]),
+                4 => self.r[SI],
+                5 => self.r[DI],
+                6 if mode == 0 => self.fetch(Word)?,
+                6 => self.r[BP],
+                _ => self.r[BX],
+            }
+        } else {
+            let mut base = rm;
+            let mut index = 0;
+            if rm == 4 {
+                let sib = self.byte()?;
+                base = usize::from(sib & 7);
+                let ix = usize::from(sib >> 3 & 7);
+                if ix != SP {
+                    index = self.r[ix] << (sib >> 6);
+                }
+            }
+            let value = if base == BP && mode == 0 {
+                self.fetch(Long)?
+            } else {
+                if matches!(base, SP | BP) {
+                    segment = SS;
+                }
+                self.r[base]
+            };
+            value.wrapping_add(index)
+        };
+        let disp = match mode {
+            1 => self.byte()? as i8 as u32,
+            2 => self.fetch(a)?,
+            _ => 0,
+        };
+        let off = base.wrapping_add(disp) & a.mask();
+        Ok(if lea {
+            off
+        } else {
+            self.linear(self.p.segment.unwrap_or(segment), off)
+        })
+    }
+    fn decode(&mut self) -> Result<ModRm, Halt> {
+        let m = self.byte()?;
+        Ok(ModRm {
+            reg: usize::from(m >> 3 & 7),
+            rm: if m >= 192 {
+                Reg(usize::from(m & 7))
+            } else {
+                Mem(self.effective(m, false)?)
+            },
+        })
+    }
+    fn branch(&mut self, disp: u32) {
+        self.ip = self.ip.wrapping_add(disp) & self.width().mask();
+    }
+    fn prefixes(&mut self) -> Result<u8, Halt> {
+        self.start = self.ip;
+        let width = self.width();
+        let other = if width == Word { Long } else { Word };
+        self.p = Prefix {
+            data: width,
+            address: width,
+            segment: None,
+            repeat: None,
+        };
+        for _ in 0..15 {
+            let op = self.byte()?;
+            match op {
+                0x66 => self.p.data = other,
+                0x67 => self.p.address = other,
+                0x64 => self.p.segment = Some(FS),
+                0x65 => self.p.segment = Some(GS),
+                0xf2 | 0xf3 => self.p.repeat = Some(op),
+                0xf0 => {}
+                _ => {
+                    if let Some(s) = super::super::exec::segment_prefix(op) {
+                        self.p.segment = Some(usize::from(s));
+                    } else {
+                        return Ok(op);
+                    }
+                }
+            }
+        }
+        Err(Halt::Crashed)
+    }
+}
+
+impl Wide {
+    fn interrupt(&mut self, vector: u8) -> Result<(), Halt> {
+        if let Mode::Flat(_) = self.mode {
+            return self.protected(vector);
+        }
+        let at = u32::from(vector) * 4;
+        self.push(u32::from(self.flags), Word)?;
+        self.push(u32::from(self.seg[CS]), Word)?;
+        self.push(self.ip, Word)?;
+        self.flags &= !(INTERRUPT | super::super::TRAP);
+        self.ip = self.read(at, Word)?;
+        self.seg[CS] = self.read(at + 2, Word)? as u16;
+        Ok(())
+    }
+    fn service(&mut self) -> Result<(), Halt> {
+        let pc = &mut self.pc;
+        let c = &mut pc.cpu;
+        c.ip = self.ip as u16;
+        c.sregs.copy_from_slice(&self.seg[..4]);
+        c.regs = self.r.map(|v| v as u16);
+        let at = addr(c.sregs[SS], c.regs[SP].wrapping_add(4));
+        let f = pc.mem.read_word(at);
+        let ah = (self.r[AX] >> 8) as u8;
+        match (c.ip, ah) {
+            (8, _) => {}
+            (0x25, _) if matches!(self.mode, Mode::Resident) => return self.absolute_read(f),
+            (0x21, 0x31) if matches!(self.mode, Mode::Resident) => return self.stay_resident(),
+            (0x21, 0x08) if pc.keys.is_empty() => {
+                // Blocking console reads remain at the BIOS entry until a key arrives.
+                pc.cycles = pc.cycles.saturating_add(4000);
+                return Ok(());
+            }
+            (0x21, 0x11 | 0x43 | 0x52 | 0x57 | 0x60) if matches!(self.mode, Mode::Resident) => {
+                resident::filesystem(pc, at, f, ah)?;
+            }
+            (0x21, 0x44)
+                if matches!(self.mode, Mode::Resident) && matches!(c.regs[AX], 0x440d | 0x440f) =>
+            {
+                resident::disk_parameters(pc, at, f)?;
+            }
+            (0x10, 0x1b) => {
+                let a = addr(c.sregs[ES], c.regs[DI]);
+                // Static functionality table. Modes 10h to 13h include 640x480 VGA.
+                pc.mem.write_word(a, 0x400);
+                pc.mem.write_word(a + 2, BIOS);
+                pc.mem.write_word(0xf0400, 0xe0ff);
+                pc.mem.write(0xf0402, 15);
+                pc.mem.write(a + 0x31, 3);
+                pc.mem.write(a + 4, 3);
+                pc.mem.write_word(a + 5, 80);
+                pc.mem.write(a + 0x22, 24);
+                pc.mem.write_word(a + 0x23, 16);
+                pc.mem.write(a + 0x25, 8);
+                pc.mem.write_word(a + 0x27, 16);
+                c.set_al(0x1b);
+            }
+            (0x10, 0x11) if c.regs[AX] as u8 == 0x30 => {
+                c.regs[CX] = 16;
+                c.regs[DX] = 24;
+            }
+            (0x33, _) => match c.regs[AX] {
+                0 => {
+                    c.regs[AX] = 0xffff;
+                    c.regs[BX] = 2;
+                }
+                3 | 5 | 6 => {
+                    c.regs[BX] = u16::from(self.mouse.down);
+                    c.regs[CX] = self.mouse.x;
+                    c.regs[DX] = self.mouse.y;
+                }
+                4 => {
+                    self.mouse.x = c.regs[CX];
+                    self.mouse.y = c.regs[DX];
+                }
+                0xc | 0x14 => {
+                    let mask = c.regs[CX];
+                    let old = self.callback.take();
+                    self.callback = (mask != 0).then_some(le::Callback {
+                        cs: c.sregs[ES],
+                        ip: c.regs[DX].into(),
+                        mask,
+                    });
+                    if c.regs[AX] == 0x14 {
+                        c.sregs[ES] = old.map_or(0, |cb| cb.cs);
+                        c.regs[DX] = old.map_or(0, |cb| cb.ip as u16);
+                        c.regs[CX] = old.map_or(0, |cb| cb.mask);
+                    }
+                }
+                0x0b => {
+                    c.regs[CX] = 0;
+                    c.regs[DX] = 0;
+                }
+                _ => {}
+            },
+            _ => self.dos_service(ah, at, f)?,
+        }
+        for i in 0..8 {
+            self.set(i, Word, u32::from(self.pc.cpu.regs[i]));
+        }
+        self.seg[..4].copy_from_slice(&self.pc.cpu.sregs);
+        self.ip = self.pop(Word)?;
+        self.seg[CS] = self.pop(Word)? as u16;
+        self.flags = self.pop(Word)? as u16;
+        Ok(())
+    }
+
+    fn file_service(&mut self, ah: u8, at: u32, f: u16) -> Result<(), Halt> {
+        let pc = &mut self.pc;
+        let c = &mut pc.cpu;
+        match ah {
+            0x3c | 0x3d => {
+                let a = addr(c.sregs[DS], c.regs[DX]) as usize;
+                let path = pc.mem.ram.get(a..).ok_or(Halt::Crashed)?;
+                let n = path
+                    .iter()
+                    .take(128)
+                    .position(|x| *x == 0)
+                    .ok_or(Halt::Crashed)?;
+                if ah == 0x3c {
+                    self.scratch = Some(Scratch {
+                        path: path[..n].to_vec(),
+                        data: Arc::from([]),
+                    });
+                }
+                if let Some(file) = self
+                    .scratch
+                    .as_ref()
+                    .filter(|s| s.path.eq_ignore_ascii_case(&path[..n]))
+                {
+                    pc.readers.insert(
+                        6,
+                        super::Reader {
+                            data: file.data.clone(),
+                            offset: 0,
+                        },
+                    );
+                    c.regs[AX] = 6;
+                    pc.mem.write_word(at, f & !CARRY);
+                } else {
+                    pc.service()?;
+                }
+            }
+            0x40 if c.regs[BX] == 6 => {
+                let file = self.scratch.as_mut().ok_or(Halt::Crashed)?;
+                let h = pc.readers.get_mut(&6).ok_or(Halt::Crashed)?;
+                let a = addr(c.sregs[DS], c.regs[DX]) as usize;
+                let b = pc
+                    .mem
+                    .ram
+                    .get(a..)
+                    .and_then(|b| b.get(..usize::from(c.regs[CX])))
+                    .ok_or(Halt::Crashed)?;
+                let end = h
+                    .offset
+                    .checked_add(b.len())
+                    .filter(|n| *n <= 65536)
+                    .ok_or(Halt::Refused)?;
+                let mut bytes = h.data.to_vec();
+                bytes.resize(end.max(bytes.len()), 0);
+                bytes[h.offset..end].copy_from_slice(b);
+                h.offset = end;
+                h.data = bytes.into();
+                file.data = h.data.clone();
+                c.regs[AX] = c.regs[CX];
+                pc.mem.write_word(at, f & !CARRY);
+            }
+            _ => pc.service()?,
+        }
+        Ok(())
+    }
+
+    fn dos_service(&mut self, ah: u8, at: u32, f: u16) -> Result<(), Halt> {
+        let pc = &mut self.pc;
+        let c = &mut pc.cpu;
+        match (c.ip, ah) {
+            (0x21, 0x3c | 0x3d | 0x40) => return self.file_service(ah, at, f),
+            (0x21, 0x44) if c.regs[AX] == 0x4400 && c.regs[BX] < 3 => {
+                c.regs[DX] = 0x80d3;
+                pc.mem.write_word(at, f & !CARRY);
+            }
+            (0x21, 0x3f) if c.regs[BX] == 0 => {
+                let key = if c.regs[CX] == 0 {
+                    None
+                } else {
+                    pc.keys.pop_front()
+                };
+                if let Some(key) = key {
+                    pc.mem.write(addr(c.sregs[DS], c.regs[DX]), key as u8);
+                    if key > 255 && key as u8 == 0 {
+                        pc.keys.push_front(key >> 8);
+                    }
+                }
+                c.regs[AX] = u16::from(key.is_some());
+                pc.mem.write_word(at, f & !CARRY);
+            }
+            (0x21, 0x3f | 0x42) if !pc.readers.contains_key(&c.regs[BX]) => {
+                c.regs[AX] = 6;
+                pc.mem.write_word(at, f | CARRY);
+            }
+            (0x13 | 0x15, _) => {
+                c.regs[AX] = 0;
+                pc.mem.write_word(at, f | CARRY);
+            }
+            (0x21, 0x2f) => {
+                c.sregs[ES] = (pc.transfer_area / 16) as u16;
+                c.regs[BX] = (pc.transfer_area % 16) as u16;
+            }
+            (0x21, 0x06) if c.regs[DX] as u8 == 255 => {
+                if let Some(key) = pc.keys.pop_front() {
+                    if key > 255 && key as u8 == 0 {
+                        pc.keys.push_front(key >> 8);
+                    }
+                    c.set_al(key as u8);
+                    pc.mem.write_word(at, f & !ZERO);
+                } else {
+                    c.set_al(0);
+                    pc.mem.write_word(at, f | ZERO);
+                }
+            }
+            (0x21, 0x62 | 0x51) => c.regs[BX] = self.psp,
+            (0x21, 0x2a) => {
+                c.regs[CX] = 2002;
+                c.regs[DX] = 0x201;
+                c.set_al(5);
+            }
+            (0x21, 0x36) => {
+                c.regs[AX] = 8;
+                c.regs[BX] = 8000;
+                c.regs[CX] = 512;
+                c.regs[DX] = 16000;
+            }
+            (0x21, 0x47) => {
+                pc.mem.write(addr(c.sregs[DS], c.regs[SI]), 0);
+                c.regs[AX] = 0x100;
+                pc.mem.write_word(at, f & !CARRY);
+            }
+            (0x21, 0x0e) => c.set_al(3),
+            (0x21, 0x3b) => pc.mem.write_word(at, f & !CARRY),
+            (0x2f | 0x28 | 0x67 | 0x2a, _) => {}
+            _ => pc.service()?,
+        }
+        Ok(())
+    }
+    pub fn run(
+        &mut self,
+        cycles: u64,
+        goal: Option<u32>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<bool, Halt> {
+        self.pc.restore()?;
+        let origin = match &self.mode {
+            Mode::Real | Mode::Resident => addr(LOAD, 0),
+            Mode::Flat(ext) if ext.is_x32() => x32::CODE,
+            Mode::Flat(_) => le::CODE,
+        };
+        let target = goal.and_then(|off| origin.checked_add(off));
+        let end = self.cycles().saturating_add(cycles);
+        while self.cycles() < end {
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+            let tick = self.cycles() / TICK;
+            let until = self.cycles().saturating_add(8192).min(end);
+            while self.cycles() < until {
+                if self.seg[CS] == BIOS && !matches!(self.mode, Mode::Flat(_)) {
+                    self.service()?;
+                } else {
+                    self.step()?;
+                }
+                self.pc.cycles = self.pc.cycles.saturating_add(8);
+                if target == Some(self.code()) {
+                    return Ok(true);
+                }
+            }
+            let t = self.cycles() / TICK;
+            if tick != t {
+                self.write(0x46c, Long, t as u32)?;
+                if self.flag(INTERRUPT) {
+                    self.timer()?;
+                }
+                let irq = if self.read(34, Word)? == u32::from(BIOS) {
+                    0x1c
+                } else {
+                    8
+                };
+                if !matches!(self.mode, Mode::Flat(_))
+                    && self.flag(INTERRUPT)
+                    && self.read(4 * irq + 2, Word)? != u32::from(BIOS)
+                {
+                    self.interrupt(irq as u8)?;
+                }
+            }
+        }
+        Ok(false)
+    }
+    pub fn key(&mut self, sc: u8, ascii: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.pc.restore()?;
+        if matches!(self.mode, Mode::Flat(_)) {
+            self.pc.keys.push_back(u16::from_le_bytes([ascii, sc]));
+        } else if self.read(38, Word)? != u32::from(BIOS) {
+            for code in [sc, sc | 128] {
+                self.pc.mem.keyboard = code;
+                self.interrupt(9)?;
+                self.run(80000, None, stop)?;
+            }
+        } else {
+            let tail = self.read(0x41c, Word)?;
+            if !(30..=60).contains(&tail) {
+                return Err(Halt::Crashed);
+            }
+            let key = u16::from_le_bytes([ascii, sc]);
+            self.write(0x400 + tail, Word, u32::from(key))?;
+            self.write(0x41c, Word, if tail == 60 { 30 } else { tail + 2 })?;
+            self.pc.keys.push_back(key);
+        }
+        Ok(())
+    }
+    pub fn pointer(&mut self, x: u16, y: u16, down: bool) {
+        self.mouse = Mouse { x, y, down };
+    }
+}
+#[derive(Debug, Clone, Default)]
+struct Mouse {
+    x: u16,
+    y: u16,
+    down: bool,
+}
+// DOS handle six is reserved for a private temporary file, discarded at power-off.
+#[derive(Debug, Clone)]
+struct Scratch {
+    path: Vec<u8>,
+    data: Arc<[u8]>,
+}

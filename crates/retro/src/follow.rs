@@ -202,6 +202,11 @@ pub(crate) const SETTLE: Retry = Retry::After(PAUSE);
 
 /// A machine played by hand.
 pub trait Hands: Clocked + Clone {
+    /// Large guests can keep just the latest plies and replay older positions.
+    fn snapshot_limit(&self) -> Option<usize> {
+        None
+    }
+
     /// Enter one recorded ply without asking for a reply.
     fn record_move(
         &mut self,
@@ -350,7 +355,7 @@ struct Live<M> {
 #[derive(Clone, Debug)]
 struct Known<M> {
     position: Chess,
-    machine: M,
+    machine: Option<M>,
     /// It waits for the other side's move: switched on, or its own move played; else it thinks
     /// about its own.
     waits: bool,
@@ -449,12 +454,11 @@ impl<M: Hands> Follower<M> {
             .known
             .last()
             .filter(|known| known.waits && known.position == *position)?;
-        Some(
-            self.live
-                .as_ref()
-                .map_or(&last.machine, |live| &live.machine)
-                .clone(),
-        )
+        self.live
+            .as_ref()
+            .map(|live| &live.machine)
+            .or(last.machine.as_ref())
+            .cloned()
     }
 
     fn remember(&mut self, position: Chess, mut machine: M, waits: bool) {
@@ -463,9 +467,14 @@ impl<M: Hands> Follower<M> {
         if !Watch::REPLAYS {
             machine.compact();
         }
+        if let Some(limit) = machine.snapshot_limit()
+            && let Some(old) = self.known.len().checked_sub(limit.max(2))
+        {
+            self.known[old].machine = None;
+        }
         self.known.push(Known {
             position,
-            machine,
+            machine: Some(machine),
             waits,
         });
     }
@@ -615,7 +624,7 @@ impl<M: Hands> Follower<M> {
         };
         match method {
             Retry::After(wait) | Retry::DoubleMove(wait) if before.waits => {
-                *machine = before.machine.clone();
+                *machine = before.machine.clone().ok_or(FollowError::Gap)?;
                 machine.run(wait, stop)?;
             }
             Retry::PreviousExchange => {
@@ -625,7 +634,7 @@ impl<M: Hands> Follower<M> {
                 if !start.waits || turn.waits || !before.waits {
                     return Err(FollowError::Silent);
                 }
-                *machine = start.machine.clone();
+                *machine = start.machine.clone().ok_or(FollowError::Gap)?;
                 play(machine, start, turn)?;
                 let shown = with_search(|| machine.answer_within(&turn.position, PROMPT, stop))?;
                 if Some(shown.m) != move_between(&turn.position, &before.position) {
@@ -667,7 +676,7 @@ impl<M: Hands> Follower<M> {
         if start == earlier.len() {
             return Err(FollowError::Silent);
         }
-        *machine = self.known[start].machine.clone();
+        *machine = self.known[start].machine.clone().ok_or(FollowError::Gap)?;
         for pair in self.known[start..=earlier.len()].windows(2) {
             let m = move_between(&pair[0].position, &pair[1].position).ok_or(FollowError::Gap)?;
             machine.record_move(&pair[0].position, m, stop)?;
@@ -679,11 +688,19 @@ impl<M: Hands> Follower<M> {
 
     /// How many of the game's `positions` the machine knows already, from the first.
     fn already_known(&self, positions: &[&Chess]) -> usize {
-        self.known
+        let same = self
+            .known
             .iter()
             .zip(positions)
             .take_while(|(known, p)| known.position == ***p)
-            .count()
+            .count();
+        // A machine waiting for the player can resume directly. Replaying a
+        // search also needs the snapshot before the player's input.
+        match &self.known[..same] {
+            [.., last] if last.machine.is_none() => 0,
+            [.., before, last] if !last.waits && before.machine.is_none() => 0,
+            _ => same,
+        }
     }
 
     /// Forgets the positions known but the first `same`: another game, or moves taken back.
@@ -697,7 +714,7 @@ impl<M: Hands> Follower<M> {
     /// The machine after the last position known, or at the starting position.
     fn rested(&mut self, switched_on: impl FnOnce() -> Result<M, Halt>) -> Result<M, Halt> {
         if let Some(known) = self.known.last() {
-            return Ok(known.machine.clone());
+            return known.machine.clone().ok_or(Halt::Refused);
         }
         let boot = Watch::begin(Phase::Boot, self.speed);
         let machine = switched_on()?;
@@ -776,7 +793,7 @@ impl<M: Hands> Follower<M> {
         let Some(known) = self.known.last() else {
             return shown;
         };
-        *machine = known.machine.clone();
+        *machine = known.machine.clone().ok_or(FollowError::Gap)?;
         if known.waits {
             machine.go(stop)?;
         }

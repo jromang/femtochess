@@ -13,6 +13,7 @@ uses during play. They do not render the original television picture or menus.
 
 | System | Sets | Interface to the program |
 |---|---|---|
+| PC DOS | [Supported programs](dos.md) | The PC runs the original executable, receives keystrokes and loads its opening book from the archive. |
 | Philips Videopac C7010 | `c7010` | Both ROMs are required. The Z80 core runs the NSC800 code. The driver exchanges keys and display codes through the two latches. |
 | SABA Channel F | `schach` | The F8 starts at the cartridge entry point. The driver operates the controller and reads the board in cartridge RAM. |
 | Commodore VIC-20 | `vicsarg2` | Sargon II reads moves through KERNAL GETIN. Use the 8 KiB cartridge. |

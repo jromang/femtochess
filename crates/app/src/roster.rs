@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use femtochess_core::preferences::{Opponent, Preferences, VintageSpeed};
 use femtochess_engines::provisional::Provisional;
-use femtochess_platform::{ThreadClass, Threads};
+use femtochess_platform::{Capabilities, ThreadClass, Threads};
 use femtochess_storage::FolderFiles;
 use log::{info, warn};
 
@@ -106,6 +106,7 @@ pub(crate) struct EngineRoster {
     pace: Pace,
     /// Maia and Gaia fit in memory together.
     together: bool,
+    engine_memory: usize,
     /// The opponent that plays; another engine is built when the preferences change.
     spec: OpponentSpec,
     identity: Identity,
@@ -131,7 +132,7 @@ impl EngineRoster {
         engines: Engines,
         threads: Arc<dyn Threads>,
         pace: Pace,
-        together: bool,
+        capabilities: &Capabilities,
         prefs: &Preferences,
     ) -> std::io::Result<EngineRoster> {
         let spec = OpponentSpec::of(prefs, engines.plays(prefs.opponent));
@@ -142,7 +143,8 @@ impl EngineRoster {
             engines,
             threads,
             pace,
-            together,
+            together: capabilities.maia_and_gaia,
+            engine_memory: capabilities.engine_memory,
             spec,
             identity: Identity {
                 name: plan.name,
@@ -190,8 +192,14 @@ impl EngineRoster {
         &self.spec
     }
 
-    pub(crate) fn set_together(&mut self, together: bool) {
-        self.together = together;
+    pub(crate) fn set_capabilities(&mut self, capabilities: &Capabilities) {
+        self.together = capabilities.maia_and_gaia;
+        self.engine_memory = capabilities.engine_memory;
+    }
+
+    fn remote_analysis_only(&self, spec: &OpponentSpec) -> bool {
+        spec.kind == Opponent::Vintage
+            && !femtochess_core::vintage::local_analysis_fits(&spec.vintage, self.engine_memory)
     }
 
     /// The analysing Gaia would take the place of Maia, the opponent.
@@ -225,6 +233,7 @@ impl EngineRoster {
     fn place(&self, role: Role) -> Role {
         match role {
             Role::Analyst if self.plays_strong() => Role::Opponent,
+            Role::Analyst if self.remote_analysis_only(&self.spec) => Role::ComputerJudge,
             role => role,
         }
     }
@@ -245,6 +254,7 @@ impl EngineRoster {
                     self.engines.gaia(&book)
                 }),
                 Role::ComputerJudge => self.engines.computer_judge(),
+                Role::TutorsMaia if self.remote_analysis_only(&self.spec) => None,
                 Role::TutorsMaia => self.engines.tutor_maia(maia_elo),
             };
             let started = launch(self.threads.as_ref(), ready?, self.replies.sender.clone())
@@ -391,12 +401,14 @@ impl EngineRoster {
         let begun = Instant::now();
         let to_maia = wanted.kind == Opponent::HumanLike;
         let is_maia = self.identity.maia_elo.is_some() && !self.is_building();
-        if self.together && tutored && is_maia && !to_maia {
+        let remote_only = self.remote_analysis_only(&wanted);
+        if self.together && tutored && is_maia && !to_maia && !remote_only {
             close(&mut self.tutors_maia);
             self.tutors_maia = self.opponent.take();
             idle(&mut self.tutors_maia);
             info!("tutor: its Maia is the one that played, {}", self.name());
         } else if share
+            && !remote_only
             && self.plays_strong()
             && wanted.kind != Opponent::Strong
             && self.opponent.as_ref().is_some_and(local_gaia)
@@ -413,7 +425,9 @@ impl EngineRoster {
             && wanted.kind == Opponent::Strong
             && self.analyst.as_ref().is_some_and(|a| local_gaia(&a.worker));
         if !promote
-            && (wanted.kind == Opponent::Strong || self.engines.big(wanted.kind) && !self.together)
+            && (remote_only
+                || wanted.kind == Opponent::Strong
+                || self.engines.big(wanted.kind) && !self.together)
         {
             self.close_analyst();
         }
@@ -424,7 +438,7 @@ impl EngineRoster {
             .then(|| self.tutors_maia.take())
             .flatten();
         idle(&mut lent);
-        if to_maia || !self.together {
+        if to_maia || !self.together || remote_only {
             close(&mut self.tutors_maia);
         }
         if !to_maia {

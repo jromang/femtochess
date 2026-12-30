@@ -3768,3 +3768,360 @@ set = "videochse1"
 files = [
     { file = "video chess (unknown) (pal).bin", size = 4096, crc32 = "4a6ea71c", sha1 = "9dd387b0ea2b96de89699ae66f54adf9d67367b8", sha256 = "bf6af5143cd9b4bcd34faaeafb192f442e02a8f5ff150cf3ca204d11e1f50507" },
 ]
+
+[[rom]]
+set = "nero53"
+files = [
+    { file = "NERO53.EXE", size = 126720, crc32 = "c43e17c1", sha1 = "6d303b33ee46958617e34adaf72e9b16994bb4ba", sha256 = "f898d6f2c5c4d3458bb3b4aa49628d455cfce89f8e1dd437fc2265e9e44d8d82" },
+]
+
+[[rom]]
+set = "hiarcs1"
+files = [
+    { file = "HIARCS.EXE", size = 180820, crc32 = "5494d2e1", sha1 = "db85facb26e870e3138a5bb82896c3b873737b1a", sha256 = "334b61f6e3fcd6630b3036e6ff96e44bebf2ebd06b7f451204dcfa3ca5135c9f" },
+    { file = "EGASCREE.BIN", size = 276, crc32 = "68b85643", sha1 = "3baa15d7d5594aa17cdc8ca3b56cde3ab4a95cbf", sha256 = "ac279bef588b6019ce63f2a02850915fffbd9079f308848c17f7ddda8045ab57" },
+    { file = "EGAPIECE.IMG", size = 15704, crc32 = "87c598c5", sha1 = "3396ae3a499e2f18e8c1b9d65f409e6bca7e633e", sha256 = "fed9b6ab074002e34a351518c039b9854be2cb5de1bec89a18da243201928424" },
+    { file = "OBOOK.HCS", size = 108544, crc32 = "94f4184d", sha1 = "33ea4ae004ef8cf8a6a77cb539ecbee564c9be0d", sha256 = "047597cb337e9c7f5b71a981d527db82e0f5d30a7a27cf00077009a6d14f60f4" },
+    { file = "PREF.HCS", size = 65, crc32 = "917bd828", sha1 = "824b05bbb3a691782686ea2b21737452b2d77c52", sha256 = "09877248219eba13cca404c2861818a2af5af35de394aef4908beaf5b05af1ae" },
+    { file = "RATING.HCS", size = 5, crc32 = "5007113b", sha1 = "df18cc8adf7bc40ef347b50ade424d0d0bef64dc", sha256 = "4a31f3538925bbcbda013611e7e88a16a04e1c6b4247892ef7b91168949d83f0" },
+]
+
+[[rom]]
+set = "colossus"
+files = [
+    { file = "ECHESS.EXE", size = 60105, crc32 = "9ed0b99f", sha1 = "606422783cbffe4c2570bdb5db7d4b50c9312167", sha256 = "6a37efecffbf385c60991cc5a104826798fb8757b9aeecc16a1d5c71106b631d" },
+    { file = "ETITLE.LBM", size = 17442, crc32 = "323613bf", sha1 = "c02c8598ed6538a36a5157e9e8f27d5218aaeff9", sha256 = "853e96eaa7066541e25ecb9432da135d6d566362011583a7c632984cad0bae19" },
+    { file = "ESET1.LBM", size = 9754, crc32 = "452ae03e", sha1 = "5d9ba34d4f8d9d7ad7c7b99a8cf9b58c5292e14b", sha256 = "8b8e62ec4290a8d2b7be1fa14542d8bd18cbd3d037bcab20be7c7fc9c2b36903" },
+    { file = "ECHSET.DAT", size = 5120, crc32 = "247adfd8", sha1 = "68dfe81747c13fc7f46898d56af081f2dcecb7b9", sha256 = "0fee0a2c126cdd9a7908768494263613a21a89508f41a3d2dadfd4157bff2c6b" },
+    { file = "EBITS.LBM", size = 6046, crc32 = "521fa43c", sha1 = "08b1e03ead9a1d1599fdbb6f281736c657929a33", sha256 = "365cc7f6008246046553e342277279b3e3ef25f45f3e688a58a6f3f3ac170974" },
+    { file = "COLOSSUS.SET", size = 127, crc32 = "2341200e", sha1 = "42731a3c19fd1b412064504a67e5a12fc8dcc565", sha256 = "eb673496fb2b915ffe6dbca4aa68320a5b079ce748eb471906692be75a057c63" },
+    { file = "ENGLISH.RSC", size = 4559, crc32 = "2aabaa27", sha1 = "94ed71829faff62a74eb2b1f2118e252a9f2259b", sha256 = "878780a65049ec66f18c0a423a281df5e181cfecbcc15979b5551e2e9d3c87b3" },
+    { file = "ENGLISH.TXT", size = 1032, crc32 = "bbca9eb8", sha1 = "182283da75ecfe32adf353c13f4c2058dbc21170", sha256 = "2cc941414f23ae39acc6ec51cd9f87b15e204b792884682b2c1456091c6a7478" },
+    { file = "WORKING.BOK", size = 90624, crc32 = "8780e185", sha1 = "f4f883b5269bdcd22c9cf8c190af56c913aa2b2a", sha256 = "44a6d863ca9b441af374dd425bcd0ec58bf9d0a4d3ca0a4ac79772bce835560c" },
+]
+
+[[rom]]
+set = "centaur3"
+files = [
+    { file = "CHESS.EXE", size = 197280, crc32 = "f547a9fe", sha1 = "b35066947aca7f5bd3292b9f85016e25e8135f3e", sha256 = "ea71ebaac7e2faa3d2eca4eb9535aef780fae100483ca72e0bf2ac37054f27b9" },
+    { file = "CHESS.OVR", size = 36978, crc32 = "778e08ec", sha1 = "39ac12e6ab8bbfc37cc2ec772dfc0d5497152b7b", sha256 = "acfef92ee51fc94f143ca7a013d14753141bb5893009ba6e2beea155cf3eb6a5" },
+    { file = "HELP.OVR", size = 2000, crc32 = "0d304b22", sha1 = "db83fc434e6645c75ae998b7cd8fa01c0f13d19e", sha256 = "77b4cac42d98179b1d68f61dd4179a18f4cf90081ab5685e932d18fe96e28bb1" },
+    { file = "FIG.BIN", size = 39312, crc32 = "12384e51", sha1 = "be71124ebe0c84401ef903fc11ccb8a407644ec0", sha256 = "efe2142179dd8191839fce8da1ab504dc95ab2f677fdeb9a723255a5406f45df" },
+    { file = "LAST.G", size = 54, crc32 = "42c50088", sha1 = "010655420ea5c12c4d1de1de3f25bedc6eb336ea", sha256 = "a4b7e2a02116fca2bdf1d7453d828f2d84e167748686ae81eee44aa7a60970fe" },
+    { file = "BIBL.DAT", size = 49214, crc32 = "712dc6de", sha1 = "83fa9eccfcfefd4884d3f3b609f6b25d236d6e28", sha256 = "1e63165efdb0e0447ab7c4ad4fdb4d6e39dd8301329e95d68180bbb4cb9bdf35" },
+]
+
+[[rom]]
+set = "psion213"
+files = [
+    { file = "CHESS.EXE", size = 2624, crc32 = "fd078278", sha1 = "921b69db4730fb610bd2df2c9a8e7542751008a3", sha256 = "197949937e9c4df9377cadc0fa1055203f9bd935006783c0c9911865d51fd1aa" },
+    { file = "CHESS2.OVL", size = 78848, crc32 = "894439ef", sha1 = "8c53cbb04b3c75ce1daede6ae09de546366c8a76", sha256 = "37b735722a51b54ac2201a4e2d7f18addc1ca7591399fe82d7298b60e5e27950" },
+    { file = "CHESS3.OVL", size = 9920, crc32 = "1670ea92", sha1 = "1741ab5ec6692fa541e5629412b66099bb664fd8", sha256 = "63bf94f4fc0a5152551e491d6bb9ce6b67e12f5baebca23979a3bbee7dfc7d69" },
+    { file = "CHESS5.OVL", size = 4320, crc32 = "d0a80fe7", sha1 = "0f7f2d9778222486cc535bb6a4b5920854138f0a", sha256 = "6cc735059dba6b3e1617cf9dd1f7f3b2a8e13001fe16e886e7d81a6dd6254ebd" },
+    { file = "CHESS7.OVL", size = 6199, crc32 = "7705f077", sha1 = "d338ce254cd5d00716a8bd91f3c7376502b5b37a", sha256 = "01a32344e77420d20bcb8648eb891f194c54be1019003c40bd8d056ae46a9588" },
+]
+
+[[rom]]
+set = "diogenes501"
+files = [
+    { file = "DIOGE501.EXE", size = 63200, crc32 = "05e0fa62", sha1 = "87569efd40674dcb92fb195a3b710e40139f8d30", sha256 = "6e37e0800e77b461433ff6783a21b9e5a302ec1b520dd0e65eecc6801348f3f8" },
+    { file = "OPENING.BOK", size = 52000, crc32 = "351ec212", sha1 = "5bfb21d9802d6504b70686cc213aebdc4bf748fb", sha256 = "2fe1811770cf4bb208dd6ebaacacf6b4752ba83006510bb1fe4ced51367bc657" },
+]
+
+[[rom]]
+set = "zarkov304"
+files = [
+    { file = "ZARKOV.EXE", size = 200572, crc32 = "5d38643e", sha1 = "1617d9491307dccc99834027a88aebe84beb5962", sha256 = "d1ca0f3f1996e9744e984363d13f0351ea34b1257c72a483596481fe0d875acd" },
+    { file = "ZARKOV.CFG", size = 670, crc32 = "d3ae0c44", sha1 = "de0583c8e43b40792357d412c8d2c663bb61f78f", sha256 = "0cc29e828b5c4cdf4f664526eb6de8324570f74a29e6ad52c3cb0a00305eada8" },
+    { file = "ENGLISH.LNG", size = 3157, crc32 = "6399ce5b", sha1 = "9bea868d6eb61111603f150a950ece427eae4c41", sha256 = "8f3f6468017992670cb87d48b066998264d215c7eaaba8109676128575e93a1b" },
+    { file = "PIECES.DTA", size = 32452, crc32 = "9c04fc3c", sha1 = "1fde5ba4568024c63f3e00b03bbd79e92ad9cb6f", sha256 = "791bc98936cb011286b571a417244ecaac19d0da3afdfe3ae0c32735ad26facd" },
+    { file = "ZARKOV.ZDB", size = 79688, crc32 = "c57f7379", sha1 = "d7da203134576401476f96c4fd915c0909f8befe", sha256 = "c1b413f082c8bba9488a4320dd1fcb8f698f240d846b9aa98d81be8baa386936" },
+    { file = "ZARKOV.EPD", size = 5398, crc32 = "accad752", sha1 = "d52e94920f245a826c09f31b33da51566929424d", sha256 = "187771a52b122ff994949d1714d7944f5ab3f8aa48df103c91d3ba5d4a87b422" },
+]
+
+[[rom]]
+set = "rex230"
+files = [
+    { file = "REX.EXE", size = 153008, crc32 = "4b50d856", sha1 = "b59e6520c5fb762bd0639e5f56734b0634e06062", sha256 = "8865ac4db59288e94c811c859e36af88479c62307c099fc1ecd563d59b706d50" },
+    { file = "REX.TOK", size = 16384, crc32 = "29223f6a", sha1 = "3c9c7fc95b0f6f47e515411df133401d271b8786", sha256 = "f9dbe0a1194cbb975cbab4b7e5322fd6f15301a47b02b4b638369197eadc51c2" },
+    { file = "REX.BOK", size = 65536, crc32 = "1424fd74", sha1 = "1507bfd2d3e3a0cbf40590d4974c95b1389658d2", sha256 = "8eac6e7d1baf3cf600c230096c015de4f3a4b452da06b3fa6d8ae59b20ceac4e" },
+    { file = "CGA1.DTA", size = 16384, crc32 = "01ded0eb", sha1 = "4d552d2b3b24300d0d90757d1d75cf3bc7cb25d8", sha256 = "1acbaa59d112ca8972b0f643dac77b925d1c9247cb7f0a2ec093f3e2d9e0b6d6" },
+    { file = "CGA2.DTA", size = 1632, crc32 = "51a504f8", sha1 = "ac88f8ff451dfd2b7c89e35db00413a216db950d", sha256 = "4cfd9d8b7c16bfb25b796786e2a9dc08ab52456bf4f7d264e2906435134067a4" },
+]
+
+[[rom]]
+set = "genius1"
+files = [
+    { file = "CG1.EXE", size = 61608, crc32 = "ca65b4c3", sha1 = "7128af2c6e98a7960e9c38c585bc6155e48043d2", sha256 = "b0fb2e966685390e997ed8fe7414eea6ded80bef6a7e617f74c80c035cacb8d7" },
+    { file = "MAINBOOK.CG1", size = 77382, crc32 = "a1cd5d96", sha1 = "91799a1a6312e2787242642c4c60b6f48efc3b9e", sha256 = "a97e27d57cba9b96ab0327efc5b94038354d316fb1818761a1cc060716f3a4c2" },
+    { file = "LASTCG1.GAM", size = 160, crc32 = "1604462a", sha1 = "296382b45d1317f183438589b2d10462b91afda3", sha256 = "17b46b99db35b988afebbafd03f273947f60a065d4315ce39361f3e67558c4c5" },
+]
+
+[[rom]]
+set = "isichess25"
+files = [
+    { file = "ISICHESS.EXE", size = 404192, crc32 = "6aeb024a", sha1 = "5d894f659449d3f0516b64f35497e4f34394d6e3", sha256 = "525d13f9dfe5737b3d621c42cf3e2d0b8db8d7354a755bd43d516b39bb4596b3" },
+    { file = "ISICHESS.CNF", size = 400, crc32 = "0b9525ec", sha1 = "7a8fb20f05097545c2ef91ef4e5af6975ad0fa84", sha256 = "96d0bafcc4b3c50d33f2c014578f408a1547bb4ee141b4af6050406224a7412c" },
+]
+
+[[rom]]
+set = "hiarcs71"
+files = [
+    { file = "HIARCS71.EXE", size = 255976, crc32 = "e61f1da1", sha1 = "bba64167b4a0e17dfd3023a05be23bd192cfaad5", sha256 = "8dd65f0928fadb9ed025e9ebd950aa06cea9c3062e2212fb4306c7ab6cba195f" },
+    { file = "LTEXT0.HCS", size = 8185, crc32 = "367879e1", sha1 = "ddf3f6b1b6af91575f58ef544cc39f9a913db680", sha256 = "d01d444f8b4e74a5a5fe3a131f8f5410a92bb411b3f619125c97c02db5c3d1f8" },
+    { file = "PREF.HCS", size = 80, crc32 = "58b99fbe", sha1 = "c47760ea9f16aef09e999908f84320e506b9ecd2", sha256 = "5b975f9dac475ec523dc91412f84755ea44a4805d040f8bd9d37a4c07d0e8362" },
+    { file = "RATING.HCS", size = 5, crc32 = "5007113b", sha1 = "df18cc8adf7bc40ef347b50ade424d0d0bef64dc", sha256 = "4a31f3538925bbcbda013611e7e88a16a04e1c6b4247892ef7b91168949d83f0" },
+    { file = "VGAPCSET.IMG", size = 22512, crc32 = "cb500797", sha1 = "20eb7f52f69b74e5973a9348f0028cd821a788b8", sha256 = "dee6bc7fb0c971c4b350a093376d7d709c617d53f88c7009c59691854547e4de" },
+    { file = "VGASCREE.BIN", size = 1020, crc32 = "4eb0675a", sha1 = "fcaf63a7228526f4a67f422a56d29d6bbd0235d2", sha256 = "83477a309c1a37095d23b72738306ea3bb873e2aa03df1533674b059aefc035d" },
+    { file = "HINFO", size = 4, crc32 = "84519382", sha1 = "e3a40f20b9b89b25ede4c48c02fe2562b759696d", sha256 = "e8586d099b4c7a42162377ead91c4303cb80e84e82fb9bc9f61a16f279984a30" },
+    { file = "ECO.HOP", size = 7314, crc32 = "e7a4e83b", sha1 = "a2313c1f2398ef7e0da02a7ece67fc77cb246e97", sha256 = "e3d27cb1602c5c49f20af7bee96a36ec54269599e6907a6af876b7f9d77f45c4" },
+    { file = "ONAMES.HCS", size = 10080, crc32 = "3c50bceb", sha1 = "c8d88a90200a4431b77324149803916e449d325d", sha256 = "fb1248ad31fb8fc0b0c38a07599dbce2d6376ba06050c9e92b9e4a2877dfe33f" },
+    { file = "OBOOK.HCS", size = 3907516, crc32 = "a6240de6", sha1 = "270c12a3bb290425f5850b275f633116bced2778", sha256 = "8ea34b87ff3eb71491f4decabfa65a32e6fcec8bb8370a0eda6cf519e454dae8" },
+]
+
+[[rom]]
+set = "fritz2"
+files = [
+    { file = "FRITZ2.EXE", size = 245762, crc32 = "235740f0", sha1 = "de735079686e44e07eb75ebdd7924f0d607fa31f", sha256 = "fb18d1669370596e924cb5de3c59b924cae5da05e28737dc425674e6e8f96f1c" },
+    { file = "FRITZ2.BIN", size = 36597, crc32 = "59bbee68", sha1 = "c3f92ec83d23cf3998fd78a67cb7c0e42d966263", sha256 = "1086b1d46599d250e9cc5d0cb5e2cce7029f88cbce3299a0232d5282c533caa8" },
+    { file = "FRITZ2.CBF", size = 74181, crc32 = "c5411232", sha1 = "ea928fb309e5c880bab726b922d656da42cbfc54", sha256 = "45bae345a3b93618a19f8f1503ba98fd884f27d49e12df8bbd63c90f6134fc2b" },
+    { file = "FRITZ2.CBI", size = 2288, crc32 = "57455ad9", sha1 = "2edb952a95255a5ddeeea1040b776de11bb4fc53", sha256 = "da3592b86adb5656be715c923ff638b8bef302bf95f7e0e5abc9fa4c2f04e216" },
+    { file = "FRITZ2.CKO", size = 21840, crc32 = "c5e1621c", sha1 = "9af90e4c28db8420e3cffaf1eb7ed1204e249bac", sha256 = "943032b0526aec8f2163f110e97c31ce9ac3e8e9910dcf125c3f9c6fb185b4ed" },
+    { file = "FRITZ2.CPO", size = 6528, crc32 = "58e8413a", sha1 = "6047f4ced3dfd042ddce3e3451f89d9295626eec", sha256 = "cbb6f4f9df0a971ea455875f1c6a98f0665b95bba9f14a6ea0cdb955adee77b2" },
+    { file = "FRITZ2.FBK", size = 22658, crc32 = "f0a0516b", sha1 = "a7711853cad44aa36a5e3590799a2f8074a9a141", sha256 = "254607990011cd66182fe9dcf38562ef0ee5cf2c785fbe090c5f604ac50037c8" },
+    { file = "FRITZ2.IMG", size = 1512, crc32 = "53b45d23", sha1 = "286df6b55fa762f6b148fc3c6a557e9b6f06f64a", sha256 = "b91c83b963d3228600d7634267b9ab73c0960a19388d7054e234eee44fbc7c84" },
+    { file = "FRITZ2.PAR", size = 759, crc32 = "e06149d8", sha1 = "85bbaa021162e31d6c2752bd2c89e77fd5468e4e", sha256 = "cd13a670352a56d01bf5fecb71de44a45e9ff35fe1f7b440c24dec114556b599" },
+    { file = "FENGLISH.LAN", size = 10539, crc32 = "8864547c", sha1 = "c6e82e5610bea8d8a662a4b476f547f8b284bd26", sha256 = "b01f4f3523df2dc10609be02b5f913fda212a5bf61cda45150e9f3995b34e436" },
+]
+
+[[rom]]
+set = "socrates95"
+files = [
+    { file = "SOCRATES.EXE", size = 372877, crc32 = "e70415fc", sha1 = "c5586a64b5095c8f7fc9a99546cd31126b5edad1", sha256 = "f822ac2a2d61c0c4c8641bde41324585937ce52c089dc5a20cdda2b2db1dee8b" },
+    { file = "ALPHA.BOK", size = 103128, crc32 = "d743344b", sha1 = "259422d698d179f426ac0b8fa129aba34b909d0c", sha256 = "c591fac491f8432730655affd50f7194316a9b6848228bba3467e5a8cc128077" },
+]
+
+[[rom]]
+set = "kallisto2"
+files = [
+    { file = "K2.EXE", size = 266880, crc32 = "ffa5dded", sha1 = "be4ee4b783f7012205cca8c23c8e55255a048319", sha256 = "2190ded6ff31645e0cc79d54f47164802b0abd61556ad902a43aa07b0dca83d6" },
+    { file = "K2.SET", size = 1976, crc32 = "8f6ae187", sha1 = "3d94df9962614d110571ee9504075c6d212106c7", sha256 = "853d6235a0c390aa8c7ccd3184ae3173c77454bad793688a9586b4d71b4eb77d" },
+    { file = "LANGUAGE.LNG", size = 7881, crc32 = "612eab50", sha1 = "444c2bf82903a44e955f73c44ba7a66f87ef276d", sha256 = "dfe1f22acad5e392b7fc9eb87e1d03b3a4052e008b48e43b04624d3298a67305" },
+    { file = "K2.PCS", size = 12288, crc32 = "45af1d95", sha1 = "bd7e0c3311423a75a53f062df119548b643e4e90", sha256 = "17a56e2522105526ac1582b496c3212ab8e6dbd64dfad8b942f0d2c3c3afe287" },
+    { file = "KALFONT.SPR", size = 6160, crc32 = "88100a8e", sha1 = "7d2ca2bacc04d9e902772969ccc5fd0b9dfdf957", sha256 = "8b73b64871dfb04d58c51dc7462b7f9f7fcfbf3d3280c1bf768238852db6abce" },
+    { file = "BUTTONS.SPR", size = 40960, crc32 = "300f53aa", sha1 = "6eb5d50c2cab7bd114a945ec2e370c79ed9e2bf7", sha256 = "01946701843fbf2e1c4377fe5a6f2c85dc97e610158d0051c84183147e9722cd" },
+    { file = "KALLISTO.COL", size = 96, crc32 = "961f1fb4", sha1 = "46c8cd38538a8fb05d6c6b96ab26571326728f8d", sha256 = "477e23e18d6de0957aba468dc7696167b6f8a3a207308ee2dd84409749828721" },
+    { file = "BW.COL", size = 96, crc32 = "b1e80bef", sha1 = "cec5cf505e0982c12c54324e58b519b1f5e0ec0f", sha256 = "1c0e27be23982c5362d23bec08ee393ebadc62f894ff7fff515be1db392015e8" },
+    { file = "HELP.TXT", size = 11997, crc32 = "5ce42077", sha1 = "49b0ad2d6d9dc31a28b1f2e1b16f45e8820e6249", sha256 = "d09cee3d48b32393da3593c282ed42fc957b1346fdf0fee7d803e573f76f8c78" },
+    { file = "HELP.IND", size = 60, crc32 = "7bfef328", sha1 = "a4e6a53cc12626f52d6a0acb9086e967c1dcefef", sha256 = "24571d15348984abc513fc8ccfcd5748867bc98ad5ddff860c35bf96a504ad9b" },
+    { file = "LASTGAME.KDB", size = 47, crc32 = "3b2936e3", sha1 = "bd3669ba7b8f575526e18b6fa3b6c4625c9215eb", sha256 = "58ca8087731e8da1c8cc76c4510db0c10e90a1709b4e53a1e97083f84437ea16" },
+    { file = "LASTGAME.KDX", size = 82, crc32 = "c161039f", sha1 = "027701cda8e9350b85910eb094e3296a9ad51df3", sha256 = "59ad381c9df8d3d2943d38931c79d0e318d47cbfd456ebac96558903f3e97d79" },
+    { file = "DATA1.DAT", size = 135, crc32 = "569ebbbe", sha1 = "e22c0dd4f212782865b32289005a974178c2e431", sha256 = "7f838cf1ad232f5cc547aa73baa7bdcb21231b531f9bfc983fc2744006181aec" },
+    { file = "DATA2.DAT", size = 135, crc32 = "698b1452", sha1 = "9cdfe4aefbf0d979d6b75c0df9c9320309f516e0", sha256 = "a196fcdc7525aab3b9f7d0cb380b0f61f86cddd0cf9eb821b71d52d052ea1170" },
+    { file = "DATA3.DAT", size = 147, crc32 = "fb6f3e98", sha1 = "e3a912d5cee29ab6f0ccbfc6043d26b47369a5e7", sha256 = "ae38073e7e3a1be306bba17af23253d69431d2ca82a66d9125f43562cfa2337a" },
+    { file = "DATA4.DAT", size = 135, crc32 = "9d21993e", sha1 = "3409a1be4ea7563170bda141556169580470c59e", sha256 = "d4d363c5ebcc667bf30dd72dc3ec3605b90d637fac903def695877d3e40fff9a" },
+    { file = "HASHCODE.ECO", size = 16112, crc32 = "2b77a85d", sha1 = "c52d143c9f36c8e379f893f7b28a6b853f727b58", sha256 = "1491e41f08fabc96c3e81da3aea98ad017a137fa3851207332e3487a5fefbd07" },
+    { file = "INDEX.ECO", size = 8068, crc32 = "94949ec2", sha1 = "c37813d87c22e5ac87a13e39ab456504977fd31a", sha256 = "ac45231f4ea867871a21fb5a91028be373888a1b3a426a6dc4878b9ade6b744c" },
+    { file = "OPENINGS.ECO", size = 227080, crc32 = "e6b58784", sha1 = "5fac85342595ec0c8ce0eadff800161a925c85f3", sha256 = "b39336d2d727527c5c94d47b08617a8791c46747ac0d91075ba912f617adc4b7" },
+    { file = "MAINBOOK.KAL", size = 4, crc32 = "9a7a0cdd", sha1 = "2b0007d811c04c2f3dc0dfa7bf1d85f10de62b00", sha256 = "07479ce194a8bdb6edb6170eb71db7c4a438505ba51525013c586eb226599d4f" },
+    { file = "USERBOOK.OPN", size = 40, crc32 = "5e07ed8e", sha1 = "55fa4724bf9c2e9745ed402e6f1bc63d42060b8c", sha256 = "1030f378562dc0850bf296f5d24a04624c0d4b47db8d8969b87fe03fb6fe1d0b" },
+    { file = "GAMEBASE.KDB", size = 36, crc32 = "a8bab2b0", sha1 = "a844c53b8ffd455f3db848d1cd3f7fa269e85b6f", sha256 = "74a591c730d59955782f2cce54a4a37c1e94b67197409b3fd91565669037dbf4" },
+    { file = "GAMEBASE.KDX", size = 2, crc32 = "41d912ff", sha1 = "1489f923c4dca729178b3e3233458550d8dddf29", sha256 = "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7" },
+]
+
+[[rom]]
+set = "comet"
+files = [
+    { file = "COMET32.EXE", size = 435740, crc32 = "8bcdc027", sha1 = "707549899edc83d3bfd25e3712ab51aa2d3d16ea", sha256 = "3b1f3b46cbffc8e9161decae2e2366cb98ae2788f4064ea803026e778a804547" },
+    { file = "COMET.INI", size = 58, crc32 = "8d14082c", sha1 = "118c4dafac261cd56b9baa6c634d88499f8db3ba", sha256 = "e8a8c7c4a7b4cd3478038a9d3380769fe7730b428be7231616cf48ceec87b989" },
+    { file = "COMET.SBK", size = 17, crc32 = "7ef3f00d", sha1 = "3b0a9fd9a44295e1061a5a90859eb619e92679db", sha256 = "01ce26beb7928fb573b977a354c16cb95337e3d30b89272c82a4d4aed1a96fb8" },
+    { file = "COMET.LBK", size = 3784564, crc32 = "61be66b1", sha1 = "f494cf6b5dcfa7830b95c06069f342a19afdb034", sha256 = "b3cbad98dc4e6b422879eb4083c7e44ce6482ab93e9ef92fd95daf6655138b83" },
+]
+
+[[rom]]
+set = "wchess105"
+files = [
+    { file = "WCHESS.EXE", size = 214637, crc32 = "c9cc8af7", sha1 = "65cae8011282f0469ad3627a3cc3df0faacb262e", sha256 = "2680d315070da9e6eae9d20751dd7c5c3f20e386e8a3da1bf228c3882bb6ecc7" },
+    { file = "_W.W", size = 4096, crc32 = "c71c0011", sha1 = "1ceaf73df40e531df3bfb26b4fb7cd95fb7bff1d", sha256 = "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7" },
+    { file = "OPENBK.BIN", size = 203256, crc32 = "db485de1", sha1 = "d406cf7fef4d1bd4adb2d8fa7d773a1edce68e6f", sha256 = "27441cd48a67be0fa3e3da069d0da52cb4e4b4841648e953ab3828001424d524" },
+    { file = "GPIECES.BIN", size = 30109, crc32 = "7fab5945", sha1 = "7915916052b497746cd575914cfb14f97b96d204", sha256 = "e5e6f1fbfbcde09267f6c19b07dfb752ecfc65820bb91244a0e82ebfdc2d38c9" },
+]
+
+[[rom]]
+set = "zeus31"
+files = [
+    { file = "ZEUS31.EXE", size = 534751, crc32 = "b0490238", sha1 = "00bc8f6c68bb4002849a49d5deebe729f71a16a0", sha256 = "cf2766005934aa794ed4101f3338dec86b57f5641a175012b98d1e34f4697c46" },
+    { file = "ABB.PIE", size = 1158, crc32 = "a95ce8ce", sha1 = "8d340343dc7ff3fc7f823ece3ca7bee2236e6e26", sha256 = "d7d07c7ea797fbded1bfc6dfb6709d2cab93204995bc0d0df45d8bb8cfab4246" },
+    { file = "ABN.PIE", size = 1158, crc32 = "608f52ba", sha1 = "4050803001fd0356cb5cd327c8856bece56ee9c6", sha256 = "fb4133ae80c272ce805af6f6e11ecd61b9830c587f8b9376ddcfb136e6e175dd" },
+    { file = "ANB.PIE", size = 1158, crc32 = "c88326a7", sha1 = "856aaf71b8acb0e003f5f26414d32251da3ba3ff", sha256 = "7f3c868baf4194009ecd2e572889eaeecb0358dd9ba24ee726901f3c6d71317d" },
+    { file = "ANN.PIE", size = 1158, crc32 = "01509cd3", sha1 = "2ad4663547af4ef227c7dbedb320983361ed43ae", sha256 = "e9f910cc8460dbdfc742e89ab562d74be44270d9f836d331468ec4b9e7642ee7" },
+    { file = "ATXT.ICO", size = 50, crc32 = "40802eba", sha1 = "83428d1601072bada5b18f1c4181b4e6ca4175d1", sha256 = "968d6b62526902d85d6431016773af9a4539f2d14c9b52a3e10a5d6a683dd0c9" },
+    { file = "BBB.PIE", size = 1158, crc32 = "b82bf170", sha1 = "bbd0728bbb4d2e8ba7a24d59e398dc1bfe6806fe", sha256 = "dbd6404d42f8a2081fd79cfda6f2b1a63f9f1376d9f9dda5c9adc1b78124b5bf" },
+    { file = "CBB.PIE", size = 1158, crc32 = "b8dfc5e3", sha1 = "47353008742a5f7ae8cf11a4759cf7b01faa10d3", sha256 = "473a95a0648f7a952c940c0a8e71c51f9e10804a51c30a6a5e4b5b4ba6cdb76b" },
+    { file = "CBN.PIE", size = 1158, crc32 = "1c31032e", sha1 = "e1dee7ed41241c74e531b2be0015030040bd6e70", sha256 = "b0a30ee8e110e5f2d74187ed3d8bc289ab6bf71973409e435fc81b53fdd61254" },
+    { file = "CNB.PIE", size = 1158, crc32 = "8f49e0e4", sha1 = "e105352776d4eb7960d44a41f558f9c3ae429b2b", sha256 = "ecbbbbb5096b09f98ed5d4968e2c82afa93e5d88be3408ad573f612b4aa8768f" },
+    { file = "CNN.PIE", size = 1158, crc32 = "2ba72629", sha1 = "07653c40b180e006b1d0f35306bbe9b6d82582e1", sha256 = "32a7953de5707f12fa807effab66a49e9931bd97986da9398f826811ed206b99" },
+    { file = "CTXT.ICO", size = 50, crc32 = "cddc630b", sha1 = "b499c4d1ca7983a88869c652b5e2386789a9d235", sha256 = "60b5b246629f63f49259ba9d342ff92c06f69aad1cd2c6dd485cae4b139f9893" },
+    { file = "DBB.PIE", size = 1158, crc32 = "39099202", sha1 = "39f36acc25b2cf8551a42f4cdb84bb4fd06e635b", sha256 = "0f55a0622242f26fe15f62ef1f38dc86deff385d36e6f6c9e165a29fe3421878" },
+    { file = "DBN.PIE", size = 1158, crc32 = "9c413304", sha1 = "b1ae327cb812063d7fbade85d59addd14f961a7d", sha256 = "a7207fcbe592f041528921553efcc6cff80b9b595daf9f63148542d1492f8aa5" },
+    { file = "DIRECION.BIN", size = 32768, crc32 = "07b4862d", sha1 = "82f2a52ab764ab0ee4b8c0f4c455e3e13e1b9c3a", sha256 = "1ca87771044c64a750415822be2e6c2d8f39e4b6995494b9bebb1f97154aa3d9" },
+    { file = "DISTANCI.BIN", size = 4096, crc32 = "928fde0f", sha1 = "82fd3413aa8e0eba44d3e4a55f01ad62c206edd2", sha256 = "269bc45bb9d45827e634f70a5bbf76f0a6a3df11b4d637627f3089af0105e9b4" },
+    { file = "DNB.PIE", size = 1158, crc32 = "e2011a3e", sha1 = "ea744ea7431b288962dad64007bf610acf38c01b", sha256 = "c883c2fceb22e200f4602809c18c8b28f73082b335d353c2f2d845a33be9013d" },
+    { file = "DNN.PIE", size = 1158, crc32 = "1f2415b7", sha1 = "6a88e2788826a4b2ccc003ec8c35ff8a7a9d40e9", sha256 = "631ff6e0f02b38c0e186513f088204bcabffebca084d7e44853beacb3e2f74fe" },
+    { file = "DTXT.ICO", size = 50, crc32 = "3e1c38a7", sha1 = "7432c72ef8d18b3e2565ac649e5c3e6253014a28", sha256 = "e5a1010cec60b5a3d2de32043a881c83eb0c20d13393358e139e22214b6e7590" },
+    { file = "ENGLISH.LEN", size = 4137, crc32 = "701ec431", sha1 = "0b2c96a4847650b2d9474dafbc989d64a1497742", sha256 = "67b3e81b553291325d7d9c4d2c6855eda83fd5d20c1e98ce9a816abdb40f02e3" },
+    { file = "GAME000.PAR", size = 457, crc32 = "342bdb20", sha1 = "a71bf53cf9978f4d9d2a54994e113b65188c01d3", sha256 = "eb9d196f8c8a4a1a67c67b8083ae51ff3f141e59ba618e2f69adc74156c039cd" },
+    { file = "ICOLIBRO.ICO", size = 806, crc32 = "d5ee3e08", sha1 = "afd0ee4dddd725b9e465552bd847c22c1fc26022", sha256 = "440f468df4d81880994a792e97749780d56ed4c846e2a685ee06c4267cf6fc47" },
+    { file = "LEJANIA.BIN", size = 4096, crc32 = "07ff4547", sha1 = "2eac84ae525c3547d17cecffbadaa70a6ad22fc4", sha256 = "6af7ddfa32815ac8e57271dea5ccc3cff54c13dff55f3007af7f594ae11ca1fc" },
+    { file = "LIBRO0.LBR", size = 216320, crc32 = "7bbc515e", sha1 = "b66a6fa6cd7315d78b78ee157d5b6c8019e82ab2", sha256 = "f26b06dd4587138e54c785f98002bee4dd9f3108021c0744c96b3c3516fe5136" },
+    { file = "LIBRO1.LBR", size = 216320, crc32 = "a6eaec5e", sha1 = "ff13b04d09f20b89e2fe8f6c56a32332562a3b45", sha256 = "614244cd5f9035f786e8c21496c1285dfe2ab349a18e160e4c149e9088af61df" },
+    { file = "LIBRO2.LBR", size = 216320, crc32 = "c05d6838", sha1 = "5e595f1dff247535ed7faad9b2c9a1b547134449", sha256 = "5865dc26019fe678ade1bee6622d9567062470c63cd2b6eba002ac182fe25233" },
+    { file = "LIBRO3.LBR", size = 216320, crc32 = "acf2d239", sha1 = "3dfb8b682352d2227ed687bb0dce2e0f08830bbb", sha256 = "74c5f8dd36e0a8d5dcc4325c5ddc00bada99f32ce3e6f3805634d828a0192618" },
+    { file = "LIBRO4.LBR", size = 216320, crc32 = "f466de93", sha1 = "f608dad118da10436adc9101f6354a871c640296", sha256 = "9855185e36e6f265ed081cf3bf25ee949ac548f5598c95a432df70bdb7e5125d" },
+    { file = "LIBRO5.LBR", size = 216320, crc32 = "4a530ec9", sha1 = "4698f965f03b63b141bb5c49685c52eb1d544b66", sha256 = "4ac75dc8e79053f70f59dc660070d33b4fdd4288ee34f12c115b39237ac00362" },
+    { file = "LIBRO6.LBR", size = 216320, crc32 = "36b2fd42", sha1 = "44005f576275af2a998c3d450f005a73413a568e", sha256 = "331e37a88cc6c14acd9d6edcf21d446d433116c6dc910f55a3ba5f69637e1f92" },
+    { file = "LIBRO7.LBR", size = 216320, crc32 = "139cf8e8", sha1 = "4000832907fe4749fd83da7196d42b8510d82a82", sha256 = "3bdbf71f5a7992ab4dfbd45861633f3ab53dcaa898086ad7ec66cfd5900670b6" },
+    { file = "NNN.PIE", size = 1158, crc32 = "ed5ac708", sha1 = "317c2706073889321a18512261a9c2aeeee5ab4f", sha256 = "b6f36baeaf53a163cc9b70e7c088b6bc69dfb6022a4a7321a5e4ef6fb00aeec1" },
+    { file = "PBB.PIE", size = 1158, crc32 = "bc30d587", sha1 = "b70fffb177ca389ccd36d3a11b53f7e2cbd40fb4", sha256 = "07893f6e7893bb803ca6b30e5dd9be8fa873898888b84b8243cac6fcab55b47e" },
+    { file = "PBN.PIE", size = 1158, crc32 = "289d5801", sha1 = "23597b62ded5d2569969085a97fff0def74670e0", sha256 = "dbb6adbceb7b9139fbad2fdff829b08b1c065d6d4c76a66b72966849849e60be" },
+    { file = "PNB.PIE", size = 1158, crc32 = "e8a9d2b1", sha1 = "f7daede5acdc451509f31865907fb9f88e36826e", sha256 = "58e7459cedaa530c19ccdd3ec453fdc5fd9bf0cb2db87f8ee43680f5bf0db8db" },
+    { file = "PNN.PIE", size = 1158, crc32 = "7c045f37", sha1 = "f2ca930ad4bd523f65a11349937b3eefb0469ace", sha256 = "d15323f6dc4e459cb6bdf45536f129323180cd798d0da57d7b7b3b2b3806edb4" },
+    { file = "POSICION.BIN", size = 32768, crc32 = "f699e6d5", sha1 = "76de97575f51847e1bd400cd5d4a1d3faed12334", sha256 = "c520ff1e85f09e657d2703bbed975d31a4ace05bb3c254ac6e9d20550ee21e1b" },
+    { file = "RBB.PIE", size = 1158, crc32 = "ab9559e8", sha1 = "b657bf5c3330af846ba12f08d87cfe1fb30970ff", sha256 = "bdcfad4a403b18e0d3146c70ecae61ac105f3cc5f1df779011998442fe8decfd" },
+    { file = "RBN.PIE", size = 1158, crc32 = "47684c05", sha1 = "2b781b6cc4b1f4c9d13b355f8af9db361db5151e", sha256 = "78cda3c702f07c06a605775bfb8597d157422aa037227bf531eb562bb7e1693a" },
+    { file = "RNB.PIE", size = 1158, crc32 = "a868643a", sha1 = "8dfe336d617e312a938ee54ae89fb12b4267f37a", sha256 = "c53fd99f0e66127b9eb3eba3202fc5ac5cd269af41f267140493353ffea3b1f3" },
+    { file = "RNN.PIE", size = 1158, crc32 = "449571d7", sha1 = "42beb40e5ba6dd61facdebd47c44b0e2e6c6df1a", sha256 = "f034eed8fa81934a81a667fc19258e9e48da56d6a3fccc8201eb2120b3c1a9a8" },
+    { file = "RTXT.ICO", size = 50, crc32 = "330d2995", sha1 = "7b7524805e069a9668e985d2a864af8aecad6897", sha256 = "f943a6218041a83a968e10d044d650615fd72ac918aed87facc460dc40a961d1" },
+    { file = "SERIFE.FON", size = 57936, crc32 = "589d2698", sha1 = "f245385d652d1891cfc6615b5687c5508e3bc266", sha256 = "19bfe5865332ca1f1392bf77950f79dbb7d9e5600f79bc546397567310364fe2" },
+    { file = "TABLERO.PIE", size = 1158, crc32 = "1d4c88ee", sha1 = "6c38ac2e79e476b2bf40491a9c5d8669151fd0a2", sha256 = "5ca155e1c0a6c0e46462c7964fe3a20890a2790df0cc4e540642a2f630bed5a8" },
+    { file = "TBB.PIE", size = 1158, crc32 = "d31f9771", sha1 = "6440bacd1c91b2c99204e91b15401bdcdd3b5bcf", sha256 = "e2685996dc2e04522d748c55dff73a868ec2151f5122ded5316e5e4bb02b522c" },
+    { file = "TBN.PIE", size = 1158, crc32 = "53e0b3b8", sha1 = "0043412680bd4ae58f073179cb3fbfd528dfb280", sha256 = "17941cef2c61df6ad6bc4b03dbe3227b0b0a9d61c9d3f57c066a272e42a593af" },
+    { file = "TNB.PIE", size = 1158, crc32 = "34d860d4", sha1 = "3fadd29ced0f3e07597470d0639e27e2cf3d9a2a", sha256 = "5be2b9beec001fdc58c70c945173924610a443de2ed2f79b5d324d1efbe9b443" },
+    { file = "TNN.PIE", size = 1158, crc32 = "b427441d", sha1 = "c73cf8404db975a8abe36898e5b7d37131682640", sha256 = "a39592a747d64257ed1409dbe437bc431b4ea1caf285d59ebfe16662d50d63d5" },
+    { file = "TTXT.ICO", size = 50, crc32 = "eb0f4c2b", sha1 = "81795810c900eccf2b049b27efe782bfb1ce5282", sha256 = "83bfcc1915a323fd93984008bff57e607fb544c69ee2cd915090528c3791c653" },
+    { file = "ZEUS.SET", size = 62, crc32 = "69b54f46", sha1 = "72da7e45f2671c0b1f6dd32828476b22af355259", sha256 = "9172e7ab6b3e3adf382fd4d7a36c5b10b5c913d5416f667d6db5bbe9373fdd5f" },
+]
+
+[[rom]]
+set = "nimzo35"
+files = [
+    { file = "NIMZO35.EXE", size = 853525, crc32 = "044107c2", sha1 = "0a89e050ce2e832f361e2c6462e3ce48664b5b38", sha256 = "e0147ff08d23113584e68f65c6fe9038a1c12903d14fb1f386d6f4ec8c3467b2" },
+    { file = "G_NIMZOJ.DAT", size = 98816, crc32 = "057ec521", sha1 = "f8d17f6250b6a874106afb3a7437a04e7a5bce5a", sha256 = "6db9a3b76ccab5e644efa8afc9a890fde3da8d7ed46a819624f7e6ba6610bc36" },
+    { file = "NIMZOJ.CFG", size = 410, crc32 = "7b5847d0", sha1 = "d58db11ec78549163df42dd24209b024c0c4f670", sha256 = "9a7bcdec14342e958db5e05f77ae75ba26bbb7f93b7fbcebf58e858dbd1a55e4" },
+    { file = "BITMAP.BIN", size = 11683, crc32 = "36f43f19", sha1 = "83a542932f52dee7cea1f416c984ec5d2dd6f27e", sha256 = "41e4029480849bd32474074b2fad3b574ad914797598d3cb5ecadc8e9e5bcda7" },
+    { file = "NIMZO.NBK", size = 681360, crc32 = "23da5a76", sha1 = "8728fa20d164cef653cd76c860e100009fbddc1e", sha256 = "ef6d38bfd1da99e1cbefd3f76bb21b8778016be469fb36e66e72d6a9230ba337" },
+    { file = "NIMZOJ.LRN", size = 14344, crc32 = "2f271917", sha1 = "9728d29868f4ab1633e8017e29d3c0cfd97ca941", sha256 = "56d51d7fe56112f3123c787a6f329edf3c62e6d0d47afebd7e83d7e410998b5a" },
+    { file = "NIMZO.CMP", size = 6500, crc32 = "c03a9969", sha1 = "41356d563cbf3ed1b6ffce3b8726c740dbe0bf06", sha256 = "b67975e95bcf2735b4abb6e563ba27df51d7bdcf29e4de9f5f1ac56e019f1ede" },
+    { file = "KPK_M_W.EDB", size = 16384, crc32 = "50f3c15a", sha1 = "9a3e0d3843d2efa34ecf6981a97b0a7a069e612d", sha256 = "1f69acc525b3bb2800da2eab17ede54bd389c31e2d6c3e114c8954f94b1e3b0f" },
+    { file = "KPK_M_B.EDB", size = 16384, crc32 = "0991db33", sha1 = "7760965896aa1a995d0ecb507685b9687220397f", sha256 = "da55c8c26e8bbdeb4d53365030eca6f68d30a47f456b2af934bd6ef290d1b530" },
+    { file = "KPKP_M_W.EDB", size = 32768, crc32 = "3268e6c9", sha1 = "520f98d767b1f8a095ad16f0b62f9b572352f053", sha256 = "e75228d011972391f2c4470748245122b7a15e2c4adde77296cdbe7de29a75fb" },
+    { file = "KPKP_M_B.EDB", size = 32768, crc32 = "9d7f7749", sha1 = "826ec4fa1188ebc52e91fae2b54f8d7f847d4a9b", sha256 = "840293f7e7a63b73dfe14d49741bee83a7c77119872382ff62501c271d04a40e" },
+]
+
+[[rom]]
+set = "tiger10"
+files = [
+    { file = "CTG.EXE", size = 87932, crc32 = "814708de", sha1 = "ef919d4af6cc38a917e589ee1d8bf2fde8eaac0b", sha256 = "5ee2649c6fa3b60b9b4c4aea1dbca9a73dbe3416e3c19eed3918a1274bcba20a" },
+    { file = "OUVRIR.PMP", size = 520, crc32 = "4bfea144", sha1 = "619d7b665b10e133540f236de4c8ae1549f047f9", sha256 = "ad3865fe7a830fec35f916e13256f7455666bf7c942f208bd944a715120a726a" },
+    { file = "DNCN.PMP", size = 520, crc32 = "70e1c1a6", sha1 = "c27b32cd2970347f518eeaa9c9f32770b70abe0d", sha256 = "effcdd0d9205957313d1e1fc601d36e6a19900f13ff41c3aa6308894e0da97b9" },
+    { file = "CNCB.PMP", size = 520, crc32 = "32e5813e", sha1 = "19b6262d4ae1d5d84f48a40c10f6e57c67c353e1", sha256 = "1954b3ac289c62309e33b44191c1710bc187e854fccd219783e2424c96eecbb2" },
+    { file = "PGPREC.PMP", size = 136, crc32 = "427c04bf", sha1 = "aae10003e83e445569994ec874ee3b6bd5773f62", sha256 = "6ad44c9b0c49cc675ab5f0a3a6909a65ce7c4d6e5022e73a8a350a00aacf95a5" },
+    { file = "FIN.PMP", size = 136, crc32 = "e0faf702", sha1 = "8fe6c61ac4e7dce27da0cd561f2db55b05cde25d", sha256 = "ce67b2c69f032a62d816218f0dc4453460680dc9d16c738fef3c67852d976e90" },
+    { file = "APROPOS.PG", size = 944, crc32 = "b4788f89", sha1 = "16bc046739f82fe02b715ba9013d4b2d73019d9c", sha256 = "ff4468f2ee542060cb81236b7599944c584a727567bf046ff63ac92f75ff68c8" },
+    { file = "FBCB.PMP", size = 520, crc32 = "fc1643fb", sha1 = "5527bdb3d84e94b5e61788e351bca1b8dcbb075e", sha256 = "c51cc1896231e6cea5dd4065b2bc7e7cd495da68d8f985c3b71f92f894eb19cf" },
+    { file = "FNCN.PMP", size = 520, crc32 = "b96e40b8", sha1 = "cde537241e8d9c2d7075bfb5c761ca3b7e6ec6c9", sha256 = "0ef8dea3be0bdcb87e35172d5b3d919b0d310692fb25174edf0856ccb8d98dd9" },
+    { file = "DNMARK.PMP", size = 520, crc32 = "65dd3a9d", sha1 = "3eade81bbc8d4aa9d0ea4b617c09f27428ff14de", sha256 = "185c9ccf2373e98c7ed3cb85d215da1b9d30e742347e4c125f54a5551622df8d" },
+    { file = "CBMARK.PMP", size = 520, crc32 = "e5353f91", sha1 = "6e578ce77ea2cb5535a14fcf017a86d2087b9fe7", sha256 = "bd3670c226edb4965800313f35c6a9ca5a2da4332af212dff0dc036f01db88c9" },
+    { file = "TBCB.PMP", size = 520, crc32 = "04f97512", sha1 = "8c95c64d08a1b5a631288ae4a11b49b0c71f86de", sha256 = "28b3e0c3a84b6198b9883760ee41ce78a825a59a48cf27bc219ccfb5dc4fefe8" },
+    { file = "PGSUIV.PMP", size = 136, crc32 = "ae0e5e20", sha1 = "506cb403f107cc341606ee22feda7efef59f91bd", sha256 = "736b1c9677b46a013fdd820f966575355ed99d084e568e81542aa4b4700194a0" },
+    { file = "FNCB.PMP", size = 520, crc32 = "6ff18f29", sha1 = "56dd302e74cd465d0cfd32174f26b4532faa5ad5", sha256 = "29886ee05e9d926a68905152078906cd8992c5b4b47dc64f78a03a156681f8a0" },
+    { file = "INVERSER.PMP", size = 520, crc32 = "10ee6e5a", sha1 = "95afece6d6d116bf72636c03b56c5d5d3ac8ac65", sha256 = "e0ea4904e2d75251a65a716d6ffce96434e015455dbdf25da25344e289487ab9" },
+    { file = "DBMARK.PMP", size = 520, crc32 = "315267c2", sha1 = "f22e02880b3821a58dffbac25744b0a074977c0c", sha256 = "acc61bb3a4a5861494c156123f5404266ba154a726f2f443fabf70bbdaff35b3" },
+    { file = "CNMARK.PMP", size = 520, crc32 = "9b79dfec", sha1 = "5e2240f0b8ee5867b4cd477cf36f73a53ad36a7d", sha256 = "d3205f8a074fef70ae7a0573446c736a30e45b4045bfac1943f59466ef994796" },
+    { file = "RBCB.PMP", size = 520, crc32 = "56032fc9", sha1 = "73cc6803645b6f49c8cbada76a1ac8d8737de2f0", sha256 = "f2315412593055a35d12c462053dcc9b18e86bf27431b63f38d057827bcd443b" },
+    { file = "TNCB.PMP", size = 520, crc32 = "6824512f", sha1 = "8b3ce9714be3fc5dd81716ea4a6a93f90bac3445", sha256 = "e2e8b916b502d8b87b642afa611300e9dc51ff24f2ee8cf3dfe392aeb633be29" },
+    { file = "PLACER.PMP", size = 520, crc32 = "2b0e942c", sha1 = "51acc80ec1f6b50ffbef020cd2915e5806e69bb0", sha256 = "6ed39c0f7e54b39170f5d686bc88086012a042fc957ddc38a593e226af6f610a" },
+    { file = "RNCB.PMP", size = 520, crc32 = "aed85ddd", sha1 = "732bd298567318a26ecbcb2b1f8b9edcb3279be9", sha256 = "3cfc87a269fcec88e1d14183de8eed93a4f4cbbbc59c5874aee9e678b5ddae44" },
+    { file = "ECLAIR.PMP", size = 520, crc32 = "b6aa71fe", sha1 = "a7bd4cc32e646fa3ac118ae0108fee150b09e095", sha256 = "1b1fdee08e69f1ddbae84eebe204980451a6ac9c8558d89dd1eb04ab7e5f2184" },
+    { file = "DEBUT.PMP", size = 136, crc32 = "dd5184c7", sha1 = "e9b19075c2cd435708e59c213a405071df240647", sha256 = "0e211cfca3020d96869f8f3e8182348fbf66e1bc37429242a8cf877124c0e5ce" },
+    { file = "PNMARK.PMP", size = 520, crc32 = "05c36583", sha1 = "dfd11769a1623a38defca6ac66ad7a0618763765", sha256 = "f9793284af0e62b8be33e22a588d9a9e3a0907c5b454a4406f683572f87da45c" },
+    { file = "INFO.PMP", size = 520, crc32 = "634dad92", sha1 = "c8493f834371825cba78cf7b8c0aec45c121b1c3", sha256 = "8a6b529deb15138e7ce62919d5a1c72d3effd3b6230f3d75bc9af829e56a6589" },
+    { file = "FORCE.PMP", size = 520, crc32 = "94329ee8", sha1 = "ba272dd75ac734e23fbdf9a0b9345b812fbd833f", sha256 = "4c1cad7fe6fe1e10bfba4f37cbe539e7661a3cc6c5cd5068919b31e25e499470" },
+    { file = "DNCB.PMP", size = 520, crc32 = "327e607c", sha1 = "b34f737f3224734723cb318c9eadcf26c599c108", sha256 = "b4d07060591c19eeaf4641f38a46b093b44eeaf2ba73804c9b8b359325627122" },
+    { file = "PIECES.PG", size = 1253, crc32 = "e5a39708", sha1 = "fa4e7ab0a6344fdaabdee47f130059925dc9dcec", sha256 = "5260fbaa9e159b8009cd5eb4ac8834704de4b9e8436b6ec0eef13256fa162fdd" },
+    { file = "CNCN.PMP", size = 520, crc32 = "aa239c08", sha1 = "4c46f4a275442f99a8f039e508bd4adae84fef65", sha256 = "6eb98ea42d7b95cf5f9012ed68be8c43a4350dafeb9a624f365d689f2c082c17" },
+    { file = "RBMARK.PMP", size = 520, crc32 = "6c023661", sha1 = "b4228ebbb42ec35c3d40a5f152c683ed5ee1ca63", sha256 = "dae82ade4f957ee3000ab282837fbe633248035fc09e79336817346041c41189" },
+    { file = "ROUAGE.PMP", size = 520, crc32 = "2791ad32", sha1 = "c4e856ef4f74a27a8ee5ae32f9d5f7d3f5a812eb", sha256 = "009a125f8f5b5a8ffc3454c01f71f86d97c16af619d831735f14a39a53d2129d" },
+    { file = "FBCN.PMP", size = 520, crc32 = "2a898c6a", sha1 = "6871fce30e71f8127bfbb074c89836c9a1eaa0c1", sha256 = "91a135e94ed98ea2e004b2e1692d29bb332f016aa9b00212c3d88c911b048477" },
+    { file = "TBMARK.PMP", size = 520, crc32 = "f4e7afe3", sha1 = "863a8830b9a14dfba05154dc558ffde9a8b9557d", sha256 = "ecc9cb0e498827fbebbf8bda6dc47e9c4805a051e5834b1a7e495adb7e241480" },
+    { file = "PNCB.PMP", size = 520, crc32 = "9985e772", sha1 = "37637802af74bf6d9067e42e6109c315d71e0762", sha256 = "fbb6984c765dda08d7a96b46daae63603d5e32b44ac2f84e040107c06efed79e" },
+    { file = "TBCN.PMP", size = 520, crc32 = "6abc9479", sha1 = "7ee9ccf87475ca64e7fc9c04e7652c05a0d32244", sha256 = "65bf491c308529745991b1500a37242ea9ea8354819f6e5b35c0809edd7c9996" },
+    { file = "PNCN.PMP", size = 520, crc32 = "12e3a9de", sha1 = "9a128a1b0506ed39cc0f0a62f73069b2d2940707", sha256 = "6e20d05fb1be1ac9e2578e00f07566a2ab5ea59632d047e661c7657d6610dc6d" },
+    { file = "FNMARK.PMP", size = 520, crc32 = "3977c348", sha1 = "66e88f8590d3a26422aa064f8f77e71c1fed8fe9", sha256 = "e75d7f570c92540a0866fd6b6a94445c3295bbf677d0b9fe26ed7e0482ac6306" },
+    { file = "CT.RSP", size = 6683, crc32 = "ec6c1f0a", sha1 = "022aa1b1d5c1da83a21f9d52aa71893e2f795561", sha256 = "e6a3d679efc88ab580f9be23c66914e3a4a678d01a42ff25a784e62c4bd626ad" },
+    { file = "PBCB.PMP", size = 520, crc32 = "625d3ea4", sha1 = "9f17e01fc3af83378d653a2a156773961f6dbdd5", sha256 = "6a877b140e51f2aad431f711e53e43a8bb78da862296dbdcbba8dba3fe23d629" },
+    { file = "PREC.PMP", size = 136, crc32 = "9aa85cc2", sha1 = "e568379d182e51617f4165658111c8d3187d765d", sha256 = "1e126d57b946b8324a99c45703873a7d84a179d06aa5ea92875da862922c16d4" },
+    { file = "DBCN.PMP", size = 520, crc32 = "1f4057dc", sha1 = "6f0d6c064ed5d39c565313d8fd5ce11936f487fb", sha256 = "7143eb11b21a042977ed50374825e4d34998695c2978a16296672a5ba34992bf" },
+    { file = "NOUVEAU.PMP", size = 520, crc32 = "c5520dd7", sha1 = "17ef8700781e42c8f5595287e89709a019d9bae7", sha256 = "13ba38658ff1db27472ab67c4c34fa83d9ab75ee6684ebc82d723fc2b68e5b1a" },
+    { file = "CB.PMP", size = 520, crc32 = "b3ff8163", sha1 = "987482f8e2ff13eafbc9b481b055a8c6719a1ad3", sha256 = "ac810ed0615c8fba0a2eabbc4f4c249721b66c5172f55e2de13e4049de68b6ab" },
+    { file = "DBCB.PMP", size = 520, crc32 = "a834b971", sha1 = "f46b9094f461b05c645824f78786a9c89ba8c15b", sha256 = "760e6c0b6d75f7d16b09dfac6ef12e76a1e108f94fedf31e9f62b76cada612e9" },
+    { file = "RNCN.PMP", size = 520, crc32 = "d6f065d6", sha1 = "b825f70466f306da8ea49a566aabe5626434afaa", sha256 = "d42a31eb82c731695a6f1229973e984afce95cf90b4262944c513c32351d716e" },
+    { file = "PBMARK.PMP", size = 520, crc32 = "fe1bbc55", sha1 = "4d39670f5970157c1d3d0c63fc53f360232ad1a4", sha256 = "ed94e46a5b82cb8e5f078c80d85ee548c903259db362fbacdfb2e27fd7824f7d" },
+    { file = "SUIV.PMP", size = 136, crc32 = "de23f373", sha1 = "24b11d15a08f1a92528349005d45e05f4d2e6713", sha256 = "6020d8b2a8645e60eefeb7338a2c030f8e79431c6adf94748d7e8dc07106f71d" },
+    { file = "TIGRE.PMP", size = 29108, crc32 = "4ae89760", sha1 = "fec0a8099bc294eb2bb9c0082f8f1a4b16dbd9d9", sha256 = "cc47556d88591ce496fe8d660f2769ff90edb5265414fb7e1c16262a5599c640" },
+    { file = "RNMARK.PMP", size = 520, crc32 = "94d94475", sha1 = "5a485a36f24b1d25ae1075eca4517c6eaebe4ca7", sha256 = "d3e74e8161540b4ffeaf418a01360ac86ddcccd10fa5d94345b652503670fe9d" },
+    { file = "CBCN.PMP", size = 520, crc32 = "56977717", sha1 = "8d8db711d58741c70fd8e5631736a1bf08559dcd", sha256 = "7fc3e8f199d34bb158799c0d1f8f77939b398e6133964f58029d5204874ee6d9" },
+    { file = "PBCN.PMP", size = 520, crc32 = "e93b7008", sha1 = "aa936b65c26fcf1bdd7e380658a8b8295c1a50b9", sha256 = "6a3c33cbbe8c634d6483613f2dba8f6486ea82aee33fe1472d5626d6e654fe3d" },
+    { file = "CN.PMP", size = 520, crc32 = "882e08aa", sha1 = "3d17de665f081e99ad5c68d5281ad6942b08452d", sha256 = "08d7fecfefccb07aa9ceeeb83ebdbd2e9b3d51f3d5c53f24734ddf17b8fb222d" },
+    { file = "SAUVER.PMP", size = 520, crc32 = "f0f0035e", sha1 = "4c8597c199c50268f461bf0a71f63164648eef2b", sha256 = "f55ca56e1a993c049b3d56d32ca3f47009bd81cd2617e9f57c99ade807f9fe04" },
+    { file = "TNMARK.PMP", size = 520, crc32 = "983a8bde", sha1 = "10bcddfe9f8a3d5f361b73f3de2d29d551082a0b", sha256 = "1194a190ccf336ee513fdaae88def409bb3e97635c76b6d05dc41ee7f0d33c0a" },
+    { file = "CT.PG", size = 4114, crc32 = "cb7f1a4e", sha1 = "a6961781ec274bcee328ce2cf23f55915d9ccb41", sha256 = "1243f3429cc190420f0dbca30543bdc863b2f6da4b8d6dc61c2cb6f2ef100a9d" },
+    { file = "TNCN.PMP", size = 520, crc32 = "0661b044", sha1 = "19cfdf452e72c0bfa6a704167346e3d73f398f3f", sha256 = "4d77bedffb7dc59d324e23311a4d35fa4664bc238f2c1f6d1d46237bc82de22a" },
+    { file = "CT.CFG", size = 341, crc32 = "72a57356", sha1 = "d9917212693037b0729d352b577999d560bec665", sha256 = "89a2a17678e2a2c805c8b5fe411b4090dbc34ecb9ab216800d6b17fb16751539" },
+    { file = "FBMARK.PMP", size = 520, crc32 = "9b76195d", sha1 = "57c4e8df790f24b55a7ed08487e689bf59edfdee", sha256 = "401d2532f42708f32c014460203e62bd0f88d3bb4e677eaec85f04ba7b4bf1e6" },
+    { file = "CBCB.PMP", size = 520, crc32 = "d0545a94", sha1 = "44be4f06a3ff489dd5cef3a6b37f1099c7c6c5f1", sha256 = "1f8f28f648647b6d2a1d1203fc98e6b7af103ce71e7e7fab56b431a02d437e09" },
+    { file = "RBCN.PMP", size = 520, crc32 = "2e2b17c2", sha1 = "6016ef7b22b16b1dc97d72728e84945b1c0bde64", sha256 = "b17c45950ec6eafab711dc0c3f5d22229fc763fce5a8f80c7552a52ed9803ef5" },
+    { file = "CT.OUV", size = 105153, crc32 = "49390a1e", sha1 = "7dc6ea863d6ff0d7d8adcc0bd14aed6130536620", sha256 = "d118c4e82acce5abdd47dacc7deae540c51e055504ea8598f611179bf93e604a" },
+    { file = "CT.PRT", size = 481, crc32 = "d5b7078c", sha1 = "10cd3bd2889a3bdd457ed7eb4ac5887652732564", sha256 = "74428a82250cf982cdc1b708c0febdedbfa907a5dbabc47b0d05b3a57b9f91e5" },
+    { file = "PANOVL.EXE", size = 67313, crc32 = "d1999234", sha1 = "45abb57503c8de31ff965fe6d403c37ddf20285e", sha256 = "c2761f63cc08a2fda409bc4c33919da7db9f9b7341676212bd8226f4511f50f5" },
+    { file = "PAN_VGA.PMP", size = 1208, crc32 = "f10e312e", sha1 = "fc2845b93d831355156e961500556c5b018932d6", sha256 = "d2f5c2c14804efd1eef23aa3fed09d93cdde1025b7b9dc8703271bf241158bfa" },
+    { file = "VGA.DRV", size = 7902, crc32 = "bae8fc2a", sha1 = "860b542b7df6fb9a72cd7ff46ce59bb709a509f9", sha256 = "989ca1fd06f502a644edcd668da71698581c46d73f8907204950d617a0202381" },
+    { file = "VGA.PAL", size = 32, crc32 = "bceaab50", sha1 = "0de4ef5a241fce1e51b6de10fd2e12530655f0f5", sha256 = "ccc790f997e4ff1fa9f3d57ebffdb81387ed534ad483f989d48e4d20baa2b539" },
+    { file = "PAN.CFG", size = 1645, crc32 = "d95e773b", sha1 = "bc9cf0430c08f962150af5b9ff5560de55edfa1d", sha256 = "ad627e0697ecacaccf5a81255e2e050aa81b1932c29724ab0e18551c283417d7" },
+    { file = "MATEN.PG", size = 202, crc32 = "7da9b773", sha1 = "63be68b19f1e629fcc51b881a0a78ec2bdd1372c", sha256 = "72ec64db554da7c30f502a146414f34710ddc2e531d4afb401c969e9d77f1d0b" },
+    { file = "BATTU.PG", size = 180, crc32 = "504c5360", sha1 = "8df7a27d80aa6ba9ac01f49949b685f3d2fec10f", sha256 = "aaf5fabcb40838dee54afaa6eb150c8d510e3d6502f4f3b5972db374e6501af8" },
+    { file = "PROMO.PG", size = 197, crc32 = "eba53007", sha1 = "8f68f5cb66d3deeeca6a8a9c27d0d8d82f6e4038", sha256 = "a7e49460cececbbb3ac12dcc66dc1ac8f3992cddc38393825cb3466cc8c3b828" },
+]
+
+[[rom]]
+set = "mchess171"
+files = [
+    { file = "PASSWORD.EXE", size = 14285, crc32 = "68c91b65", sha1 = "f3ebca18fd84825bacb3dcc7f3046c9f41f2d599", sha256 = "37a9eb0d9fdbc5af612eb0d0e8553a17df96e6cc0cc0038bd1cab88878c6b906" },
+    { file = "MCHESS.EXE", size = 189584, crc32 = "77a90390", sha1 = "f09ff027826e2a882d2fe4147c983fcf6efdaa9c", sha256 = "cb6dc60f39bb36a0568cce1aabbc00b71a1082f1bfd1ce0dbcac29bf7135f9bc" },
+    { file = "MAYA9421.SYS", size = 1024, crc32 = "1c79ee7c", sha1 = "28bf7e08ac03591e1a9e85c5f048b76fe3289a53", sha256 = "af0b7c32fd7fe29a0781679af7fbe350e693eb1df00572386fbc9a670f15bc80" },
+    { file = "MAYA6011.SYS", size = 8192, crc32 = "9f8a349c", sha1 = "a7d01bbd45ed6b7ebbcb0605c1266c7e828b6654", sha256 = "506f38d1059fb7467c707e9164088e9d9c92d50c1a687dd4d2e1a3ad3e8baa65" },
+    { file = "MAYA5681.SYS", size = 5120, crc32 = "357a2b88", sha1 = "0ddbc69a3d31a735bc841fcad95ef21015241cc7", sha256 = "279cb1235c6f42a5f8a5a0aa145c67d7794e9fc029a9c47e22c843b30c3fd07d" },
+    { file = "BOOK.MCH", size = 65534, crc32 = "c66d48ed", sha1 = "055d442f43599063f676844d11c1896834276fed", sha256 = "12f7cc4b5b294834d880d5cc768860f31ff2b09e0b73046bf5e092c47a2c3239" },
+    { file = "EGADTA.MCH", size = 11761, crc32 = "fc87743f", sha1 = "5e9e43bea9dea6db75e6eca2eb312a33b686b4e0", sha256 = "46446f118bbe98519a16380e66982326c2b576eb33b220553f61f508625009bc" },
+    { file = "COLORS.MCH", size = 18, crc32 = "887343c2", sha1 = "6f1b618ba20dac50fa5ce38e09db946bb5c99966", sha256 = "cfe395e5b932ac4467e12a39b6cf40d31b4f3158969a931e23464ab6eccef503" },
+]
+
+[[rom]]
+set = "rebel12"
+files = [
+    { file = "REBEL.EXE", size = 880640, crc32 = "71655877", sha1 = "2ecd6adad4daf60eda30b8f0d529755aa45211b3", sha256 = "f27df3f291ec40eacf694d6cdd56166cb52f44bf533c3f9971222f2390d6a4ff" },
+    { file = "REBEL.PCS", size = 4900, crc32 = "68035970", sha1 = "df7ee775f147a802d3c47ce2606438776b79ab78", sha256 = "62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43" },
+    { file = "REBEL.BGN", size = 113, crc32 = "1af9ee2a", sha1 = "c3a8f0d6837f95dbfa7755e9935f66616c9dda54", sha256 = "0a82cbe3221f5f5aa9ff1ed9bae66d6fde07dc611801009af575ec8951ef9377" },
+    { file = "REBEL.CFG", size = 980, crc32 = "383ea434", sha1 = "e264b6edc233bc93356a48f40db6392e56f027c5", sha256 = "d73ae2a7f160c629a9ffc98c632cb873180a202e7697d77603d067e0d84bdd0c" },
+    { file = "REBEL.TRL", size = 90466, crc32 = "10f4f4e4", sha1 = "72b2d4dabed5aa43ea041d83889728c5e72c98a8", sha256 = "95a6cccf37d5d787fd43aec1ea9ea588e6cb46b873b448db7766a8dff003ac83" },
+    { file = "BOOK.TRL", size = 63333, crc32 = "55144e53", sha1 = "0dffbb8c30d77310d93cb64d5fe078d03d6a2505", sha256 = "10b1a9f889e82d454582b33aa4315d11acc489490b8eaa4de3dd7fecdcf38848" },
+    { file = "BOOK.TRX", size = 4660, crc32 = "1e8ee94a", sha1 = "2e888806c6a4354b8c7c33913dcceae5a37a804c", sha256 = "b7a8cd4a61869dd39743ffe3a65dd0f7f5ed135feb57c8dd85ad266561c95ee2" },
+    { file = "USERINFO.CFG", size = 12, crc32 = "93fa3d37", sha1 = "607d05d25fea7cd2d7821920ed91232d4f73ba96", sha256 = "eb074a6e70619b3be14c7ec47fa26950b17b0132293d6b8e49e812ae593800a4" },
+    { file = "REBEL.GIF", size = 23127, crc32 = "ebf4bdee", sha1 = "9790651d39b8d852de850350a21c44af9b11cad0", sha256 = "38fc8472300fdfb05ae2b3eb962550848df7bfc4787b1d7ed8b7eb76ff391694" },
+    { file = "GAMEBASE.DAT", size = 26816, crc32 = "cd9a66a5", sha1 = "aa6c56a2350289e98b1a46221abc6f1c0570db1c", sha256 = "dba5447c654ae29a762a372e755ff85099c5d3806fc5d7aa4ccda75a54e3eecc" },
+    { file = "GAMEBASE.IX1", size = 1032, crc32 = "ad86e9d6", sha1 = "03015c7bec280f832ca562f8d4d2469b6ee9e569", sha256 = "4ed029a6764981d058b2737c6debeb4acd414dcad5352b147a946cadfa27f177" },
+    { file = "GAMEBASE.IX2", size = 1032, crc32 = "8fc9e297", sha1 = "46e44406f5615713e33c2fece7aa62867e86b4f7", sha256 = "f242c87d86aae1e9bdce0e79de60de23b8d298458efd78eab8f4fa929363353e" },
+    { file = "REGISTER.BIN", size = 2, crc32 = "ef331695", sha1 = "099600a10a944114aac406d136b625fb416dd779", sha256 = "6c179f21e6f62b629055d8ab40f454ed02e48b68563913473b857d3638e23b28" },
+    { file = "ATTACK.BIN", size = 917504, crc32 = "c5e9df87", sha1 = "c443197d349c66752d0054f495d0cffddff31bc0", sha256 = "d70d5273360f1123f5bf152ccf7bc1e3a32644fb0b0dc464a97848cfad4031b1" },
+    { file = "REBEL.ENG", size = 1274, crc32 = "fcf82cb1", sha1 = "a1115d4b574bf6ebb9c3883155f536c6b2795685", sha256 = "061a1ec7b49a54fde1c987e0d8b3c43ca7b1a6d59eb15f08e9945686d6b65cf6" },
+]

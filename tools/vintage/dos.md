@@ -1,0 +1,128 @@
+# PC DOS chess programs
+
+The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
+contains 21 PC programs supported by FemtoChess. Copy the original
+ZIPs to `engines/retro/` on the SD card, or import them with the installer.
+The [manifest](../../catalogue/roms.toml) identifies the files by content.
+
+| Archive | Program | Level |
+|---|---|---|
+| `centaur3.zip` | Centaur 3.0 | Level 1 |
+| `colossus.zip` | Colossus X | EGA version, background search off |
+| `comet.zip` | Comet B62 | Depth 2, pondering off |
+| `diogenes501.zip` | Diogenes 5.01 | Default |
+| `fritz2.zip` | Fritz 2 | /X, space to end a long search |
+| `genius1.zip` | Chess Genius 1 | Default |
+| `hiarcs1.zip` | HIARCS 1 | Instant |
+| `hiarcs71.zip` | HIARCS 7.1 | Instant |
+| `isichess25.zip` | IsiChess 2.5 | Default, without the optional OpenBook |
+| `kallisto2.zip` | Kallisto II | N startup option |
+| `mchess171.zip` | MChess 1.71 | Level 1 |
+| `nero53.zip` | Nero 5.3 | Default |
+| `nimzo35.zip` | Nimzo 3.5 | Default |
+| `psion213.zip` | Psion Chess 2.13 | Default |
+| `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
+| `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
+| `socrates95.zip` | Socrates Aegon 95 | Alt-M to end a long search |
+| `tiger10.zip` | Chess Tiger 10 | Five-minute game |
+| `wchess105.zip` | WChess 1.05 | 1 MiB hash table |
+| `zarkov304.zip` | Zarkov 3.04 | As set in the supplied ZARKOV.CFG |
+| `zeus31.zip` | Zeus 3.1 | Default |
+
+All 21 programs can play either colour. Underpromotion by the player is
+unsupported. The electronic chessboard and FemtoChess screen handle play.
+There is no DOS desktop or PC video display.
+RexChess exposes a choice of depths. The other drivers each use a single
+startup setting. For programs without an explicit time control, the menu
+uses a nominal ten seconds per move, or one second for HIARCS Instant.
+The guest still controls its search time.
+
+## What runs on the P4
+
+The [PC](../../crates/retro-cpu/src/i86/pc.rs) relocates an MZ executable in
+640 KiB of conventional memory. Eight programs run on the V20 interpreter.
+The [386 interpreter](../../crates/retro-cpu/src/i86/pc/wide.rs) runs the
+other thirteen. The virtual clock runs at 8 MHz. The 386 charges eight
+ticks per instruction or string iteration. A second on the guest's clock
+can take several seconds on the board, especially during startup.
+The PC supplies just the BIOS and DOS services
+these versions use, with read access limited to files of the verified set.
+Logs are discarded. No external computer or DOS installation is required.
+Programs that hook the keyboard interrupt receive key presses and releases
+on port 60h. Psion loads its own overlays using byte reads through DOS file
+control blocks. Centaur keeps independent handles for its overlays and book.
+
+MChess starts the resident helper from its archive before loading the main
+program into a second DOS memory block. Tiger uses DOS EXEC to relocate its
+overlays. Comet, Nimzo, Socrates, WChess and Zeus use a loader for two-object
+LE images. Rebel uses a separate X-32VM profile. These loaders run the
+32-bit program directly and provide the subset of extender services used
+by the supported versions. The x87 subset uses binary64 arithmetic.
+Guest RAM ranges up to 12 MiB. Snapshots share identical pages and reuse
+one contiguous allocation for execution. The driver keeps the last six
+plies in memory, or three for Zeus. An earlier takeback can take longer
+because the program must play through the moves again from its initial
+position.
+
+On the CoreP4X, the six programs using DOS extenders need the memory
+normally used for local analysis by Gaia and Maia. The tutor can still
+report opening statistics from the tree. Move evaluations and hints need
+a configured remote computer during these games. The desktop simulator
+can run the local analysis engines alongside these programs.
+
+The [driver](../../crates/retro/src/machines/dos.rs) enters moves through
+the guest keyboard or mouse and checks the board against legal replies.
+Each program has its own memory layout and input loop. Reading the board
+during search can mistake a variation for a reply.
+
+## First reply on the CoreP4X
+
+The board diagnostic received each archive over USB into RAM. It started
+a fresh game for each of `1.e4` and `1.Na3`. All 42 replies matched the
+[firmware test cases](../esp-emu/harness/vintage.py). The times below
+include DOS startup, entering the move and search. They exclude archive
+transfer and extraction. They measure the engine alone, without the UI.
+
+| Program | After 1.e4 | After 1.Na3 |
+|---|---:|---:|
+| Psion Chess 2.13 | 1.0 s | 1.9 s |
+| Comet B62 | 32.5 s | 34.0 s |
+| Nimzo 3.5 | 38.9 s | 37.6 s |
+| Chess Tiger 10 | 45.3 s | 73.9 s |
+| Zeus 3.1 | 63.4 s | 63.4 s |
+| Rebel 12 | 151.4 s | 154.3 s |
+
+Rebel spent about 133 seconds starting up in each game. Its two-second
+level uses the DOS timer. It does not impose a two-second wall-clock limit.
+
+## PC reference for driver development
+
+The [Confort page](https://www.chess.lumn.eu/dos-echecs/confort.html) contains
+the program-specific keyboard and mouse sequences and recognises positions
+from DOSBox video. The firmware observes board data in guest RAM.
+
+For comparison on a workstation, install QEMU (`qemu-system-i386`), mtools
+and Python 3. Extract `FD14LITE.img` from the
+[FreeDOS 1.4 LiteUSB archive](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/distributions/1.4/).
+Use only a trusted boot image and program archive.
+
+```sh
+python3 tools/vintage/dos_reference.py FD14LITE.img rom/psion213.zip
+```
+
+The script copies the boot image, installs the files at the root of C,
+and runs the DOS commands from the archive's DOSBox configuration inside
+the guest. Closing QEMU discards the copy. With `--headless`, use the QEMU
+monitor to send keys and save screenshots to an absolute path, then `quit`.
+Starting an archive here does not establish firmware compatibility.
+
+## Checking a driver
+
+With the original ZIPs directly in `$FEMTOCHESS_ROMS`, run the `dos::` ignored
+integration tests in `femtochess-retro`. They play both colours for 40 plies
+or until the end of the game, and exercise takebacks and castling.
+To compare selected golden games use, for example,
+`FEMTOCHESS_SET=comet,rebel12 cargo test -p femtochess-retro --test it -- golden::games_ --ignored`.
+The [firmware harness](../esp-emu/) accepts
+`--scenario game --no-radio --vintage PATH/TO/SET.zip` and optionally
+`--na3` for the alternative opening. It uses a virtual board and SD card.

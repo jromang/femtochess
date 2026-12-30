@@ -606,7 +606,7 @@ fn tutor_summary(ui: &Ui) -> String {
     if prefs.tutor == TutorLevel::Off {
         return level;
     }
-    let sources = crate::tutor::sources(ui.have(ui.plays(), prefs.mode));
+    let sources = ui.tutor_for(prefs.mode);
     let lacks = match sources.judge {
         crate::tutor::Judge::Missing(why) => Some(text::tutor_row_missing(lang, Some(why))),
         _ if prefs.tutor == TutorLevel::Players

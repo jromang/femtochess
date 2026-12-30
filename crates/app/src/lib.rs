@@ -387,7 +387,7 @@ impl App {
             return;
         }
         info!("capabilities: {capabilities:?}");
-        self.roster.set_together(capabilities.maia_and_gaia);
+        self.roster.set_capabilities(&capabilities);
         self.capabilities = capabilities.clone();
         self.tell(HostEvent::Capabilities(capabilities));
         self.apply_preferences();

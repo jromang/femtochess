@@ -29,6 +29,7 @@ mod delta1;
 mod desdis;
 mod diablo;
 mod dominator;
+mod dos;
 mod eag68k;
 mod elegance;
 mod elite;

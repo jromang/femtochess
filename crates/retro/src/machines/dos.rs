@@ -1,0 +1,708 @@
+//! DOS opponents. Only the executable and the files it reads are mounted.
+//! Keyboard input goes through BIOS or DOS. Read the game's board at a known program
+//! boundary, since the programs also put hypothetical positions there during search.
+
+use std::sync::Arc;
+
+use shakmaty::{CastlingSide, Chess, Color, Move, Piece, Position, Role, Square};
+
+use crate::cpu::i86::pc::wide::Wide;
+use crate::cpu::i86::pc::{File, HZ, Pc};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown, target};
+use crate::opponent::{Program, number_in};
+use crate::player::board_reply;
+use crate::rom::{VerifiedSet, set_files};
+mod wide;
+
+models! {
+    pub enum Model {
+        Centaur = "centaur3",
+        Colossus = "colossus",
+        Comet = "comet",
+        Diogenes = "diogenes501",
+        Fritz = "fritz2",
+        Genius = "genius1",
+        Hiarcs = "hiarcs1",
+        Hiarcs7 = "hiarcs71",
+        Isi = "isichess25",
+        Kallisto = "kallisto2",
+        Nero = "nero53",
+        Nimzo = "nimzo35",
+        Psion = "psion213",
+        Rex = "rex230",
+        Socrates = "socrates95",
+        Tiger = "tiger10",
+        MChess = "mchess171",
+        Rebel = "rebel12",
+        WChess = "wchess105",
+        Zarkov = "zarkov304",
+        Zeus = "zeus31",
+    }
+}
+
+// Code offsets relative to the relocated MZ image. Diogenes returns from making a
+// recorded move here, before starting its permanent brain. Rex returns to its main
+// command loop between keystrokes, including after playing its reply.
+const DIOGENES_KEY: u32 = 0x2cd9;
+const DIOGENES_MOVE: u32 = 0x4408;
+const REX_KEY: u32 = 0x53ef;
+const NERO_KEY: u32 = 0x1b508;
+const PSION_KEY: u32 = 0xe56;
+const HIARCS_KEY: u32 = 0x245b8;
+const HIARCS_DIALOG: u32 = 0x210b1;
+const CENTAUR_KEY: u32 = 0x27121;
+const COLOSSUS_KEY: u32 = 0x1027;
+// Before Colossus puts the expected human reply on its board for pondering.
+const COLOSSUS_MOVE: u32 = 0x631;
+const FILE_KEYS: [u8; 8] = [0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23];
+// Zarkov calls the same keyboard routine from the search and the game loop.
+// Only the latter has the top-level stack frame and a stable board.
+const ZARKOV_KEY: u32 = 0x25764;
+const ZARKOV_FRAME: u16 = 0xd9c8;
+// A modal message after announcing a check can hold the game loop until Enter.
+const ZARKOV_DIALOG: u16 = 0xd8da;
+const ZARKOV_READ: u32 = 0x25793;
+
+#[derive(Clone)]
+enum State {
+    Off(Arc<[File]>),
+    On(Box<Pc>),
+    Wide(Box<Wide>),
+}
+
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    state: State,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Option<Self> {
+        if set.set() != model.set() {
+            return None;
+        }
+        let mut bytes = set.bytes();
+        let mut files = Vec::new();
+        for file in set_files(model.set()) {
+            let (data, rest) = bytes.split_at_checked(file.size)?;
+            files.push(File {
+                name: file.file,
+                data: Arc::from(data),
+            });
+            bytes = rest;
+        }
+        if model == Model::Comet {
+            // Comet requires an empty companion to the opening book.
+            files.push(File {
+                name: "COMET.HBK",
+                data: Arc::from([]),
+            });
+        }
+        Some(Self {
+            model,
+            state: State::Off(files.into()),
+        })
+    }
+
+    fn pc(&mut self) -> Result<&mut Pc, Halt> {
+        match &mut self.state {
+            State::Off(_) | State::Wide(_) => Err(Halt::Refused),
+            State::On(pc) => Ok(pc),
+        }
+    }
+
+    fn reach(&mut self, offset: u32, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.pc()?.run_until(HZ * 8, Some(offset), stop)? {
+            Ok(())
+        } else {
+            Err(Halt::Refused)
+        }
+    }
+
+    fn zarkov_reply(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Move, FollowError> {
+        let end = self
+            .pc()?
+            .cycles()
+            .saturating_add((longest * HZ as f64) as u64);
+        // The game loop polls once after accepting the player's move, and again
+        // when starting to ponder. The first poll still shows the input position.
+        for _ in 0..4 {
+            let pc = self.pc()?;
+            loop {
+                if !pc.run_until(end.saturating_sub(pc.cycles()), Some(ZARKOV_KEY), stop)? {
+                    return Err(FollowError::Silent);
+                }
+                if matches!(pc.stack_pointer(), ZARKOV_FRAME | ZARKOV_DIALOG) {
+                    break;
+                }
+            }
+            if pc.stack_pointer() == ZARKOV_DIALOG {
+                // A mating move opens the result menu instead of returning to play.
+                if let Ok(m) = board_reply(position, |sq| self.piece(sq)) {
+                    let mut after = position.clone();
+                    after.play_unchecked(m);
+                    if after.is_game_over() {
+                        return Ok(m);
+                    }
+                }
+                let pc = self.pc()?;
+                pc.type_keys(b"\r");
+                if !pc.run_until(end.saturating_sub(pc.cycles()), Some(ZARKOV_READ), stop)? {
+                    return Err(FollowError::Silent);
+                }
+                continue;
+            }
+            if let Ok(m) = board_reply(position, |sq| self.piece(sq)) {
+                return Ok(m);
+            }
+        }
+        Err(FollowError::Misread)
+    }
+
+    fn polled_reply(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Move, FollowError> {
+        let centaur = self.model == Model::Centaur;
+        let model = self.model;
+        let end = self
+            .pc()?
+            .cycles()
+            .saturating_add((longest * HZ as f64) as u64);
+        // Centaur polls between characters. HIARCS polls while switching sides.
+        let pc = self.pc()?;
+        pc.run_until(HZ.min(end.saturating_sub(pc.cycles())), None, stop)?;
+        loop {
+            let pc = self.pc()?;
+            let remaining = end.saturating_sub(pc.cycles());
+            let poll = match model {
+                Model::Centaur => pc.run_to(remaining, [CENTAUR_KEY], stop),
+                Model::Psion => pc.run_to(remaining, [PSION_KEY], stop),
+                _ => pc.run_to(remaining, [HIARCS_KEY, HIARCS_DIALOG], stop),
+            };
+            match poll {
+                Ok(None) => return Err(FollowError::Silent),
+                Ok(Some(HIARCS_DIALOG)) => {
+                    if let Ok(m) = board_reply(position, |sq| self.piece(sq)) {
+                        let mut after = position.clone();
+                        after.play_unchecked(m);
+                        if after.is_game_over() {
+                            return Ok(m);
+                        }
+                    }
+                    continue;
+                }
+                Ok(Some(_)) => {}
+                // A game-ending move opens a modal result box with a blocking BIOS read.
+                Err(Halt::Refused) if centaur => {
+                    let m = board_reply(position, |sq| self.piece(sq))?;
+                    let mut after = position.clone();
+                    after.play_unchecked(m);
+                    return if after.is_game_over() {
+                        Ok(m)
+                    } else {
+                        Err(Halt::Refused.into())
+                    };
+                }
+                Err(halt) => return Err(halt.into()),
+            }
+            // Only the book and main command loop have a stable board.
+            if centaur && !matches!(pc.stack_pointer(), 0x293e | 0x3fe0) {
+                continue;
+            }
+            if let Ok(m) = board_reply(position, |sq| self.piece(sq)) {
+                return Ok(m);
+            }
+            let pc = self.pc()?;
+            pc.run_until((HZ / 100).min(end.saturating_sub(pc.cycles())), None, stop)?;
+        }
+    }
+
+    fn arrow(&mut self, scan: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.pc()?.scan(scan);
+        if self.model == Model::Nero {
+            self.reach(NERO_KEY, stop)?;
+        }
+        Ok(())
+    }
+
+    fn cursor_move(
+        &mut self,
+        from: Square,
+        to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        // The cursor stops at the edge. Anchor it at a1 even after a side switch.
+        let mut cursor = Square::A1;
+        for key in [0x4b, 0x50].into_iter().cycle().take(14) {
+            self.arrow(key, stop)?;
+        }
+        for dest in [from, to] {
+            let dx = i32::from(dest.file()) - i32::from(cursor.file());
+            let dy = i32::from(dest.rank()) - i32::from(cursor.rank());
+            for (delta, back, forward) in [(dx, 0x4b, 0x4d), (dy, 0x50, 0x48)] {
+                for _ in 0..delta.abs() {
+                    self.arrow(if delta < 0 { back } else { forward }, stop)?;
+                }
+            }
+            self.pc()?.type_keys(b"\r");
+            if dest == from && self.model == Model::Nero {
+                self.reach(NERO_KEY, stop)?;
+            }
+            cursor = dest;
+        }
+        Ok(())
+    }
+
+    fn piece(&self, sq: Square) -> Option<Piece> {
+        let State::On(pc) = &self.state else {
+            return None;
+        };
+        let file = usize::from(sq.file());
+        let rank = usize::from(sq.rank());
+        let ram = pc.ram();
+        match self.model {
+            Model::Rebel => None,
+            Model::Comet
+            | Model::Fritz
+            | Model::Genius
+            | Model::Hiarcs7
+            | Model::Isi
+            | Model::Kallisto
+            | Model::Socrates
+            | Model::WChess
+            | Model::Nimzo
+            | Model::Zeus
+            | Model::Tiger
+            | Model::MChess => None,
+            Model::Psion => {
+                // Psion keeps a display copy independent of the search board.
+                let code = *ram.get(0x1ea73 + 8 * (7 - rank) + file)?;
+                let role = match code & 0x38 {
+                    0 if code != 0 => Role::King,
+                    8 => Role::Rook,
+                    16 => Role::Queen,
+                    24 => Role::Bishop,
+                    32 => Role::Knight,
+                    40 => Role::Pawn,
+                    _ => return None,
+                };
+                Some(role.of(Color::from_white(code & 0x80 == 0)))
+            }
+            Model::Diogenes | Model::Nero => {
+                let (code, white) = if self.model == Model::Nero {
+                    let signed = *ram.get(0x2f988 + 8 * file + rank)? as i8;
+                    (signed.unsigned_abs(), signed > 0)
+                } else {
+                    let at = 0x20602 + 32 * rank + 2 * file;
+                    (*ram.get(at)?, *ram.get(at + 1)? == 0)
+                };
+                let role = match code {
+                    1 => Role::King,
+                    2 => Role::Queen,
+                    3 => Role::Rook,
+                    4 => Role::Bishop,
+                    5 => Role::Knight,
+                    6 => Role::Pawn,
+                    _ => return None,
+                };
+                Some(role.of(Color::from_white(white)))
+            }
+            Model::Rex => {
+                let code = *ram.get(0x3e450 + 32 * (7 - rank) + 2 * file)?;
+                let role = match code & 0x0f {
+                    1 => Role::Pawn,
+                    2 => Role::Knight,
+                    3 => Role::King,
+                    4 => Role::Bishop,
+                    8 => Role::Rook,
+                    12 => Role::Queen,
+                    _ => return None,
+                };
+                Some(role.of(Color::from_white(code & 0x20 != 0)))
+            }
+            Model::Zarkov | Model::Hiarcs | Model::Colossus | Model::Centaur => {
+                let (code, white) = if self.model == Model::Hiarcs {
+                    let at = 0x37429 + 16 * usize::from(sq);
+                    (*ram.get(at)?, *ram.get(at + 1)? == 0)
+                } else if self.model == Model::Centaur {
+                    let code = *ram.get(0x48222 + usize::from(sq))?;
+                    (code & 7, code & 0x10 == 0)
+                } else if self.model == Model::Colossus {
+                    let signed = *ram.get(0x1cfbb + 10 * rank + file)? as i8;
+                    (signed.unsigned_abs().checked_sub(1)?, signed > 0)
+                } else {
+                    let code = *ram.get(0x43b5a + 32 * rank + 2 * file)?;
+                    (code & 7, code & 0x10 != 0)
+                };
+                let role = match code {
+                    1 => Role::Pawn,
+                    2 => Role::Knight,
+                    3 => Role::Bishop,
+                    4 => Role::Rook,
+                    5 => Role::Queen,
+                    6 => Role::King,
+                    _ => return None,
+                };
+                Some(role.of(Color::from_white(white)))
+            }
+        }
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+    fn first_level(&self) -> u8 {
+        1
+    }
+    fn level(&self, text: &str) -> Option<u8> {
+        match self.model {
+            Model::Rex => number_in(text, 1..=4),
+            _ if text == "default" => Some(self.first_level()),
+            _ => None,
+        }
+    }
+
+    fn wake(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let State::Off(files) = &self.state else {
+            return Ok(());
+        };
+        if wide::goal(self.model).is_some() {
+            self.state = State::Wide(wide::boot(files.clone(), self.model, stop)?);
+            return Ok(());
+        }
+        let mut pc = Pc::load(&files.first().ok_or(Halt::Crashed)?.data, files.clone())?;
+        let start = match self.model {
+            Model::Psion => {
+                pc.type_keys(b"C");
+                PSION_KEY
+            }
+            Model::Centaur => {
+                pc.enable_ega();
+                CENTAUR_KEY
+            }
+            Model::Colossus => COLOSSUS_KEY,
+            Model::Diogenes => DIOGENES_KEY,
+            Model::Rebel => return Err(Halt::Refused),
+            Model::Comet
+            | Model::Fritz
+            | Model::Genius
+            | Model::Hiarcs7
+            | Model::Isi
+            | Model::Kallisto
+            | Model::Socrates
+            | Model::WChess
+            | Model::Nimzo
+            | Model::Zeus
+            | Model::Tiger
+            | Model::MChess => return Err(Halt::Refused),
+            Model::Hiarcs => {
+                pc.command_tail(b" -s")?;
+                pc.enable_ega();
+                HIARCS_KEY
+            }
+            Model::Nero => {
+                pc.enable_ega();
+                NERO_KEY
+            }
+            Model::Rex => REX_KEY,
+            Model::Zarkov => ZARKOV_KEY,
+        };
+        if !pc.run_until(HZ * 40, Some(start), stop)? {
+            return Err(Halt::Refused);
+        }
+        match self.model {
+            Model::Colossus => {
+                // Ctrl-Q, then Insert on the centred option in both dialogs.
+                // Disable background search to keep the keyboard available.
+                pc.keyboard_events(&[0x1d, 0x10, 0x90, 0x9d], stop)?;
+                for _ in 0..2 {
+                    pc.run_until(HZ, None, stop)?;
+                    pc.keystroke(0x52, stop)?;
+                }
+            }
+            Model::Centaur => {
+                pc.type_keys(b"\r");
+                if !pc.run_until(HZ * 8, Some(start), stop)? {
+                    return Err(Halt::Refused);
+                }
+                // F4, Level, 1. The game loop polls between typed characters.
+                pc.scan(0x3e);
+                pc.type_keys(b"l1\r");
+                pc.run_until(HZ, None, stop)?;
+            }
+            Model::Hiarcs => {
+                // Alt, Level > Instant.
+                for code in [0x38, 0x4d, 0x50, 0x1c] {
+                    pc.keystroke(code, stop)?;
+                }
+            }
+            _ => {}
+        }
+        if matches!(self.model, Model::Centaur | Model::Hiarcs | Model::Colossus)
+            && !pc.run_until(HZ * 8, Some(start), stop)?
+        {
+            return Err(Halt::Refused);
+        }
+        pc.compact();
+        self.state = State::On(Box::new(pc));
+        Ok(())
+    }
+
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.wake(stop)?;
+        if self.model == Model::Rex {
+            // Alt-L, Set level, Special. The cursor starts at five plies.
+            let pc = self.pc()?;
+            pc.scan(0x26);
+            pc.type_keys(b"\r");
+            for _ in 0..4 {
+                pc.scan(0x50);
+            }
+            pc.type_keys(b"\r");
+            for _ in level..5 {
+                pc.scan(0x48);
+            }
+            pc.type_keys(b"\r");
+            self.reach(REX_KEY, stop)?;
+        }
+        Ok(())
+    }
+}
+
+impl Clocked for Machine {
+    fn seconds(&self) -> f64 {
+        match &self.state {
+            State::Off(_) => 0.0,
+            State::On(pc) => pc.cycles() as f64 / HZ as f64,
+            State::Wide(pc) => pc.cycles() as f64 / HZ as f64,
+        }
+    }
+
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if let State::Wide(pc) = &mut self.state {
+            pc.run((seconds * HZ as f64) as u64, None, stop)?;
+            return Ok(());
+        }
+        self.pc()?
+            .run_until((seconds * HZ as f64) as u64, None, stop)?;
+        Ok(())
+    }
+}
+
+impl Hands for Machine {
+    fn snapshot_limit(&self) -> Option<usize> {
+        // Zeus rewrites up to two MiB of hash pages per search. Keep the
+        // preceding reply, the player's input and the latest reply.
+        Some(if self.model == Model::Zeus { 3 } else { 6 })
+    }
+
+    fn compact(&mut self) {
+        match &mut self.state {
+            State::On(pc) => pc.compact(),
+            State::Wide(pc) => pc.compact(),
+            State::Off(_) => {}
+        }
+    }
+
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if stop() {
+            return Err(Halt::Stopped);
+        }
+        match self.model {
+            Model::Diogenes => self.pc()?.type_keys(b"s\r"),
+            Model::Genius | Model::Socrates => self.wide()?.key(0x2e, 0, stop)?,
+            Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
+            Model::WChess => self.wide()?.text(b"g\r"),
+            Model::Tiger => self.wide()?.key(0x40, 0, stop)?,
+            Model::MChess => self.wide()?.text(b"m"),
+            Model::Rebel => self.wide()?.key(0x32, 0, stop)?,
+            Model::Nimzo => wide::nimzo_go(self.wide()?, stop)?,
+            Model::Zeus => {
+                let pc = self.wide()?;
+                pc.pointer(525, 380, true);
+                pc.run(HZ / 4, None, stop)?;
+                pc.pointer(525, 380, false);
+            }
+            Model::Comet => wide::command(self.wide()?, b"sp\r", stop)?,
+            Model::Fritz | Model::Isi => self.wide()?.key(0x39, 32, stop)?,
+            Model::Hiarcs7 => wide::swap(self.wide()?, stop)?,
+            Model::Psion => self.pc()?.type_keys(b"c"),
+            Model::Centaur => {
+                self.pc()?.scan(0x3d); // F3, Force move
+                self.pc()?.type_keys(b"f");
+            }
+            Model::Colossus => {
+                // Ctrl-G (Go) swaps the players.
+                self.pc()?
+                    .keyboard_events(&[0x1d, 0x22, 0xa2, 0x9d], stop)?;
+            }
+            Model::Hiarcs => {
+                // Alt, then HIARCS > Swap.
+                for code in [0x38, 0x4d, 0x4d, 0x4d, 0x50, 0x50, 0x1c] {
+                    self.pc()?.keystroke(code, stop)?;
+                }
+            }
+            Model::Nero => self.pc()?.scan(0x3c),   // F2
+            Model::Rex => self.pc()?.scan(0x19),    // Alt-P
+            Model::Zarkov => self.pc()?.scan(0x32), // Alt-M
+        }
+        if let State::Wide(pc) = &mut self.state {
+            pc.compact();
+        }
+        Ok(())
+    }
+
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if m.promotion().is_some_and(|p| p != Role::Queen) {
+            return Err(Halt::Refused);
+        }
+        let from = m.from().ok_or(Halt::Refused)?;
+        let to = target(position, m);
+        let keys = format!("{from}{to}");
+        match self.model {
+            Model::Kallisto => {
+                self.wide()?.run(HZ * 2, None, stop)?;
+                self.wide()?.text(keys.as_bytes());
+            }
+            Model::WChess | Model::Genius => self.wide()?.text(keys.as_bytes()),
+            Model::Socrates | Model::Zeus | Model::MChess => {
+                self.wide()?.text(keys.as_bytes());
+                self.wide()?.text(b"\r");
+            }
+            Model::Rebel => wide::rebel_move(self.wide()?, &keys, stop)?,
+            Model::Tiger => {
+                let pc = self.wide()?;
+                pc.run(8 * HZ, None, stop)?;
+                wide::command(pc, keys.as_bytes(), stop)?;
+                pc.run(HZ * 3, None, stop)?;
+                pc.key(0x1c, 13, stop)?;
+            }
+            Model::Nimzo => wide::command(self.wide()?, format!("{keys}\r").as_bytes(), stop)?,
+            Model::Fritz => {
+                for sq in [from, to] {
+                    wide::click(self.wide()?, sq, stop)?;
+                }
+            }
+            Model::Comet | Model::Hiarcs7 | Model::Isi => {
+                for sq in [from, to] {
+                    self.wide()?.key(
+                        FILE_KEYS[usize::from(sq.file())],
+                        b'a' + u8::from(sq.file()),
+                        stop,
+                    )?;
+                    self.wide()?
+                        .key(2 + u8::from(sq.rank()), b'1' + u8::from(sq.rank()), stop)?;
+                }
+                if self.model == Model::Hiarcs7 {
+                    self.wide()?.key(0x1c, 13, stop)?;
+                }
+            }
+            Model::Centaur => {
+                self.pc()?.type_keys(keys.as_bytes());
+                self.pc()?.type_keys(b"\r");
+            }
+            Model::Nero | Model::Psion => self.cursor_move(from, to, stop)?,
+            Model::Hiarcs | Model::Colossus => {
+                for sq in [from, to] {
+                    self.pc()?
+                        .keystroke(FILE_KEYS[usize::from(sq.file())], stop)?;
+                    self.pc()?.keystroke(2 + u8::from(sq.rank()), stop)?;
+                    if self.model == Model::Colossus || sq == to {
+                        self.pc()?.keystroke(0x1c, stop)?;
+                    }
+                }
+            }
+            Model::Diogenes => {
+                self.pc()?.type_keys(keys.as_bytes());
+                self.reach(DIOGENES_MOVE, stop)?;
+                if board_reply(position, |sq| self.piece(sq)) != Ok(m) {
+                    return Err(Halt::Refused);
+                }
+            }
+            Model::Rex => {
+                for key in keys.bytes() {
+                    self.pc()?.type_keys(&[key]);
+                    self.reach(REX_KEY, stop)?;
+                }
+                self.pc()?.type_keys(b"\r");
+            }
+            Model::Zarkov => {
+                let input = match m.castling_side() {
+                    Some(CastlingSide::KingSide) => "o-o",
+                    Some(CastlingSide::QueenSide) => "o-o-o",
+                    None => &keys,
+                };
+                // While pondering Zarkov can poll several times per key. Wait
+                // for each actual DOS read before sending the next character.
+                for key in input.bytes().chain(std::iter::once(b'\r')) {
+                    self.pc()?.type_keys(&[key]);
+                    self.reach(ZARKOV_READ, stop)?;
+                }
+            }
+        }
+        // The follower clones the input state before asking for a reply.
+        // Share its pages instead of allocating another contiguous DOS heap.
+        if let State::Wide(pc) = &mut self.state {
+            pc.compact();
+        }
+        Ok(())
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        let m = if let State::Wide(pc) = &mut self.state {
+            let reply = wide::reply(pc, self.model, position, (longest * HZ as f64) as u64, stop)?;
+            pc.compact();
+            reply
+        } else if self.model == Model::Zarkov {
+            self.zarkov_reply(position, longest, stop)?
+        } else if matches!(self.model, Model::Centaur | Model::Hiarcs | Model::Psion) {
+            self.polled_reply(position, longest, stop)?
+        } else {
+            let reply = match self.model {
+                Model::Colossus => COLOSSUS_MOVE,
+                Model::Rex => REX_KEY,
+                Model::Nero => NERO_KEY,
+                Model::Hiarcs => HIARCS_KEY,
+                _ => DIOGENES_MOVE,
+            };
+            if !self
+                .pc()?
+                .run_until((longest * HZ as f64) as u64, Some(reply), stop)?
+            {
+                return Err(FollowError::Silent);
+            }
+            // Colossus keeps its own army at the top even when playing White.
+            if self.model == Model::Colossus && position.turn() == Color::White {
+                board_reply(position, |sq| {
+                    let piece = self.piece(sq.flip_vertical())?;
+                    Some(piece.role.of(!piece.color))
+                })?
+            } else {
+                board_reply(position, |sq| self.piece(sq))?
+            }
+        };
+        if self.model == Model::Colossus {
+            self.reach(COLOSSUS_KEY, stop)?;
+        }
+        Ok(Shown {
+            m,
+            at: self.seconds(),
+        })
+    }
+}

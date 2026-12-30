@@ -10,7 +10,7 @@
 use crate::rv32::{Call, Extra, Image, Native, tier::Plan};
 use femtochess_rv32_sim::{Backing, Code, Memory, Section, Segment, call};
 use std::cell::Cell;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 
 // The stack is at 0x1000_0000. Each memory has more room than the largest machine's.
 const FRAME: u32 = 0x1100_0000;
@@ -20,7 +20,7 @@ const BANK: u32 = 0x3800_0000;
 /// Where the images go, from the start of the board's PSRAM on.
 const IMAGES: u32 = 0x4800_0000;
 /// Between two images, at least.
-const GAP: u32 = 0x1000;
+const GAP: u32 = Code::ALIGNMENT;
 
 /// The instructions that a call may take beside those its clocks pay for: entry and exit.
 const OVERHEAD: u64 = 4096;
@@ -71,6 +71,23 @@ static SPACE: Mutex<Space> = Mutex::new(Space {
     sections: Vec::new(),
 });
 
+// Only 386 near transfers can reach a separately published peer.
+// Drop unmaps it even if another mapping still remembers its address.
+static PAGES: RwLock<Code> = RwLock::new(Code::paged());
+
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        if self.cpu == "386" {
+            assert!(
+                PAGES
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .unmap(self.entry)
+            );
+        }
+    }
+}
+
 impl Space {
     fn reserve(&mut self, words: usize) -> u32 {
         let base = self.free;
@@ -114,6 +131,13 @@ fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
     image.bind(entry, hot.as_ref().map(|(base, _)| *base))?;
     let second = first.is_some();
     let mut sections = vec![space.publish(entry, image.words())];
+    if image.cpu() == "386" {
+        PAGES
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .map(Arc::clone(&sections[0]))
+            .expect("the simulator reserved a fresh range for this 386 page");
+    }
     sections.extend(hot.map(|(base, words)| space.publish(base, &words)));
     sections.extend(first);
     Some(Arc::new(Mapping {
@@ -185,7 +209,10 @@ impl Native for Mapping {
         ENTRIES.set(entries);
         let limit = OVERHEAD + PER_CLOCK * clocks;
         let memory = Memory::new(segments);
-        if let Err(trap) = call(&self.code, self.entry, arguments, memory, limit) {
+        let pages =
+            (self.cpu == "386").then(|| PAGES.read().unwrap_or_else(PoisonError::into_inner));
+        let code = pages.as_deref().unwrap_or(&self.code);
+        if let Err(trap) = call(code, self.entry, arguments, memory, limit) {
             panic!("{} JIT, {trap}", self.cpu);
         }
         if let Some((flow, words)) = handoff {

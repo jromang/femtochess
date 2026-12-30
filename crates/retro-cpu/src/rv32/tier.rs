@@ -201,6 +201,8 @@ impl Seed {
             binary: entry,
             bounds,
             plan: Some(Plan::Ready(hot)),
+            #[cfg(feature = "i386-jit")]
+            address: None,
         };
         let mapping = INSTALL.get()?(&mut image)?;
         Some(Promotion { mapping, pages })

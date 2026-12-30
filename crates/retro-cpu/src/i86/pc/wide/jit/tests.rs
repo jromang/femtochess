@@ -455,6 +455,29 @@ fn a_store_only_callee_keeps_the_callers_registers_and_flags() {
 }
 
 #[test]
+fn near_calls_share_the_native_frame_until_a_budget_or_stop() {
+    host::install();
+    let exe = mz(&[
+        0xbc, 0, 0x10, 0xb8, 0, 0, // SP = 1000h, AX = 0
+        0x2e, 0xc7, 6, 0, 2, 0x40, 0xc3, // INC AX / RET at CS:200h
+        0xe8, 0xf0, 1, 0xa3, 0, 0x0a, 0xeb, 0xf8, // call, store, repeat
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a near call to the next page");
+    assert_eq!(pc.run(8 * (3 + 5000 * 5), None, &|| false), Ok(false));
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 2000 * 5, None, &|| false), Ok(false));
+    // Each budget spans hundreds of calls. The first pair of entries
+    // can still require validation after the change of run.
+    assert!((1..=16).contains(&(host::entries().first - before)));
+    assert_eq!(&pc.ram()[0x10a00..0x10a02], &7000u16.to_le_bytes());
+    let start = pc.cycles();
+    assert_eq!(pc.run(8000, Some(0x201), &|| false), Ok(true));
+    assert_eq!(pc.cycles() - start, 16);
+    assert_eq!(pc.run(16, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10a00..0x10a02], &7001u16.to_le_bytes());
+}
+
+#[test]
 fn a_native_store_can_replace_a_cached_callee_on_another_page() {
     host::install();
     let exe = mz(&[

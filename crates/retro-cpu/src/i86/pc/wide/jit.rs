@@ -6,7 +6,7 @@ use super::{
     AUX, CARRY, CS, DIRECTION, Halt, OVERFLOW, PARITY, PARITY_TABLE, SIGN, STEP_TICKS as TICKS,
     Wide, Word, ZERO, x32,
 };
-use crate::rv32::{INSTALL, Linked};
+use crate::rv32::{INSTALL, PageCode};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 mod emit;
@@ -161,6 +161,31 @@ impl Shared {
 #[derive(Debug, Default)]
 pub(super) struct Cache {
     slots: Vec<Option<Box<Slot>>>,
+    links: Links,
+}
+
+// Each address belongs to a mapping in slots. The cache lock spans the
+// entire call, and compile removes the old link before releasing a mapping.
+// Only the read-only argument of the native call exposes these words.
+#[derive(Debug, Default)]
+struct Links(Vec<[u32; 4]>);
+
+impl Links {
+    const COUNT: usize = 256;
+    const STRIDE: usize = size_of::<[u32; 4]>();
+    const BYTES: usize = Self::COUNT * Self::STRIDE;
+
+    fn row(&mut self, ip: u32) -> &mut [u32; 4] {
+        &mut self.0[ip as usize / PAGE % Self::COUNT]
+    }
+
+    fn record(&mut self, page: &Page, base: u32) {
+        if let Some(address) = page.code.address {
+            // The emitter requires a word-aligned bank size. Its low
+            // two bits carry the tag to check after any guest store.
+            *self.row(page.ip) = [page.ip, base, page.bank as u32 | page.way as u32, address];
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -194,7 +219,7 @@ struct Slot {
 
 #[derive(Debug)]
 struct Page {
-    code: Linked<0>,
+    code: PageCode,
     bank: usize,
     mark_count: usize,
     way: Way,
@@ -204,8 +229,24 @@ struct Page {
     ip: u32,
 }
 
+struct Ready<'a> {
+    page: &'a mut Page,
+    links: &'a Links,
+}
+
+impl Ready<'_> {
+    fn enter(&mut self, pc: &mut Wide, frame: &mut [u32; 23]) {
+        self.page.code.linked.enter(
+            frame,
+            &mut pc.pc.mem.ram[..self.page.bank],
+            bytemuck::cast_slice(&self.links.0),
+            Some(&mut pc.checked[..self.page.mark_count]),
+        );
+    }
+}
+
 enum Lookup<'a> {
-    Ready(&'a mut Page),
+    Ready(Ready<'a>),
     Warming(&'a mut Slot),
     Interpret,
 }
@@ -215,6 +256,7 @@ impl Cache {
     #[inline(never)]
     fn allocate(&mut self) {
         self.slots.resize_with(SLOTS, || None);
+        self.links.0.resize(Links::COUNT, [0; 4]);
     }
 
     // Keep allocation and compilation off the path between native pages.
@@ -273,7 +315,7 @@ impl Cache {
             }
             slot.stop = StopCheck::Instruction;
             if slot.image.is_some() {
-                slot.compile(pc, base, ip, index, way);
+                slot.compile(pc, base, ip, index, way, &mut self.links);
             }
         }
         if let Some(page) = &slot.image
@@ -284,7 +326,13 @@ impl Cache {
                 && pc.checked.get(index) == Some(&(page.way as u8))
                 || page.current(pc, index))
         {
-            return slot.image.as_mut().map_or(Lookup::Interpret, Lookup::Ready);
+            self.links.record(page, base);
+            return slot.image.as_mut().map_or(Lookup::Interpret, |page| {
+                Lookup::Ready(Ready {
+                    page,
+                    links: &self.links,
+                })
+            });
         }
         // A DOS allocation can put a formerly unreachable operand in RAM.
         // Existing hits can use the smaller bank until repeated misses
@@ -303,7 +351,7 @@ impl Cache {
             return Lookup::Warming(slot);
         }
         if slot.builds < MAX_BUILDS && slot.visits >= (WARM << slot.builds.min(2)) {
-            slot.compile(pc, base, ip, index, way);
+            slot.compile(pc, base, ip, index, way, &mut self.links);
         }
         Lookup::Interpret
     }
@@ -346,7 +394,18 @@ impl Slot {
 
     #[cold]
     #[inline(never)]
-    fn compile(&mut self, pc: &mut Wide, base: u32, ip: u32, index: usize, way: Way) {
+    fn compile(
+        &mut self,
+        pc: &mut Wide,
+        base: u32,
+        ip: u32,
+        index: usize,
+        way: Way,
+        links: &mut Links,
+    ) {
+        if let Some(old) = &self.image {
+            *links.row(old.ip) = [0; 4];
+        }
         self.visits = 0;
         self.builds += 1;
         self.tried = self.seen;
@@ -436,10 +495,10 @@ impl Cache {
         clock: &mut Clock,
     ) -> Result<bool, Halt> {
         let mut cs = pc.linear(CS, 0);
-        let mut page = match self.lookup(pc, cs, goal) {
+        let mut ready = match self.lookup(pc, cs, goal) {
             Lookup::Warming(slot) => return slot.warm(pc, cs, until, goal),
             Lookup::Interpret => return Ok(false),
-            Lookup::Ready(page) => page,
+            Lookup::Ready(ready) => ready,
         };
         // Guest interrupt frames can disagree with the fixed bits emitted by LAHF.
         if pc.flags & 0x2a != 2 {
@@ -471,16 +530,11 @@ impl Cache {
             frame[frame::IP] = input;
             frame[frame::ENTRY] = offset as u32 * 4;
             let left = frame[frame::LEFT];
-            page.code.enter(
-                &mut frame,
-                &mut pc.pc.mem.ram[..page.bank],
-                &[],
-                Some(&mut pc.checked[..page.mark_count]),
-            );
+            ready.enter(pc, &mut frame);
             if frame[frame::LEFT] == left {
                 if goal != Some(pc.code()) {
                     // Don't keep paying the entry cost for a misaligned operand.
-                    page.entries.0[offset / 32] &= !(1 << (offset % 32));
+                    ready.page.entries.0[offset / 32] &= !(1 << (offset % 32));
                 }
                 break;
             }
@@ -501,7 +555,7 @@ impl Cache {
             let Lookup::Ready(next) = self.lookup(pc, cs, goal) else {
                 break;
             };
-            page = next;
+            ready = next;
         }
         if frame[frame::LEFT] == budget {
             return Ok(false);

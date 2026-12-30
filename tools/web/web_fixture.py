@@ -58,7 +58,7 @@ def fixture(scenario: str | None = None) -> Generator[Any]:
 @contextmanager
 def device(scenario: str | None = None) -> Generator[WebDevice]:
     """Keep the simulator and its temporary card alive for the same interval."""
-    practice = scenario in ("practice", "broadcast", "speech")
+    practice = scenario in ("practice", "broadcast", "speech", "direct")
     with TemporaryDirectory() as temp:
         card = Path(temp) / "card"
         proc = subprocess.Popen(

@@ -35,6 +35,7 @@ pub(crate) enum SettingsPage {
     Books(usize),
     Wifi,
     Web,
+    ConfirmDirectAccess,
     /// The computers of the network, for their engines.
     Computers,
     /// The date and time.
@@ -62,6 +63,7 @@ impl SettingsPage {
             SettingsPage::List => None,
             SettingsPage::TimeZones(_) => Some(SettingsPage::DateTime),
             SettingsPage::WhatToSay => Some(SettingsPage::VoiceCommands),
+            SettingsPage::ConfirmDirectAccess => Some(SettingsPage::Web),
             SettingsPage::SetTime { from, .. } => from.as_deref().cloned(),
             SettingsPage::Profiles
             | SettingsPage::Players
@@ -87,6 +89,7 @@ impl SettingsPage {
     pub(crate) fn needs(&self) -> Option<Part> {
         match self {
             SettingsPage::Wifi
+            | SettingsPage::ConfirmDirectAccess
             | SettingsPage::Web
             | SettingsPage::Computers
             | SettingsPage::Sharing => Some(Part::Wifi),
@@ -142,6 +145,17 @@ impl Ui {
                 self.choose_sharing(mode, applied);
             }
             (PageCommand::AuthoriseBroadcast, SettingsPage::Sharing) => self.authorise_broadcast(),
+            (PageCommand::AskDirectAccess, SettingsPage::Web)
+                if self.web_access() == Some(wifi::WebAccess::Pin) =>
+            {
+                return Some(SettingsPage::ConfirmDirectAccess);
+            }
+            (PageCommand::SetWebAccess(access), _) => {
+                if wifi::may_change_access(&page, self.web_access(), access) {
+                    applied.web_access = Some(access);
+                    return Some(SettingsPage::Web);
+                }
+            }
             (PageCommand::PickWebTheme(index), SettingsPage::Web) => {
                 if let Some(&theme) = femtochess_core::preferences::WebTheme::ALL.get(index)
                     && theme != self.prefs.web_theme
@@ -189,6 +203,7 @@ impl Ui {
                 | PageCommand::PickProfile(_)
                 | PageCommand::Profile(_)
                 | PageCommand::PickWebTheme(_)
+                | PageCommand::AskDirectAccess
                 | PageCommand::PickPlayer(_)
                 | PageCommand::ChooseSharing(_)
                 | PageCommand::AuthoriseBroadcast
@@ -219,6 +234,7 @@ impl Ui {
             SettingsPage::TimeZones(region) => View::TimeZones(self.time_zone_view(*region)),
             SettingsPage::SetTime { draft, .. } => View::SetTime(self.set_time_view(draft)),
             SettingsPage::Web => View::Wifi(self.web_page()),
+            SettingsPage::ConfirmDirectAccess => View::Wifi(wifi::confirm_direct(lang)),
             SettingsPage::Wifi => View::Wifi(wifi::wifi_view(lang, self)),
             SettingsPage::Computers => View::Settings(self.computers_view()),
             SettingsPage::Books(page) => {

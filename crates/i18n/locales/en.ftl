@@ -960,6 +960,13 @@ web-sign-out = Sign out of this Lichess account?
 web-forget-engine = Remove this computer’s pairing?
 web-switch-engine = Use this engine for the next game?
 web-disable = Disable
+web-disable-pin = Disable PIN
+web-stop = Stop Web
+web-pin-required = PIN required
+web-require-pin = Require PIN
+web-no-pin = PIN off
+web-pin-warning = Anyone on this network can control FemtoChess and access your data when Web is on.
+web-pin-not-saved = Could not save the PIN setting.
 # While it is closed: who can reach it once it is open.
 web-trusted = Trusted local network only
 # The title once a browser holds the board's code; and when the code is no longer shown: the board

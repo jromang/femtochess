@@ -5,6 +5,7 @@ mod assets;
 mod connection;
 mod http;
 pub mod library;
+mod pairing;
 mod personal;
 mod readers;
 mod routes;
@@ -16,6 +17,7 @@ use femtochess_platform::{ThreadClass, Threads};
 use femtochess_random::secret;
 use femtochess_storage::FolderFiles;
 use http::Content;
+use pairing::Pairing;
 pub use personal::{RecordData, StagedRecord};
 use readers::{Audience, Client, Readers};
 use routes::{Body, Call};
@@ -129,8 +131,7 @@ impl Request {
 pub struct Server {
     pub address: String,
     pub ip: IpAddr,
-    code: String,
-    until: Instant,
+    pairing: Pairing,
     paired: Arc<AtomicBool>,
     locked: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
@@ -157,10 +158,10 @@ impl Server {
         self.paired.load(Ordering::Acquire)
     }
     pub fn pairing_code(&self) -> Option<&str> {
-        (!self.paired.load(Ordering::Acquire)
-            && !self.locked.load(Ordering::Acquire)
-            && Instant::now() < self.until)
-            .then_some(&self.code)
+        if self.paired() || self.locked.load(Ordering::Acquire) {
+            return None;
+        }
+        self.pairing.code()
     }
     pub fn next_request(&self) -> Option<Request> {
         self.requests
@@ -175,23 +176,19 @@ impl Server {
         port: u16,
         card: Option<FolderFiles>,
     ) -> io::Result<Self> {
-        Self::start_with_code(
-            threads,
-            ip,
-            port,
-            card,
-            key()?[..10].to_owned(),
-            Instant::now() + PAIRING,
-        )
+        let pairing = Pairing::Pin {
+            code: key()?[..10].to_owned(),
+            until: Instant::now() + PAIRING,
+        };
+        Self::listen(threads, ip, port, card, pairing)
     }
 
-    fn start_with_code(
+    fn listen(
         threads: &dyn Threads,
         ip: IpAddr,
         port: u16,
         card: Option<FolderFiles>,
-        code: String,
-        until: Instant,
+        pairing: Pairing,
     ) -> io::Result<Self> {
         let socket_error = |e| io::Error::other(format!("TCP {port} · {e}"));
         let listener = TcpListener::bind((ip, port)).map_err(socket_error)?;
@@ -202,12 +199,11 @@ impl Server {
         let paired = Arc::new(AtomicBool::new(false));
         let locked = Arc::new(AtomicBool::new(false));
         let worker = Worker {
-            code: code.clone(),
+            pairing: pairing.clone(),
             owner: key()?,
             guest: key()?,
             readers: Readers::default(),
             invitation: None,
-            until,
             paired: paired.clone(),
             locked: locked.clone(),
             stop: stop.clone(),
@@ -223,8 +219,7 @@ impl Server {
         Ok(Self {
             address: format!("http://{addr}/"),
             ip,
-            code,
-            until,
+            pairing,
             paired,
             locked,
             stop,
@@ -241,8 +236,7 @@ struct Worker {
     owner: String,
     guest: String,
     invitation: Option<Invitation>,
-    code: String,
-    until: Instant,
+    pairing: Pairing,
     tries: u8,
     paired: Arc<AtomicBool>,
     locked: Arc<AtomicBool>,
@@ -275,27 +269,6 @@ impl Worker {
     /// Has the application do a job, for the browser to read its answer.
     fn tell(&self, job: Job) -> Result<Content, WebError> {
         Content::json(&self.ask(job)?)
-    }
-
-    fn may_pair(&self) -> bool {
-        self.tries < TRIES && Instant::now() < self.until && !self.paired.load(Ordering::Acquire)
-    }
-
-    /// The paired browser's key, for the right PIN. The last wrong one ends the pairing.
-    fn pair(&mut self, pin: &[u8]) -> Option<String> {
-        // Reading the request body may outlast the code shown on the device.
-        if !self.may_pair() {
-            return None;
-        }
-        if bool::from(pin.ct_eq(self.code.as_bytes())) {
-            self.paired.store(true, Ordering::Release);
-            return Some(self.owner.clone());
-        }
-        self.tries += 1;
-        if self.tries >= TRIES {
-            self.locked.store(true, Ordering::Release);
-        }
-        None
     }
 
     fn run(mut self, listener: TcpListener) {
@@ -499,6 +472,7 @@ fn club_origin(origin: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    mod direct;
     mod invitation;
     mod readers;
 
@@ -927,13 +901,15 @@ mod tests {
     #[test]
     fn the_screen_and_the_pairing_endpoint_both_retire_an_expired_code() {
         let pin = "1234567890";
-        let server = Server::start_with_code(
+        let server = Server::listen(
             &StdThreads,
             [127, 0, 0, 1].into(),
             0,
             None,
-            pin.into(),
-            Instant::now(),
+            Pairing::Pin {
+                code: pin.into(),
+                until: Instant::now(),
+            },
         )
         .expect("a loopback server");
         assert!(server.pairing_code().is_none());

@@ -18,10 +18,15 @@ that can play games, and the player's own games.
 | Someone who controls a download server | To install firmware or content: a release's manifest is signed (Ed25519), and every file is checked against it |
 | Someone who writes on the card | To install a firmware: the board's flash keeps which image the player asked for and which one the rescue may put back, and an older release is refused, however well signed |
 | A web page open in the player's browser | To drive the device: the Web server checks the host and the origin, and wants a token |
-| Someone on the local network | To control the device without the code shown on its screen |
+| Someone on the local network | To control the device without the code shown on its screen, except when the simulator owner explicitly disables the PIN |
 | A card, a PGN or a ROM from elsewhere | To crash the device or run code: readers check what they read, and are fuzzed every week (`cargo xtask fuzz`) |
 
 ### Risks accepted
+
+- **Optional direct access in the desktop simulator.** The PIN is required by default. If the owner
+  disables it locally, anyone who can reach the running Web service can obtain a controller session
+  and access personal data. Changing the setting stops the service and revokes existing sessions.
+  The simulator keeps this choice outside browser backups. The CoreP4X still requires pairing.
 
 - **A power cut while an update installs** can leave the board needing a reflash over USB: there is
   one application slot, written in place ([ADR 1](docs/adr/0001-one-application-slot.md)).

@@ -85,9 +85,14 @@ export async function pair(pin) {
  * Follows the board with this key, and comes back when the connection is lost.
  * @param {string} key
  */
-export function connect(key) {
+export function connect(key, remember = true) {
   if (!/^[a-f0-9]{32}$/.test(key)) return login();
-  setToken(key);
+  setToken(key, remember);
+  follow(key);
+}
+
+/** @param {string} key */
+function follow(key) {
   const stream = liveSocket(key);
   socket = stream;
   stream.onmessage = (event) =>
@@ -166,7 +171,7 @@ function lose(key) {
   underway.endExploration?.(false);
   $("status").textContent = t("offline");
   $("status").className = "";
-  if (++tries <= TRIES) setTimeout(() => connect(key), 1500);
+  if (++tries <= TRIES) setTimeout(() => follow(key), 1500);
   else {
     store.state = null;
     tries = 0;

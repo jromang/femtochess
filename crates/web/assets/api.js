@@ -22,13 +22,13 @@ const PROGRAMS = 32;
 /** And how many files. */
 const FILES = 64;
 
-/** What the board asks of this browser with each request: given once, against the PIN. */
+/** The session key that accompanies each request. */
 let token = sessionStorage.getItem("access");
 
 /** @param {string | null} key */
-export function setToken(key) {
+export function setToken(key, remember = true) {
   token = key;
-  if (key) sessionStorage.setItem("access", key);
+  if (key && remember) sessionStorage.setItem("access", key);
   else sessionStorage.removeItem("access");
 }
 export const hasToken = () => token;
@@ -152,6 +152,13 @@ export const openVoice = (pack, part, signal) => read("voice", { pack, part }, s
 
 /** @returns {Promise<string>} */
 export const pgn = async () => (await read("pgn")).json();
+
+/** @returns {Promise<Api.Key|null>} A protected server asks for a PIN instead. */
+export async function directAccess() {
+  const headers = { "X-Femto": "direct" };
+  const response = await send(address("pair", {}), { method: "POST", headers });
+  return response.json();
+}
 
 /**
  * The key that a PIN gives.

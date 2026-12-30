@@ -9,7 +9,7 @@ use femtochess_core::eboard::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::shakmaty::Board;
 use femtochess_lichess::TOKEN_KEY;
 use femtochess_platform::Secrets;
-use femtochess_ui_model::{Command, Language, View, WifiView};
+use femtochess_ui_model::{Command, Language, View, WebAccess, WifiView};
 use femtochess_web::Job;
 use femtochess_web::api::{
     Anchor, Answer, Command as Asked, Confirmation, Question, Reply, State, WebError,
@@ -777,6 +777,59 @@ fn page(device: &Device) -> WifiView {
         panic!("expected pairing screen")
     };
     view
+}
+
+#[test]
+fn direct_access_needs_local_confirmation_and_persists_separately_from_web_activation() {
+    let card = Card::new("web-access");
+    let store = crate::support::SharedStore::default();
+    let start = || {
+        let mut setup = Setup::without_board(&card).store(&store);
+        setup.capabilities.wifi = true;
+        setup.config.web_port = Some(0);
+        let mut device = setup.start();
+        device.touch(Command::OpenSettings);
+        device.touch(Command::OpenWeb);
+        device
+    };
+    let direct = Command::SetWebAccess(WebAccess::Direct);
+    let protect = Command::SetWebAccess(WebAccess::Pin);
+    let mut device = start();
+    assert_eq!(page(&device).actions[1].command, Command::AskDirectAccess);
+    device.touch(Command::ToggleWeb);
+    device.touch(Command::AskDirectAccess);
+    let warning = page(&device);
+    assert!(warning.problem);
+    assert_eq!(warning.actions[0].command, direct);
+    assert_eq!(warning.actions[1].command, Command::CloseSettings);
+    device.touch(Command::CloseSettings);
+    // A delayed confirmation is harmless after cancellation.
+    device.touch(direct);
+    assert!(device.web_server().and_then(|s| s.pairing_code()).is_some());
+    device.touch(Command::AskDirectAccess);
+    device.touch(direct);
+    assert!(device.web_server().is_none());
+    assert_eq!(page(&device).actions[1].command, protect);
+    drop(device);
+
+    let mut device = start();
+    assert!(device.web_server().is_none());
+    device.touch(Command::ToggleWeb);
+    device.tick();
+    let server = device.web_server().expect("Web enabled");
+    assert!(server.direct() && server.pairing_code().is_none());
+    let active = page(&device);
+    assert_eq!(active.text, server.address);
+    assert!(active.detail.is_empty() && active.qr.is_some());
+    assert_eq!(active.qr, femtochess_ui_model::Qr::new(&server.address));
+    device.touch(protect);
+    assert!(device.web_server().is_none());
+    drop(device);
+
+    let mut device = start();
+    device.touch(Command::ToggleWeb);
+    let server = device.web_server().expect("Web re-enabled");
+    assert!(!server.direct() && server.pairing_code().is_some());
 }
 
 /// A browser pairs with the code: the token it is given.

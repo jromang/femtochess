@@ -18,6 +18,7 @@
 //! - `updates`: release 0.2.0 to download.
 //! - `inventory`: an installed item from the current signed test release.
 //! - `books`: both local engines and a choice of two opening books.
+//! - `direct`: a local choice to disable the PIN, until `protect` on standard input.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -29,7 +30,7 @@ use femtochess_core::eboard::BoardEvent;
 use femtochess_core::preferences::Preferences;
 use femtochess_core::shakmaty::Board;
 use femtochess_core::{estimate, puzzle, repertoire};
-use femtochess_ui_model::Command;
+use femtochess_ui_model::{Command, WebAccess};
 
 #[expect(
     dead_code,
@@ -52,6 +53,10 @@ fn main() {
     let mut lines = None;
     let mut device = match scenario.as_deref() {
         None => real_time(Setup::on(&card)).play(),
+        Some("direct") => {
+            lines = Some(standard_input());
+            direct_access(&card)
+        }
         Some("books") => {
             card.add_engines();
             card.prefer(&with_time_odds());
@@ -124,14 +129,12 @@ fn main() {
         }
         Some(other) => panic!("no scenario {other}"),
     };
-    device.touch(Command::ToggleWeb);
-    let server = device.web_server().expect("the page is served");
-    let code = server.pairing_code().expect("a code to pair with");
-    println!("WEB_FIXTURE {}#pair={code}", server.address);
+    enable_web(&mut device);
     let start = Instant::now();
     while start.elapsed() < SERVES {
         if let Some(line) = lines.as_ref().and_then(|lines| lines.try_recv().ok()) {
             match line.trim() {
+                "protect" => device.touch(Command::SetWebAccess(WebAccess::Pin)),
                 "confirm" => device.touch(Command::LichessAction),
                 "dismiss" => device.touch(Command::CloseLichess),
                 input => follow(&device, input),
@@ -140,6 +143,28 @@ fn main() {
         device.tick();
         std::thread::sleep(TICK);
     }
+}
+
+fn enable_web(device: &mut Device) {
+    device.touch(Command::ToggleWeb);
+    let server = device.web_server().expect("the page is served");
+    if server.direct() {
+        println!("WEB_FIXTURE {}", server.address);
+    } else {
+        let code = server.pairing_code().expect("a code to pair with");
+        println!("WEB_FIXTURE {}#pair={code}", server.address);
+    }
+}
+
+fn direct_access(card: &Card) -> Device {
+    let mut setup = real_time(Setup::on(card));
+    setup.capabilities.wifi = true;
+    let mut device = setup.play();
+    device.touch(Command::OpenSettings);
+    device.touch(Command::OpenWeb);
+    device.touch(Command::AskDirectAccess);
+    device.touch(Command::SetWebAccess(WebAccess::Direct));
+    device
 }
 
 fn with_time_odds() -> Preferences {

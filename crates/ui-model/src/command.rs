@@ -325,6 +325,8 @@ commands! {
         ChooseSharing(mode: crate::ShareMode),
         AuthoriseBroadcast needs Wifi,
         PickWebTheme(index: usize),
+        AskDirectAccess needs Wifi,
+        SetWebAccess(access: crate::WebAccess) needs Wifi,
         /// A book of the page shown.
         PickBook(book: usize),
         TimeZoneRegion(region: Region),

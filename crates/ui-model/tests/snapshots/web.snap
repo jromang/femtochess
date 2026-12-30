@@ -43,8 +43,12 @@ Wifi(
         problem: false,
         actions: [
             Action {
-                label: "Disable",
+                label: "Stop Web",
                 command: ToggleWeb,
+            },
+            Action {
+                label: "Disable PIN",
+                command: AskDirectAccess,
             },
         ],
         palettes: [

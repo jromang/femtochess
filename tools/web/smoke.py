@@ -18,7 +18,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 from broadcast import broadcast
-from club import club
+from club import club, spectator
 from duel import duel
 from engines import engines
 from keyboard import keyboard_game
@@ -220,6 +220,33 @@ def smoke(page: Page, url: str) -> None:
     expect(page.locator("#panel .moves")).to_contain_text("e4")
     expect(page.locator("#panel .corrections")).to_contain_text("e4")
     assert not errors, errors
+
+
+def direct_access(browser: Browser) -> None:
+    """A bookmark and a spectator link keep their respective roles until local revocation."""
+    with fixture("direct") as (url, controls):
+        assert not urlsplit(url).fragment
+        owner = browser.new_page()
+        guest = browser.new_page()
+        try:
+            watch = spectator(owner, url)
+            expect(owner.locator("#pair")).to_be_hidden()
+            assert owner.evaluate("sessionStorage.getItem('access')") is None
+            owner.reload()
+            expect(owner.locator("#nav button")).to_have_count(6)
+            guest.goto(watch)
+            expect(guest.locator("#board .piece")).to_have_count(32)
+            expect(guest.locator("#nav button")).to_have_count(1)
+            guest.reload()
+            expect(guest.locator("#nav button")).to_have_count(1)
+            controls.write("protect\n")
+            controls.flush()
+            for page in [owner, guest]:
+                expect(page.locator("#pair")).to_be_visible(timeout=12000)
+                assert page.evaluate("sessionStorage.getItem('access')") is None
+        finally:
+            guest.close()
+            owner.close()
 
 
 def manual_pin_vintage(page: Page, address: str) -> None:
@@ -700,6 +727,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            direct_access(browser)
             interrupted_games(browser)
             lichess_import(browser)
             repertoire(browser)

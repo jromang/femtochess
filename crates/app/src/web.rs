@@ -21,7 +21,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
 use femtochess_core::{board::Orientation, commands::Mode, repertoire};
 use femtochess_retro::{cartridge, rom};
-use femtochess_ui_model::{BroadcastStatus, ShareNews};
+use femtochess_ui_model::{BroadcastStatus, ShareNews, WebAccess};
 use femtochess_ui_model::{Command, Found, HostEvent, Restored, WebNews, text};
 use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError};
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
@@ -32,6 +32,10 @@ use crate::{App, engines, rom_cache};
 
 /// The longest game that a browser may hand over, in half-moves.
 const LONGEST_LINE: usize = 512;
+
+// Keep the choice out of player settings, which a browser can restore from a backup.
+const WEB_ACCESS: &str = "web_access";
+const DIRECT: &str = "direct";
 
 /// FemtoChess Web on the device: off at each start.
 pub(super) struct Companion {
@@ -129,6 +133,35 @@ impl App {
         Reply::Done
     }
 
+    pub(super) fn restore_web_access(&mut self) {
+        if !cfg!(target_os = "espidf") {
+            let access = match self.records.recall(WEB_ACCESS).as_deref() {
+                Some(DIRECT) => WebAccess::Direct,
+                _ => WebAccess::Pin,
+            };
+            self.tell(HostEvent::Web(WebNews::Access(access)));
+        }
+    }
+
+    pub(super) fn keep_web_access(&mut self, access: WebAccess) -> HostEvent {
+        // Stopping the listener revokes the browser, spectator and invitation keys.
+        // Starting another one is a separate local action.
+        if self.web.server.is_some() {
+            self.toggle_web();
+        }
+        let value = match access {
+            WebAccess::Pin => "pin",
+            WebAccess::Direct => DIRECT,
+        };
+        match self.records.remember(WEB_ACCESS, value) {
+            Ok(()) => HostEvent::Web(WebNews::Access(access)),
+            Err(error) => {
+                log::warn!("web: could not save access setting: {error}");
+                HostEvent::Web(WebNews::AccessNotSaved)
+            }
+        }
+    }
+
     pub(super) fn toggle_web(&mut self) {
         self.web.imports.stop();
         self.web.phone_until = None;
@@ -162,7 +195,12 @@ impl App {
         };
         let files = self.records.files();
         let card = self.records.has_card().then(|| files.clone());
-        match Server::start(self.threads.as_ref(), ip, self.web.port, card) {
+        let start = match self.ui.web_access() {
+            #[cfg(not(target_os = "espidf"))]
+            Some(WebAccess::Direct) => Server::start_direct,
+            _ => Server::start,
+        };
+        match start(self.threads.as_ref(), ip, self.web.port, card) {
             Ok(server) => {
                 let news = WebNews::Open {
                     url: server.address.clone(),
@@ -196,7 +234,7 @@ impl App {
             self.toggle_web();
             return;
         }
-        let status = server.pairing_code().is_none().then(|| WebNews::Open {
+        let status = (!server.direct() && server.pairing_code().is_none()).then(|| WebNews::Open {
             url: server.address.clone(),
             code: server.paired().then(String::new),
         });

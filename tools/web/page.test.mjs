@@ -9,6 +9,7 @@ import { checkConnections } from "./connections.mjs";
 import { Device, START, watching } from "./device.mjs";
 import { checkDiagnostics } from "./diagnostics.mjs";
 import { Page } from "./page.mjs";
+import "./pairing.test.mjs";
 import "./vintage.test.mjs";
 import { bookDefaults, checkBooks } from "./books.mjs";
 
@@ -32,7 +33,6 @@ const occupied = (placement) =>
     .replace(/[a-z]/gi, "1");
 
 // ---- Pairing and the live game ----
-
 test("only the last of several views asked for at once is drawn", async (t) => {
   const page = await open(t, { device: withGames(GAMES) });
   for (const view of ["{games}", "{vintage}", "{games}"]) page.button(view).click();

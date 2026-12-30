@@ -169,6 +169,7 @@ impl App {
     /// The last of the start: the preferences applied, and what the player's files hold for the
     /// application itself.
     fn take_up(&mut self, mut player_files: Reading, recovery: Option<&Recovery>) {
+        self.restore_web_access();
         // Opens the voice of the preferences (or of the overrides).
         self.apply_preferences();
         // A game a power cut interrupted, offered before the board is read (not in the scripted

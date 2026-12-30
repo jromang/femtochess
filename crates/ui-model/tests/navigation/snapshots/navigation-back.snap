@@ -72,6 +72,8 @@ wifi: Wifi · WifiSetup → Settings · OpenLanguages → Home
 wifi-setup: Wifi · WifiCancel → Settings · OpenLanguages → Home
 wifi-failed: Wifi · WifiCancel → Settings · OpenLanguages → Home
 web: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+web-confirm: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+web-direct: Wifi · ToggleWeb → Settings · OpenLanguages → Home
 computers: Settings · CancelPairing → Settings · OpenLanguages → Home
 date-time: Settings · OpenTimeZones → Settings · OpenLanguages → Home
 time-zones: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home

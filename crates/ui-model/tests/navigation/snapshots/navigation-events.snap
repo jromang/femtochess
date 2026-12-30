@@ -767,6 +767,34 @@ web: Wifi · ToggleWeb
   Wi-Fi lost for good: Settings · OpenLanguages → Home
   the sound lost for good: Wifi · ToggleWeb → Settings · OpenLanguages → Home
   the game shown to a browser: Game
+web-confirm: Wifi · SetWebAccess
+  the pieces at the start: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  the board empty, then at the start: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  a move from the start: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Game
+  the board lost: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  an hour: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  an online game: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Game
+  signed out of Lichess: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  Lichess out of reach: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Wifi · SetWebAccess → Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+web-direct: Wifi · ToggleWeb
+  the pieces at the start: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  the board empty, then at the start: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  a move from the start: Wifi · ToggleWeb → Settings · OpenLanguages → Game
+  the board lost: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  an hour: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  an online game: Wifi · ToggleWeb → Settings · OpenLanguages → Game
+  signed out of Lichess: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  Lichess out of reach: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
 computers: Settings · CancelPairing
   the pieces at the start: Settings · CancelPairing → Settings · OpenLanguages → Home
   the board empty, then at the start: Settings · CancelPairing → Settings · OpenLanguages → Home

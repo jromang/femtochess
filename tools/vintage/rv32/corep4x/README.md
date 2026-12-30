@@ -347,3 +347,5 @@ fit in 32 bits (10.74 seconds at 400 MHz). Totals are accumulated in 64 bits.
 Use physical board measurements for speed claims.
 
 See the [physical measurements for issue #229](../../../../docs/measurements/vintage-rv32/corep4x/p4-229.md) for all three builds and the separate replay run.
+The [five-machine retest](../../../../docs/measurements/vintage-rv32/corep4x/p4-229-lines.md)
+adds six consecutive replies per machine, verified against the host games.

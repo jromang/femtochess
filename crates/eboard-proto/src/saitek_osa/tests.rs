@@ -160,10 +160,10 @@ fn after_e5() -> Pieces {
     black
 }
 
-fn replay_and_reply() -> [Reading; 2] {
+fn after_d4() -> Reading {
     let mut white = after_e5();
     white.swap(51, 35);
-    [Reading::Pieces(after_e5()), Reading::Pieces(white)]
+    Reading::Pieces(white)
 }
 
 fn black_reply(greeting: &[u8], echo: &[u8]) -> Osa {
@@ -178,73 +178,109 @@ fn black_reply(greeting: &[u8], echo: &[u8]) -> Osa {
     osa
 }
 
-fn arm_replay() -> Osa {
+#[test]
+fn stray_byte_instead_of_board_on_prompt_retries_only_the_sensors_once() {
+    let mut osa = black_reply(RENAISSANCE, b" e7-e5  00:01\r\n");
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+    assert!(osa.receive(b"\x87", Duration::from_millis(16)).is_empty());
+    assert!(osa.outgoing(Duration::from_millis(50)).is_empty());
+    let now = BOARD_ON_GRACE;
+    assert_eq!(osa.failure(now), None);
+    assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+    assert!(osa.receive(b">\x17", now).is_empty());
+    assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
+    assert_eq!(osa.receive(b">\x17", now), [Reading::Pieces(after_e5())]);
+    assert_eq!(osa.outgoing(now + SOURCE_LIGHT), [b"-\r"]);
+}
+
+#[test]
+fn a_prompt_after_noise_does_not_repeat_board_on() {
+    let mut osa = black_reply(RENAISSANCE, b" e7-e5\r\n");
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+    osa.receive(b"\x87", Duration::ZERO);
+    assert!(osa.outgoing(BOARD_ON_GRACE / 2).is_empty());
+    osa.receive(b"\r\n>\x17", BOARD_ON_GRACE / 2);
+    assert_eq!(osa.outgoing(BOARD_ON_GRACE), [b"ANALYSIS\r"]);
+}
+
+#[test]
+fn a_second_damaged_reply_or_a_lost_move_still_times_out() {
+    let mut osa = black_reply(RENAISSANCE, b" e7-e5\r\n");
+    for now in [Duration::ZERO, TIMEOUT] {
+        assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+        osa.receive(b"\x87", now);
+    }
+    assert!(osa.failure(TIMEOUT * 2).is_some());
+    assert!(osa.outgoing(TIMEOUT * 2).is_empty());
+
+    let mut osa = connected_board(RENAISSANCE, E4);
+    osa.engine_move("e7e5", &after_e4(), false);
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD OFF\r"]);
+    osa.receive(b">\x17", Duration::ZERO);
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"MOVE E7-E5\r"]);
+    osa.receive(b"\x87", Duration::ZERO);
+    assert!(osa.failure(TIMEOUT).is_some());
+    assert!(osa.outgoing(TIMEOUT).is_empty());
+}
+
+fn confirmed_move() -> Osa {
     let mut osa = black_reply(RENAISSANCE, b" e7-e5  00:01\r\n");
     let now = Duration::ZERO;
-    assert_eq!(osa.outgoing(now), [b"TAKEBACK\r"]);
-    assert!(osa.receive(b"  Takeback  \x17", now).is_empty());
+    assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+    assert!(osa.receive(b">\x17", now).is_empty());
+    assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
+    assert_eq!(osa.receive(b">\x17", now), [Reading::Pieces(after_e5())]);
     assert!(osa.outgoing(now).is_empty());
-    assert!(osa.receive(b"\r\n>\x17", now).is_empty());
-    for cmd in ["BOARD ON\r", "ANALYSIS\r"] {
-        assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
-        assert!(osa.receive(b">\x17", now).is_empty());
-    }
-    assert_eq!(osa.outgoing(now), [b"+\r"]);
+    osa
+}
+
+fn guiding() -> Osa {
+    let mut osa = confirmed_move();
+    assert_eq!(osa.outgoing(SOURCE_LIGHT), [b"-\r"]);
+    assert!(osa.receive(b">\x17", SOURCE_LIGHT).is_empty());
     osa
 }
 
 #[test]
-fn replay_waits_for_the_pieces_across_polls_then_accepts_a_fast_reply() {
-    let mut osa = arm_replay();
-    assert!(osa.receive(b">\x17", Duration::ZERO).is_empty());
-    for now in [IDLE_POLL, IDLE_POLL * 2] {
-        assert_eq!(osa.outgoing(now), [POSITION]);
-        assert!(osa.receive(E4, now).is_empty());
-        assert_eq!(osa.failure(now), None);
-        assert!(osa.outgoing(now).is_empty());
-    }
-    let now = IDLE_POLL * 2;
-    assert_eq!(
-        osa.receive(
-            b" e7-e5  00:02\r\n e7-e5  00:02\r\n 2. d2-d4  00:01  \x17",
-            now
-        ),
-        replay_and_reply()
-    );
-    assert!(osa.outgoing(now).is_empty());
+fn the_display_returns_to_sensor_guidance_without_undoing_the_engine_move() {
+    let mut osa = guiding();
+    let end = SOURCE_LIGHT + SHOW_MOVE;
+    let before = end.saturating_sub(Duration::from_millis(1));
+    assert!(osa.outgoing(before).is_empty());
+    assert_eq!(osa.outgoing(end), [b"ANALYSIS\r"]);
+    assert!(osa.receive(b">\x17", end).is_empty());
+    assert!(osa.receive(b" e7-e5  00:02\r\n", end).is_empty());
+    assert_eq!(osa.receive(b" 2. d2-d4  00:01  \x17", end), [after_d4()]);
+    assert!(osa.outgoing(end).is_empty());
 }
 
 #[test]
-fn a_replay_and_reply_between_the_diagram_and_prompt_are_both_reported() {
-    let mut osa = arm_replay();
-    osa.receive(b">\x17", Duration::ZERO);
+fn two_moves_between_the_diagram_and_prompt_are_both_reported() {
+    let mut osa = connected_board(RENAISSANCE, E4);
     assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
     let rows = E4.strip_suffix(b">\x17").expect("diagram ends in a prompt");
     assert!(osa.receive(rows, IDLE_POLL).is_empty());
     assert_eq!(
         osa.receive(b" e7-e5\r\n e7-e5\r\n 2. d2-d4\x17>\x17", IDLE_POLL),
-        replay_and_reply()
+        [Reading::Pieces(after_e5()), after_d4()]
     );
     assert!(osa.outgoing(IDLE_POLL).is_empty());
 }
 
 #[test]
-fn a_replay_can_finish_before_the_key_prompt() {
-    let mut osa = arm_replay();
-    let now = Duration::ZERO;
-    assert_eq!(
-        osa.receive(b" e7-e5\r\n>\x17", now),
-        [Reading::Pieces(after_e5())]
-    );
-    assert!(osa.outgoing(now).is_empty());
+fn a_fast_reply_cancels_the_key_or_its_delayed_clear() {
+    for mut osa in [confirmed_move(), guiding()] {
+        assert_eq!(osa.receive(b" 2. d2-d4\x17", SOURCE_LIGHT), [after_d4()]);
+        assert!(osa.outgoing(SOURCE_LIGHT + SHOW_MOVE).is_empty());
+    }
 }
 
 #[test]
-fn replay_keeps_detecting_a_disconnected_cable_and_forgets_the_move_on_reopen() {
-    let mut osa = arm_replay();
-    osa.receive(b">\x17", Duration::ZERO);
-    assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
-    let now = IDLE_POLL + TIMEOUT;
+fn losing_the_link_during_guidance_forgets_the_move_on_reopen() {
+    let mut osa = guiding();
+    let end = SOURCE_LIGHT + SHOW_MOVE;
+    assert_eq!(osa.outgoing(end), [b"ANALYSIS\r"]);
+    let now = end + TIMEOUT;
     assert!(osa.failure(now).is_some());
     osa.start(now);
     assert_eq!(osa.outgoing(now), [OPEN]);
@@ -259,15 +295,16 @@ fn replay_keeps_detecting_a_disconnected_cable_and_forgets_the_move_on_reopen() 
 }
 
 #[test]
-fn a_refused_key_recovers_the_board_and_accepts_a_manual_move() {
-    let mut osa = arm_replay();
-    let now = Duration::ZERO;
+fn a_refused_key_checks_the_diagram_without_repeating_the_move() {
+    let mut osa = confirmed_move();
+    let now = SOURCE_LIGHT;
+    assert_eq!(osa.outgoing(now), [b"-\r"]);
     assert!(matches!(
         osa.receive(b"???\r\n>\x17", now).as_slice(),
         [Reading::Note(_)]
     ));
     assert_eq!(osa.outgoing(now), [POSITION]);
-    assert!(osa.receive(E4, now).is_empty());
+    assert_eq!(osa.receive(E4, now), [Reading::Pieces(after_e4())]);
     assert_eq!(osa.failure(now), None);
     assert_eq!(
         osa.receive(b" e7-e5\r\n", now),
@@ -277,54 +314,38 @@ fn a_refused_key_recovers_the_board_and_accepts_a_manual_move() {
 }
 
 #[test]
-fn a_refused_or_uncertain_takeback_checks_the_diagram_without_repeating_move() {
-    for response in [
-        b"???\r\n>\x17".as_slice(),
-        b">\x17",
-        b"???\r\nTakeback\r\n>\x17",
-    ] {
-        let mut osa = black_reply(RENAISSANCE, b" e7-e5\r\n");
-        let now = Duration::ZERO;
-        assert_eq!(osa.outgoing(now), [b"TAKEBACK\r"]);
-        osa.receive(response, now);
-        for cmd in ["BOARD ON\r", "ANALYSIS\r"] {
-            assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
-            assert!(osa.receive(b">\x17", now).is_empty());
-        }
-        assert_eq!(osa.outgoing(now), [POSITION]);
-        assert_eq!(osa.failure(now), None);
-    }
-}
-
-#[test]
-fn new_game_interrupts_replay_and_a_real_takeback_still_resynchronises() {
+fn new_game_interrupts_guidance_and_a_real_takeback_still_resynchronises() {
     for event in [b"New Game\r\n".as_slice(), b"Takeback\r\n"] {
-        let mut osa = arm_replay();
-        osa.receive(b">\x17", Duration::ZERO);
-        assert!(osa.receive(event, Duration::ZERO).is_empty());
+        let mut osa = guiding();
+        assert!(osa.receive(event, SOURCE_LIGHT).is_empty());
+        let now = SOURCE_LIGHT + NEW_GAME_SETTLE;
         let commands = if event.starts_with(b"New") {
             ["ANALYSIS\r", "BOARD ON\r"]
         } else {
             ["BOARD ON\r", "ANALYSIS\r"]
         };
         for cmd in commands {
-            assert_eq!(osa.outgoing(NEW_GAME_SETTLE), [cmd.as_bytes()]);
-            osa.receive(b">\x17", NEW_GAME_SETTLE);
+            assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+            osa.receive(b">\x17", now);
         }
-        assert_eq!(osa.outgoing(NEW_GAME_SETTLE), [POSITION]);
+        assert_eq!(osa.outgoing(now), [POSITION]);
         assert!(matches!(
-            osa.receive(E4, NEW_GAME_SETTLE).as_slice(),
+            osa.receive(E4, now).as_slice(),
             [Reading::Pieces(_)]
         ));
-        assert!(osa.outgoing(NEW_GAME_SETTLE).is_empty());
+        assert!(osa.outgoing(now).is_empty());
     }
 }
 
 #[test]
-fn only_a_confirmed_renaissance_move_may_be_taken_back_for_replay() {
+fn only_a_confirmed_renaissance_move_gets_the_display_key() {
     for echo in [b"".as_slice(), b" c7-c5\r\n", b" Ne7-e5\r\n"] {
         let mut osa = black_reply(RENAISSANCE, echo);
         assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert_eq!(osa.outgoing(Duration::ZERO), [b"ANALYSIS\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert_eq!(osa.outgoing(SOURCE_LIGHT), [POSITION]);
     }
     for greeting in [
         b"- Saitek OSA (1200 baud), Version 1.4 -\r\n>\x17".as_slice(),
@@ -337,11 +358,15 @@ fn only_a_confirmed_renaissance_move_may_be_taken_back_for_replay() {
         };
         let mut osa = black_reply(greeting, echo);
         assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert_eq!(osa.outgoing(Duration::ZERO), [b"ANALYSIS\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert!(osa.outgoing(SOURCE_LIGHT).is_empty());
     }
 }
 
 #[test]
-fn a_late_result_or_a_different_move_cancels_the_queued_takeback() {
+fn a_late_result_or_a_different_move_suppresses_guidance() {
     let now = Duration::ZERO;
     for late in [b" .5-.5\r\n".as_slice(), b" 2. d2-d4\x17"] {
         let mut osa = black_reply(RENAISSANCE, b" e7-e5\r\n");

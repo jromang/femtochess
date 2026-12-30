@@ -387,6 +387,14 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
 
 // A move's ETB can arrive before the following prompt.
 fn poll_osa(m: &mut Machine, osa: &mut Osa) -> Option<[PieceCode; 64]> {
+    poll_with(m, osa, |_| {})
+}
+
+fn poll_with(
+    m: &mut Machine,
+    osa: &mut Osa,
+    mut sent: impl FnMut(&[u8]),
+) -> Option<[PieceCode; 64]> {
     let now = Duration::from_secs_f64(m.seconds());
     assert_eq!(osa.failure(now), None, "{osa:?}");
     let mut position = None;
@@ -399,6 +407,7 @@ fn poll_osa(m: &mut Machine, osa: &mut Osa) -> Option<[PieceCode; 64]> {
         }
     }
     for cmd in osa.outgoing(now) {
+        sent(&cmd);
         m.osa_send(&cmd);
     }
     position
@@ -417,26 +426,49 @@ fn exchange(m: &mut Machine, osa: &mut Osa) -> [PieceCode; 64] {
 
 // Each square has four corner lamps. The Renaissance alternates the
 // two squares, so sample several flashes before touching either piece.
-fn guided(m: &mut Machine, osa: &mut Osa, from: Square, to: Square) {
+fn guided(m: &mut Machine, osa: &mut Osa, from: Square, to: Square) -> [PieceCode; 64] {
     m.leds();
-    let mut seen = shakmaty::Bitboard::EMPTY;
+    let mut last = None;
+    let mut switches = 0;
+    let mut confirmed = None;
+    let mut flipping = false;
     // At 1200 baud even the prompts for the flipped opening take several seconds.
     for _ in 0..200 {
-        assert_eq!(poll_osa(m, osa), None, "move committed before placement");
+        if let Some(position) = poll_with(m, osa, |cmd| flipping |= cmd == b"PLAY\r") {
+            assert!(confirmed.replace(position).is_none(), "duplicate move");
+        }
         m.run(0.05, &NEVER).expect("guidance");
         let lamps = m.leds();
-        for square in [from, to] {
-            let x = usize::from(square.file());
-            let y = usize::from(square.rank());
-            if (x..=x + 1).all(|i| (y..=y + 1).all(|j| lamps.lit(i, j, 0.03))) {
-                seen.add(square);
+        // PLAY can light the Saitek's own opening before ANALYSIS.
+        if flipping && confirmed.is_none() {
+            continue;
+        }
+        for x in 0..=8 {
+            for y in 0..=8 {
+                if lamps.lit(x, y, 0.03) {
+                    assert!(
+                        [from, to].iter().any(|square| {
+                            let file = usize::from(square.file());
+                            let rank = usize::from(square.rank());
+                            (file..=file + 1).contains(&x) && (rank..=rank + 1).contains(&y)
+                        }),
+                        "unexpected lamp ({x}, {y}) during {from}-{to}"
+                    );
+                }
             }
         }
+        // A sample spanning a transition can contain both squares.
+        let lit = [from, to].map(|square| {
+            let x = usize::from(square.file());
+            let y = usize::from(square.rank());
+            (x..=x + 1).all(|i| (y..=y + 1).all(|j| lamps.lit(i, j, 0.03)))
+        });
+        if lit[0] != lit[1] && last.replace(lit).is_some_and(|previous| previous != lit) {
+            switches += 1;
+        }
     }
-    assert!(
-        seen.contains(from) && seen.contains(to),
-        "{from}-{to}: {seen:?}, {osa:?}"
-    );
+    assert!(switches >= 4, "{from}-{to} switched only {switches} times");
+    confirmed.expect("the engine move should be in the logical diagram")
 }
 
 fn assert_position(codes: &[PieceCode; 64], moves: &[&str]) {
@@ -505,6 +537,9 @@ fn osa_renaissance_with_analyst_d() {
         }
         let start = exchange(&mut m, &mut osa);
         assert_position(&start, &[]);
+        if baud == 9600 {
+            castling_game(m.clone());
+        }
         flipped_game(m.clone(), baud);
 
         // Fool's mate, moving the pieces on the board between replies.
@@ -512,24 +547,64 @@ fn osa_renaissance_with_analyst_d() {
         let white = exchange(&mut m, &mut osa);
         assert_position(&white, &["f2f3"]);
         osa.engine_move("e7e5", &white, false);
-        guided(&mut m, &mut osa, Square::E7, Square::E5);
+        let black = guided(&mut m, &mut osa, Square::E7, Square::E5);
         if baud == 9600 {
             // A slow player crosses the idle POSITION poll.
             m.run(12., &NEVER).expect("wait for the player");
-            guided(&mut m, &mut osa, Square::E7, Square::E5);
+            for _ in 0..80 {
+                assert_eq!(poll_osa(&mut m, &mut osa), None);
+                m.run(0.05, &NEVER).expect("idle poll");
+            }
         }
         play(&mut m, Square::E7, Square::E5);
-        let black = exchange(&mut m, &mut osa);
+        assert_eq!(poll_osa(&mut m, &mut osa), None);
         assert_position(&black, &["f2f3", "e7e5"]);
         play(&mut m, Square::G2, Square::G4);
         let next = exchange(&mut m, &mut osa);
         assert_position(&next, &["f2f3", "e7e5", "g2g4"]);
         osa.engine_move("d8h4", &next, false);
-        guided(&mut m, &mut osa, Square::D8, Square::H4);
+        let mate = guided(&mut m, &mut osa, Square::D8, Square::H4);
         play(&mut m, Square::D8, Square::H4);
-        let mate = exchange(&mut m, &mut osa);
+        assert_eq!(poll_osa(&mut m, &mut osa), None);
         assert_position(&mate, &["f2f3", "e7e5", "g2g4", "d8h4"]);
         assert_eq!(m.osa_errors(), baseline);
+    }
+}
+
+fn castling_game(mut board: Machine) {
+    let mut osa = Osa::default();
+    osa.start(Duration::ZERO);
+    let mut codes = exchange(&mut board, &mut osa);
+    let mut game = Chess::default();
+    let moves = [
+        "e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5d8", "g1f3", "b8c6", "f1b5", "c8g4", "e1g1",
+        "d8d7", "d2d3", "e8c8",
+    ];
+    for (ply, notation) in moves.iter().enumerate() {
+        let uci = notation
+            .parse::<UciMove>()
+            .expect("the game uses UCI notation");
+        let mv = uci.to_move(&game).expect("the game should be legal");
+        if ply % 2 == 1 {
+            let UciMove::Normal { from, to, .. } = uci else {
+                panic!("the game only uses coordinate moves");
+            };
+            osa.engine_move(
+                if mv.is_castle() { "O-O-O" } else { notation },
+                &codes,
+                false,
+            );
+            codes = guided(&mut board, &mut osa, from, to);
+        }
+        board.play(&game, mv, &NEVER).expect("move pieces");
+        board.run(1., &NEVER).expect("settle");
+        if ply % 2 == 0 {
+            codes = exchange(&mut board, &mut osa);
+        } else {
+            assert_eq!(poll_osa(&mut board, &mut osa), None);
+        }
+        game.play_unchecked(mv);
+        assert_position(&codes, &moves[..=ply]);
     }
 }
 
@@ -539,9 +614,9 @@ fn flipped_game(mut opening: Machine, baud: u32) {
     other.start(Duration::ZERO);
     let start = exchange(&mut opening, &mut other);
     other.engine_move("e2e4", &start, true);
-    guided(&mut opening, &mut other, Square::D7, Square::D5);
+    let white = guided(&mut opening, &mut other, Square::D7, Square::D5);
     play(&mut opening, Square::D7, Square::D5);
-    assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
+    assert_position(&white, &["e2e4"]);
     if baud == 9600 {
         // FT232R trace: a takeback of the flipped engine opening leaves
         // the standard diagram but the sensors still see Black nearby.
@@ -561,12 +636,9 @@ fn flipped_game(mut opening: Machine, baud: u32) {
     let reply = exchange(&mut opening, &mut other);
     assert_position(&reply, &["e2e4", "e7e5"]);
     other.engine_move("g1f3", &reply, false);
-    guided(&mut opening, &mut other, Square::B8, Square::C6);
+    let white = guided(&mut opening, &mut other, Square::B8, Square::C6);
     play(&mut opening, Square::B8, Square::C6);
-    assert_position(
-        &exchange(&mut opening, &mut other),
-        &["e2e4", "e7e5", "g1f3"],
-    );
+    assert_position(&white, &["e2e4", "e7e5", "g1f3"]);
     play(&mut opening, Square::G1, Square::F3);
     let reply = exchange(&mut opening, &mut other);
     assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6"]);
@@ -574,12 +646,9 @@ fn flipped_game(mut opening: Machine, baud: u32) {
     // The Renaissance trace: 3.d4 exd4 4.Nxd4 with Black on the
     // near side. Read the capture directly from the serial move line.
     other.engine_move("d2d4", &reply, false);
-    guided(&mut opening, &mut other, Square::E7, Square::E5);
+    let white = guided(&mut opening, &mut other, Square::E7, Square::E5);
     play(&mut opening, Square::E7, Square::E5);
-    assert_position(
-        &exchange(&mut opening, &mut other),
-        &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4"],
-    );
+    assert_position(&white, &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4"]);
     opening
         .set_square(Square::D4, false, 1., &NEVER)
         .expect("lift e5");
@@ -599,13 +668,13 @@ fn flipped_game(mut opening: Machine, baud: u32) {
     );
     assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4"]);
     other.engine_move("f3d4", &reply, false);
-    guided(&mut opening, &mut other, Square::C6, Square::E5);
+    let white = guided(&mut opening, &mut other, Square::C6, Square::E5);
     opening
         .set_square(Square::E5, false, 1., &NEVER)
         .expect("take d4");
     play(&mut opening, Square::C6, Square::E5);
     assert_position(
-        &exchange(&mut opening, &mut other),
+        &white,
         &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4"],
     );
     assert_eq!(opening.osa_errors(), baseline);

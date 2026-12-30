@@ -15,9 +15,10 @@ firmware checks for a DGT on FT232 adapters, tries ChessLink and Certabo, then
 listens for the Saitek greeting at 1200, 9600, 4800 and 2400 baud. Allow about
 15 seconds for discovery. Play White for the first test.
 
-On a Renaissance with OSA 1.5, wait for the lights to alternate between the
-two squares of the engine's move. You can see the destination before lifting
-the piece, even on a capture. Make the move on the board. FemtoChess waits
-for the Renaissance to report the move before accepting your reply.
+On a Renaissance with OSA 1.5, the lights alternate between the two squares
+of the engine's move for about four seconds, including on captures. Either
+square can light first. You can copy the move straight away. If you wait
+longer, the board guides you one square at a time. Make the engine's move
+on the board before playing your reply.
 The position comes from the Saitek computer, which cannot identify the
 individual pieces on its sensors.

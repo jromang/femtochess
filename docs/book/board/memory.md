@@ -82,7 +82,7 @@ for timings.
 
 **Current release budget.** The [restored resources](#compressed-resources)
 occupy 6.03 MiB of reserved PSRAM for the rasters and tables, plus 615 KiB
-on the heap for the six Fluent sources. Gaia uses a 2 MiB transposition table on the board. The JIT
+on the heap for the six Fluent sources. Gaia uses a 1 MiB transposition table in the packed firmware. The JIT
 reserves another 2 MiB. The desktop simulator keeps 8 MiB. In the JIT tutor test, an 8 MiB table required
 8.25 MiB contiguous while the largest available block was 6.75 MiB.
 The smaller tables leave space for both engines and the same allocation
@@ -96,17 +96,20 @@ selection. A change of remote computer or a fixed book override requires
 a fresh selection.
 
 On the CoreP4X, rebuilding the pool after two opponent changes left
-3,181,804 bytes free, with a largest block of 950,272 bytes. The table
-alone needs a 2,162,688-byte block including alignment. The embedded pool
+3,181,804 bytes free, with a largest block of 950,272 bytes. The 1 MiB table
+alone needs a 1,081,344-byte block including alignment. The embedded pool
 allocates it **after** the histories. Before construction, the board checks
 that a single free block covers the estimated pool, including the network
 on first load. It also checks total free PSRAM with a 512 KiB margin.
-For a 2 MiB table the minimum block is 10,048 KiB on first load and
-6,720 KiB with a resident network. The check cannot reserve memory against
+For a 1 MiB table the minimum block is 8,992 KiB on first load and
+5,664 KiB with a resident network. The check cannot reserve memory against
 concurrent allocations.
 
-The table was of 4 MiB until 26 December 2026. A smaller one costs the board nothing that shows: the
-nodes searched for 27 positions, all together, in millions (the same count on the PC and the board):
+In esp-emu with Wi-Fi, Maia 1500 and Gaia analysing the same Ruy Lopez position
+for the tutor, the minimum free PSRAM through the first memory report after
+depth 10 was 4,302 KiB with 1 MiB and 3,247 KiB with 2 MiB. The smaller table
+can cost more work at greater depths. The figures below are the total nodes
+searched for 27 positions, in millions (the same count on the PC and the board).
 
 | Table | Depth 12 | Depth 15 | Depth 18 |
 |---|---|---|---|

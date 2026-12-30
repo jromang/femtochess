@@ -134,6 +134,20 @@ mod tests {
         assert!(admit_engine(warm, usize::MAX, usize::MAX, usize::MAX).is_err());
     }
 
+    #[test]
+    fn a_one_mib_table_needs_a_contiguous_pool_and_a_separate_margin() {
+        for (network, block) in [
+            (GaiaNetwork::Cold, 8992 * KIB),
+            (GaiaNetwork::Resident, 5664 * KIB),
+        ] {
+            let load = EngineLoad::Gaia(network);
+            let free = block + 512 * KIB;
+            assert!(admit_engine(load, 1, free, block).is_ok());
+            assert!(admit_engine(load, 1, free, block - 1).is_err());
+            assert!(admit_engine(load, 1, free - 1, block).is_err());
+        }
+    }
+
     fn layout(size: usize, align: usize) -> Layout {
         Layout::from_size_align(size, align).expect("a layout")
     }

@@ -43,13 +43,17 @@ pub(super) struct Callback {
     pub(super) ip: u32,
     pub(super) mask: u16,
 }
+pub(super) const BASES: [(u16, u32); 3] = [
+    (PSP_SEL, PSP as u32 * 16),
+    (ENV_SEL, (PSP - 16) as u32 * 16),
+    (DOS_SEL, DOS_SEG * 16),
+];
+
 pub(super) fn base(selector: u16) -> u32 {
-    match selector {
-        PSP_SEL => u32::from(PSP) * 16,
-        ENV_SEL => u32::from(PSP - 16) * 16,
-        DOS_SEL => DOS_SEG * 16,
-        _ => 0,
-    }
+    BASES
+        .iter()
+        .find(|&&(s, _)| s == selector)
+        .map_or(0, |&(_, base)| base)
 }
 pub(super) fn stub(exe: &[u8]) -> Result<&[u8], Halt> {
     let pages = usize::from(word(exe, 4)?);
@@ -369,9 +373,9 @@ impl Wide {
                 self.r[AX] = 5;
             }
             0x2c => {
-                let t = self.cycles() / (HZ / 100);
-                self.r[CX] = ((t / 360000 % 24) * 256 + t / 6000 % 60) as u32;
-                self.r[DX] = ((t / 100 % 60) * 256 + t % 100) as u32;
+                let time = super::super::DosTime::at(self.cycles());
+                self.r[CX] = u32::from(time.hours_minutes);
+                self.r[DX] = u32::from(time.seconds_hundredths);
             }
             0x30 => self.r[AX] = 6,
             0x25 if self.r[AX] as u8 == 0x1c => {

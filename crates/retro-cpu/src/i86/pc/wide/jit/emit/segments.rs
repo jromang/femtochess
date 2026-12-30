@@ -1,4 +1,5 @@
 use super::super::super::{CS, ES};
+use super::super::{LE_SHIFT, uses_le_selectors};
 use super::address::segment_slot;
 use super::{
     A, B, Builder, D, DS, E, Emitter, FRAME, Flow, GPR, Halt, LEFT, LIMIT, Location, Long, NEXT,
@@ -7,8 +8,33 @@ use super::{
 use Location::{Packed, Register};
 
 impl Builder {
+    pub(super) fn read_segment(&mut self, pc: &Wide, slot: u32) {
+        if uses_le_selectors(pc) {
+            self.lhu(A, FRAME, slot);
+        } else {
+            self.lw(A, FRAME, slot);
+            self.srli(A, A, 4);
+        }
+    }
+
+    pub(super) fn write_segment(&mut self, pc: &Wide, slot: u32) {
+        self.zext_h(A, A);
+        if uses_le_selectors(pc) {
+            for (selector, base) in super::super::super::le::BASES {
+                self.xori(T, A, u32::from(selector));
+                let skip = self.code.hole();
+                self.li(D, base << LE_SHIFT);
+                self.or(A, A, D);
+                self.code.branch_here(skip, Test::Ne, T, super::Z);
+            }
+        } else {
+            self.slli(A, A, 4);
+        }
+        self.sw(A, FRAME, slot);
+    }
+
     pub(super) fn segment_stack(&mut self, pc: &Wide, op: u8) -> Result<(), Halt> {
-        if pc.width() != Word {
+        if pc.width() != Word && (!uses_le_selectors(pc) || op == 0x0e) {
             return Err(Halt::Refused);
         }
         let seg = usize::from(op >> 3);
@@ -18,14 +44,11 @@ impl Builder {
         } else {
             let slot = segment_slot(seg).ok_or(Halt::Refused)?;
             if op & 1 == 0 {
-                self.lw(A, FRAME, slot);
-                self.srli(A, A, 4);
+                self.read_segment(pc, slot);
                 self.push_value(pc, A);
             } else {
                 self.pop_value(pc, A, 0);
-                self.zext_h(A, A);
-                self.slli(A, A, 4);
-                self.sw(A, FRAME, slot);
+                self.write_segment(pc, slot);
             }
         }
         Ok(())
@@ -33,7 +56,7 @@ impl Builder {
 
     pub(super) fn far_load(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
         let m = pc.byte()?;
-        if pc.width() != Word || m >= 192 {
+        if (pc.width() != Word && !uses_le_selectors(pc)) || m >= 192 {
             return Err(Halt::Refused);
         }
         let seg = self.offset(pc, m)?;
@@ -48,8 +71,8 @@ impl Builder {
         self.read(B, Packed, Word);
         let slot = segment_slot(if op == 0xc4 { ES } else { DS }).ok_or(Halt::Refused)?;
         self.write(Register(usize::from(m >> 3 & 7)), d, A);
-        self.slli(B, B, 4);
-        self.sw(B, FRAME, slot);
+        self.mov(A, B);
+        self.write_segment(pc, slot);
         Ok(())
     }
 

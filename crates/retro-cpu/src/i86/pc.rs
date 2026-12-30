@@ -18,6 +18,23 @@ const TOP: u16 = 0xa000;
 pub const HZ: u64 = 8_000_000;
 const TICK: u64 = HZ * 65536 / 1_193_182;
 
+struct DosTime {
+    hours_minutes: u16,
+    seconds_hundredths: u16,
+}
+
+impl DosTime {
+    const PERIOD: u64 = HZ / 100;
+
+    fn at(cycles: u64) -> Self {
+        let t = cycles / Self::PERIOD;
+        Self {
+            hours_minutes: (((t / 360000 % 24) << 8) | (t / 6000 % 60)) as u16,
+            seconds_hundredths: (((t / 100 % 60) << 8) | (t % 100)) as u16,
+        }
+    }
+}
+
 fn addr(seg: u16, off: u16) -> u32 {
     (u32::from(seg) * 16 + u32::from(off)) & super::ADDRESS_MASK
 }
@@ -652,9 +669,9 @@ impl Pc {
                 m.write_word(vector + 2, c.sregs[DS]);
             }
             0x2c => {
-                let t = self.cycles / (HZ / 100);
-                c.regs[CX] = (((t / 360000 % 24) << 8) + (t / 6000 % 60)) as u16;
-                c.regs[DX] = (((t / 100 % 60) << 8) + (t % 100)) as u16;
+                let time = DosTime::at(self.cycles);
+                c.regs[CX] = time.hours_minutes;
+                c.regs[DX] = time.seconds_hundredths;
             }
             0x30 => c.regs[AX] = 5,
             0x35 => {

@@ -97,6 +97,10 @@ impl Builder {
 
     pub(super) fn offset(&mut self, pc: &mut Wide, m: u8) -> Result<usize, Halt> {
         let addr = pc.address(m)?;
+        if addr.base.is_none() && addr.index.is_none() {
+            self.li(E, addr.displacement & pc.p.address.mask());
+            return Ok(addr.segment);
+        }
         let base = addr.base.map_or(Z, |i| GPR[i]);
         if let Some(i) = addr.index {
             match addr.scale {
@@ -105,10 +109,13 @@ impl Builder {
                 3 => self.sh3add(E, GPR[i], base),
                 _ => self.add(E, GPR[i], base),
             }
+            self.plus(E, addr.displacement);
+        } else if (-2048..2048).contains(&(addr.displacement as i32)) {
+            self.addi(E, base, addr.displacement);
         } else {
-            self.mov(E, base);
+            self.li(T, addr.displacement);
+            self.add(E, base, T);
         }
-        self.plus(E, addr.displacement);
         self.narrow(E, E, pc.p.address);
         Ok(addr.segment)
     }
@@ -130,6 +137,24 @@ impl Builder {
         Ok(loc)
     }
 
+    // checked_pointer covers the entire operand. For dwords the saved
+    // byte operations pay for an alignment check at the point of use.
+    fn aligned_long(
+        &mut self,
+        size: Size,
+        access: impl FnOnce(&mut Self),
+    ) -> Option<femtochess_rv32::Hole> {
+        if size != Long {
+            return None;
+        }
+        self.andi(T, E, 3);
+        let unaligned = self.code.hole();
+        access(self);
+        let done = self.code.hole();
+        self.code.branch_here(unaligned, Test::Ne, T, Z);
+        Some(done)
+    }
+
     pub(super) fn read(&mut self, to: Reg, src: Location, size: Size) {
         match src {
             Register(i) if size == Byte && i >= 4 => {
@@ -138,11 +163,15 @@ impl Builder {
             }
             Register(i) => self.narrow(to, GPR[i], size),
             Packed => {
+                let done = self.aligned_long(size, |b| b.lw(to, E, 0));
                 self.lbu(to, E, 0);
                 for i in 1..size.bytes() {
                     self.lbu(T, E, i);
                     self.slli(T, T, 8 * i);
                     self.or(to, to, T);
+                }
+                if let Some(done) = done {
+                    self.code.jump_here(done);
                 }
             }
             Memory => match size {
@@ -156,10 +185,14 @@ impl Builder {
     pub(super) fn write(&mut self, dst: Location, size: Size, value: Reg) {
         match dst {
             Packed => {
+                let done = self.aligned_long(size, |b| b.sw(value, E, 0));
                 self.sb(value, E, 0);
                 for i in 1..size.bytes() {
                     self.srli(T, value, 8 * i);
                     self.sb(T, E, i);
+                }
+                if let Some(done) = done {
+                    self.code.jump_here(done);
                 }
             }
             Memory => match size {
@@ -176,7 +209,10 @@ impl Builder {
                     self.slli(U, U, 8);
                 }
                 let mask = if high { 0xff00 } else { size.mask() };
-                if mask == 255 {
+                if size == Word {
+                    self.zext_h(T, reg);
+                    self.xor(reg, reg, T);
+                } else if mask == 255 {
                     self.andi(reg, reg, -256);
                 } else {
                     self.li(T, mask);

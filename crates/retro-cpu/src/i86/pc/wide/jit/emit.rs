@@ -15,7 +15,10 @@ const FRAME: Reg = Reg::new(10);
 const CHECKED: Reg = Reg::new(8);
 const RAM: Reg = Reg::new(11);
 const GPR: [Reg; 8] = Reg::all([12, 13, 14, 15, 16, 17, 28, 29]);
-const SAVE: [Reg; 12] = Reg::all([8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
+// A region makes no native calls. Save the return address on entry
+// and use its register as the base of guest instruction offsets.
+const IP_BASE: Reg = Reg::RA;
+const SAVE: [Reg; 13] = Reg::all([8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 1]);
 const SAVED_BASE: u32 = SAVE.len() as u32 * 4;
 const STACK_BYTES: i32 = (SAVED_BASE as i32 + 4 + 15) & !15;
 // AUIPC runs before the prologue saves the caller's registers.
@@ -92,6 +95,7 @@ impl Builder {
         }
         self.li(LIMIT, length);
         self.li(TEXT, base);
+        self.li(IP_BASE, self.page);
         self.lw(LEFT, FRAME, frame::offset(frame::LEFT));
         self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
         self.mov(NEXT, Z);
@@ -125,8 +129,7 @@ impl Builder {
         // the immutable entry table. Untranslated offsets point at the
         // exit. An unsigned check rejects offsets below the page too.
         self.indirect = self.code.len();
-        self.li(A, self.page);
-        self.sub(T, NEXT, A);
+        self.sub(T, NEXT, IP_BASE);
         self.sltiu(U, T, PAGE as u32);
         self.branch_to(Test::Eq, U, Z, self.exit);
         self.slli(T, T, 2);
@@ -135,7 +138,12 @@ impl Builder {
     }
 
     fn leave(&mut self, ip: u32) {
-        self.li(NEXT, ip);
+        let delta = ip.wrapping_sub(self.page) as i32;
+        if (-2048..2048).contains(&delta) {
+            self.addi(NEXT, IP_BASE, delta);
+        } else {
+            self.li(NEXT, ip);
+        }
         self.jump_to(self.exit);
     }
 
@@ -189,7 +197,7 @@ impl Builder {
         self.start = self.page + offset as u32;
         pc.ip = self.start;
         let op = pc.prefixes()?;
-        self.li(NEXT, self.start);
+        self.addi(NEXT, IP_BASE, offset as u32);
         self.require(Test::Ne, NEXT, GOAL);
         self.require(Test::Ne, LEFT, Z);
         let flow = self.translate(pc, op)?;

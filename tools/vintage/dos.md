@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 21 PC programs supported by FemtoChess. Copy the original
+contains 29 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -12,24 +12,32 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `comet.zip` | Comet B62 | Depth 2, pondering off |
 | `diogenes501.zip` | Diogenes 5.01 | Default |
 | `fritz2.zip` | Fritz 2 | /X, space to end a long search |
+| `fritz3.zip` | Fritz 3 | /X, space to end a long search |
 | `genius1.zip` | Chess Genius 1 | Default |
+| `genius3.zip` | Chess Genius 3 | Default |
+| `genius5.zip` | Chess Genius 5 | Default |
+| `gideon.zip` | Gideon 1.0 | Default, F2 to end a long search |
 | `hiarcs1.zip` | HIARCS 1 | Instant |
+| `hiarcs3.zip` | HIARCS 3 | Instant |
+| `hiarcs6.zip` | HIARCS 6 | Instant |
 | `hiarcs71.zip` | HIARCS 7.1 | Instant |
 | `isichess25.zip` | IsiChess 2.5 | Default, without the optional OpenBook |
 | `kallisto2.zip` | Kallisto II | N startup option |
 | `mchess171.zip` | MChess 1.71 | Level 1 |
+| `mcp5.zip` | MChess Pro 5 | Default, M to end a long search |
 | `nero53.zip` | Nero 5.3 | Default |
 | `nimzo35.zip` | Nimzo 3.5 | Default |
 | `psion213.zip` | Psion Chess 2.13 | Default |
 | `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
 | `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
 | `socrates95.zip` | Socrates Aegon 95 | Alt-M to end a long search |
+| `tascbase.zip` | TascBase with The King 2.55 | Default |
 | `tiger10.zip` | Chess Tiger 10 | Five-minute game |
 | `wchess105.zip` | WChess 1.05 | 1 MiB hash table |
 | `zarkov304.zip` | Zarkov 3.04 | As set in the supplied ZARKOV.CFG |
 | `zeus31.zip` | Zeus 3.1 | Default |
 
-All 21 programs can play either colour. Underpromotion by the player is
+All programs can play either colour. Underpromotion by the player is
 unsupported. The electronic chessboard and FemtoChess screen handle play.
 There is no DOS desktop or PC video display.
 RexChess exposes a choice of depths. The other drivers each use a single
@@ -46,7 +54,7 @@ for independent checks of the drivers.
 
 The [PC](../../crates/retro-cpu/src/i86/pc.rs) relocates an MZ executable in
 640 KiB of conventional memory. Eight programs run on the V20 interpreter.
-The other thirteen use the [386 core](../../crates/retro-cpu/src/i86/pc/wide.rs).
+The other 21 use the [386 core](../../crates/retro-cpu/src/i86/pc/wide.rs).
 On the CoreP4X, its [RV32 translator](rv32/i386.md) compiles frequently
 executed code and the interpreter handles the rest.
 The virtual clock runs at 8 MHz. The 386 charges eight
@@ -61,8 +69,8 @@ control blocks. Centaur keeps independent handles for its overlays and book.
 
 MChess starts the resident helper from its archive before loading the main
 program into a second DOS memory block. Tiger uses DOS EXEC to relocate its
-overlays. Comet, Nimzo, Socrates, WChess and Zeus use a loader for two-object
-LE images. Rebel uses a separate X-32VM profile. These loaders run the
+overlays. Comet, Nimzo, Socrates, TascBase, WChess and Zeus use a loader for
+two-object LE images. Gideon and Rebel use X-32VM. These loaders run the
 32-bit program directly and provide the subset of extender services used
 by the supported versions. The x87 subset uses binary64 arithmetic.
 Guest RAM ranges up to 12 MiB. Snapshots share identical pages and reuse
@@ -71,7 +79,7 @@ plies in memory, or three for Zeus. An earlier takeback can take longer
 because the program must play through the moves again from its initial
 position.
 
-On the CoreP4X, the six programs using DOS extenders need the memory
+On the CoreP4X, the eight programs using DOS extenders need the memory
 normally used for local analysis by Gaia and Maia. The tutor can still
 report opening statistics from the tree. Move evaluations and hints need
 a configured remote computer during these games. The desktop simulator

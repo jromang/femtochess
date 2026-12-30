@@ -2,7 +2,7 @@
 
 [Results by game, opening and CPU](results.csv) for [#377](https://github.com/jromang/femtochess/issues/377).
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
-The [21 supported DOS programs](../dos.md) are controls. The 14 other
+The [21 DOS programs supported at baseline](../dos.md) are controls. The 14 other
 versions cover the ten priorities in the issue. A successful PC run
 says nothing about whether a FemtoChess driver exists for that program.
 

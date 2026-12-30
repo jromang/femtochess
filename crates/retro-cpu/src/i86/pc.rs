@@ -639,6 +639,12 @@ impl Pc {
             *flags |= CARRY;
             return Ok(());
         };
+        if operation == 0x43 {
+            // The virtual disk only mounts ordinary files. Querying attributes
+            // must not allocate a handle or alter the transfer area.
+            self.cpu.regs[CX] = 0x20;
+            return Ok(());
+        }
         if operation == 0x4b {
             let at = addr(self.cpu.sregs[ES], self.cpu.regs[BX]);
             let base = self.mem.read_word(at);

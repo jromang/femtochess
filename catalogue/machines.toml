@@ -6005,6 +6005,78 @@ author = "Gerd Isenberg"
 keys = ["sides"]
 
 [[machine]]
+set = "fritz3"
+name = "Fritz 3"
+levels = "factory_10s"
+year = 1994
+maker = "PC DOS"
+author = "Frans Morsch"
+keys = ["sides"]
+
+[[machine]]
+set = "tascbase"
+name = "TascBase · The King 2.55"
+levels = "factory_10s"
+year = 1995
+maker = "PC DOS"
+author = "Johan de Koning"
+keys = ["sides"]
+
+[[machine]]
+set = "gideon"
+name = "Gideon 1.0"
+levels = "factory_10s"
+year = 1993
+maker = "PC DOS"
+author = "Ed Schröder"
+keys = ["sides"]
+
+[[machine]]
+set = "mcp5"
+name = "MChess Pro 5"
+levels = "factory_10s"
+year = 1995
+maker = "PC DOS"
+author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
+set = "genius3"
+name = "Chess Genius 3"
+levels = "factory_10s"
+year = 1994
+maker = "PC DOS"
+author = "Richard Lang"
+keys = ["sides"]
+
+[[machine]]
+set = "genius5"
+name = "Chess Genius 5"
+levels = "factory_10s"
+year = 1996
+maker = "PC DOS"
+author = "Richard Lang"
+keys = ["sides"]
+
+[[machine]]
+set = "hiarcs3"
+name = "HIARCS 3.0"
+levels = "instant"
+year = 1994
+maker = "PC DOS"
+author = "Mark Uniacke"
+keys = ["sides"]
+
+[[machine]]
+set = "hiarcs6"
+name = "HIARCS 6.0"
+levels = "instant"
+year = 1997
+maker = "PC DOS"
+author = "Mark Uniacke"
+keys = ["sides"]
+
+[[machine]]
 set = "hiarcs71"
 name = "HIARCS 7.1"
 levels = "instant"

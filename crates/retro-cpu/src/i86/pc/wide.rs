@@ -151,6 +151,8 @@ pub struct Wide {
     cr0: u32,
     mode: Mode,
     mouse: Mouse,
+    // The BIOS programs timer 0 for alternating low and high byte reads.
+    timer_high: Option<u8>,
     callback: Option<le::Callback>,
     scratch: Option<Scratch>,
     p: Prefix,
@@ -221,6 +223,7 @@ impl Wide {
             cr0: 0x10,
             mode,
             mouse: Mouse::default(),
+            timer_high: None,
             callback: None,
             p: Prefix::new(addr(cs, 0), Word),
             start: ip,
@@ -257,6 +260,12 @@ impl Wide {
     }
     pub fn input_pending(&self) -> bool {
         !self.pc.keys.is_empty()
+    }
+    /// Cancel an unconsumed search command before the next game-loop poll.
+    pub fn cancel_key(&mut self, scan: u8, ascii: u8) {
+        if self.pc.keys.front() == Some(&u16::from_le_bytes([ascii, scan])) {
+            self.pc.keys.pop_front();
+        }
     }
     fn width(&self) -> Size {
         match self.mode {

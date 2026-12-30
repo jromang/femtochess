@@ -414,6 +414,16 @@ impl Wide {
                 self.r[AX] = 6;
             }
             0x40 => self.r[AX] = self.r[CX],
+            0x43 if self.r[AX] as u8 == 0 => {
+                let mut flags = 0;
+                self.pc.open(ah, buf, &mut flags)?;
+                if flags & CARRY == 0 {
+                    self.r[CX] = self.pc.cpu.regs[CX].into();
+                } else {
+                    self.r[AX] = self.pc.cpu.regs[AX].into();
+                    self.mark(CARRY, true);
+                }
+            }
             0x3d | 0x4e => {
                 if ah == 0x3d
                     && let Some(s) = &self.scratch

@@ -93,6 +93,7 @@ def test_reference_matrix() -> None:
     assert {(r["game"], r["move"], r["cpu"]) for r in rows} == expected
     assert len(rows) == len(expected)
     for row in rows:
+        assert row["group"] == ("control" if row["game"] in profiles.controls() else "candidate")
         if row["status"] == "observed":
             assert row["reply"] in detect.REPLIES
             assert int(row["response_ms"]) > 0

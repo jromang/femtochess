@@ -21,8 +21,14 @@ models! {
         Comet = "comet",
         Diogenes = "diogenes501",
         Fritz = "fritz2",
+        Fritz3 = "fritz3",
         Genius = "genius1",
+        Genius3 = "genius3",
+        Genius5 = "genius5",
+        Gideon = "gideon",
         Hiarcs = "hiarcs1",
+        Hiarcs3 = "hiarcs3",
+        Hiarcs6 = "hiarcs6",
         Hiarcs7 = "hiarcs71",
         Isi = "isichess25",
         Kallisto = "kallisto2",
@@ -32,7 +38,9 @@ models! {
         Rex = "rex230",
         Socrates = "socrates95",
         Tiger = "tiger10",
+        TascBase = "tascbase",
         MChess = "mchess171",
+        MChess5 = "mcp5",
         Rebel = "rebel12",
         WChess = "wchess105",
         Zarkov = "zarkov304",
@@ -271,10 +279,14 @@ impl Machine {
         let rank = usize::from(sq.rank());
         let ram = pc.ram();
         match self.model {
-            Model::Rebel => None,
+            Model::Rebel | Model::Gideon | Model::MChess5 | Model::Fritz3 | Model::TascBase => None,
             Model::Comet
             | Model::Fritz
             | Model::Genius
+            | Model::Genius3
+            | Model::Genius5
+            | Model::Hiarcs3
+            | Model::Hiarcs6
             | Model::Hiarcs7
             | Model::Isi
             | Model::Kallisto
@@ -393,10 +405,16 @@ impl Program for Machine {
             }
             Model::Colossus => COLOSSUS_KEY,
             Model::Diogenes => DIOGENES_KEY,
-            Model::Rebel => return Err(Halt::Refused),
+            Model::Rebel | Model::Gideon | Model::MChess5 | Model::Fritz3 | Model::TascBase => {
+                return Err(Halt::Refused);
+            }
             Model::Comet
             | Model::Fritz
             | Model::Genius
+            | Model::Genius3
+            | Model::Genius5
+            | Model::Hiarcs3
+            | Model::Hiarcs6
             | Model::Hiarcs7
             | Model::Isi
             | Model::Kallisto
@@ -521,11 +539,15 @@ impl Hands for Machine {
         }
         match self.model {
             Model::Diogenes => self.pc()?.type_keys(b"s\r"),
-            Model::Genius | Model::Socrates => self.wide()?.key(0x2e, 0, stop)?,
+            Model::Genius | Model::Genius3 | Model::Genius5 | Model::Socrates => {
+                self.wide()?.key(0x2e, 0, stop)?;
+            }
             Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
             Model::WChess => self.wide()?.text(b"g\r"),
             Model::Tiger => self.wide()?.key(0x40, 0, stop)?,
-            Model::MChess => self.wide()?.text(b"m"),
+            Model::MChess | Model::MChess5 => self.wide()?.text(b"m"),
+            Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
+            Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
             Model::Rebel => self.wide()?.key(0x32, 0, stop)?,
             Model::Nimzo => wide::nimzo_go(self.wide()?, stop)?,
             Model::Zeus => {
@@ -535,8 +557,8 @@ impl Hands for Machine {
                 pc.pointer(525, 380, false);
             }
             Model::Comet => wide::command(self.wide()?, b"sp\r", stop)?,
-            Model::Fritz | Model::Isi => self.wide()?.key(0x39, 32, stop)?,
-            Model::Hiarcs7 => wide::swap(self.wide()?, stop)?,
+            Model::Fritz | Model::Fritz3 | Model::Isi => self.wide()?.key(0x39, 32, stop)?,
+            Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 => wide::swap(self.wide()?, stop)?,
             Model::Psion => self.pc()?.type_keys(b"c"),
             Model::Centaur => {
                 self.pc()?.scan(0x3d); // F3, Force move
@@ -575,12 +597,14 @@ impl Hands for Machine {
                 self.wide()?.run(HZ * 2, None, stop)?;
                 self.wide()?.text(keys.as_bytes());
             }
-            Model::WChess | Model::Genius => self.wide()?.text(keys.as_bytes()),
-            Model::Socrates | Model::Zeus | Model::MChess => {
+            Model::WChess | Model::Genius | Model::Genius3 | Model::Genius5 => {
+                self.wide()?.text(keys.as_bytes());
+            }
+            Model::Socrates | Model::Zeus | Model::MChess | Model::MChess5 => {
                 self.wide()?.text(keys.as_bytes());
                 self.wide()?.text(b"\r");
             }
-            Model::Rebel => wide::rebel_move(self.wide()?, &keys, stop)?,
+            Model::Rebel | Model::Gideon => wide::rebel_move(self.wide()?, &keys, stop)?,
             Model::Tiger => {
                 let pc = self.wide()?;
                 pc.run(8 * HZ, None, stop)?;
@@ -589,12 +613,16 @@ impl Hands for Machine {
                 pc.key(0x1c, 13, stop)?;
             }
             Model::Nimzo => wide::command(self.wide()?, format!("{keys}\r").as_bytes(), stop)?,
-            Model::Fritz => {
+            Model::TascBase => {
+                wide::tasc_drag(self.wide()?, position.turn(), from, to, stop)?;
+            }
+            Model::Fritz | Model::Fritz3 => {
                 for sq in [from, to] {
-                    wide::click(self.wide()?, sq, stop)?;
+                    let model = self.model;
+                    wide::click(self.wide()?, model, sq, stop)?;
                 }
             }
-            Model::Comet | Model::Hiarcs7 | Model::Isi => {
+            Model::Comet | Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Isi => {
                 for sq in [from, to] {
                     self.wide()?.key(
                         FILE_KEYS[usize::from(sq.file())],
@@ -604,7 +632,7 @@ impl Hands for Machine {
                     self.wide()?
                         .key(2 + u8::from(sq.rank()), b'1' + u8::from(sq.rank()), stop)?;
                 }
-                if self.model == Model::Hiarcs7 {
+                if matches!(self.model, Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7) {
                     self.wide()?.key(0x1c, 13, stop)?;
                 }
             }

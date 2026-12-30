@@ -2,9 +2,6 @@ use super::{
     Arc, Chess, Color, File, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role,
     Square, State, Wide, board_reply,
 };
-// DOS direct console input in Genius. The search polls here too.
-const GENIUS_KEY: u32 = 0xf808;
-const HIARCS_KEY: u32 = 0x268cd;
 const ISI_KEY: u32 = 0x34106;
 const FRITZ_MOUSE: u32 = 0x6d74;
 const SOCRATES_KEY: u32 = 0x1f8ef;
@@ -21,6 +18,9 @@ const REBEL_KEY: u32 = 0xb0646;
 pub(super) fn goal(model: Model) -> Option<u32> {
     Some(match model {
         Model::MChess => MCHESS_KEY,
+        Model::MChess5 => 0x4cfbb,
+        Model::Gideon => 0x26a7e,
+        Model::TascBase => 0x583c5,
         Model::Rebel => REBEL_KEY,
         Model::Tiger => TIGER_KEY,
         Model::Nimzo => NIMZO_KEY,
@@ -30,9 +30,14 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Kallisto => KALLISTO_POLL,
         Model::Socrates => SOCRATES_BOARD,
         Model::Fritz => FRITZ_MOUSE,
+        Model::Fritz3 => 0x36f1d,
         Model::Isi => ISI_KEY,
-        Model::Hiarcs7 => HIARCS_KEY,
-        Model::Genius => GENIUS_KEY,
+        Model::Hiarcs3 => 0x206ec,
+        Model::Hiarcs6 => 0x26105,
+        Model::Hiarcs7 => 0x268cd,
+        Model::Genius => 0xf808,
+        Model::Genius3 => 0x1381e,
+        Model::Genius5 => 0x23b02,
         _ => return None,
     })
 }
@@ -54,7 +59,57 @@ pub(super) fn command(pc: &mut Wide, keys: &[u8], stop: &dyn Fn() -> bool) -> Re
     }
     Ok(())
 }
-pub(super) fn click(pc: &mut Wide, sq: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+pub(super) fn tasc_click(
+    pc: &mut Wide,
+    x: u16,
+    y: u16,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    for down in [true, false] {
+        pc.pointer(x, y, down);
+        pc.run(HZ / 2, None, stop)?;
+    }
+    Ok(())
+}
+pub(super) fn tasc_drag(
+    pc: &mut Wide,
+    turn: Color,
+    from: Square,
+    to: Square,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    // Clicks on a destination alone can select a different legal origin.
+    for (sq, down) in [(from, false), (from, true), (to, true), (to, false)] {
+        // TascBase turns the board with the swap-sides button.
+        let sq = if turn == Color::Black {
+            sq.flip_vertical().flip_horizontal()
+        } else {
+            sq
+        };
+        pc.pointer(
+            46 + 40 * u16::from(sq.file()),
+            339 - 40 * u16::from(sq.rank()),
+            down,
+        );
+        pc.run(HZ / 2, None, stop)?;
+    }
+    Ok(())
+}
+pub(super) fn click(
+    pc: &mut Wide,
+    model: Model,
+    sq: Square,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    if model == Model::Fritz3 {
+        let x = 44 + 40 * u16::from(sq.file());
+        let y = 346 - 40 * u16::from(sq.rank());
+        for down in [true, false] {
+            pc.mouse_event(x as i16, y as i16, down, stop)?;
+            pc.run(HZ / 2, None, stop)?;
+        }
+        return Ok(());
+    }
     let x = 36 + 40 * u16::from(sq.file());
     let y = 340 - 40 * u16::from(sq.rank());
     pc.pointer(x, y, true);
@@ -123,15 +178,33 @@ pub(super) fn boot(
     stop: &dyn Fn() -> bool,
 ) -> Result<Box<Wide>, Halt> {
     let mut pc = Box::new(match model {
-        Model::Socrates | Model::Comet | Model::WChess | Model::Nimzo | Model::Zeus => {
-            Wide::load_le(files)?
-        }
+        Model::Socrates
+        | Model::Comet
+        | Model::WChess
+        | Model::Nimzo
+        | Model::Zeus
+        | Model::TascBase => Wide::load_le(files)?,
         Model::MChess => Wide::load_resident(files)?,
-        Model::Rebel => Wide::load_x32(files)?,
+        Model::Rebel | Model::Gideon => Wide::load_x32(files)?,
         _ => Wide::load(files)?,
     });
     match model {
         Model::Rebel => rebel_boot(&mut pc, stop)?,
+        Model::TascBase => {
+            pc.run(32 * HZ, None, stop)?;
+        }
+        Model::Gideon => {
+            if !pc.run(HZ * 40, goal(model), stop)? {
+                return Err(Halt::Refused);
+            }
+        }
+        Model::MChess5 => {
+            pc.run(10 * HZ, None, stop)?;
+            pc.text(b"\r");
+            pc.run(15 * HZ, None, stop)?;
+            pc.text(b"\r");
+            reach(&mut pc, goal(model).ok_or(Halt::Refused)?, stop)?;
+        }
         Model::MChess => {
             pc.run(15 * HZ, None, stop)?;
             pc.text(b"1");
@@ -178,36 +251,45 @@ pub(super) fn boot(
             pc.run(6 * HZ, None, stop)?;
             reach(&mut pc, SOCRATES_KEY, stop)?;
         }
-        Model::Fritz => {
+        _ => start_interface(&mut pc, model, stop)?,
+    }
+    pc.compact();
+    Ok(pc)
+}
+
+fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    let poll = goal(model).ok_or(Halt::Refused)?;
+    match model {
+        Model::Fritz | Model::Fritz3 => {
             pc.command_tail(b" /X")?;
-            pc.run(3 * HZ, None, stop)?;
+            let delay = if model == Model::Fritz3 { 6 } else { 3 };
+            pc.run(delay * HZ, None, stop)?;
             pc.pointer(196, 220, true);
             pc.run(HZ / 4, None, stop)?;
             pc.pointer(196, 220, false);
             pc.run(HZ * 3 / 10, None, stop)?;
         }
-        Model::Genius => {
-            reach(&mut pc, GENIUS_KEY, stop)?;
+        Model::Genius | Model::Genius3 | Model::Genius5 => {
+            reach(pc, poll, stop)?;
             pc.text(b"\r");
-            reach(&mut pc, GENIUS_KEY, stop)?;
+            reach(pc, poll, stop)?;
         }
-        Model::Hiarcs7 => {
+        Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 => {
             pc.command_tail(b" -s")?;
-            reach(&mut pc, HIARCS_KEY, stop)?;
+            reach(pc, poll, stop)?;
             pc.run(HZ, None, stop)?;
-            menu(&mut pc, 5, 1, stop)?; // LEVEL > Instant
+            menu(pc, 5, 1, stop)?; // LEVEL > Instant
             pc.run(HZ, None, stop)?;
-            reach(&mut pc, HIARCS_KEY, stop)?;
+            reach(pc, poll, stop)?;
         }
         Model::Isi => {
             // Keyboard checks during screen setup discard pending keys.
             pc.run(6 * HZ, None, stop)?;
-            reach(&mut pc, ISI_KEY, stop)?;
+            reach(pc, poll, stop)?;
         }
         _ => return Err(Halt::Refused),
     }
-    pc.compact();
-    Ok(pc)
+    Ok(())
 }
 fn socrates(pc: &Wide, base: usize, sq: Square) -> Option<Piece> {
     let c = *pc
@@ -228,22 +310,37 @@ fn socrates(pc: &Wide, base: usize, sq: Square) -> Option<Piece> {
         _ => return None,
     }))
 }
+fn file_major_piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
+    let base = match model {
+        Model::TascBase => 0x1cf5a5,
+        Model::Gideon => 0x14098e,
+        Model::Rebel => 0x5f9c49,
+        _ => return None,
+    };
+    let c = *pc
+        .ram()
+        .get(base + 10 * usize::from(sq.file()) + usize::from(sq.rank()))? as i8;
+    signed_piece(match (model, c) {
+        (Model::TascBase, 8..=13) => c - 7,
+        (Model::TascBase, 16..=21) => 15 - c,
+        (Model::TascBase, _) => return None,
+        (_, 2..=7) => c - 1,
+        (_, 8..=13) => 7 - c,
+        _ => return None,
+    })
+}
+
 fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
     let code = match model {
-        Model::Rebel => {
-            let c = *pc
-                .ram()
-                .get(0x5f9c49 + 10 * usize::from(sq.file()) + usize::from(sq.rank()))?
-                as i8;
-            match c {
-                2..=7 => c - 1,
-                8..=13 => 7 - c,
-                _ => return None,
-            }
-        }
-        Model::MChess => {
+        Model::Gideon | Model::Rebel | Model::TascBase => return file_major_piece(pc, model, sq),
+        Model::MChess | Model::MChess5 => {
             let i = usize::from(sq);
-            let c = *pc.ram().get(0x5af73 + i + 2 * (i / 8))? as i8;
+            let base = if model == Model::MChess5 {
+                0x763ff
+            } else {
+                0x5af73
+            };
+            let c = *pc.ram().get(base + i + 2 * (i / 8))? as i8;
             match c {
                 1..=6 => c,
                 8..=13 => 7 - c,
@@ -315,6 +412,7 @@ fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
     };
     signed_piece(code)
 }
+
 fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
         Model::Kallisto => {
@@ -324,6 +422,21 @@ fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
                 7..=12 => c - 13,
                 _ => return None,
             }
+        }
+        Model::Fritz3 => {
+            let c = *pc
+                .ram()
+                .get(0x47de8 + 8 * usize::from(sq.file()) + usize::from(sq.rank()))?;
+            let role = match c & 7 {
+                1 => 6,
+                2 => 5,
+                3 => 2,
+                4 => 3,
+                5 => 4,
+                6 => 1,
+                _ => return None,
+            };
+            if c & 8 == 0 { role } else { -role }
         }
         Model::Fritz => {
             let c = *pc.ram().get(0x63840 + usize::from(sq))?;
@@ -343,9 +456,21 @@ fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
                 _ => return None,
             }
         }
-        Model::Genius => *pc.ram().get(0x180ec + usize::from(sq.flip_vertical()))? as i8,
-        Model::Hiarcs7 => {
-            let at = 0x534df + 16 * usize::from(sq);
+        Model::Genius | Model::Genius3 | Model::Genius5 => {
+            let base = match model {
+                Model::Genius3 => 0x19d53,
+                Model::Genius5 => 0x19e6c,
+                _ => 0x180ec,
+            };
+            *pc.ram().get(base + usize::from(sq.flip_vertical()))? as i8
+        }
+        Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 => {
+            let base = match model {
+                Model::Hiarcs3 => 0x4d44d,
+                Model::Hiarcs6 => 0x54b6b,
+                _ => 0x534df,
+            };
+            let at = base + 16 * usize::from(sq);
             let c = *pc.ram().get(at)? as i8;
             if *pc.ram().get(at + 1)? == 0 {
                 c
@@ -373,6 +498,87 @@ fn signed_piece(code: i8) -> Option<Piece> {
     };
     Some(role.of(Color::from_white(code > 0)))
 }
+// These programs start pondering before they poll for the player's next move.
+// Take the reply from the display update or the entry to the predicted move.
+fn pondering_reply(
+    pc: &mut Wide,
+    model: Model,
+    position: &Chess,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<Move, FollowError> {
+    let update = match model {
+        Model::Gideon => 0x1a707,
+        Model::MChess5 => 0x4380c,
+        Model::Fritz3 => 0x2c4d,
+        _ => return Err(Halt::Refused.into()),
+    };
+    let mut forced = false;
+    let gideon = model == Model::Gideon;
+    let limit = match model {
+        Model::Gideon => 8,
+        _ => 5,
+    };
+    let force_at = pc.cycles().saturating_add(limit * HZ);
+    while pc.cycles() < end {
+        let reached = pc.run((end - pc.cycles()).min(2 * HZ), Some(update), stop)?;
+        let ready = match model {
+            Model::Gideon => !reached || matches!(pc.stack_pointer(), 0xed76 | 0xed7a),
+            Model::MChess5 => !reached || pc.stack_pointer() == 0xea9e,
+            _ => true,
+        };
+        if ready
+            && (!pc.input_pending() || forced && gideon)
+            && let Ok(m) = board_reply(position, |sq| piece(pc, model, sq))
+        {
+            // F2 starts another move if the engine finished before it polled.
+            if forced && gideon {
+                pc.cancel_key(0x3c, 0);
+            }
+            // Let the display update finish before the next input.
+            pc.run(if gideon { 6 * HZ } else { 3 * HZ }, None, stop)?;
+            return Ok(m);
+        }
+        // Space in the display routine would start a move for the other side.
+        if !forced
+            && pc.cycles() >= force_at
+            && pc.cycles() < end
+            && !pc.input_pending()
+            && (model != Model::Fritz3 || !reached)
+        {
+            match model {
+                Model::Gideon => pc.key(0x3c, 0, stop)?,
+                Model::MChess5 => pc.text(b"m"),
+                _ => pc.key(0x39, 32, stop)?,
+            }
+            forced = true;
+        }
+    }
+    Err(FollowError::Silent)
+}
+
+// The result dialogue takes the place of the command loop on mate.
+fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
+    if !matches!(
+        model,
+        Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Socrates | Model::Tiger
+    ) {
+        return None;
+    }
+    let Ok(m) = board_reply(position, |sq| {
+        if model == Model::Socrates {
+            socrates(pc, 0x36a380, sq)
+        } else {
+            piece(pc, model, sq)
+        }
+    }) else {
+        return None;
+    };
+    let mut after = position.clone();
+    after.play_unchecked(m);
+    after.is_game_over().then_some(m)
+}
+
 pub(super) fn reply(
     pc: &mut Wide,
     model: Model,
@@ -381,6 +587,9 @@ pub(super) fn reply(
     stop: &dyn Fn() -> bool,
 ) -> Result<Move, FollowError> {
     let end = pc.cycles().saturating_add(budget.min(HZ * 120));
+    if matches!(model, Model::Gideon | Model::MChess5 | Model::Fritz3) {
+        return pondering_reply(pc, model, position, end, stop);
+    }
     let goal = goal(model).ok_or(Halt::Refused)?;
     let mut forced = false;
     while pc.cycles() < end {
@@ -399,21 +608,8 @@ pub(super) fn reply(
             {
                 return Ok(m);
             }
-            if matches!(model, Model::Hiarcs7 | Model::Socrates | Model::Tiger) {
-                // The result dialogue takes the place of the command loop on mate.
-                if let Ok(m) = board_reply(position, |sq| {
-                    if model == Model::Socrates {
-                        socrates(pc, 0x36a380, sq)
-                    } else {
-                        piece(pc, model, sq)
-                    }
-                }) {
-                    let mut after = position.clone();
-                    after.play_unchecked(m);
-                    if after.is_game_over() {
-                        return Ok(m);
-                    }
-                }
+            if let Some(m) = terminal_reply(pc, model, position) {
+                return Ok(m);
             }
             if model == Model::Socrates && !forced && pc.cycles() < end {
                 pc.key(0x32, 0, stop)?; // Alt-M, move now.
@@ -458,7 +654,12 @@ pub(super) fn reply(
         }
         if matches!(
             model,
-            Model::Genius | Model::Socrates | Model::Kallisto | Model::MChess
+            Model::Genius
+                | Model::Genius3
+                | Model::Genius5
+                | Model::Socrates
+                | Model::Kallisto
+                | Model::MChess
         ) && pc.input_pending()
         {
             continue;

@@ -2,17 +2,15 @@
 
 from collections.abc import Iterator
 
-from femtotools import MACHINES, machines
-
 
 def controls() -> list[str]:
-    catalogue = machines(MACHINES.read_text(encoding="utf-8"))
-    return [m["set"] for m in catalogue if m["maker"] == "PC DOS"]
+    # Keep the original PC comparison groups stable as drivers join the catalogue.
+    return list(CONTROL_BOARDS)
 
 
 MOVES = ("e2e4", "b1a3")
 
-BOARDS = {
+CONTROL_BOARDS = {
     "centaur3": (176, 21, 448, 320),
     "colossus": (140, 45, 392, 328),
     "comet": (13, 66, 360, 240),
@@ -34,6 +32,9 @@ BOARDS = {
     "wchess105": (28, 23, 384, 384),
     "zarkov304": (16, 36, 432, 400),
     "zeus31": (28, 29, 384, 384),
+}
+BOARDS = {
+    **CONTROL_BOARDS,
     "mcp8": (29, 32, 376, 376),
     "genius3": (26, 34, 320, 320),
     "genius5": (26, 34, 320, 320),

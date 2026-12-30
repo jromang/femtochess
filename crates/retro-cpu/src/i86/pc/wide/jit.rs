@@ -358,10 +358,10 @@ impl Cache {
         }
         slot.seen.add(offset);
         slot.visits = slot.visits.saturating_add(1);
-        if slot.builds == 0 && slot.visits < WARM {
+        if slot.visits < slot.threshold() {
             return Lookup::Warming(slot);
         }
-        if slot.builds < MAX_BUILDS && slot.visits >= (WARM << slot.builds.min(2)) {
+        if slot.builds < MAX_BUILDS {
             slot.compile(pc, base, ip, index, way, &mut self.links);
         }
         Lookup::Interpret
@@ -369,8 +369,13 @@ impl Cache {
 }
 
 impl Slot {
-    // Until the first compilation, every instruction in this page
-    // needs the interpreter. Reuse its slot across near transfers.
+    fn threshold(&self) -> u32 {
+        WARM << self.builds.min(2)
+    }
+
+    // A branch can expose an untranslated loop in an otherwise hot
+    // page. Reuse its slot until we reach an offset considered by the
+    // last build, where normal dispatch must check the existing image.
     fn warm(
         &mut self,
         pc: &mut Wide,
@@ -381,18 +386,21 @@ impl Slot {
         let segment = pc.seg[CS];
         let page = pc.ip & !MASK;
         let stop_ip = goal.map(|at| at.wrapping_sub(cs));
+        let threshold = self.threshold();
         loop {
             pc.step(cs)?;
             pc.pc.cycles = pc.cycles().saturating_add(TICKS);
+            let offset = (pc.ip & MASK) as usize;
             if pc.cycles() >= until
                 || pc.seg[CS] != segment
                 || pc.ip & !MASK != page
                 || stop_ip == Some(pc.ip)
-                || self.visits + 1 == WARM
+                || self.visits + 1 == threshold
+                || self.tried.has(offset)
             {
                 return Ok(true);
             }
-            self.seen.add((pc.ip & MASK) as usize);
+            self.seen.add(offset);
             self.visits += 1;
         }
     }

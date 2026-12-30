@@ -42,6 +42,32 @@ fn cold_steps_stop_on_the_requested_instruction_or_clock_boundary() {
 }
 
 #[test]
+fn a_new_path_obeys_the_stop_and_rejoins_the_translated_loop() {
+    host::install();
+    let exe = mz(&[
+        0xb9, 0, 0x10, 0x40, 0xe2, 0xfd, // 4096 iterations of INC AX and LOOP
+        0xbb, 0, 0, 0xb9, 0, 4, // BX = 0, CX = 1024
+        0x43, 0x89, 0x1e, 0, 3, 0xe2, 0xf9, // INC BX, store, LOOP
+        0xeb, 0xee, // return to INC AX with CX = 0
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("two loops on the same page");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 10_000, Some(17), &|| false), Ok(true));
+    assert_eq!(pc.cycles(), 8 * (1 + 2 * 4096 + 4));
+    let first = host::entries().first;
+    assert!(first > before);
+    assert_eq!(pc.run(8 * 3, Some(17), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10302], &2u16.to_le_bytes());
+
+    // The second loop finishes below the rebuild threshold. Only the
+    // jump back to the original loop can enter native code again.
+    let remaining = 1 + 3 * 1022 + 1;
+    assert_eq!(pc.run(8 * (remaining + 100), None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10302], &1024u16.to_le_bytes());
+    assert!(host::entries().first > first);
+}
+
+#[test]
 fn x32_segment_changes_preserve_selectors_and_their_bases() {
     host::install();
     let exe = x32_image(&[

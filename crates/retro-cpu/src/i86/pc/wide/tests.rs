@@ -42,6 +42,34 @@ fn resuming_an_earlier_ply_rebuilds_ram_from_its_own_snapshot() {
 }
 
 #[test]
+fn a_dos_read_preserves_the_middle_and_edges_of_a_multi_page_transfer() {
+    let exe = mz(&[
+        0xba, 0x18, 1, 0xb8, 0, 0x3d, 0xcd, 0x21, // open at DS:0118h
+        0x89, 0xc3, 0xb9, 2, 8, 0xba, 0xff, 0x13, // handle, 2050 bytes, DS:13FFh
+        0xb4, 0x3f, 0xcd, 0x21, 0xeb, 0xfe, 0, 0, b'D', b'A', b'T', 0,
+    ]);
+    let data: Arc<[u8]> = vec![0x5a; 2050].into();
+    let mut pc = Wide::load(Arc::from([
+        File {
+            name: "TEST.EXE",
+            data: exe.into(),
+        },
+        File {
+            name: "DAT",
+            data: data.clone(),
+        },
+    ]))
+    .expect("a DOS program and its data");
+    pc.compact();
+    assert_eq!(pc.run(2000, Some(20), &|| false), Ok(true));
+    pc.compact();
+    let mut copy = pc.clone();
+    assert_eq!(pc.run(8, None, &|| false), Ok(false));
+    assert_eq!(copy.run(8, None, &|| false), Ok(false));
+    assert_eq!(&copy.ram()[0x113ff..0x11c01], &*data);
+}
+
+#[test]
 fn a_prefix_at_the_segment_end_wraps_to_the_first_opcode() {
     let mut exe = mz(&[
         0xb8, 0x34, 0x12, 0xcd, 0xab, // MOV EAX,ABCD1234h with the preceding prefix

@@ -31,12 +31,16 @@ pub struct Pages {
 debug_of! { [impl std::fmt::Debug for Pages] "Pages" }
 impl Pages {
     pub fn save(&mut self, ram: &mut Vec<u8>) {
-        self.snapshot(ram);
+        self.snapshot(ram, |_| false);
         *ram = Vec::new();
     }
 
-    pub(crate) fn park(&mut self, ram: &mut Vec<u8>) -> Spare {
-        self.snapshot(ram);
+    pub(crate) fn park(
+        &mut self,
+        ram: &mut Vec<u8>,
+        unchanged: impl Fn(std::ops::Range<usize>) -> bool,
+    ) -> Spare {
+        self.snapshot(ram, unchanged);
         Spare {
             ram: std::mem::take(ram),
             source: Arc::downgrade(&self.saved),
@@ -58,7 +62,7 @@ impl Pages {
         Ok(ram)
     }
 
-    pub(crate) fn snapshot(&mut self, ram: &[u8]) {
+    fn snapshot(&mut self, ram: &[u8], unchanged: impl Fn(std::ops::Range<usize>) -> bool) {
         if ram.is_empty() {
             return;
         }
@@ -77,17 +81,32 @@ impl Pages {
             pages
                 .iter()
                 .enumerate()
-                .map(|(i, page)| match base.get(i) {
-                    Some(shared) if **shared == page[..] => shared.clone(),
-                    _ => {
-                        if let Some(shared) = &last_new
-                            && **shared == page[..]
-                        {
-                            return shared.clone();
+                .map(|(i, page)| {
+                    // A sibling may have saved a different position since this
+                    // machine resumed. Only our own snapshot backs clean bytes.
+                    let start = i * page.len();
+                    if let Some(own) = self.saved.get(i)
+                        && unchanged(start..start + page.len())
+                    {
+                        #[cfg(feature = "jit-check")]
+                        assert!(
+                            **own == page[..],
+                            "untouched RAM must match the resumed snapshot"
+                        );
+                        return own.clone();
+                    }
+                    match base.get(i) {
+                        Some(shared) if **shared == page[..] => shared.clone(),
+                        _ => {
+                            if let Some(shared) = &last_new
+                                && **shared == page[..]
+                            {
+                                return shared.clone();
+                            }
+                            let new: Arc<[u8]> = Arc::from(&page[..]);
+                            last_new = Some(new.clone());
+                            new
                         }
-                        let new: Arc<[u8]> = Arc::from(&page[..]);
-                        last_new = Some(new.clone());
-                        new
                     }
                 })
                 .collect(),

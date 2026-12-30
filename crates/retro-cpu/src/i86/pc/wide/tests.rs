@@ -193,6 +193,47 @@ pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn timer_zero_advances_between_reads_without_a_bios_tick() {
+    let exe = mz(&[
+        0xe4, 0x40, 0xa2, 0x00, 3, // low byte
+        0xe4, 0x40, 0xa2, 0x01, 3, // high byte
+        0xe4, 0x40, 0xa2, 0x02, 3, // next low byte
+        0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a timer reader");
+    assert_eq!(pc.run(1000, Some(15), &|| false), Ok(true));
+    assert_ne!(pc.ram()[0x10300], pc.ram()[0x10302]);
+}
+
+#[test]
+fn x32_starts_after_a_short_null_call_trap() {
+    let mut exe = x32_image(&[]);
+    exe.truncate(exe.len() - 13);
+    exe.extend_from_slice(&[
+        0xba, 0, 0, 0, 0, 0xe9, 0, 0, 0, 0, // MOV EDX, address and JMP
+        0xc6, 0x05, 0, 0x10, 0, 0, 0x42, // MOV byte [1000h], 42h
+        0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load_x32(files(exe)).expect("a short X-32VM startup sequence");
+    assert_eq!(pc.run(1000, Some(17), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x101000], 0x42);
+}
+
+#[test]
+fn protected_mode_attributes_only_see_mounted_files() {
+    let exe = x32_image(&[
+        0xba, 39, 0, 0, 0, // EDX points to the name after the loop
+        0xb8, 0, 0x43, 0, 0, 0xcd, 0x21, 0x89, 0x0d, 0, 0x10, 0,
+        0, // save the file attributes
+        0x42, 0xcd, 0x21, // skip the first letter and try again
+        0x72, 1, 0xf4, 0xeb, 0xfe, b'T', b'E', b'S', b'T', b'.', b'E', b'X', b'E', 0,
+    ]);
+    let mut pc = Wide::load_x32(files(exe)).expect("an attribute query");
+    assert_eq!(pc.run(1000, Some(37), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x101000], 0x20);
+}
+
+#[test]
 fn x32_spills_and_restores_an_extended_float() {
     let exe = x32_image(&[
         0xd9, 0xe8, // FLD1

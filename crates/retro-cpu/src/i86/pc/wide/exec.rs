@@ -4,6 +4,18 @@ use super::{
 };
 
 impl Wide {
+    fn timer_byte(&mut self) -> u8 {
+        if let Some(high) = self.timer_high.take() {
+            return high;
+        }
+        // Channel 0 counts down twice per clock in the BIOS square-wave mode.
+        let phase = self.cycles() % super::TICK;
+        let ticks = (phase * 65536 / super::TICK) as u16;
+        let [low, high] = ticks.wrapping_mul(2).wrapping_neg().to_le_bytes();
+        self.timer_high = Some(high);
+        low
+    }
+
     // Keep frequent unprefixed operations in the loop that records new
     // instruction boundaries. A wrapping or truncated pair needs the
     // normal decoder, including its precise fault position.
@@ -253,7 +265,11 @@ impl Wide {
                     self.r[DX] as u16
                 };
                 if op & 2 == 0 {
-                    let x = self.pc.mem.input(port);
+                    let x = if port == 0x40 {
+                        self.timer_byte()
+                    } else {
+                        self.pc.mem.input(port)
+                    };
                     self.set(AX, s, u32::from(x));
                 } else {
                     self.pc.mem.output(port, self.r[AX] as u8);

@@ -57,8 +57,12 @@ impl Wide {
         self.r = [0; 8];
         self.r[SP] = STACK_TOP - 0x26a;
         self.r[BX] = STACK_TOP;
-        // The startup routine follows the 13-byte null call trap in this image.
-        self.ip = 13;
+        // The null call trap is MOV EDX, address and JMP rel32. Later
+        // runtimes prepend a three-byte frame prologue to the trap.
+        self.ip = match image {
+            [0xba, _, _, _, _, 0xe9, ..] => 10,
+            _ => 13,
+        };
         Ok(())
     }
 

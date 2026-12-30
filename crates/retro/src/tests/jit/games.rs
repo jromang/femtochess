@@ -95,9 +95,17 @@ macro_rules! games {
 
 games! {
     i386_real: "genius1", First;
+    i386_genius3: "genius3", First;
+    i386_genius5: "genius5", First;
     i386_flat: "comet", First;
     i386_fritz: "fritz2", First;
+    i386_fritz3: "fritz3", First;
+    i386_gideon: "gideon", First;
+    i386_mcp5: "mcp5", First;
+    i386_tascbase: "tascbase", First;
     i386_wchess: "wchess105", First;
+    i386_hiarcs3: "hiarcs3", First;
+    i386_hiarcs6: "hiarcs6", First;
     i386_hiarcs: "hiarcs71", First;
     i386_nimzo: "nimzo35", First;
     i386_isichess: "isichess25", First;

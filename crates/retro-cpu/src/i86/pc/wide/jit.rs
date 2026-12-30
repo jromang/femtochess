@@ -183,26 +183,36 @@ struct Slot {
 struct Page {
     code: Linked,
     bank: usize,
+    mark_count: usize,
     entries: Starts,
     original: Vec<u8>,
     ip: u32,
 }
 
 impl Cache {
-    fn lookup(&mut self, pc: &mut Wide) -> Option<&mut Page> {
+    #[cold]
+    #[inline(never)]
+    fn allocate(&mut self) {
+        self.slots.resize_with(SLOTS, || None);
+    }
+
+    // Keep allocation and compilation off the path between native pages.
+    #[inline(always)]
+    fn lookup(&mut self, pc: &mut Wide, cs: u32) -> Option<&mut Page> {
         let ip = pc.ip & !MASK;
         // A far return in 16-bit code can leave high bits in EIP. An X-32
         // negative offset can alias the low memory window.
         if (pc.width() == Word && ip > 65535) || ip >= x32::NEGATIVE {
             return None;
         }
-        let base = pc.linear(CS, ip);
+        // Below the X-32 split the code segment has a constant base.
+        let base = cs.wrapping_add(ip);
         let offset = (pc.ip & MASK) as usize;
         let index = ((base as usize / PAGE) ^ (base >> 16) as usize) % SLOTS;
         if self.slots.is_empty() {
-            self.slots.resize_with(SLOTS, || None);
+            self.allocate();
         }
-        let slot = self.slots[index].get_or_insert_with(Box::default);
+        let slot = self.slots[index].get_or_insert_with(Slot::allocate);
         if slot.origin != Some(base) {
             // Keep a hot image when a rare call hashes to the same slot.
             if slot.image.is_some() {
@@ -218,7 +228,8 @@ impl Cache {
             && page.entries.has(offset)
             && page.ip == ip
             && page.bank <= pc.ram().len()
-            && page.current(pc, index, base)
+            && (pc.checked.len() >= page.mark_count && pc.checked.get(index) == Some(&VALID)
+                || page.current(pc, index, base))
         {
             return slot.image.as_mut();
         }
@@ -228,21 +239,36 @@ impl Cache {
         slot.seen.add(offset);
         slot.visits = slot.visits.saturating_add(1);
         if slot.builds < 6 && slot.visits >= (WARM << slot.builds.min(2)) {
-            slot.visits = 0;
-            slot.builds += 1;
-            slot.tried = slot.seen;
-            if let Some(mark) = pc.checked.get_mut(index) {
-                *mark = UNKNOWN;
-            }
-            slot.image = Page::compile(pc, base, ip, &slot.seen);
+            slot.compile(pc, base, ip, index);
         }
         None
     }
 }
 
+impl Slot {
+    #[cold]
+    #[inline(never)]
+    fn allocate() -> Box<Self> {
+        Box::default()
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn compile(&mut self, pc: &mut Wide, base: u32, ip: u32, index: usize) {
+        self.visits = 0;
+        self.builds += 1;
+        self.tried = self.seen;
+        if let Some(mark) = pc.checked.get_mut(index) {
+            *mark = UNKNOWN;
+        }
+        self.image = Page::compile(pc, base, ip, &self.seen);
+    }
+}
+
 impl Page {
+    #[inline(never)]
     fn current(&self, pc: &mut Wide, index: usize, base: u32) -> bool {
-        if pc.checked.len() < marks(self.bank) {
+        if pc.checked.len() < self.mark_count {
             pc.checked.resize(marks(pc.ram().len()), UNKNOWN);
         }
         // The compiler accepted a full page in this bank at this origin.
@@ -265,6 +291,7 @@ impl Page {
             Ok(Some(compiled)) => Some(Self {
                 code: compiled.image.publish()?,
                 bank: pc.ram().len(),
+                mark_count: marks(pc.ram().len()),
                 entries: compiled.entries,
                 ip,
                 original,
@@ -281,6 +308,7 @@ impl Page {
 impl Cache {
     // Neighbouring pages can share the frame until a guard fails, DOS
     // needs control or the instruction budget runs out.
+    #[inline(never)]
     pub(super) fn execute(
         &mut self,
         pc: &mut Wide,
@@ -288,7 +316,8 @@ impl Cache {
         goal: Option<u32>,
         clock: &mut Clock,
     ) -> bool {
-        let Some(mut page) = self.lookup(pc) else {
+        let mut cs = pc.linear(CS, 0);
+        let Some(mut page) = self.lookup(pc, cs) else {
             return false;
         };
         // LAHF emits the fixed bits of a normal x86 flags byte. A
@@ -307,7 +336,7 @@ impl Cache {
         frame[frame::OVERFLOW] = u32::from(pc.flag(OVERFLOW)) << 31;
         frame[frame::AUX] = u32::from(pc.flags & AUX);
         frame[frame::PARITY] = u32::from(!pc.flag(PARITY));
-        frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(pc.linear(CS, 0)));
+        frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(cs));
         frame[frame::DIRECTION] = if pc.flag(DIRECTION) { u32::MAX } else { 1 };
         // A flat-mode INT 21h/2Ch can read the same value throughout
         // this budget. The outer loop still owns the BIOS timer tick.
@@ -331,7 +360,7 @@ impl Cache {
                 &mut frame,
                 &mut pc.pc.mem.ram[..page.bank],
                 &[],
-                Some(&mut pc.checked[..marks(page.bank)]),
+                Some(&mut pc.checked[..page.mark_count]),
             );
             if frame[frame::LEFT] == left {
                 if goal != Some(pc.code()) {
@@ -348,12 +377,13 @@ impl Cache {
                 if pc.seg[CS] == super::BIOS {
                     break;
                 }
-                frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(pc.linear(CS, 0)));
+                cs = pc.linear(CS, 0);
+                frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(cs));
             }
-            if frame[frame::LEFT] == 0 || goal == Some(pc.code()) {
+            if frame[frame::LEFT] == 0 || pc.ip == frame[frame::GOAL] {
                 break;
             }
-            let Some(next) = self.lookup(pc) else {
+            let Some(next) = self.lookup(pc, cs) else {
                 break;
             };
             page = next;

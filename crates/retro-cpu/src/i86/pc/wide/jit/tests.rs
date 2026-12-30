@@ -27,6 +27,22 @@ fn compare(body: &[u8], rounds: usize) {
 }
 
 #[test]
+fn aligned_and_unaligned_dwords_match_the_interpreter() {
+    compare(
+        &[
+            0xbb, 0x00, 0x08, // MOV BX,0800h
+            0x66, 0x40, // INC EAX
+            0x66, 0x89, 0x07, // MOV [BX],EAX
+            0x66, 0x8b, 0x17, // MOV EDX,[BX]
+            0x66, 0x89, 0x57, 0x05, // MOV [BX+5],EDX
+            0x66, 0x8b, 0x47, 0x05, // MOV EAX,[BX+5]
+            0xeb, 0xee, // JMP back to INC
+        ],
+        16,
+    );
+}
+
+#[test]
 fn arithmetic_branches_and_saved_flags_match_the_interpreter() {
     compare(
         &[

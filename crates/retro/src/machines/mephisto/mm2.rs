@@ -796,6 +796,16 @@ impl SensorBoard for Machine {
         self.clear_time(stop)
     }
 
+    fn confirm_lift(&mut self, from: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // A dark board throughout the lift leaves the module waiting for the
+        // capturing piece. Lift it again before removing the captured piece.
+        if matches!(self.model, Model::Rebel5 | Model::Mm4) && self.io.lit == 0 {
+            self.set_square(from, true, sensors::HAND, stop)?;
+            self.set_square(from, false, sensors::HAND, stop)?;
+        }
+        Ok(())
+    }
+
     /// The piece's key and ENT; the B&P and MM II take the key alone (Ronco's interfaces).
     fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let key = promotion_key(role);

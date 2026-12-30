@@ -51,6 +51,10 @@ pub(crate) trait Keypad: Clocked {
     /// The legal move of the side to move in `position` the display showed since the last look,
     /// if any.
     fn shown_move(&mut self, position: &Chess) -> Option<Move>;
+    /// A machine may also announce the end of the game on a separate lamp.
+    fn read_reply(&mut self, position: &Chess) -> Result<Option<Move>, FollowError> {
+        Ok(self.shown_move(position))
+    }
     /// How long a look lasts (seconds of the machine's time): longer than the display's
     /// multiplexing, shorter than the dark time of a display that flashes while the machine
     /// thinks.
@@ -84,7 +88,7 @@ pub(crate) fn answer<M: Keypad>(
     machine.shown_move(position);
     while machine.seconds() - start < longest {
         machine.watch(look, stop)?;
-        let shown = machine.shown_move(position);
+        let shown = machine.read_reply(position)?;
         if let Some((m, at)) = steady.look(shown, machine.seconds()) {
             return Ok(Shown { m, at });
         }

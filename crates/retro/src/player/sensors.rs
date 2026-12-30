@@ -36,6 +36,10 @@ pub(crate) trait SensorBoard: Clocked {
     fn before_move(&mut self, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Ok(())
     }
+    /// Some modules miss the first lift of their own capture while flashing the LEDs.
+    fn confirm_lift(&mut self, _from: Square, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Ok(())
+    }
     /// How long a look at the machine lasts: longer than its LEDs' flashing.
     fn look(&self) -> f64 {
         LOOK
@@ -110,16 +114,27 @@ fn touches(position: &Chess, m: Move) -> Vec<(Square, bool)> {
     }
 }
 
+enum Mover {
+    Player,
+    Machine,
+}
+
 /// Moves a move's pieces on the machine's board.
 fn place<M: SensorBoard>(
     machine: &mut M,
     position: &Chess,
     m: Move,
+    mover: Mover,
     stop: &dyn Fn() -> bool,
 ) -> Result<(), Halt> {
     machine.before_move(stop)?;
     for (square, put) in touches(position, m) {
         machine.set_square(square, put, HAND, stop)?;
+        if matches!(mover, Mover::Machine)
+            && matches!(m, Move::Normal { from, capture: Some(_), .. } if from == square)
+        {
+            machine.confirm_lift(square, stop)?;
+        }
     }
     Ok(())
 }
@@ -131,7 +146,7 @@ pub(crate) fn play<M: SensorBoard>(
     m: Move,
     stop: &dyn Fn() -> bool,
 ) -> Result<(), Halt> {
-    place(machine, position, m, stop)?;
+    place(machine, position, m, Mover::Player, stop)?;
     if let Some(role) = m.promotion() {
         machine.press_promotion(role, stop)?;
     }
@@ -158,14 +173,14 @@ pub(crate) fn answer<M: SensorBoard>(
                 machine.run(settle, stop)?;
             }
             if !m.is_promotion() {
-                place(machine, position, m, stop)?;
+                place(machine, position, m, Mover::Machine, stop)?;
                 return Ok(Shown { m, at: since });
             }
             // Its own promotion: the piece asked before the move is made, else after (some
             // machines tell it only then), else a queen; the piece put down, then its key if
             // the machine waits for it.
             let mut piece = machine.promotion_asked(stop)?;
-            place(machine, position, m, stop)?;
+            place(machine, position, m, Mover::Machine, stop)?;
             if piece.is_none() {
                 piece = machine.promotion_asked(stop)?;
             }

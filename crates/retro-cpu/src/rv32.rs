@@ -47,6 +47,8 @@ impl Compiled {
             binary: self.binary,
             bounds,
             plan: self.seed.map(tier::Plan::Warm),
+            #[cfg(feature = "i386-jit")]
+            address: None,
         }
     }
 }
@@ -253,8 +255,9 @@ impl RomCache {
 /// and writes nothing but the frame, the memories of the [`Call`], and its own stack frame: each
 /// access to an address of the guest comes after a [`mem_guard`], a 386 range and alignment
 /// check, or uses an offset that its compiler checked against the same bounds.
-/// It goes nowhere but to its own instructions, to the
-/// first translation's from a second one, and back to its caller, whose registers it gives back.
+/// It can reach its own instructions, the first translation from a second one, and
+/// other live 386 pages via a read-only table owned by the locked translation cache.
+/// It restores its caller's registers on return.
 /// The tests run it in memories that it cannot leave (`femtochess-rv32-sim`).
 ///
 /// [`mem_guard`]: femtochess_rv32::SideExits::mem_guard
@@ -263,6 +266,15 @@ pub struct Image {
     binary: Binary,
     bounds: Bounds,
     plan: Option<tier::Plan>,
+    #[cfg(feature = "i386-jit")]
+    address: Option<u32>,
+}
+
+#[cfg(feature = "i386-jit")]
+#[derive(Debug)]
+pub(crate) struct PageCode {
+    pub linked: Linked<0>,
+    pub address: Option<u32>,
 }
 
 /// Memory extents baked into this image. The call gate must check both
@@ -291,26 +303,29 @@ impl Bounds {
 }
 
 impl Image {
-    pub fn publish(self) -> Option<Linked> {
+    pub fn publish(mut self) -> Option<Linked> {
         self.publish_with(|plan| [tier::Tier::new(plan)])
     }
 
     #[cfg(feature = "i386-jit")]
-    pub(crate) fn publish_page(self) -> Option<Linked<0>> {
+    pub(crate) fn publish_page(mut self) -> Option<PageCode> {
         if self.plan.is_some() {
             return None;
         }
-        self.publish_with(|_| [])
+        Some(PageCode {
+            linked: self.publish_with(|_| [])?,
+            address: self.address,
+        })
     }
 
     fn publish_with<const N: usize>(
-        mut self,
+        &mut self,
         tier: impl FnOnce(Option<tier::Plan>) -> [tier::Tier; N],
     ) -> Option<Linked<N>> {
         Some(Linked {
-            mapping: INSTALL.get()?(&mut self)?,
+            mapping: INSTALL.get()?(self)?,
             bounds: self.bounds,
-            tier: tier(self.plan),
+            tier: tier(self.plan.take()),
             #[cfg(feature = "rv32-bench")]
             profile: profile::Profile::new(self.bounds),
         })
@@ -337,6 +352,10 @@ impl Image {
     /// Resolve addresses exactly once, before publishing any entry point.
     /// The caller retains both immutable mappings throughout execution.
     pub fn bind(&mut self, image: u32, sram: Option<u32>) -> Option<()> {
+        #[cfg(feature = "i386-jit")]
+        {
+            self.address = Some(image);
+        }
         match &mut self.plan {
             Some(tier::Plan::Warm(seed)) => seed.link(image, &self.binary),
             Some(tier::Plan::Ready(hot)) => {

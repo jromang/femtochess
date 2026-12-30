@@ -32,23 +32,93 @@ impl Section {
     }
 }
 
-/// All the code that a call may run. Only the first section can also be read: it holds the image's
-/// own jump table.
+/// A fixed image has one readable jump table. Chained pages each
+/// carry their own table and can disappear between calls.
 #[derive(Clone, Debug)]
-pub struct Code {
-    sections: Vec<Arc<Section>>,
+pub struct Code(Layout);
+
+#[derive(Clone, Debug)]
+enum Layout {
+    Fixed(Vec<Arc<Section>>),
+    Paged(Vec<Option<Arc<Section>>>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum MapError {
+    #[error("a fixed image cannot acquire a page")]
+    Fixed,
+    #[error("the section must be nonempty and page-aligned")]
+    InvalidSection,
+    #[error("a live mapping occupies the destination")]
+    Occupied,
 }
 
 impl Code {
     pub fn new(sections: Vec<Arc<Section>>) -> Self {
-        Self { sections }
+        Self(Layout::Fixed(sections))
+    }
+
+    pub const fn paged() -> Self {
+        Self(Layout::Paged(Vec::new()))
+    }
+
+    pub const ALIGNMENT: u32 = 4096;
+
+    fn slots(section: &Section) -> std::ops::Range<usize> {
+        let start = (section.base / Self::ALIGNMENT) as usize;
+        start..start + (section.words.len() * 4).div_ceil(Self::ALIGNMENT as usize)
+    }
+
+    /// Index by simulated address so every instruction fetch stays constant time.
+    pub fn map(&mut self, section: Arc<Section>) -> Result<(), MapError> {
+        let Layout::Paged(pages) = &mut self.0 else {
+            return Err(MapError::Fixed);
+        };
+        if !section.base.is_multiple_of(Self::ALIGNMENT) || section.words.is_empty() {
+            return Err(MapError::InvalidSection);
+        }
+        let slots = Self::slots(&section);
+        if pages
+            .get(slots.start..slots.end.min(pages.len()))
+            .is_some_and(|range| range.iter().any(Option::is_some))
+        {
+            return Err(MapError::Occupied);
+        }
+        if slots.end > pages.len() {
+            pages.resize(slots.end, None);
+        }
+        pages[slots].fill(Some(section));
+        Ok(())
+    }
+
+    pub fn unmap(&mut self, base: u32) -> bool {
+        let Layout::Paged(pages) = &mut self.0 else {
+            return false;
+        };
+        let Some(Some(page)) = pages.get((base / Self::ALIGNMENT) as usize) else {
+            return false;
+        };
+        if page.base != base {
+            return false;
+        }
+        let slots = Self::slots(page);
+        pages[slots].fill(None);
+        true
     }
 
     fn section(&self, address: u32) -> Option<&Section> {
-        self.sections
-            .iter()
-            .map(AsRef::as_ref)
-            .find(|section| section.contains(address))
+        match &self.0 {
+            Layout::Paged(pages) => {
+                let page = pages
+                    .get((address / Self::ALIGNMENT) as usize)?
+                    .as_deref()?;
+                page.contains(address).then_some(page)
+            }
+            Layout::Fixed(sections) => sections
+                .iter()
+                .map(AsRef::as_ref)
+                .find(|section| section.contains(address)),
+        }
     }
 
     /// The place of `pc` in its section, which a listing of the image shows.
@@ -69,9 +139,12 @@ impl Code {
     }
 
     fn read(&self, address: u32) -> Option<u32> {
-        let first = self.sections.first()?;
-        let at = address.wrapping_sub(first.base) as usize;
-        first.words.get(at / 4).copied()
+        let table = match &self.0 {
+            Layout::Fixed(sections) => sections.first()?.as_ref(),
+            Layout::Paged(_) => self.section(address)?,
+        };
+        let at = address.wrapping_sub(table.base) as usize;
+        table.words.get(at / 4).copied()
     }
 }
 

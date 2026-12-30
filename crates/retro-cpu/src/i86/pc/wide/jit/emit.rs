@@ -1,7 +1,7 @@
 //! One RV32 region per page. Only observed x86 instruction boundaries
 //! are eligible entry points. No indirect jump ever uses a guest address.
 use super::super::{AX, Byte, CX, DS, Halt, Long, SP, SS, Size, Wide, Word};
-use super::{PAGE, Starts, StopCheck, frame};
+use super::{Links, PAGE, Starts, StopCheck, frame};
 use crate::rv32::{Bounds, Compiled, Image};
 use femtochess_rv32::{Code, Emitter, Error, Header, Reg, Test};
 
@@ -20,7 +20,8 @@ const GPR: [Reg; 8] = Reg::all([12, 13, 14, 15, 16, 17, 28, 29]);
 const IP_BASE: Reg = Reg::RA;
 const SAVE: [Reg; 13] = Reg::all([8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 1]);
 const SAVED_BASE: u32 = SAVE.len() as u32 * 4;
-const STACK_BYTES: i32 = (SAVED_BASE as i32 + 4 + 15) & !15;
+const SAVED_LINKS: u32 = SAVED_BASE + 4;
+const STACK_BYTES: i32 = (SAVED_LINKS as i32 + 4 + 15) & !15;
 // AUIPC runs before the prologue saves the caller's registers.
 const BASE: Reg = A;
 const LEFT: Reg = Reg::new(9);
@@ -61,6 +62,7 @@ struct Builder {
     start: u32,
     exit: usize,
     indirect: usize,
+    chain: usize,
     nearby_exit: usize,
 }
 
@@ -88,11 +90,10 @@ impl Builder {
     fn header(&mut self, pc: &Wide, base: u32, length: u32) {
         self.addi(Reg::SP, Reg::SP, -STACK_BYTES);
         self.sw(BASE, Reg::SP, SAVED_BASE);
-        let stop = self.stop;
-        let saved = SAVE
-            .into_iter()
-            .enumerate()
-            .filter(|&(_, r)| r != GOAL || stop == StopCheck::Instruction);
+        // A chain can leave from any page. All prologues and exits
+        // therefore share one complete register and stack layout.
+        self.sw(Reg::new(12), Reg::SP, SAVED_LINKS);
+        let saved = SAVE.into_iter().enumerate();
         for (i, r) in saved.clone() {
             self.sw(r, Reg::SP, i as u32 * 4);
         }
@@ -104,9 +105,7 @@ impl Builder {
         self.li(TEXT, base);
         self.li(IP_BASE, self.page);
         self.lw(LEFT, FRAME, frame::offset(frame::LEFT));
-        if self.stop == StopCheck::Instruction {
-            self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
-        }
+        self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
         self.mov(NEXT, Z);
         self.lw(T, FRAME, frame::offset(frame::ENTRY));
         if pc.width() == Word {
@@ -140,43 +139,55 @@ impl Builder {
         self.indirect = self.code.len();
         self.sub(T, NEXT, IP_BASE);
         self.sltiu(U, T, PAGE as u32);
-        self.branch_to(Test::Eq, U, Z, self.exit);
+        let outside = self.code.hole();
         self.slli(T, T, 2);
         self.lw(BASE, Reg::SP, SAVED_BASE);
         self.jump_to(dispatch);
+        self.chain = self.code.len();
+        self.code.branch_here(outside, Test::Eq, U, Z);
+        self.chain_page(dispatch);
     }
 
-    // Every translated offset is a possible entry. Even a register that
-    // is only written needs its input value if another path exits first.
-    // Scan the linked body, including the indirect dispatch and exits.
-    fn trim_frame(&mut self) {
-        let mut read = 0;
-        let mut written = 0;
-        for word in &self.code[self.indirect..] {
-            read |= word.reads();
-            written |= word.writes();
-        }
-        let guest = GPR
-            .into_iter()
-            .chain(FLAGS)
-            .fold(0, |mask, r| mask | r.bit());
-        let optional = guest | CHECKED.bit() | LIMIT.bit() | TEXT.bit() | E.bit();
-        let unused = optional & !(read | written);
-        let unchanged = guest & !written;
-        // ECX's register carries the incoming validation pointer until
-        // dispatch. Drop stack saves only, never a copy from that input.
-        for word in &mut self.code[..self.exit] {
-            if word.writes() & unused != 0
-                || word.reads() & Reg::SP.bit() != 0 && word.reads() & unused != 0
-            {
-                *word = femtochess_rv32::Word::NOP;
-            }
-        }
-        for word in &mut self.code[self.exit..self.indirect] {
-            if word.writes() & unused != 0 || word.reads() & unchanged != 0 {
-                *word = femtochess_rv32::Word::NOP;
-            }
-        }
+    // Only near transfers keep CS. A different stop can require the
+    // destination to be recompiled with per-instruction checks.
+    fn chain_page(&mut self, dispatch: usize) {
+        self.require(Test::Ne, LEFT, Z);
+        self.srli(T, NEXT, PAGE.trailing_zeros());
+        self.andi(T, T, Links::COUNT as u32 - 1);
+        self.slli(T, T, Links::STRIDE.trailing_zeros());
+        self.lw(A, Reg::SP, SAVED_LINKS);
+        self.add(A, A, T);
+        self.lw(U, A, 0);
+        self.andi(T, NEXT, -(PAGE as i32));
+        self.require(Test::Eq, U, T);
+        self.andi(T, GOAL, -(PAGE as i32));
+        self.require(Test::Ne, U, T);
+        self.lw(D, A, 4);
+        self.sub(B, TEXT, IP_BASE);
+        self.add(B, B, U);
+        self.require(Test::Eq, D, B);
+
+        // A matching nonzero RAM extent also proves the destination
+        // bucket lies in this call's validation window. Stores clear
+        // the mark before modified text can be executed.
+        self.lw(E, A, 8);
+        self.andi(T, E, -4);
+        self.require(Test::Eq, T, LIMIT);
+        self.srli(T, D, PAGE.trailing_zeros());
+        self.add(T, CHECKED, T);
+        self.lbu(T, T, 1);
+        self.andi(E, E, 3);
+        self.require(Test::Eq, T, E);
+
+        // Only a published image supplies BASE. The guest selects a
+        // bounded slot in its immutable table, including on a miss.
+        self.lw(BASE, A, 12);
+        self.mov(IP_BASE, U);
+        self.mov(TEXT, D);
+        self.sw(BASE, Reg::SP, SAVED_BASE);
+        self.andi(T, NEXT, super::MASK);
+        self.slli(T, T, 2);
+        self.jump_to(dispatch);
     }
 
     fn leave(&mut self, ip: u32) {
@@ -186,7 +197,11 @@ impl Builder {
         } else {
             self.li(NEXT, ip);
         }
-        self.jump_to(self.exit);
+        self.jump_to(if ip & !super::MASK == self.page {
+            self.exit
+        } else {
+            self.chain
+        });
     }
 
     // All the guards of an instruction precede its first architectural write.
@@ -274,6 +289,7 @@ pub(super) fn compile(
         start: ip,
         exit: 0,
         indirect: 0,
+        chain: 0,
         nearby_exit: 0,
     };
     b.header(pc, base, bank as u32);
@@ -337,12 +353,11 @@ pub(super) fn compile(
         return Ok(None);
     }
     b.link(&entries);
-    b.trim_frame();
     let binary = crate::rv32::compacted(b.code, Header::Address(BASE))?;
     let image = Compiled { binary, seed: None }.image(Bounds {
         text: (PAGE * 4) as u32,
         bank,
-        rom_bytes: 0,
+        rom_bytes: Links::BYTES,
         window_bytes: super::marks(bank),
         cpu: "386",
     });

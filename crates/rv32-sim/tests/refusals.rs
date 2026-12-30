@@ -1,7 +1,8 @@
 //! What the emitted code must never do, and how the interpreter says it did.
 
 use femtochess_rv32_sim::{
-    Access, Backing, Cause, Code, Fault, Inst, Memory, Refusal, Section, Segment, Trap, call,
+    Access, Backing, Cause, Code, Fault, Inst, MapError, Memory, Refusal, Section, Segment, Trap,
+    call,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,6 +12,35 @@ const RAM: u32 = 0x2000_0000;
 const ROM: u32 = 0x3000_0000;
 const WORD: u32 = 0x3800_0000;
 const RETURN: u32 = 0x8067;
+
+#[test]
+fn a_chained_jump_only_reaches_live_pages_and_their_tables() {
+    let target = CODE + Code::ALIGNMENT;
+    let mut code = Code::paged();
+    // jr a0, then lw a0,8(a0) in the target mapping.
+    let caller = Arc::new(Section::new(CODE, vec![0x0005_0067]));
+    assert_eq!(
+        Code::new(Vec::new()).map(Arc::clone(&caller)),
+        Err(MapError::Fixed)
+    );
+    assert_eq!(code.map(Arc::clone(&caller)), Ok(()));
+    assert_eq!(code.map(caller), Err(MapError::Occupied));
+    assert_eq!(
+        code.map(Arc::new(Section::new(
+            target,
+            vec![0x0085_2503, RETURN, 42],
+        ))),
+        Ok(())
+    );
+    let invoke = |code: &Code| call(code, CODE, [target, 0, 0, 0], Memory::new(Vec::new()), 10);
+    assert_eq!(invoke(&code), Ok(42));
+    assert!(!code.unmap(target + 4));
+    assert!(code.unmap(target));
+    assert!(!code.unmap(target));
+    let trap = invoke(&code).expect_err("the destination mapping has been released");
+    assert_eq!(trap.pc, CODE);
+    assert_eq!(trap.cause, Cause::OutsideCode(target));
+}
 
 /// Calls `words` with a0 on 32 bytes of RAM, a1 on 32 bytes of ROM and a2 on a shared word.
 fn run(words: &[u32], ram: &mut [u8; 32], shared: &AtomicU32) -> Result<u32, Box<Trap>> {

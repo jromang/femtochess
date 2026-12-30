@@ -23,5 +23,5 @@ mod hart;
 mod memory;
 
 pub use decode::{Alu, Compare, Inst, Unary, Width, decode, expand};
-pub use hart::{Cause, Code, Hart, Section, Trap, call};
+pub use hart::{Cause, Code, Hart, MapError, Section, Trap, call};
 pub use memory::{Access, Backing, Fault, Memory, Refusal, Segment};

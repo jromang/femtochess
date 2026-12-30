@@ -41,6 +41,7 @@ pub struct VintageModule {
     pub host: &'static str,
     pub set: &'static str,
     pub name: &'static str,
+    /// An opening library loaded automatically by the host, also selectable by name.
     pub automatic: bool,
 }
 

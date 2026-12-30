@@ -12,15 +12,15 @@ use crate::navigation::Asked;
 use crate::{Command, MenuIcon, MenuRow, Opponent, Ui, text};
 
 impl Ui {
-    /// The keys of the vintage machine that plays; none for the other opponents. A cartridge's
-    /// program is another one than its machine's.
+    /// The automatic opening libraries leave the host program and its keyboard intact.
+    /// A cartridge with its own program needs its keys verified separately.
     fn vintage_keys(&self) -> Option<Keys> {
         if self.plays() != Opponent::Vintage {
             return None;
         }
         Some(match self.vintage_module() {
-            Some(_) => Keys::default(),
-            None => keys(&self.prefs.vintage),
+            Some(module) if !module.automatic => Keys::default(),
+            _ => keys(&self.prefs.vintage),
         })
     }
 
@@ -146,10 +146,12 @@ mod tests {
         effects
     }
 
-    /// A game against Gaia, just started on the screen.
+    /// A game just started on the screen with the chosen opponent available.
     fn game(prefs: Preferences) -> (Session, Ui) {
         let available = vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
+        let installed = vec![prefs.vintage.clone()];
         let mut ui = Ui::new(prefs, available, 1);
+        ui.found(crate::Found::Vintages(installed));
         let mut s = Session::new(Settings::default());
         show(&mut s, &mut ui, &Board::new(), 0);
         ui.apply(&mut s, Command::OpenNewGame, t(1));
@@ -264,6 +266,57 @@ mod tests {
         kings.set_piece_at("d5".parse().expect("d5"), Color::Black.king());
         show(&mut s, &mut ui, &kings, 4);
         assert!(commands(&shown(&s, &ui)).contains(&Command::OpenSetup));
+    }
+
+    #[test]
+    fn an_opening_library_keeps_the_hosts_play_keys() {
+        for (host, set) in [("mm4", "hg440"), ("mm5", "hg550")] {
+            for selection in ["auto", set] {
+                let (mut s, mut ui) = game(Preferences {
+                    opponent: Opponent::Vintage,
+                    vintage: host.into(),
+                    vintage_module: selection.into(),
+                    ..Preferences::default()
+                });
+                ui.found(crate::Found::VintageModules(vec![crate::VintageModule {
+                    host,
+                    set,
+                    name: set,
+                    automatic: true,
+                }]));
+                ui.apply(&mut s, Command::OpenMore, t(2));
+                assert!(
+                    shown(&s, &ui)
+                        .menu
+                        .iter()
+                        .any(|row| row.command == Command::SwitchSides)
+                );
+                ui.apply(&mut s, Command::SwitchSides, t(3));
+                assert_eq!(s.human(), Color::Black);
+                assert!(commands(&shown(&s, &ui)).contains(&Command::MoveNow));
+                let reply = ui.apply(&mut s, Command::MoveNow, t(4));
+                assert!(matches!(reply.effects[..], [Effect::MoveNow]));
+            }
+        }
+    }
+
+    #[test]
+    fn a_cartridge_program_does_not_inherit_the_keyboard() {
+        let (mut s, mut ui) = game(Preferences {
+            opponent: Opponent::Vintage,
+            vintage: "chessmstdm".into(),
+            vintage_module: "pm10".into(),
+            ..Preferences::default()
+        });
+        ui.found(crate::Found::VintageModules(vec![crate::VintageModule {
+            host: "chessmstdm",
+            set: "pm10",
+            name: "PM10",
+            automatic: false,
+        }]));
+        assert!(!ui.moves_now() && !ui.switches_sides());
+        ui.apply(&mut s, Command::SwitchSides, t(2));
+        assert_eq!(s.human(), Color::White);
     }
 
     /// A machine without the keys has neither the button nor the row; the commands do nothing.

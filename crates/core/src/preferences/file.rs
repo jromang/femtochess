@@ -196,6 +196,8 @@ struct Game {
     custom_times: Vec<Time>,
     #[serde(deserialize_with = "card_name")]
     book: String,
+    #[serde(deserialize_with = "book_play")]
+    book_play: std::collections::BTreeMap<String, crate::books::BookPlay>,
     human_time: bool,
     #[serde(with = "by_name")]
     mode: Mode,
@@ -295,6 +297,19 @@ fn card_name<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
     checked(from, |name: &String| {
         !name.contains('/') && !name.contains("..")
     })
+}
+
+fn book_play<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<std::collections::BTreeMap<String, crate::books::BookPlay>, D::Error> {
+    let choices = std::collections::BTreeMap::<String, crate::books::BookPlay>::deserialize(from)?;
+    if choices
+        .keys()
+        .any(|name| name.is_empty() || name.contains(['/', '\\']) || name.contains(".."))
+    {
+        return Err(D::Error::custom("expected book file names"));
+    }
+    Ok(choices)
 }
 
 fn ai_level<'de, D: Deserializer<'de>>(from: D) -> Result<u8, D::Error> {
@@ -421,6 +436,7 @@ impl From<&Preferences> for File {
                     .map(Time)
                     .collect(),
                 book: prefs.book.clone().unwrap_or_else(|| NO_BOOK.into()),
+                book_play: prefs.book_play.clone(),
                 human_time: prefs.human_time,
                 mode: prefs.mode,
                 tutor: prefs.tutor,
@@ -493,6 +509,7 @@ impl From<File> for Preferences {
             language: ui.language,
             web_theme: ui.web_theme,
             book: named(game.book, NO_BOOK),
+            book_play: game.book_play,
             human_time: game.human_time,
             online_rated: online.rated,
             ai_level: online.ai_level,
@@ -516,6 +533,11 @@ impl From<File> for Preferences {
 
 /// The file as the player reads it, each key with what it takes and without its value.
 fn layout(prefs: &Preferences) -> String {
+    let book_play = if prefs.book_play.is_empty() {
+        ""
+    } else {
+        "book_play =  # per file, selection (weighted or highest), minimum (%) and optional moves (both colours)\n"
+    };
     let battery = if prefs.battery_idle.is_some() || prefs.steady_led_in_game {
         "battery_idle =  # minutes idle on battery before shutdown, or \"never\"\n\
          steady_led_in_game =  # keep the charging light steady during play\n"
@@ -541,7 +563,7 @@ color =  # white | black | random
 time =  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | ~10s (on average) | depth 10 | nodes 500
 custom_times =  # your own, one of each kind
 book =  # a file of books/engine/, or none
-human_time =  # Maia takes a human's time over its moves
+{book_play}human_time =  # Maia takes a human's time over its moves
 mode =  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)
 tutor =  # off | mistakes (? and ?? stop the game; the saved game annotated) | players (and what players of your rating play)
 

@@ -6,6 +6,41 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn a_profile_with_book_choices_fits_the_command_depth_limit() {
+    let mut profile = json!({
+        "engine": "Strong", "color": "White", "elo": 1500, "vintage": "mm4",
+        "level": 1, "module": "auto", "clock": "5+3", "voicePack": "",
+        "bookFile": "a.bin", "tutor": "off"
+    });
+    let decode = |values: &serde_json::Value| {
+        let json = json!({
+            "game": {"id": 2, "ply": 0, "fen": "start"},
+            "command": {"saveProfile": {"name": "A", "revision": 1, "replaces": null, "profile": values}}
+        });
+        read::<CommandRequest>(json.to_string().as_bytes())
+    };
+    let Command::SaveProfile { profile: old, .. } = decode(&profile).expect("old profile").command
+    else {
+        panic!("a save command")
+    };
+    assert_eq!(old.book_play, BookOptions::default());
+    profile["bookSelection"] = json!("highest");
+    profile["bookMinimum"] = json!(20);
+    profile["bookMoves"] = json!(6);
+    let Command::SaveProfile { profile: new, .. } = decode(&profile).expect("book profile").command
+    else {
+        panic!("a save command")
+    };
+    assert_eq!(new.book_play.book_minimum.percent(), 20);
+    assert_eq!(
+        new.book_play.book_moves.map(std::num::NonZeroU8::get),
+        Some(6)
+    );
+    profile["bookMinimum"] = json!(101);
+    assert_eq!(decode(&profile), Err(WebError::NotUnderstood));
+}
+
+#[test]
 fn a_panel_key_fits_the_command_depth_limit() {
     let request=read::<CommandRequest>(br#"{"game":{"id":2,"ply":0,"fen":"start"},"command":{"panel":{"ticket":3,"input":{"down":1}}}}"#).expect("a single key");
     assert!(matches!(

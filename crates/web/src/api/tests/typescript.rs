@@ -66,6 +66,7 @@ fn declarations() -> String {
         .add::<super::super::EngineSearch>()
         .add::<super::super::EngineResult>()
         .add::<CommandRequest>()
+        .add::<crate::api::BookOptions>()
         .add::<Anchor>()
         .add::<Confirmation>()
         .add::<Comparison>()

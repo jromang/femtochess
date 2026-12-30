@@ -191,6 +191,10 @@ pub enum Command {
     SetBook {
         book: String,
     },
+    SetBookPlay {
+        book: String,
+        play: super::BookOptions,
+    },
     TryVoice,
     ToggleHumanTime,
     NextVintageSpeed,

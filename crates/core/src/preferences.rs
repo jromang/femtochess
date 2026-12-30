@@ -2,8 +2,10 @@
 
 pub(crate) mod file;
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::books::BookPlay;
 use crate::clock::{Cadence, TimeControl};
 use crate::commands::Mode;
 use crate::vintage::{self, PROGRAMS};
@@ -315,6 +317,8 @@ pub struct Preferences {
     /// Opening book for the engines other than Maia (which plays its own openings): a file of
     /// `books/engine/` on the card, or none.
     pub book: Option<String>,
+    /// Only books with non-default choices need an entry.
+    pub book_play: BTreeMap<String, BookPlay>,
     /// Maia takes a human's time over its moves, from the clock (else it answers at once).
     pub human_time: bool,
     /// Lichess games count for the ratings (casual by default).
@@ -452,6 +456,7 @@ impl Default for Preferences {
             language: "en".to_string(),
             web_theme: WebTheme::default(),
             book: Some(DEFAULT_BOOK.to_string()),
+            book_play: BTreeMap::new(),
             human_time: true,
             online_rated: false,
             ai_level: 3,
@@ -471,6 +476,24 @@ impl Default for Preferences {
 }
 
 impl Preferences {
+    pub fn play_from_book(&self) -> BookPlay {
+        self.book
+            .as_ref()
+            .and_then(|file| self.book_play.get(file))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn configure_book(&mut self, play: BookPlay) {
+        if let Some(file) = &self.book {
+            if play.is_default() {
+                self.book_play.remove(file);
+            } else {
+                self.book_play.insert(file.clone(), play);
+            }
+        }
+    }
+
     /// The clocks of the game these preferences start: a vintage program's those of its level,
     /// as on the original machine; otherwise the chosen cadence.
     pub fn game_cadence(&self) -> Cadence {

@@ -26,6 +26,11 @@ export type EngineResult = { computer: Choice, search: EngineSearch, };
 export type CommandRequest = { game: Anchor, command: Command, };
 
 /**
+ * One full move includes White and Black. A null limit leaves the book unrestricted.
+ */
+export type BookOptions = { bookSelection: 'weighted' | 'highest', bookMinimum: number, bookMoves: number | null, };
+
+/**
  * The game that a command is for. The board refuses it once the game has gone on.
  */
 export type Anchor = { id: number, ply: number, fen: string, };
@@ -51,7 +56,7 @@ export type Command = "openPanel" | { "panel": { ticket: number, input: PanelInp
 /**
  * The profile it takes the place of.
  */
-replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "vintageTurn": VintageTurn } | { "vintageStatus": { ticket: number, } } | { "explore": { trial: number | null, fen: string,
+replaces: string | null, profile: Profile, } } | { "deleteProfile": { revision: number, name: string, } } | { "setLanguage": { language: string, } } | { "setTimeZone": { zone: string, } } | { "setTutor": { tutor: Tutor, } } | { "setSound": { sound: Sound, } } | { "setVoice": { voice: string | null, } } | { "setTalk": { talk: Talk, } } | { "setBook": { book: string, } } | { "setBookPlay": { book: string, play: BookOptions, } } | "tryVoice" | "toggleHumanTime" | "nextVintageSpeed" | "nextScreenOff" | "nextClockAtRest" | { "toggleFavourite": { program: string, } } | "flashLights" | "openWifi" | "openLichess" | "openComputers" | { "forgetNetwork": { ssid: string, } } | { "signOut": { account: string, } } | { "useComputer": { id: string | null, } } | { "forgetComputer": { id: string, } } | { "openUpdates": { revision: number, } } | { "checkUpdates": { revision: number, } } | { "verifyItem": { revision: number, id: string, } } | { "downloadUpdate": { revision: number, } } | { "cancelUpdate": { revision: number, } } | { "chooseOffer": { revision: number, offer: number, selected: boolean, } } | { "vintageTurn": VintageTurn } | { "vintageStatus": { ticket: number, } } | { "explore": { trial: number | null, fen: string,
 /**
  * Moves from the root diagram, in UCI.
  */
@@ -289,7 +294,7 @@ speed: string, engine: Engine, engines: Array<Engine>, elo: number, color: Color
 /**
  * The vintage programs that the player prefers.
  */
-favourites: Array<string>, clock: string, clocks: Array<Choice>, book: string | null, books: Array<Choice>, profiles: Profiles, players: Array<PlayerChoice>, player: string | null, playerLimit: number, playerStatus: PlayerStatus,
+favourites: Array<string>, clock: string, clocks: Array<Choice>, book: string | null, bookPlays: { [key in string]: BookOptions }, books: Array<Choice>, profiles: Profiles, players: Array<PlayerChoice>, player: string | null, playerLimit: number, playerStatus: PlayerStatus,
 /**
  * How the updates stand, in a line.
  */
@@ -355,7 +360,7 @@ voicePack: string,
 /**
  * Empty: no book.
  */
-bookFile: string, tutor: Tutor, };
+bookFile: string, tutor: Tutor, bookSelection: 'weighted' | 'highest', bookMinimum: number, bookMoves: number | null, };
 
 /**
  * A profile of the device.
@@ -376,7 +381,7 @@ voicePack: string,
 /**
  * Empty: no book.
  */
-bookFile: string, tutor: Tutor, };
+bookFile: string, tutor: Tutor, bookSelection: 'weighted' | 'highest', bookMinimum: number, bookMoves: number | null, };
 
 /**
  * A vintage program.

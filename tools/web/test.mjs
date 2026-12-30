@@ -464,6 +464,9 @@ test("named profiles retain clock, tutor and stable book and voice identifiers",
     clock: "5+3",
     voicePack: "fr-al",
     bookFile: "classic.bin",
+    bookSelection: "highest",
+    bookMinimum: 20,
+    bookMoves: 6,
     tutor: "players",
   };
   const local = { ...personal, profiles: { Rapide: profile } };

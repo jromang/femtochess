@@ -185,6 +185,12 @@ impl App {
                 })
                 .collect(),
             book: p.book.clone().filter(|b| books.position(b).is_some()),
+            book_plays: p
+                .book_play
+                .iter()
+                .filter(|(file, _)| books.position(file).is_some())
+                .map(|(file, play)| (file.clone(), (*play).into()))
+                .collect(),
             books: choices(books.iter().map(|b| (b.file.as_str(), b.name.as_str()))),
             profiles: self.web_profiles(),
             players: self.player_choices(),
@@ -206,13 +212,23 @@ impl App {
     }
 
     /// Chooses a book of the card by its file.
-    pub(super) fn set_book(&mut self, file: &str) -> Outcome {
+    pub(super) fn set_book(
+        &mut self,
+        file: &str,
+        play: Option<femtochess_core::books::BookPlay>,
+    ) -> Outcome {
         if self.ui.books().position(file).is_none() {
             return Err(WebError::NotOffered);
         }
         self.tell(HostEvent::Activity);
         let mut preferences = self.ui.preferences().clone();
-        if preferences.book.as_deref() != Some(file) {
+        if let Some(play) = play {
+            if preferences.book.as_deref() != Some(file) {
+                return Err(WebError::NotOffered);
+            }
+            preferences.configure_book(play);
+        }
+        if preferences != *self.ui.preferences() || preferences.book.as_deref() != Some(file) {
             // A book that the player chooses wins over the one the device was started with.
             self.roster.book_chosen();
             preferences.book = Some(file.to_owned());

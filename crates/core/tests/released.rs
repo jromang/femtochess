@@ -80,6 +80,7 @@ fn chosen() -> Preferences {
         language: "fr".into(),
         web_theme: WebTheme::default(),
         book: Some("performance.bin".into()),
+        book_play: std::collections::BTreeMap::new(),
         human_time: false,
         online_rated: true,
         ai_level: 6,

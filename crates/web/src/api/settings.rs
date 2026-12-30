@@ -1,6 +1,39 @@
 //! The device's settings, its profiles, its vintage collection and its updates.
 
+use femtochess_core::books::{BookPlay, Selection, Share};
 use serde::{Deserialize, Serialize};
+
+/// One full move includes White and Black. A null limit leaves the book unrestricted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(default, rename_all = "camelCase")]
+pub struct BookOptions {
+    #[cfg_attr(test, ts(type = "'weighted' | 'highest'"))]
+    pub book_selection: Selection,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub book_minimum: Share,
+    pub book_moves: Option<std::num::NonZeroU8>,
+}
+
+impl From<BookPlay> for BookOptions {
+    fn from(play: BookPlay) -> Self {
+        Self {
+            book_selection: play.selection,
+            book_minimum: play.minimum,
+            book_moves: play.moves,
+        }
+    }
+}
+
+impl From<BookOptions> for BookPlay {
+    fn from(play: BookOptions) -> Self {
+        Self {
+            selection: play.book_selection,
+            minimum: play.book_minimum,
+            moves: play.book_moves,
+        }
+    }
+}
 
 /// The kinds of opponent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +99,9 @@ pub struct Profile {
     pub voice_pack: String,
     /// Empty: no book.
     pub book_file: String,
+    // Saving a profile already uses the four levels of the command decoder.
+    #[serde(flatten)]
+    pub book_play: BookOptions,
     pub tutor: Tutor,
 }
 
@@ -155,6 +191,7 @@ pub struct Settings {
     pub clock: String,
     pub clocks: Vec<Choice>,
     pub book: Option<String>,
+    pub book_plays: std::collections::BTreeMap<String, BookOptions>,
     pub books: Vec<Choice>,
     pub profiles: Profiles,
     pub players: Vec<PlayerChoice>,

@@ -25,8 +25,9 @@ pub use request::{
     VintageMachine, VintageTurn,
 };
 pub use settings::{
-    Availability, Choice, ColorChoice, DeviceProfile, Engine, Installed, Offer, PlayerChoice,
-    PlayerStatus, Profile, Profiles, Program, Settings, Sound, Talk, Tutor, Updates, Verification,
+    Availability, BookOptions, Choice, ColorChoice, DeviceProfile, Engine, Installed, Offer,
+    PlayerChoice, PlayerStatus, Profile, Profiles, Program, Settings, Sound, Talk, Tutor, Updates,
+    Verification,
 };
 pub use study::{
     Candidate, EloRange, EngineLine, EngineResult, EngineSearch, Exploration, Progress,

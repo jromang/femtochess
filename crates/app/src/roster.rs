@@ -524,7 +524,7 @@ impl EngineRoster {
     /// The preferences' book, for an opponent that takes one.
     pub(crate) fn follow_book(&mut self, prefs: &Preferences, files: &FolderFiles) {
         if let Some(book) = self.book.as_mut() {
-            book.follow(prefs.book.as_deref(), files);
+            book.follow(prefs.book.as_deref(), prefs.play_from_book(), files);
         }
     }
 
@@ -560,10 +560,8 @@ impl EngineRoster {
         self.policies.sender.clone()
     }
 
-    /// The engines built on their threads since the last time: whether the provisional engine
-    /// plays in the place of one that could not be, from the preferences' book.
-    pub(crate) fn follow_built(&mut self) -> bool {
-        let mut replaced = false;
+    /// A provisional engine that takes over after a failed build uses the player's book.
+    pub(crate) fn follow_built(&mut self) {
         if let Some(built) = self.opponent.as_mut().and_then(EngineWorker::try_built) {
             match built {
                 Ok(took) => {
@@ -578,7 +576,6 @@ impl EngineRoster {
                         if let Some(book) = self.book.as_mut() {
                             book.serve();
                         }
-                        replaced = true;
                     }
                     info!("engine: {} built in {took:.1?}", self.name());
                 }
@@ -603,7 +600,6 @@ impl EngineRoster {
                 None => {}
             }
         }
-        replaced
     }
 
     /// In Gaia's place, a computer's engine and the device's own take turns as the computer

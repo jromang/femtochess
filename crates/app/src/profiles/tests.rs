@@ -15,6 +15,7 @@ fn profiles() -> Vec<PlayingProfile> {
         cadence: Cadence::parse("5+3").expect("a time control"),
         voice: None,
         book: Some("h-varied.bin".into()),
+        book_play: BookPlay::default(),
         tutor: TutorLevel::Mistakes,
     };
     let vintage = PlayingProfile {
@@ -36,6 +37,18 @@ fn profiles() -> Vec<PlayingProfile> {
 fn the_releases_file_is_read_and_written_the_same() {
     assert_eq!(read(RELEASED), (profiles(), Vec::new()));
     assert_eq!(encode(&profiles()).expect("JSON"), RELEASED);
+}
+
+#[test]
+fn the_book_choices_survive_the_profile_file() {
+    let mut entries = profiles();
+    entries[0].book_play = BookPlay {
+        selection: femtochess_core::books::Selection::Highest,
+        minimum: 20.try_into().expect("a percentage"),
+        moves: std::num::NonZeroU8::new(6),
+    };
+    let text = encode(&entries).expect("a profile file");
+    assert_eq!(read(&text), (entries, Vec::new()));
 }
 
 /// Brackets are characters as others in a name: a full list of them is read back.

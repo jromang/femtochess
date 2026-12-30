@@ -19,6 +19,7 @@ import { navigate, underway } from "../router.js";
 import { phoneAudio } from "../speech.js";
 import { game, store } from "../store.js";
 import { backups } from "./backup.js";
+import { bookChoices, defaultPlay } from "./book.js";
 import { updateDialog } from "./updates.js";
 
 /** @import { Choice, Command, Permission, Settings } from "../api-types.d.ts" */
@@ -98,10 +99,33 @@ const playing = (p) =>
       cycle(`Maia · ${p.humanTime ? "◷" : "⚡"}`, "toggleHumanTime"),
       cycle(`Vintage · ${p.speed}`, "nextVintageSpeed"),
     ),
-    ...(p.books.length
-      ? [field(t("book"), named(p.books), p.book ?? "", (book) => ({ setBook: { book } }))]
-      : []),
+    ...(p.books.length ? bookFields(p) : []),
   );
+
+/** @param {Settings} p */
+function bookFields(p) {
+  const values = new Map(Object.entries(p.bookPlays));
+  const controls = node("div");
+  /** @param {string} book */
+  function show(book) {
+    controls.replaceChildren();
+    if (book)
+      controls.append(
+        bookChoices(values.get(book) ?? defaultPlay, async (play) => {
+          await command({ setBookPlay: { book, play } });
+          values.set(book, play);
+          notice(t("changes-saved"));
+        }),
+      );
+  }
+  const field = choose(t("book"), named(p.books), p.book ?? "", async (book) => {
+    await command({ setBook: { book } });
+    show(book);
+    notice(t("changes-saved"));
+  });
+  show(p.book ?? "");
+  return [field.label, controls];
+}
 
 /** @param {Settings} p */
 const audio = (p) =>

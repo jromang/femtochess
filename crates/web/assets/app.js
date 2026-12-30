@@ -92,7 +92,7 @@ else
       login();
       throw error;
     });
-    // A bookmark can obtain a fresh key on each load, even after a simulator restart.
+    // A bookmark can obtain a fresh key on each load, even after a device restart.
     if (access) connect(access.token, false);
     else login();
   });

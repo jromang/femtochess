@@ -28,7 +28,7 @@ impl Pairing {
 }
 
 impl Server {
-    /// Anyone who can reach this listener can request control of the simulator.
+    /// Anyone who can reach this listener can request control of the device.
     pub fn start_direct(
         threads: &dyn Threads,
         ip: IpAddr,

@@ -577,6 +577,7 @@ fn osa_plays() {
                 false,
             ),
         )
+        .touch(4500, board.play("e7-e5"))
         .touch(6000, board.turns_to(E4, "  Takeback\r\n"))
         // Too late: the board no longer shows that position.
         .asks(7000, engine_move(after, "g1f3", false))
@@ -594,6 +595,7 @@ fn osa_turns_for_black() {
     let opening = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     let trace = Desk::with(board.chosen())
         .asks(2000, engine_move(opening, "e2e4", true))
+        .touch(3500, board.play("e2-e4"))
         .touch(4000, board.play("e7-e5"))
         .touch(5000, board.turns_to(START, "  Takeback\r\n"))
         .run(7000);

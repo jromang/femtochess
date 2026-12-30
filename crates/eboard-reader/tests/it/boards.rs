@@ -255,6 +255,7 @@ const PROMPT: &[u8] = b">\x17";
 /// A chess computer on an OSA link.
 pub(crate) struct Computer {
     pieces: Codes,
+    before_move: Option<Codes>,
     /// What it heard of a command, whose end has not come.
     line: String,
     /// The moves since the start of its game.
@@ -270,6 +271,7 @@ pub(crate) type Osa = Shared<Computer>;
 pub(crate) fn osa(placement: &str, baud: u32) -> Osa {
     Shared::new(Computer {
         pieces: codes(placement),
+        before_move: None,
         line: String::new(),
         history: Vec::new(),
         unplugged: false,
@@ -297,10 +299,16 @@ impl Computer {
             "GAME" => vec![format!("\r\n{}", self.history.concat()).into_bytes()],
             "NEW" => {
                 self.pieces = codes(START);
+                self.before_move = None;
                 self.history.clear();
                 vec![part("               New Game\r\n")]
             }
-            "BOARD ON" | "BOARD OFF" | "ANALYSIS" | "PLAY" => Vec::new(),
+            "TAKEBACK" => {
+                self.pieces = self.before_move.take().expect("a move to replay");
+                self.history.pop();
+                vec![part("     Takeback        \x17\r\n")]
+            }
+            "BOARD ON" | "BOARD OFF" | "ANALYSIS" | "PLAY" | "+" => Vec::new(),
             other => match other.strip_prefix("MOVE ") {
                 Some(mv) => vec![self.plays(&mv.to_lowercase())],
                 // The Renaissance's trace at 9600 baud, through an FT232R.
@@ -321,6 +329,7 @@ impl Computer {
 
     /// Plays `e2-e4` or `e7-e8/q`, whoever's move it is; the line it prints.
     fn plays(&mut self, mv: &str) -> Vec<u8> {
+        self.before_move = Some(self.pieces);
         let (from, to) = (field(&mv[..2]).index(), field(&mv[3..5]).index());
         let letter = self.pieces[from].fen_char().expect("a piece to move");
         let white = letter.is_ascii_uppercase();
@@ -381,6 +390,7 @@ impl Osa {
         move || {
             let mut board = board.lock();
             board.pieces = codes;
+            board.before_move = None;
             board.history.pop();
             if codes == crate::boards::codes(START) {
                 board.history.clear();

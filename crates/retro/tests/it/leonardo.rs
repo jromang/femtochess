@@ -3,10 +3,12 @@
 use crate::support::keyed::{NEVER, player_move, uci};
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
+use femtochess_eboard_proto::{PieceCode, Protocol, Reading, saitek_osa::Osa};
 use femtochess_retro::follow::{Clocked, Hands};
 use femtochess_retro::machines::saitek::leonardo::{Halt, Host, Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, File, Position, Rank, Square};
+use std::time::Duration;
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first (the
 /// Renaissance's analysis level, `b7`, left out).
@@ -383,62 +385,92 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
     }
 }
 
+// A move's ETB can arrive before the following prompt.
+fn poll_osa(m: &mut Machine, osa: &mut Osa) -> Option<[PieceCode; 64]> {
+    let now = Duration::from_secs_f64(m.seconds());
+    assert_eq!(osa.failure(now), None, "{osa:?}");
+    let mut position = None;
+    for chunk in m.osa_received().chunks(3) {
+        for reading in osa.receive(chunk, now) {
+            if let Reading::Pieces(p) = reading {
+                assert!(osa.recognised());
+                assert!(position.replace(p).is_none(), "duplicate diagram");
+            }
+        }
+    }
+    for cmd in osa.outgoing(now) {
+        m.osa_send(&cmd);
+    }
+    position
+}
+
+fn exchange(m: &mut Machine, osa: &mut Osa) -> [PieceCode; 64] {
+    let start = m.seconds();
+    loop {
+        if let Some(position) = poll_osa(m, osa) {
+            return position;
+        }
+        assert!(m.seconds() - start < 15.0, "no diagram: {osa:?}");
+        m.run(0.05, &NEVER).expect("serial exchange");
+    }
+}
+
+// Each square has four corner lamps. The Renaissance alternates the
+// two squares, so sample several flashes before touching either piece.
+fn guided(m: &mut Machine, osa: &mut Osa, from: Square, to: Square) {
+    m.leds();
+    let mut seen = shakmaty::Bitboard::EMPTY;
+    // At 1200 baud even the prompts for the flipped opening take several seconds.
+    for _ in 0..200 {
+        assert_eq!(poll_osa(m, osa), None, "move committed before placement");
+        m.run(0.05, &NEVER).expect("guidance");
+        let lamps = m.leds();
+        for square in [from, to] {
+            let x = usize::from(square.file());
+            let y = usize::from(square.rank());
+            if (x..=x + 1).all(|i| (y..=y + 1).all(|j| lamps.lit(i, j, 0.03))) {
+                seen.add(square);
+            }
+        }
+    }
+    assert!(
+        seen.contains(from) && seen.contains(to),
+        "{from}-{to}: {seen:?}, {osa:?}"
+    );
+}
+
+fn assert_position(codes: &[PieceCode; 64], moves: &[&str]) {
+    let mut game = Chess::default();
+    for notation in moves {
+        let mv = UciMove::from_ascii(notation.as_bytes())
+            .expect("UCI")
+            .to_move(&game)
+            .expect("legal move");
+        game.play_unchecked(mv);
+    }
+    let board: String = codes
+        .iter()
+        .map(|piece| piece.fen_char().unwrap_or('.'))
+        .collect();
+    let expected: String = (0..64)
+        .map(|field| {
+            game.board()
+                .piece_at(Square::new(field ^ 56))
+                .map_or('.', shakmaty::Piece::char)
+        })
+        .collect();
+    assert_eq!(board, expected, "after {moves:?}");
+}
+
+fn play(m: &mut Machine, from: Square, to: Square) {
+    m.set_square(from, false, 1., &NEVER).expect("lift");
+    m.set_square(to, true, 1., &NEVER).expect("place");
+    m.run(1., &NEVER).expect("settle");
+}
+
 #[test]
 #[ignore = "needs the ROMs"]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one scenario, told from start to end"
-)]
 fn osa_renaissance_with_analyst_d() {
-    use femtochess_eboard_proto::{PieceCode, Protocol, Reading, saitek_osa::Osa};
-    use std::time::Duration;
-
-    // Drive the real command queue on the emulated clock. In particular,
-    // a move's ETB can arrive before the following prompt.
-    fn exchange(m: &mut Machine, osa: &mut Osa) -> [PieceCode; 64] {
-        let start = m.seconds();
-        loop {
-            let now = Duration::from_secs_f64(m.seconds());
-            assert!(m.seconds() - start < 15.0, "no diagram: {osa:?}");
-            assert_eq!(osa.failure(now), None, "{osa:?}");
-            for chunk in m.osa_received().chunks(3) {
-                for reading in osa.receive(chunk, now) {
-                    if let Reading::Pieces(p) = reading {
-                        assert!(osa.recognised());
-                        return p;
-                    }
-                }
-            }
-            for cmd in osa.outgoing(now) {
-                m.osa_send(&cmd);
-            }
-            m.run(0.05, &NEVER).expect("serial exchange");
-        }
-    }
-
-    fn assert_position(codes: &[PieceCode; 64], moves: &[&str]) {
-        let mut game = Chess::default();
-        for notation in moves {
-            let mv = UciMove::from_ascii(notation.as_bytes())
-                .expect("UCI")
-                .to_move(&game)
-                .expect("legal move");
-            game.play_unchecked(mv);
-        }
-        let board: String = codes
-            .iter()
-            .map(|piece| piece.fen_char().unwrap_or('.'))
-            .collect();
-        let expected: String = (0..64)
-            .map(|field| {
-                game.board()
-                    .piece_at(Square::new(field ^ 56))
-                    .map_or('.', shakmaty::Piece::char)
-            })
-            .collect();
-        assert_eq!(board, expected, "after {moves:?}");
-    }
-
     let host = roms::load(Model::Renaissance.set());
     let expansion = roms::load("osa_analyst");
     let mut m = Machine::with_module(&host, &expansion).expect("supported pair");
@@ -473,96 +505,108 @@ fn osa_renaissance_with_analyst_d() {
         }
         let start = exchange(&mut m, &mut osa);
         assert_position(&start, &[]);
-        // If the engine opens, ANALYSIS must also accept the first move.
-        let mut opening = m.clone();
-        let mut other = Osa::default();
-        other.start(Duration::ZERO);
-        exchange(&mut opening, &mut other);
-        other.engine_move("e2e4", &start, true);
-        assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
-
-        let play = |m: &mut Machine, from, to| {
-            m.set_square(from, false, 1., &NEVER).expect("lift");
-            m.set_square(to, true, 1., &NEVER).expect("place");
-            m.run(1., &NEVER).expect("settle");
-        };
-        if baud == 9600 {
-            // FT232R trace: a takeback of the flipped engine opening leaves
-            // the standard diagram but the sensors still see Black nearby.
-            let mut board = opening.clone();
-            play(&mut board, Square::D7, Square::D5);
-            play(&mut board, Square::D5, Square::D7);
-            let mut reconnect = Osa::default();
-            reconnect.start(Duration::ZERO);
-            assert_position(&exchange(&mut board, &mut reconnect), &[]);
-            play(&mut board, Square::E2, Square::E4);
-            assert_position(&exchange(&mut board, &mut reconnect), &["e2e4"]);
-        }
-        // Black on the near side: physical d7-d5 copies e2-e4, d2-d4 replies e7-e5.
-        play(&mut opening, Square::D7, Square::D5);
-        // Reconnecting mid-game must preserve both the move and the flip.
-        other.start(Duration::ZERO);
-        assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
-        play(&mut opening, Square::D2, Square::D4);
-        let reply = exchange(&mut opening, &mut other);
-        assert_position(&reply, &["e2e4", "e7e5"]);
-        other.engine_move("g1f3", &reply, false);
-        assert_position(
-            &exchange(&mut opening, &mut other),
-            &["e2e4", "e7e5", "g1f3"],
-        );
-        play(&mut opening, Square::B8, Square::C6);
-        play(&mut opening, Square::G1, Square::F3);
-        let reply = exchange(&mut opening, &mut other);
-        assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6"]);
-
-        // The Renaissance trace: 3.d4 exd4 4.Nxd4 with Black on the
-        // near side. Read the capture directly from the serial move line.
-        other.engine_move("d2d4", &reply, false);
-        assert_position(
-            &exchange(&mut opening, &mut other),
-            &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4"],
-        );
-        play(&mut opening, Square::E7, Square::E5);
-        opening
-            .set_square(Square::D4, false, 1., &NEVER)
-            .expect("lift e5");
-        opening
-            .set_square(Square::E5, false, 1., &NEVER)
-            .expect("take d4");
-        opening
-            .set_square(Square::E5, true, 1., &NEVER)
-            .expect("place on d4");
-        opening.run(1., &NEVER).expect("settle");
-        let now = Duration::from_secs_f64(opening.seconds());
-        let reply = exchange(&mut opening, &mut other);
-        assert_eq!(
-            now,
-            Duration::from_secs_f64(opening.seconds()),
-            "capture waited for a diagram at {baud}"
-        );
-        assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4"]);
-        other.engine_move("f3d4", &reply, false);
-        assert_position(
-            &exchange(&mut opening, &mut other),
-            &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4"],
-        );
-        assert_eq!(opening.osa_errors(), baseline);
+        flipped_game(m.clone(), baud);
 
         // Fool's mate, moving the pieces on the board between replies.
         play(&mut m, Square::F2, Square::F3);
         let white = exchange(&mut m, &mut osa);
         assert_position(&white, &["f2f3"]);
         osa.engine_move("e7e5", &white, false);
+        guided(&mut m, &mut osa, Square::E7, Square::E5);
+        if baud == 9600 {
+            // A slow player crosses the idle POSITION poll.
+            m.run(12., &NEVER).expect("wait for the player");
+            guided(&mut m, &mut osa, Square::E7, Square::E5);
+        }
+        play(&mut m, Square::E7, Square::E5);
         let black = exchange(&mut m, &mut osa);
         assert_position(&black, &["f2f3", "e7e5"]);
-        play(&mut m, Square::E7, Square::E5);
         play(&mut m, Square::G2, Square::G4);
         let next = exchange(&mut m, &mut osa);
         assert_position(&next, &["f2f3", "e7e5", "g2g4"]);
         osa.engine_move("d8h4", &next, false);
+        guided(&mut m, &mut osa, Square::D8, Square::H4);
+        play(&mut m, Square::D8, Square::H4);
         let mate = exchange(&mut m, &mut osa);
         assert_position(&mate, &["f2f3", "e7e5", "g2g4", "d8h4"]);
         assert_eq!(m.osa_errors(), baseline);
     }
+}
+
+fn flipped_game(mut opening: Machine, baud: u32) {
+    let baseline = opening.osa_errors();
+    let mut other = Osa::default();
+    other.start(Duration::ZERO);
+    let start = exchange(&mut opening, &mut other);
+    other.engine_move("e2e4", &start, true);
+    guided(&mut opening, &mut other, Square::D7, Square::D5);
+    play(&mut opening, Square::D7, Square::D5);
+    assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
+    if baud == 9600 {
+        // FT232R trace: a takeback of the flipped engine opening leaves
+        // the standard diagram but the sensors still see Black nearby.
+        let mut board = opening.clone();
+        play(&mut board, Square::D5, Square::D7);
+        let mut reconnect = Osa::default();
+        reconnect.start(Duration::ZERO);
+        assert_position(&exchange(&mut board, &mut reconnect), &[]);
+        play(&mut board, Square::E2, Square::E4);
+        assert_position(&exchange(&mut board, &mut reconnect), &["e2e4"]);
+    }
+    // Black on the near side: physical d7-d5 copies e2-e4, d2-d4 replies e7-e5.
+    // Reconnecting mid-game must preserve both the move and the flip.
+    other.start(Duration::ZERO);
+    assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
+    play(&mut opening, Square::D2, Square::D4);
+    let reply = exchange(&mut opening, &mut other);
+    assert_position(&reply, &["e2e4", "e7e5"]);
+    other.engine_move("g1f3", &reply, false);
+    guided(&mut opening, &mut other, Square::B8, Square::C6);
+    play(&mut opening, Square::B8, Square::C6);
+    assert_position(
+        &exchange(&mut opening, &mut other),
+        &["e2e4", "e7e5", "g1f3"],
+    );
+    play(&mut opening, Square::G1, Square::F3);
+    let reply = exchange(&mut opening, &mut other);
+    assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6"]);
+
+    // The Renaissance trace: 3.d4 exd4 4.Nxd4 with Black on the
+    // near side. Read the capture directly from the serial move line.
+    other.engine_move("d2d4", &reply, false);
+    guided(&mut opening, &mut other, Square::E7, Square::E5);
+    play(&mut opening, Square::E7, Square::E5);
+    assert_position(
+        &exchange(&mut opening, &mut other),
+        &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4"],
+    );
+    opening
+        .set_square(Square::D4, false, 1., &NEVER)
+        .expect("lift e5");
+    opening
+        .set_square(Square::E5, false, 1., &NEVER)
+        .expect("take d4");
+    opening
+        .set_square(Square::E5, true, 1., &NEVER)
+        .expect("place on d4");
+    opening.run(1., &NEVER).expect("settle");
+    let now = Duration::from_secs_f64(opening.seconds());
+    let reply = exchange(&mut opening, &mut other);
+    assert_eq!(
+        now,
+        Duration::from_secs_f64(opening.seconds()),
+        "capture waited for a diagram at {baud}"
+    );
+    assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4"]);
+    other.engine_move("f3d4", &reply, false);
+    guided(&mut opening, &mut other, Square::C6, Square::E5);
+    opening
+        .set_square(Square::E5, false, 1., &NEVER)
+        .expect("take d4");
+    play(&mut opening, Square::C6, Square::E5);
+    assert_position(
+        &exchange(&mut opening, &mut other),
+        &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4"],
+    );
+    assert_eq!(opening.osa_errors(), baseline);
 }

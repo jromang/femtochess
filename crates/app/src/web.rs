@@ -134,13 +134,11 @@ impl App {
     }
 
     pub(super) fn restore_web_access(&mut self) {
-        if !cfg!(target_os = "espidf") {
-            let access = match self.records.recall(WEB_ACCESS).as_deref() {
-                Some(DIRECT) => WebAccess::Direct,
-                _ => WebAccess::Pin,
-            };
-            self.tell(HostEvent::Web(WebNews::Access(access)));
-        }
+        let access = match self.records.recall(WEB_ACCESS).as_deref() {
+            Some(DIRECT) => WebAccess::Direct,
+            _ => WebAccess::Pin,
+        };
+        self.tell(HostEvent::Web(WebNews::Access(access)));
     }
 
     pub(super) fn keep_web_access(&mut self, access: WebAccess) -> HostEvent {
@@ -196,7 +194,6 @@ impl App {
         let files = self.records.files();
         let card = self.records.has_card().then(|| files.clone());
         let start = match self.ui.web_access() {
-            #[cfg(not(target_os = "espidf"))]
             Some(WebAccess::Direct) => Server::start_direct,
             _ => Server::start,
         };

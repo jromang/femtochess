@@ -20,14 +20,14 @@ IPv4 network that allows local multicast. If discovery fails, enter the address
 on the touchscreen directly in your browser. If your version of the desktop
 app lacks the button, the same address works without the app.
 
-### Open the simulator without typing a PIN
+### Open FemtoChess Web without typing a PIN
 
-On the development version of the desktop simulator, open **Settings → FemtoChess Web → Disable PIN**
-and confirm on the simulator screen. **Anyone who can reach the Web service can then control the
-simulator and access personal data.** Only use this option on a trusted private network.
+On the CoreP4X or simulator, open **Settings → FemtoChess Web → Disable PIN**
+and confirm on the device screen. **Anyone who can reach the Web service can then control
+FemtoChess and access personal data.** Only use this option on a trusted private network.
 
 Choose **Enable** and bookmark the address shown on screen, or scan the QR code. Either opens the
-game directly. The simulator keeps the PIN setting locally across restarts and leaves Web off at
+game directly. The device keeps the PIN setting locally across restarts and leaves Web off at
 startup. Browser backups cannot change this setting.
 
 Choose **Require PIN** to restore pairing. Changing the PIN setting stops Web and disconnects
@@ -35,7 +35,7 @@ existing browsers. Choose **Enable** to start a new session.
 
 ### Pairing and reconnection
 
-The service starts disabled. A PIN lasts three minutes and allows six attempts. One successful pairing consumes it. **Disable** revokes the paired browser and all spectator links. Restarting the device also revokes them. Network address changes on the CoreP4X stop the service.
+The service starts disabled. A PIN lasts three minutes and allows six attempts. One successful pairing consumes it. **Stop Web** disconnects all browsers and revokes all spectator links. Restarting the device also revokes them. Network address changes on the CoreP4X stop the service.
 
 If **Enable** shows **Offline**, open **Settings → Wi-Fi** and check for a Wi-Fi or
 Ethernet address. The temporary Wi-Fi setup network only lets you configure the

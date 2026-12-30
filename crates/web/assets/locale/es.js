@@ -376,6 +376,7 @@ export default {
   "say-takes": "captura",
   "schedule": "Programar",
   "scheduled-start": "Inicio previsto",
+  "scoresheet": "Planilla",
   "search": "Buscar",
   "search-by-player": "Buscar por jugador",
   "select": "Seleccionar",

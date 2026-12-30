@@ -122,6 +122,7 @@ move-now = Move now
 switch-sides = Switch sides
 flip = Flip
 clock = Clock
+scoresheet = Scoresheet
 spectator-link = Spectator link
 invite-player = Invite a player
 invite-colour = Guest’s colour

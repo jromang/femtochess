@@ -376,6 +376,7 @@ export default {
   "say-takes": "slaat",
   "schedule": "Plannen",
   "scheduled-start": "Geplande start",
+  "scoresheet": "Notatieformulier",
   "search": "Zoeken",
   "search-by-player": "Speler zoeken",
   "select": "Selecteren",

@@ -376,6 +376,7 @@ export default {
   "say-takes": "prend",
   "schedule": "Planifier",
   "scheduled-start": "Début prévu",
+  "scoresheet": "Feuille de partie",
   "search": "Rechercher",
   "search-by-player": "Rechercher par joueur",
   "select": "Sélectionner",

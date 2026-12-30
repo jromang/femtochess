@@ -1,0 +1,192 @@
+#scoresheet {
+  display: contents;
+}
+body.clock #scoresheet {
+  display: none;
+}
+body:not(.clock) #workspace:has(> #scoresheet:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-areas: "views views" "clocks history" "move history" "controls controls";
+  grid-template-rows: auto auto 1fr auto;
+  align-items: stretch;
+  gap: 1rem 1.4rem;
+
+  #board {
+    display: none;
+  }
+  #table {
+    grid-area: clocks;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  #panel {
+    grid-area: controls;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .side,
+  .latest,
+  .score-history {
+    text-align: center;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+  .side {
+    flex-direction: column;
+    gap: 0;
+    justify-content: center;
+    padding: 1rem 0.15rem;
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+  }
+  .side.white {
+    order: -1;
+  }
+  .side b {
+    background: none;
+    color: inherit;
+    padding: 0;
+    font: bold min(23cqw, 3.8rem) / 1.2 var(--mono-font);
+    letter-spacing: -0.05em;
+  }
+  .side.running,
+  .moves .active {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .moves button:not(.active):hover {
+    background: var(--accent-bg);
+    color: var(--accent);
+  }
+  .side.urgent {
+    background: #a51422;
+    color: white;
+  }
+  @media (max-width: 680px) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "views" "clocks" "move" "history" "controls";
+    grid-template-rows: auto;
+    gap: 0.65rem;
+    .side {
+      padding-block: 0.6rem;
+      font-size: 0.87rem;
+    }
+  }
+}
+.score-views {
+  grid-area: views;
+  display: flex;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+.score-views span {
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: var(--standard-border-radius);
+  text-align: center;
+  padding-inline: 1rem;
+  font-weight: 600;
+}
+.score-views button:last-child {
+  margin-left: auto;
+}
+.latest {
+  grid-area: move;
+  display: grid;
+  place-content: center;
+  padding: 0.75rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.latest small {
+  font-size: inherit;
+  font-weight: 500;
+}
+.latest strong {
+  color: var(--text);
+  font: bold min(20cqw, 9rem) / 1.2 var(--mono-font);
+  letter-spacing: -0.055em;
+}
+.score-history {
+  --row-height: 43px;
+  --list-height: clamp(17rem, 100dvh - 350px, 34rem);
+  grid-area: history;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(2.6rem + round(down, var(--list-height), var(--row-height)));
+}
+.score-head,
+.score-history .moves {
+  display: grid;
+  grid-template-columns: 15% repeat(2, minmax(0, 1fr));
+  padding: 0 0.7rem;
+  gap: 0.25rem;
+}
+.score-head {
+  padding-block: 0.6rem;
+  background: var(--accent-bg);
+  font-weight: 600;
+}
+.score-history .moves {
+  flex: 1 0 auto;
+  height: var(--list-height);
+  height: round(down, var(--list-height), var(--row-height));
+  max-height: none;
+  overflow-x: hidden;
+  align-content: start;
+  grid-auto-rows: minmax(var(--row-height), auto);
+  row-gap: 0;
+  background: none;
+  border-radius: 0;
+  margin: 0;
+  font: 600 1.15rem var(--mono-font);
+}
+.score-history .moves button {
+  font: inherit;
+  text-align: center;
+  min-height: calc(var(--row-height) - 4px);
+  padding-inline: 0;
+  overflow-wrap: anywhere;
+}
+.score-history .moves small {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  font-weight: 400;
+}
+.score-history .moves small::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  width: 100vw;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+@media (max-width: 680px) {
+  .score-views :is(button, span) {
+    font-size: 0.89rem;
+    padding-inline: 0.4rem;
+  }
+  .latest {
+    font-size: 0.95rem;
+  }
+  .score-history {
+    --row-height: 39px;
+    --list-height: clamp(10rem, 100dvh - 510px, 27rem);
+  }
+  .score-history .moves {
+    font-size: 1rem;
+  }
+}

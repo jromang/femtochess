@@ -16,6 +16,7 @@ import { t } from "./locale.js";
  *   page: HTMLDivElement,
  *   pair: HTMLFormElement,
  *   panel: HTMLDivElement,
+ *   scoresheet: HTMLDivElement,
  *   sheet: HTMLDivElement,
  *   status: HTMLSpanElement,
  *   table: HTMLDivElement,

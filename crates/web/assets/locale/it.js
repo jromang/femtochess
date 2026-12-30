@@ -376,6 +376,7 @@ export default {
   "say-takes": "prende",
   "schedule": "Pianifica",
   "scheduled-start": "Inizio previsto",
+  "scoresheet": "Formulario",
   "search": "Cerca",
   "search-by-player": "Cerca per giocatore",
   "select": "Seleziona",

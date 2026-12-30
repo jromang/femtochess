@@ -13,14 +13,24 @@ const HEAP: usize = 0x933000;
 const STACK_TOP: u32 = 0xaff000;
 const STACK_LIMIT: u32 = STACK_TOP - 0x1f000;
 
+// All other selectors address the flat image, except for negative
+// offsets into DGROUP. The translator uses the same fixed mappings.
+pub(super) const BASES: [(u16, u32); 4] = [
+    (PSP_SEL, PSP as u32 * 16),
+    (ENV_SEL, (PSP - 16) as u32 * 16),
+    (0x23, 0),
+    (0x34, 0),
+];
+
+fn fixed_base(selector: u16) -> Option<u32> {
+    BASES
+        .iter()
+        .find(|&&(s, _)| s == selector)
+        .map(|&(_, base)| base)
+}
+
 pub(super) fn linear(selector: u16, n: u32) -> u32 {
-    let base = match selector {
-        PSP_SEL => u32::from(PSP) * 16,
-        ENV_SEL => u32::from(PSP - 16) * 16,
-        0x23 | 0x34 => 0,
-        _ if n >= NEGATIVE => DGROUP,
-        _ => CODE,
-    };
+    let base = fixed_base(selector).unwrap_or(if n >= NEGATIVE { DGROUP } else { CODE });
     base.wrapping_add(n)
 }
 
@@ -60,11 +70,7 @@ impl Wide {
             0x3505 => {}
             0x3504 => {
                 let sel = self.r[BX] as u16;
-                self.r[CX] = match sel {
-                    ENV_SEL | PSP_SEL => linear(sel, 0),
-                    0x23 | 0x34 => 0,
-                    _ => DGROUP,
-                };
+                self.r[CX] = fixed_base(sel).unwrap_or(DGROUP);
             }
             0x350c => {
                 let Mode::Flat(ext) = &mut self.mode else {

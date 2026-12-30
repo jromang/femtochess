@@ -93,19 +93,24 @@ fn resident_handler_is_visible_to_the_second_program() {
     assert_eq!(pc.ram()[0x10610], 0x56);
 }
 
-#[test]
-fn x32_spills_and_restores_an_extended_float() {
+pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
     let mut exe = mz(&[0xeb, 0xfe]);
     let mut nested = mz(&[1, 0]);
     nested.resize(32 + 16 + 13, 0);
-    nested.extend_from_slice(&[
+    exe.extend_from_slice(&nested);
+    exe.extend_from_slice(body);
+    exe
+}
+
+#[test]
+fn x32_spills_and_restores_an_extended_float() {
+    let exe = x32_image(&[
         0xd9, 0xe8, // FLD1
         0xdb, 0x3d, 0, 0x10, 0, 0, // FSTP tbyte [1000h]
         0xdb, 0x2d, 0, 0x10, 0, 0, // FLD tbyte [1000h]
         0xdd, 0x1d, 0, 0x20, 0, 0, // FSTP qword [2000h]
         0xeb, 0xfe,
     ]);
-    exe.extend_from_slice(&nested);
     let mut pc = Wide::load_x32(files(exe)).expect("nested DOS executable");
     assert_eq!(pc.run(1000, Some(33), &|| false), Ok(true));
     assert_eq!(&pc.ram()[0x101007..0x10100a], &[0x80, 0xff, 0x3f]);

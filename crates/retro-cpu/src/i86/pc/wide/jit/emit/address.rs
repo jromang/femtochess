@@ -52,9 +52,9 @@ impl Builder {
             self.require(Test::Ltu, E, T);
         }
         if let Some(slot) = segment_slot(seg) {
-            if super::super::uses_le_selectors(pc) {
+            if pc.width() == Long {
                 self.lhu(T, super::FRAME, slot + 2);
-                self.slli(T, T, super::super::LE_SHIFT);
+                self.slli(T, T, super::super::BASE_SHIFT);
             } else {
                 self.lw(T, super::FRAME, slot);
             }

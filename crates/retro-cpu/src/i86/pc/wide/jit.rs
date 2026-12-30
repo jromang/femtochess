@@ -3,8 +3,8 @@
 //! code bytes are checked on first entry and after a possible write.
 use super::super::DosTime;
 use super::{
-    AUX, CARRY, CS, DIRECTION, OVERFLOW, PARITY, PARITY_TABLE, SIGN, STEP_TICKS as TICKS, Wide,
-    Word, ZERO, x32,
+    AUX, CARRY, CS, DIRECTION, Halt, OVERFLOW, PARITY, PARITY_TABLE, SIGN, STEP_TICKS as TICKS,
+    Wide, Word, ZERO, x32,
 };
 use crate::rv32::{INSTALL, Linked};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,6 +20,7 @@ const TEXT_BYTES: usize = PAGE + super::MAX_INSTRUCTION - 1;
 const MASK: u32 = PAGE as u32 - 1;
 const SLOTS: usize = 2048;
 const WARM: u32 = 4096;
+const MAX_BUILDS: u8 = 6;
 const UNKNOWN: u8 = 0;
 
 // Each physical bucket has one validation byte. A match for one way
@@ -32,21 +33,20 @@ enum Way {
     Secondary = 2,
 }
 
-// The LE loader's bases are multiples of 256. Keep a full selector
+// Flat segment bases are multiples of 256. Keep a full selector
 // alongside the base because different selectors can share a base.
-const LE_SHIFT: u32 = 8;
-const _: () = {
+const BASE_SHIFT: u32 = 8;
+const fn check_bases(bases: &[(u16, u32)]) {
     let mut i = 0;
-    while i < super::le::BASES.len() {
-        let base = super::le::BASES[i].1;
+    while i < bases.len() {
+        let base = bases[i].1;
         assert!(base & 255 == 0 && base < (1 << 24));
         i += 1;
     }
-};
-
-fn uses_le_selectors(pc: &Wide) -> bool {
-    matches!(&pc.mode, super::Mode::Flat(ext) if !ext.is_x32())
 }
+const _: () = check_bases(&super::le::BASES);
+const _: () = check_bases(&x32::BASES);
+const _: () = check_bases(&[(0, x32::CODE)]);
 
 fn load_segments(pc: &Wide, frame: &mut [u32; 23]) {
     for (dst, seg) in frame[frame::SEGMENTS..]
@@ -54,22 +54,16 @@ fn load_segments(pc: &Wide, frame: &mut [u32; 23]) {
         .zip(super::DATA_SEGMENTS)
     {
         let base = pc.linear(seg, 0);
-        *dst = if uses_le_selectors(pc) {
-            (base << LE_SHIFT) | u32::from(pc.seg[seg])
-        } else {
+        *dst = if pc.width() == Word {
             base
+        } else {
+            (base << BASE_SHIFT) | u32::from(pc.seg[seg])
         };
     }
 }
 
 fn restore_segments(pc: &mut Wide, frame: &[u32; 23]) {
-    let shift = if pc.width() == Word {
-        4
-    } else if uses_le_selectors(pc) {
-        0
-    } else {
-        return;
-    };
+    let shift = if pc.width() == Word { 4 } else { 0 };
     for (&value, seg) in frame[frame::SEGMENTS..].iter().zip(super::DATA_SEGMENTS) {
         pc.seg[seg] = (value >> shift) as u16;
     }
@@ -102,7 +96,7 @@ mod frame {
     pub(super) const CARRY: usize = 9;
     pub(super) const OVERFLOW: usize = 10;
     pub(super) const AUX: usize = 11;
-    pub(super) const PARITY: usize = 12;
+    pub(super) const SIGN_PARITY: usize = 12;
     pub(super) const GOAL: usize = 13;
     pub(super) const DIRECTION: usize = 14;
     pub(super) const IP: usize = 15;
@@ -180,9 +174,17 @@ impl Starts {
     }
 }
 
+#[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+enum StopCheck {
+    #[default]
+    Dispatch,
+    Instruction,
+}
+
 #[derive(Debug, Default)]
 struct Slot {
     origin: Option<u32>,
+    stop: StopCheck,
     seen: Starts,
     tried: Starts,
     visits: u32,
@@ -202,6 +204,12 @@ struct Page {
     ip: u32,
 }
 
+enum Lookup<'a> {
+    Ready(&'a mut Page),
+    Warming(&'a mut Slot),
+    Interpret,
+}
+
 impl Cache {
     #[cold]
     #[inline(never)]
@@ -211,12 +219,12 @@ impl Cache {
 
     // Keep allocation and compilation off the path between native pages.
     #[inline(always)]
-    fn lookup(&mut self, pc: &mut Wide, cs: u32) -> Option<&mut Page> {
+    fn lookup(&mut self, pc: &mut Wide, cs: u32, goal: Option<u32>) -> Lookup<'_> {
         let ip = pc.ip & !MASK;
         // A far return in 16-bit code can leave high bits in EIP. An X-32
         // negative offset can alias the low memory window.
         if (pc.width() == Word && ip > 65535) || ip >= x32::NEGATIVE {
-            return None;
+            return Lookup::Interpret;
         }
         // Below the X-32 split the code segment has a constant base.
         let base = cs.wrapping_add(ip);
@@ -245,14 +253,29 @@ impl Cache {
         if slot.origin != Some(base) {
             // Keep a hot image when a rare call hashes to the same slot.
             if slot.image.is_some() {
-                return None;
+                return Lookup::Interpret;
             }
             slot.origin = Some(base);
+            slot.stop = StopCheck::Dispatch;
             slot.seen = Starts::default();
             slot.tried = Starts::default();
             slot.visits = 0;
         }
         let index = base as usize / PAGE + 1;
+        // A loop inside a page can only hit the driver's stopping address
+        // if that address lies in this page. Rebuild once if a later run
+        // introduces such a stop, then keep checking even if it moves.
+        if slot.stop == StopCheck::Dispatch
+            && goal.is_some_and(|at| at.wrapping_sub(base) < PAGE as u32)
+        {
+            if slot.builds >= MAX_BUILDS {
+                return Lookup::Interpret;
+            }
+            slot.stop = StopCheck::Instruction;
+            if slot.image.is_some() {
+                slot.compile(pc, base, ip, index, way);
+            }
+        }
         if let Some(page) = &slot.image
             && page.entries.has(offset)
             && page.ip == ip
@@ -261,7 +284,7 @@ impl Cache {
                 && pc.checked.get(index) == Some(&(page.way as u8))
                 || page.current(pc, index))
         {
-            return slot.image.as_mut();
+            return slot.image.as_mut().map_or(Lookup::Interpret, Lookup::Ready);
         }
         // A DOS allocation can put a formerly unreachable operand in RAM.
         // Existing hits can use the smaller bank until repeated misses
@@ -272,18 +295,43 @@ impl Cache {
                 .as_ref()
                 .is_none_or(|p| p.bank >= pc.ram().len() && !p.entries.has(offset))
         {
-            return None;
+            return Lookup::Interpret;
         }
         slot.seen.add(offset);
         slot.visits = slot.visits.saturating_add(1);
-        if slot.builds < 6 && slot.visits >= (WARM << slot.builds.min(2)) {
+        if slot.builds == 0 && slot.visits < WARM {
+            return Lookup::Warming(slot);
+        }
+        if slot.builds < MAX_BUILDS && slot.visits >= (WARM << slot.builds.min(2)) {
             slot.compile(pc, base, ip, index, way);
         }
-        None
+        Lookup::Interpret
     }
 }
 
 impl Slot {
+    // Until the first compilation, every instruction in this page
+    // needs the interpreter. Reuse its slot across near transfers.
+    fn warm(&mut self, pc: &mut Wide, until: u64, goal: Option<u32>) -> Result<bool, Halt> {
+        let segment = pc.seg[CS];
+        let page = pc.ip & !MASK;
+        let stop_ip = goal.map(|at| at.wrapping_sub(pc.linear(CS, 0)));
+        loop {
+            pc.step()?;
+            pc.pc.cycles = pc.cycles().saturating_add(TICKS);
+            if pc.cycles() >= until
+                || pc.seg[CS] != segment
+                || pc.ip & !MASK != page
+                || stop_ip == Some(pc.ip)
+                || self.visits + 1 == WARM
+            {
+                return Ok(true);
+            }
+            self.seen.add((pc.ip & MASK) as usize);
+            self.visits += 1;
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn allocate() -> Box<Self> {
@@ -299,7 +347,7 @@ impl Slot {
         if let Some(mark) = pc.checked.get_mut(index) {
             *mark = UNKNOWN;
         }
-        self.image = Page::compile(pc, base, ip, &self.seen, way);
+        self.image = Page::compile(pc, base, ip, &self.seen, way, self.stop);
     }
 }
 
@@ -326,13 +374,20 @@ impl Page {
         pc.checked[index] == tag
     }
 
-    fn compile(pc: &mut Wide, base: u32, ip: u32, seen: &Starts, way: Way) -> Option<Self> {
+    fn compile(
+        pc: &mut Wide,
+        base: u32,
+        ip: u32,
+        seen: &Starts,
+        way: Way,
+        stop: StopCheck,
+    ) -> Option<Self> {
         if (base & MASK) as usize + TEXT_BYTES > 2 * PAGE {
             return None;
         }
         pc.ram().get(base as usize..)?.get(..PAGE)?;
         let saved = (pc.ip, pc.start, pc.p);
-        let result = emit::compile(pc, base, ip, seen);
+        let result = emit::compile(pc, base, ip, seen, stop);
         (pc.ip, pc.start, pc.p) = saved;
         match result {
             Ok(Some(mut compiled)) => {
@@ -373,27 +428,24 @@ impl Cache {
         until: u64,
         goal: Option<u32>,
         clock: &mut Clock,
-    ) -> bool {
+    ) -> Result<bool, Halt> {
         let mut cs = pc.linear(CS, 0);
-        let Some(mut page) = self.lookup(pc, cs) else {
-            return false;
+        let mut page = match self.lookup(pc, cs, goal) {
+            Lookup::Warming(slot) => return slot.warm(pc, until, goal),
+            Lookup::Interpret => return Ok(false),
+            Lookup::Ready(page) => page,
         };
-        // LAHF emits the fixed bits of a normal x86 flags byte. A
-        // guest-supplied interrupt frame can contain other values.
-        if (pc.flag(SIGN) && pc.flag(ZERO)) || pc.flags & 0x2a != 2 {
-            return false;
+        // Guest interrupt frames can disagree with the fixed bits emitted by LAHF.
+        if pc.flags & 0x2a != 2 {
+            return Ok(false);
         }
         let mut frame = [0; 23];
         frame[..frame::RESULT].copy_from_slice(&pc.r);
-        frame[frame::RESULT] = if pc.flag(SIGN) {
-            u32::MAX
-        } else {
-            u32::from(!pc.flag(ZERO))
-        };
+        frame[frame::RESULT] = u32::from(!pc.flag(ZERO));
         frame[frame::CARRY] = u32::from(pc.flag(CARRY));
         frame[frame::OVERFLOW] = u32::from(pc.flag(OVERFLOW)) << 31;
         frame[frame::AUX] = u32::from(pc.flags & AUX);
-        frame[frame::PARITY] = u32::from(!pc.flag(PARITY));
+        frame[frame::SIGN_PARITY] = (u32::from(pc.flag(SIGN)) << 31) | u32::from(!pc.flag(PARITY));
         frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(cs));
         frame[frame::DIRECTION] = if pc.flag(DIRECTION) { u32::MAX } else { 1 };
         // A flat-mode INT 21h/2Ch can read the same value throughout
@@ -409,8 +461,7 @@ impl Cache {
         let input = clock.packed | (u32::from(pc.input_pending()) << frame::KEY_PENDING);
         loop {
             let offset = (pc.ip & MASK) as usize;
-            // The entry index selects the first instruction. Its IP
-            // output slot is available for the time until the epilogue.
+            // Entry uses the table index, leaving the IP slot free for DOS time.
             frame[frame::IP] = input;
             frame[frame::ENTRY] = offset as u32 * 4;
             let left = frame[frame::LEFT];
@@ -441,30 +492,33 @@ impl Cache {
             if frame[frame::LEFT] == 0 || pc.ip == frame[frame::GOAL] {
                 break;
             }
-            let Some(next) = self.lookup(pc, cs) else {
+            let Lookup::Ready(next) = self.lookup(pc, cs, goal) else {
                 break;
             };
             page = next;
         }
         if frame[frame::LEFT] == budget {
-            return false;
+            return Ok(false);
         }
         pc.r.copy_from_slice(&frame[..frame::RESULT]);
         restore_segments(pc, &frame);
-        pc.mark(SIGN, frame[frame::RESULT] >> 31 != 0);
+        pc.mark(SIGN, frame[frame::SIGN_PARITY] >> 31 != 0);
         pc.mark(ZERO, frame[frame::RESULT] == 0);
         pc.mark(CARRY, frame[frame::CARRY] != 0);
         pc.mark(DIRECTION, frame[frame::DIRECTION] == u32::MAX);
         pc.mark(OVERFLOW, frame[frame::OVERFLOW] >> 31 != 0);
         pc.mark(AUX, frame[frame::AUX] & u32::from(AUX) != 0);
-        pc.mark(PARITY, PARITY_TABLE[frame[frame::PARITY] as u8 as usize]);
+        pc.mark(
+            PARITY,
+            PARITY_TABLE[frame[frame::SIGN_PARITY] as u8 as usize],
+        );
         pc.pc.cycles = pc
             .pc
             .cycles
             .saturating_add(u64::from(budget - frame[frame::LEFT]) * TICKS);
         // On a miss the caller executes the pending instruction directly.
-        pc.cycles() >= until
+        Ok(pc.cycles() >= until
             || goal == Some(pc.code())
-            || (pc.width() == Word && pc.seg[CS] == super::BIOS)
+            || (pc.width() == Word && pc.seg[CS] == super::BIOS))
     }
 }

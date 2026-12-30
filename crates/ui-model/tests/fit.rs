@@ -32,6 +32,7 @@ fn value(name: &str, count: u64) -> Arg<'static> {
         "games" | "known" | "n" | "number" => Arg::Number(12),
         "level" => Arg::Number(8),
         "minutes" | "seconds" | "then" | "increment" => Arg::Number(30),
+        "white" | "black" | "extra" => Arg::Count(180),
         "hours" => Arg::Number(2),
         "status" => Arg::Number(503),
         "year" => Arg::Number(2026),

@@ -31,6 +31,7 @@ pub struct ClockView {
 fn tile(lang: Language, cadence: Cadence, chosen: Cadence) -> ClockTile {
     let (label, sub) = match cadence {
         Cadence::Game(tc) => (tc.label(), text::speed(lang, tc)),
+        Cadence::Odds(_) => (cadence.text(), text::odds_label(lang)),
         Cadence::Tournament {
             moves,
             base,
@@ -59,6 +60,7 @@ fn tile(lang: Language, cadence: Cadence, chosen: Cadence) -> ClockTile {
 pub(crate) fn summary(lang: Language, cadence: Cadence) -> (String, String) {
     match cadence {
         Cadence::Game(tc) => (text::clock(lang), tc.label()),
+        Cadence::Odds(_) => (text::odds_label(lang), cadence.text()),
         Cadence::Tournament {
             moves,
             base,

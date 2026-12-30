@@ -195,6 +195,48 @@ clock-custom: Custom
   Wi-Fi lost for good: Custom → Clock → NewGame → Home
   the sound lost for good: Custom → Clock → NewGame → Home
   the game shown to a browser: Game
+clock-odds: Custom
+  the pieces at the start: Custom → Clock → NewGame → Home
+  the board empty, then at the start: Custom → Clock → NewGame → Home
+  a move from the start: Custom → Clock → NewGame → Game
+  the board lost: Custom → Clock → NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Custom → Clock → NewGame → Home
+  an online game: Game
+  signed out of Lichess: Custom → Clock → NewGame → Home
+  Lichess out of reach: Custom → Clock → NewGame → Home
+  Wi-Fi lost for good: Custom → Clock → NewGame → Home
+  the sound lost for good: Custom → Clock → NewGame → Home
+  the game shown to a browser: Game
+clock-odds-stage: Custom
+  the pieces at the start: Custom → Clock → NewGame → Home
+  the board empty, then at the start: Custom → Clock → NewGame → Home
+  a move from the start: Custom → Clock → NewGame → Game
+  the board lost: Custom → Clock → NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Custom → Clock → NewGame → Home
+  an online game: Game
+  signed out of Lichess: Custom → Clock → NewGame → Home
+  Lichess out of reach: Custom → Clock → NewGame → Home
+  Wi-Fi lost for good: Custom → Clock → NewGame → Home
+  the sound lost for good: Custom → Clock → NewGame → Home
+  the game shown to a browser: Game
+clock-odds-setup: NewGame
+  the pieces at the start: NewGame → Home
+  the board empty, then at the start: NewGame → Home
+  a move from the start: NewGame → Game
+  the board lost: NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: NewGame → Home
+  an online game: Game
+  signed out of Lichess: NewGame → Home
+  Lichess out of reach: NewGame → Home
+  Wi-Fi lost for good: NewGame → Home
+  the sound lost for good: NewGame → Home
+  the game shown to a browser: Game
 game-start: Game
   a phone app: PhoneApp
 game: Game

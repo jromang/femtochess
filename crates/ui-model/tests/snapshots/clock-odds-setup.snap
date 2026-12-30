@@ -1,0 +1,65 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+NewGame(
+    NewGameView {
+        title: "New game",
+        broadcast: None,
+        opponents: [
+            Choice {
+                label: "Maia",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Gaia",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Vintage",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Duo",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        elo: "1500",
+        elo_unit: "Elo",
+        elo_fraction: 0.45,
+        program: "",
+        program_detail: "",
+        machine: None,
+        program_level: "",
+        program_pace: "",
+        program_module: "",
+        program_note: "",
+        program_missing: false,
+        colors: [
+            Choice {
+                label: "White",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Random",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Black",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        clock_label: "White / Black",
+        time_control: "40/75:70/15+30",
+        start: "Start",
+        can_start: true,
+        online: "Lichess",
+        player: "",
+    },
+)

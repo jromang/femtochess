@@ -122,6 +122,7 @@ texts! {
     /// On the clock screen, the way to set one.
     custom = "custom";
     custom_clock = "custom-clock";
+    odds_label = "odds-label";
     field_minutes = "field-minutes";
     field_increment = "field-increment";
     field_moves = "field-moves";
@@ -134,6 +135,30 @@ texts! {
 }
 
 /// What a game's clocks give, in words.
+pub fn custom_odds(lang: Language, odds: femtochess_core::clock::TimeOdds) -> String {
+    let white = Arg::Count(odds.white_minutes);
+    let black = Arg::Count(odds.black_minutes);
+    let increment = Arg::Count(odds.increment_seconds);
+    if let Some(period) = odds.period {
+        return message!(
+            lang,
+            "custom-odds-stage",
+            white = white,
+            black = black,
+            increment = increment,
+            moves = Arg::Count(period.moves.into()),
+            extra = Arg::Count(period.then.as_secs() / 60)
+        );
+    }
+    message!(
+        lang,
+        "custom-odds",
+        white = white,
+        black = black,
+        increment = increment
+    )
+}
+
 pub fn custom_game(lang: Language, minutes: u32, increment: u32) -> String {
     if increment == 0 {
         return message!(lang, "custom-sudden", minutes = minutes);

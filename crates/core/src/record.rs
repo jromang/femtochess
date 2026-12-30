@@ -140,6 +140,8 @@ struct Reading;
 #[derive(Default)]
 struct Head {
     tags: Tags,
+    white_clock: Option<String>,
+    black_clock: Option<String>,
     fen: Option<String>,
     result: Option<&'static str>,
 }
@@ -195,7 +197,9 @@ impl Visitor for Reading {
             b"Black" => tags.black = value,
             b"WhiteElo" => tags.white_elo = value.parse().ok(),
             b"BlackElo" => tags.black_elo = value.parse().ok(),
-            b"TimeControl" => tags.time_control = Some(value),
+            b"TimeControl" => tags.time_control = Some(crate::pgn::TimeTags::Shared(value)),
+            b"WhiteTimeControl" => head.white_clock = Some(value),
+            b"BlackTimeControl" => head.black_clock = Some(value),
             b"ECO" => tags.eco = Some(value),
             b"Opening" => tags.opening = Some(value),
             b"WhiteType" if value.eq_ignore_ascii_case("program") => {
@@ -227,8 +231,12 @@ impl Visitor for Reading {
                 }
             }
         };
+        let mut tags = head.tags;
+        if let (Some(white), Some(black)) = (head.white_clock, head.black_clock) {
+            tags.time_control = Some(crate::pgn::TimeTags::Separate { white, black });
+        }
         ControlFlow::Continue(Record {
-            tags: head.tags,
+            tags,
             result: head.result.unwrap_or("*"),
             game,
             intro: None,

@@ -20,6 +20,9 @@ vintage-picker: Vintage · Tabs → NewGame → Home
 vintage-makers: Vintage · Tabs → NewGame → Home
 clock: Clock → NewGame → Home
 clock-custom: Custom → Clock → NewGame → Home
+clock-odds: Custom → Clock → NewGame → Home
+clock-odds-stage: Custom → Clock → NewGame → Home
+clock-odds-setup: NewGame → Home
 game-start: Game → 
 game: Game → 
 game-thinking: Game → 

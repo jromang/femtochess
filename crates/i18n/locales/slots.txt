@@ -242,8 +242,10 @@ row 448 × 24 semibold · A choice
     rating-automatic rating-by-hand
     maia-as-set maia-follows
     custom-exactly custom-on-average
-    field-minutes field-increment
-    field-moves unit-minutes field-then unit-seconds
+    field-minutes field-increment black
+    white field-increment black
+    field-moves unit-minutes field-then unit-seconds black
+    field-moves white field-then unit-seconds black
     clock-mode-game clock-mode-tournament clock-mode-move clock-mode-depth clock-mode-nodes
     voice-yes voice-no
     voice-woman voice-man voice-skip
@@ -282,7 +284,11 @@ alone 130 × 24 regular × 1 · The clock's title: the player's own
     custom
 alone 440 × 24 regular × 2 · The player's own clock, in words
     custom-game custom-sudden custom-tournament custom-tournament-increment custom-exact
-    custom-average custom-depth custom-nodes
+    custom-average custom-depth custom-nodes custom-odds
+alone 440 × 22 regular × 2 · Two starting times and the common second period
+    custom-odds-stage
+alone 164 × 20 regular × 1 · Colour order above the clock on New game
+    odds-label
 alone 440 × 32 bold × 1 · Its button
     custom-use
 

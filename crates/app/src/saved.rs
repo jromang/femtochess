@@ -94,7 +94,7 @@ impl App {
             black,
             white_elo,
             black_elo,
-            time_control: cadence.pgn(),
+            time_control: pgn::TimeTags::from_cadence(cadence),
             eco: opening.as_ref().map(|o| o.eco.clone()),
             opening: opening.map(|o| o.name),
             engine: (local && !finished.two_players).then_some(!finished.human),
@@ -112,7 +112,7 @@ impl App {
             tags.black = online.black;
             tags.white_elo = online.white_elo;
             tags.black_elo = online.black_elo;
-            tags.time_control = Some(online.time_control);
+            tags.time_control = Some(pgn::TimeTags::Shared(online.time_control));
         }
         tags
     }

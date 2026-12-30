@@ -100,7 +100,7 @@ export component NewGameScreen inherits VerticalLayout {
             HorizontalLayout {
                 spacing: Space.small;
                 for choice[i] in root.game.colors: Rectangle {
-                    width: 80px;
+                    width: root.game.time.character-count > 9 ? 64px : 80px;
                     border-radius: Radius.control;
                     border-width: Line.border;
                     border-color: choice.selected ? Theme.blue : transparent;
@@ -131,17 +131,17 @@ export component NewGameScreen inherits VerticalLayout {
                 border-radius: Radius.control;
                 background: time-touch.pressed ? Theme.surface-pressed : Theme.surface;
                 VerticalLayout {
-                    padding-left: Space.large;
+                    padding-left: root.game.time.character-count > 9 ? Space.small : Space.large;
                     alignment: center;
                     Text {
                         text: root.game.clock-label;
-                        font-size: TextSize.body;
+                        font-size: root.game.clock-label.character-count > 13 ? TextSize.fine : TextSize.body;
                         color: Theme.muted;
                     }
                     Text {
                         text: root.game.time;
                         font-family: Theme.mono;
-                        font-size: TextSize.title;
+                        font-size: root.game.time.character-count > 9 ? TextSize.note : TextSize.title;
                         font-weight: 700;
                         color: Theme.text;
                     }

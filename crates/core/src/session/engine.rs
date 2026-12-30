@@ -273,7 +273,7 @@ impl Session {
                 nodes: Some(nodes),
                 ..SearchLimits::default()
             },
-            Cadence::Game(_) | Cadence::Tournament { .. } => SearchLimits {
+            Cadence::Game(_) | Cadence::Tournament { .. } | Cadence::Odds(_) => SearchLimits {
                 clock: Some(ClockLimits {
                     white: self.play.clock.remaining(Color::White, now),
                     black: self.play.clock.remaining(Color::Black, now),

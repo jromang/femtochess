@@ -7,7 +7,37 @@ use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
 use shakmaty::{Chess, Color, EnPassantMode, Move, Position};
 
+use crate::clock::Cadence;
 use crate::game::{Game, GameEnd};
+
+/// One TimeControl tag cannot express different budgets for White and Black.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TimeTags {
+    Shared(String),
+    Separate { white: String, black: String },
+}
+
+impl TimeTags {
+    fn write(&self, mut tag: impl FnMut(&str, &str)) {
+        match self {
+            Self::Shared(control) => tag("TimeControl", control),
+            Self::Separate { white, black } => {
+                tag("WhiteTimeControl", white);
+                tag("BlackTimeControl", black);
+            }
+        }
+    }
+
+    pub fn from_cadence(cadence: Cadence) -> Option<Self> {
+        match cadence {
+            Cadence::Odds(odds) => Some(Self::Separate {
+                white: odds.for_side(Color::White).pgn()?,
+                black: odds.for_side(Color::Black).pgn()?,
+            }),
+            _ => cadence.pgn().map(Self::Shared),
+        }
+    }
+}
 
 /// The tags of a game. Empty strings are written as "?".
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,7 +54,7 @@ pub struct Tags {
     pub white_elo: Option<u32>,
     pub black_elo: Option<u32>,
     /// PGN form: "900+10" (seconds + increment).
-    pub time_control: Option<String>,
+    pub time_control: Option<TimeTags>,
     /// "C70".
     pub eco: Option<String>,
     /// "Ruy Lopez: Morphy Defense".
@@ -116,7 +146,7 @@ pub fn write_annotated(
         tag("BlackElo", &elo.to_string());
     }
     if let Some(tc) = &tags.time_control {
-        tag("TimeControl", tc);
+        tc.write(&mut tag);
     }
     if let Some(eco) = &tags.eco {
         tag("ECO", eco);
@@ -260,7 +290,7 @@ mod tests {
             white: "Player".into(),
             black: "Maia 1500".into(),
             black_elo: Some(1500),
-            time_control: Some("900+10".into()),
+            time_control: Some(TimeTags::Shared("900+10".into())),
             eco: Some("A00".into()),
             opening: Some("Amar Opening".into()),
             ..Tags::default()

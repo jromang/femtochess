@@ -189,10 +189,62 @@ clock
 clock-custom
     CloseCustom: 9
     CustomDown: 12
-    CustomField(0): 24
-    CustomField(1): 27
+    CustomField(0): 18
+    CustomField(1): 21
+    CustomField(2): 12
     CustomUp: 12
     UseCustom: 54
+clock-odds
+    CloseCustom: 9
+    CustomDown: 12
+    CustomField(0): 15
+    CustomField(1): 24
+    CustomField(2): 15
+    CustomUp: 12
+    UseCustom: 54
+clock-odds-stage
+    CloseCustom: 9
+    CustomDown: 12
+    CustomField(0): 12
+    CustomField(1): 12
+    CustomField(2): 12
+    CustomField(3): 6
+    CustomField(4): 9
+    CustomUp: 12
+    UseCustom: 54
+clock-odds-setup
+    CloseNewGame: 9
+    Color(Black): 8
+    Color(Random): 8
+    Color(White): 8
+    OpenClock: 36
+    OpenLichess: 15
+    OpenSettings: 9
+    Opponent(HumanLike): 16
+    Opponent(Strong): 16
+    Opponent(Vintage): 20
+    SetElo(1010): 1
+    SetElo(1117): 1
+    SetElo(1225): 1
+    SetElo(1332): 1
+    SetElo(1439): 1
+    SetElo(1546): 1
+    SetElo(1653): 1
+    SetElo(1760): 1
+    SetElo(1867): 1
+    SetElo(1975): 1
+    SetElo(2082): 1
+    SetElo(2189): 1
+    SetElo(2296): 1
+    SetElo(2403): 1
+    SetElo(2510): 1
+    SetElo(689): 1
+    SetElo(796): 1
+    SetElo(903): 1
+    Start: 72
+    Stronger: 9
+    TwoPlayers: 16
+    Weaker: 9
 game-start
     Hint: 20
     Home: 16

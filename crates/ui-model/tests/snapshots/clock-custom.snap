@@ -17,6 +17,11 @@ Custom(
                 selected: false,
                 enabled: true,
             },
+            Choice {
+                label: "Black",
+                selected: false,
+                enabled: true,
+            },
         ],
         commands: [
             CustomField(
@@ -24,6 +29,9 @@ Custom(
             ),
             CustomField(
                 1,
+            ),
+            CustomField(
+                2,
             ),
         ],
         value: "15",

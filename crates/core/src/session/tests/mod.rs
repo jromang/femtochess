@@ -4,6 +4,7 @@ mod board;
 mod book;
 mod engine;
 mod games;
+mod odds;
 mod persist;
 mod remote;
 mod replay;

@@ -31,6 +31,7 @@ use femtochess_wifi::service::{Setup, State as WifiState};
 use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
 use crate::tutor::{Heard, Lines, News};
+mod clocks;
 mod panels;
 mod spoken;
 
@@ -544,7 +545,7 @@ const HOME: [Sample; 11] = [
     }),
 ];
 
-const PLAY: [Sample; 18] = [
+const PLAY: [Sample; 21] = [
     ("new-game", |l| at(l, [Command::OpenNewGame])),
     ("new-game-pair", |l| {
         at(l, [Command::OpenNewGame, Command::TwoPlayers])
@@ -589,16 +590,10 @@ const PLAY: [Sample; 18] = [
     ("clock", |l| {
         at(l, [Command::OpenNewGame, Command::OpenClock])
     }),
-    ("clock-custom", |l| {
-        at(
-            l,
-            [
-                Command::OpenNewGame,
-                Command::OpenClock,
-                Command::OpenCustom,
-            ],
-        )
-    }),
+    ("clock-custom", clocks::custom),
+    ("clock-odds", clocks::odds),
+    ("clock-odds-stage", clocks::tournament),
+    ("clock-odds-setup", clocks::setup),
     ("game-start", |l| {
         let mut t = Table::new(l);
         t.show(&Board::empty());

@@ -85,6 +85,7 @@ path = [
     "crates/web/assets/review.js",
     "crates/web/assets/roms.d.ts",
     "crates/web/assets/router.js",
+    "crates/web/assets/scoresheet.css",
     "crates/web/assets/sources.d.ts",
     "crates/web/assets/speech.js",
     "crates/web/assets/stats.js",

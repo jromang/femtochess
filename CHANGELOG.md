@@ -6,6 +6,25 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-31
+
+**The Saitek Renaissance shows the king’s move first when the engine castles.**
+Three more opponents bring the DOS collection to 50 programs.
+
+### Fixed
+
+- On the Renaissance, the rook no longer flashes before you move the king.
+  For en passant, the LEDs show the moving pawn’s two squares without first
+  pointing to the pawn being captured. Thanks to Luigi for reporting the
+  rook flash (#380). We tested both kinds of castling, en passant and takebacks
+  on an emulated Renaissance. A retest on the physical board is still pending.
+
+### Added
+
+- Play MChess Pro 8 with its opening book or choose a fixed search depth (#378).
+- Play Kasparov’s Gambit and Battle Chess 4000 (#377). All three DOS programs
+  require your own [original ZIP files](https://github.com/jromang/femtochess/blob/v0.3.3/tools/vintage/dos.md).
+
 ## [0.3.2] - 2026-12-31
 
 **Saitek Renaissance players can follow the engine’s move on the LEDs and keep playing

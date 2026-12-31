@@ -1913,7 +1913,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-app"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "ed25519-dalek",
  "femtochess-audio",
@@ -1951,7 +1951,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-audio"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "allocation-counter",
  "crc32fast",
@@ -1970,7 +1970,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-bench"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "femtochess-core",
@@ -1990,7 +1990,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-board-logic"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "crc32fast",
  "femtochess-i18n",
@@ -2003,14 +2003,14 @@ dependencies = [
 
 [[package]]
 name = "femtochess-bounded"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "femtochess-bridge"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "eframe",
  "femtochess-engines",
@@ -2024,7 +2024,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-core"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
@@ -2041,11 +2041,11 @@ dependencies = [
 
 [[package]]
 name = "femtochess-eboard-proto"
-version = "0.3.2"
+version = "0.3.3"
 
 [[package]]
 name = "femtochess-eboard-reader"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-core",
  "femtochess-eboard-proto",
@@ -2057,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-engines"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-polyglot",
  "femtochess-random",
@@ -2069,7 +2069,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-gaia"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-engines",
  "femtochess-test-support",
@@ -2081,7 +2081,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-http-server"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "form_urlencoded",
  "httparse",
@@ -2089,7 +2089,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-i18n"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -2098,7 +2098,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-lichess"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "data-encoding",
  "femtochess-core",
@@ -2130,7 +2130,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-maia3"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-nn"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-random",
  "libm",
@@ -2154,7 +2154,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-otree"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-bounded",
  "femtochess-otree",
@@ -2165,11 +2165,11 @@ dependencies = [
 
 [[package]]
 name = "femtochess-platform"
-version = "0.3.2"
+version = "0.3.3"
 
 [[package]]
 name = "femtochess-polyglot"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-test-support",
  "serde",
@@ -2178,7 +2178,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-puzzles"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-bounded",
  "femtochess-core",
@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-random"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "getrandom 0.4.4",
  "hex",
@@ -2200,7 +2200,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-release-tool"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "ed25519-dalek",
  "femtochess-sdpack",
@@ -2212,7 +2212,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-remote"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
@@ -2231,7 +2231,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-retro"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-core",
  "femtochess-eboard-proto",
@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-retro-cpu"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "bytemuck",
  "bytes",
@@ -2268,14 +2268,14 @@ dependencies = [
 
 [[package]]
 name = "femtochess-retro-devices"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "shakmaty",
 ]
 
 [[package]]
 name = "femtochess-romset"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "bytes",
  "femtochess-bounded",
@@ -2286,7 +2286,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-rv32"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-rv32-sim",
  "thiserror 2.0.21",
@@ -2294,7 +2294,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-rv32-sim"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-test-support",
  "thiserror 2.0.21",
@@ -2302,7 +2302,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-sdpack"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "curve25519-dalek",
  "digest",
@@ -2315,7 +2315,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-sim"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "bluer",
  "clap",
@@ -2362,7 +2362,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-storage"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-bounded",
  "femtochess-platform",
@@ -2371,7 +2371,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-tablebase"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-engines",
  "femtochess-test-support",
@@ -2383,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-test-support"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-platform",
  "log",
@@ -2394,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-tools"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-core",
  "femtochess-eboard-proto",
@@ -2413,7 +2413,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-tutor"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-core",
  "femtochess-engines",
@@ -2423,7 +2423,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-ui"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "allocation-counter",
  "femtochess-core",
@@ -2436,7 +2436,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-ui-model"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "allocation-counter",
  "femtochess-core",
@@ -2464,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-update"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "ed25519-dalek",
  "femtochess-platform",
@@ -2477,7 +2477,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-vintage"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-bounded",
  "femtochess-core",
@@ -2493,7 +2493,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-voice-commands"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-bounded",
  "femtochess-i18n",
@@ -2507,7 +2507,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-voice-recorder"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-web"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-core",
  "femtochess-http-server",
@@ -2548,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-wifi"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "femtochess-http-server",
  "femtochess-i18n",
@@ -2562,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-xtask"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "hex",

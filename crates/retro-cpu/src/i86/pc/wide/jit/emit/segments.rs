@@ -17,7 +17,12 @@ impl Builder {
         }
     }
 
-    pub(super) fn write_segment(&mut self, pc: &Wide, slot: u32) {
+    pub(super) fn write_segment(&mut self, pc: &Wide, slot: u32) -> Result<(), Halt> {
+        if super::super::flat_data(pc)
+            && (Some(slot) == segment_slot(DS) || Some(slot) == segment_slot(SS))
+        {
+            return Err(Halt::Refused);
+        }
         self.zext_h(A, A);
         if let Mode::Flat(ext) = &pc.mode {
             let bases = if ext.is_x32() {
@@ -44,6 +49,7 @@ impl Builder {
             self.slli(A, A, 4);
         }
         self.sw(A, FRAME, slot);
+        Ok(())
     }
 
     pub(super) fn segment_stack(&mut self, pc: &Wide, op: u8) -> Result<(), Halt> {
@@ -61,7 +67,7 @@ impl Builder {
                 self.push_value(pc, A);
             } else {
                 self.pop_value(pc, A, 0);
-                self.write_segment(pc, slot);
+                self.write_segment(pc, slot)?;
             }
         }
         Ok(())
@@ -85,7 +91,7 @@ impl Builder {
         let slot = segment_slot(if op == 0xc4 { ES } else { DS }).ok_or(Halt::Refused)?;
         self.write(Register(usize::from(m >> 3 & 7)), d, A);
         self.mov(A, B);
-        self.write_segment(pc, slot);
+        self.write_segment(pc, slot)?;
         Ok(())
     }
 

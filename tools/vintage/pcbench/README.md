@@ -125,9 +125,31 @@ interpreter trace at the relocated addresses `11385fh` and `11487ch`.
 | e4 | Nf6 | 382,936 | 587,721 | 296,394 | 150,962 | 1,802 / 312 |
 | Na3 | Nf6 | 233,446 | 374,320 | 194,503 | 100,048 | 838 / 184 |
 
-Both searches meet Bronze. To reach Silver the board would need to save
-another 86,542 and 38,943 µs. The full driver intervals, including
-input processing and board updates, were 610,854 and 466,325 µs.
+Both searches meet Bronze. The full driver intervals, including input
+processing and board updates, were 610,854 and 466,325 µs.
+
+### Cost of guest addresses and dispatch
+
+After the [two-core trials](../rv32/i386-ahead.md), a single diagnostic
+image selected one of four configurations before creating each guest.
+Only the first translation logged at info level. Each cell below is the
+median of three fresh starts on the physical board, in microseconds.
+All 24 games replied Nf6 and took exactly 3,841,583 guest instructions
+after e4 or 2,400,330 after Na3 between the same two markers.
+
+| Configuration | Boot e4 | Boot Na3 | Matched e4 | Matched Na3 | Full e4 | Full Na3 |
+|---|---:|---:|---:|---:|---:|---:|
+| Control | 6,992,030 | 6,991,921 | 378,376 | 234,007 | 602,633 | 462,528 |
+| Batch interpretation | 6,819,602 | 6,819,300 | 375,388 | 230,870 | 588,345 | 447,821 |
+| Flat addresses | 6,676,558 | 6,676,787 | 353,748 | 221,064 | 573,086 | 444,869 |
+| Both | 6,470,200 | 6,469,077 | 350,021 | 217,411 | 555,927 | 427,249 |
+
+Batching avoids repeated cache lookups after a page has used its build
+budget. The flat path checks the data and stack bases at dispatch, saving
+three native instructions per ordinary LE memory operand. Together they
+reduce the matched intervals by 7.5% and 7.1%. Reaching Silver still
+requires savings of 53,627 and 22,908 µs. Compare rows within this run,
+as firmware layout and diagnostics affect the timing.
 
 ## Fixed-depth controls
 

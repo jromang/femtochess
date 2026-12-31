@@ -47,6 +47,9 @@ impl Builder {
     // An X-32 negative DGROUP offset uses another base. The interpreter
     // handles those rare accesses, including any wrap into low memory.
     pub(super) fn linear(&mut self, pc: &Wide, seg: usize) {
+        if matches!(seg, super::DS | SS) && super::super::flat_data(pc) {
+            return;
+        }
         if matches!(&pc.mode, super::super::super::Mode::Flat(ext) if ext.is_x32()) {
             self.li(T, super::super::super::x32::NEGATIVE);
             self.require(Test::Ltu, E, T);

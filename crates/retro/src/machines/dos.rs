@@ -44,6 +44,7 @@ models! {
         MChess = "mchess171",
         MChess4 = "mcp4",
         MChess5 = "mcp5",
+        ChessPlayer = "cp2150",
         Complete = "ccs",
         Chessmaster = "cm2100",
         Sargon3 = "sargon3",
@@ -523,6 +524,7 @@ impl Hands for Machine {
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
+            Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
             Model::Sargon3 => self.wide()?.text(&[0x13]), // Ctrl-S
@@ -580,6 +582,7 @@ impl Hands for Machine {
                 self.wide()?.text(keys.as_bytes());
             }
             Model::WChess
+            | Model::ChessPlayer
             | Model::Genius
             | Model::Genius2
             | Model::Genius3

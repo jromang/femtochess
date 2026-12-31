@@ -207,6 +207,19 @@ pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn real_mode_coprocessor_probe_leaves_the_test_word_untouched() {
+    let exe = mz(&[
+        0xc7, 6, 0, 3, 0x55, 0xaa, // MOV word [0300h], AA55h
+        0xdb, 0xe3, // FNINIT
+        0xd9, 0x3e, 0, 3, // FNSTCW [0300h]
+        0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode coprocessor probe");
+    assert_eq!(pc.run(1000, Some(12), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10302], &[0x55, 0xaa]);
+}
+
+#[test]
 fn alt_key_chained_to_the_bios_reaches_the_ring_once() {
     let exe = mz(&[
         0x0e, 0x1f, // DS = CS

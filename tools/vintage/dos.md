@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 41 PC programs supported by FemtoChess. Copy the original
+contains 42 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -38,6 +38,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `rebel10.zip` | Rebel 10 | Two seconds per move, MVS book switched off in the Books menu |
 | `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
 | `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
+| `cp2150.zip` | Chess Player 2150 | Average, background search off |
 | `cm2100.zip` | The Fidelity Chessmaster 2100 | 5 s |
 | `sargon3.zip` | Sargon III | Level 1, background search off |
 | `sargon4.zip` | Sargon 4 | 5 s |
@@ -82,6 +83,9 @@ Programs that hook the keyboard interrupt receive key presses and releases
 on port 60h. Complete Chess System uses Alt-S to switch sides and reads
 algebraic moves. Its driver follows the figurine notation in the live
 score and waits for the opening book window to release the keyboard.
+Chess Player 2150 uses the English resources, the 2D EGA pieces and
+Alt-M to swap sides. Its driver reads the board after the search and
+display loops return to the keyboard prompt.
 Psion loads its own overlays using byte reads through DOS file
 control blocks. Centaur keeps independent handles for its overlays and book.
 

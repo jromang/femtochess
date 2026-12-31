@@ -4449,3 +4449,19 @@ files = [
     { file = "USERBOOK.TXT", size = 202, crc32 = "11826296", sha1 = "7134811f1933c86971b4ae7c1d46addb8f2b7fc7", sha256 = "5e4e698700628054955b6992fb2dd2490dac5b9ad4fe16363d31356920366f31" },
     { file = "BOOK.BOK", size = 150958, crc32 = "2ffc9fbd", sha1 = "ad03e3aa8135c53b901a04cf4dc983ad6ca25370", sha256 = "e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581" },
 ]
+
+[[rom]]
+set = "cp2150"
+files = [
+    { file = "CP2150.EXE", size = 122444, crc32 = "27ab22be", sha1 = "09c296fade5d315a7795bef3edde1a524c9a1134", sha256 = "7567159766599f8298c214f4f4b0f6e2fc006302b38b03aa87df4075207346e6" },
+    { file = "CU.MES", size = 2147, crc32 = "b893b275", sha1 = "f0c90c6b824e7a51a9c3997469785a04e0659599", sha256 = "abfddc7250dc823a426a923de2b19e1e552a1ad5c2cc1e13da51c4beaadff2dd" },
+    { file = "CPENTRY.BIN", size = 16004, crc32 = "be32f912", sha1 = "f664ec933aaa529d68e3fd5eeabd4dbb90c4ed6c", sha256 = "2b78da33a5598fb9c17df4cacf6b513a2d203fda4b496df37818774376d394f8" },
+    { file = "CPPLACE", size = 1536, crc32 = "46bd015a", sha1 = "a69b284acc03e648f3d7a812cfad1e5b64ea9b36", sha256 = "c772e62d851e6c531ca7d194e0364e22e5f437e8b2b9dc1297e4280ce6cb6a77" },
+    { file = "CPCORNER", size = 1296, crc32 = "117b9c9c", sha1 = "d33c67fa258864527076d8338977cbae25b385b5", sha256 = "32575927c0f63c14e4f77dfc86586ee36d73a79cb48332bae3dc503a7544bcdc" },
+    { file = "CPFIG.3N", size = 6211, crc32 = "2e6c8fb9", sha1 = "fd210e350deea727a751b97fc7b83c469f3d1c40", sha256 = "7fd0cd0a331446edcb5d4af406f08326ca60e6bf8b957d52ff5dc109f443d238" },
+    { file = "CPBOARDH.3NC", size = 9405, crc32 = "47be7b3f", sha1 = "ac0cd82438777fca4859d10734d6b84210742a1e", sha256 = "67462765d215a471e85a135d27729cc7a00afd345f5652a80ad43964426e5d1e" },
+    { file = "CP.BIN", size = 3072, crc32 = "78a243d5", sha1 = "3bc71c2e352a646e36721f65335809a38f9d611d", sha256 = "b4d499fe4bdf3649b86edee34609dd445f123edcbbbeef43e73b00fd7562157d" },
+    { file = "CU.WIN", size = 2524, crc32 = "73dc7df8", sha1 = "d2e52bd19202f565ece32a75c6eb65274d89c82e", sha256 = "f620a6f8de3d15f414347698d1cfbc9ed6712cb5235dce5c8ec8d0148c4489ed" },
+    { file = "CPFIG.2E", size = 6153, crc32 = "0f770a6a", sha1 = "68d171d428be199a7fc7ee0b29698a8e4a7c252b", sha256 = "f752ec2827b57b7651582b9b18ab5cfd891428ea8f1097992784d44676b661c5" },
+    { file = "CP.BOK", size = 80000, crc32 = "67e07b74", sha1 = "0c40a3ca09c3e2eb897f54f7da11b202ccc9f331", sha256 = "580385d7f8eeb94ab2f70d7f9691b7dd842f08fa6e22eafd1a9ee69011814567" },
+]

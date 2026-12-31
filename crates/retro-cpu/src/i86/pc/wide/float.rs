@@ -19,6 +19,11 @@ impl Wide {
     pub(super) fn float(&mut self, op: u8) -> Result<(), Halt> {
         let m = self.decode()?;
         let Mode::Flat(ext) = &mut self.mode else {
+            // The real-mode runtime probes for a coprocessor with FNINIT
+            // and FNSTCW. An absent chip leaves its test word untouched.
+            if matches!((op, m.reg, m.rm), (0xdb, 4, Reg(3)) | (0xd9, 7, Mem(_))) {
+                return Ok(());
+            }
             return Err(Halt::Refused);
         };
         let f = &mut ext.fpu;

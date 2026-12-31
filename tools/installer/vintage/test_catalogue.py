@@ -5,7 +5,17 @@ import re
 import unittest
 from statistics import median
 
-from build import ADDITIONS, HERE, MOVES, ROOT, SURVEY, benchmarks, catalogue, include_development
+from build import (
+    ADDITIONS,
+    HERE,
+    MOVES,
+    ROOT,
+    SURVEY,
+    benchmarks,
+    catalogue,
+    descriptions,
+    include_development,
+)
 
 
 class CatalogueTest(unittest.TestCase):
@@ -46,9 +56,22 @@ class CatalogueTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             include_development(stable, self.data)
 
+    def test_about_texts_are_resolved(self) -> None:
+        for key, profile in self.profiles.items():
+            for lang, about in profile["about"].items():
+                self.assertNotRegex(about, r"[{}]", (key, lang))
+
+    def test_description_aliases(self) -> None:
+        chain = "vintage-about-a = { vintage-about-b }\nvintage-about-b = { vintage-about-c }\n"
+        self.assertEqual(descriptions(chain + "vintage-about-c = 123")["a"], "123")
+        for invalid in [chain, chain + "vintage-about-c = { vintage-about-a }"]:
+            with self.assertRaises(ValueError):
+                descriptions(invalid)
+
     def test_histories_and_credits(self) -> None:
         for key, p in self.profiles.items():
             self.assertIn(p["family"], self.profiles)
+            self.assertTrue(p["family"] in self.data["history"], key)
             for lang in self.data["languages"]:
                 self.assertTrue(p["about"][lang].strip(), (key, lang))
                 self.assertTrue(self.data["history"][p["family"]][lang], (key, lang))

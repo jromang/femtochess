@@ -60,6 +60,28 @@ def translations() -> tuple[dict[str, str], dict[str, dict[str, dict[str, str]]]
     return languages, locales
 
 
+def descriptions(raw: str) -> dict[str, str]:
+    """Resolve whole-message aliases shared by several editions of a program."""
+    entries = dict(re.findall(r"^vintage-about-([\w-]+) = (.+)$", raw, re.M))
+    for key in entries:
+        seen = {key}
+        text = entries[key]
+        while ref := re.fullmatch(r"\{\s*vintage-about-([\w-]+)\s*\}", text):
+            target = ref[1]
+            if target in seen or target not in entries:
+                raise ValueError(f"Invalid vintage description reference from {key} to {target}")
+            seen.add(target)
+            text = entries[target]
+        entries[key] = re.sub(
+            r"(?:, (?:from your ROM|depuis votre ROM|aus Ihrem ROM|uit uw ROM|con su ROM|"
+            r"dalla Sua ROM|from your archive|depuis votre archive|desde su archivo|"
+            r"dal Suo archivio)| aus Ihrem Archiv| uit uw archief)$",
+            "",
+            text,
+        )
+    return entries
+
+
 def catalogue(tag: str | None = None) -> dict[str, Any]:
     def read(path: str) -> str:
         if tag:
@@ -83,7 +105,7 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
     notes = {}
     for lang in languages:
         raw = read(f"crates/i18n/locales/{lang}.ftl")
-        notes[lang] = dict(re.findall(r"^vintage-about-([\w-]+) = (.+)$", raw, re.M))
+        notes[lang] = descriptions(raw)
 
     files = defaultdict(list)
     for r in json.loads(read("tools/installer/roms.json"))["roms"]:
@@ -105,15 +127,7 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
         key, archive = machine["set"], machine["archive"]
         if archive and archive not in files:
             raise ValueError(f"Missing archive for {key}")
-        about = {
-            lang: re.sub(
-                r", (?:from your ROM|depuis votre ROM|aus Ihrem ROM|"
-                r"uit uw ROM|con su ROM|dalla Sua ROM)$",
-                "",
-                entries[key],
-            )
-            for lang, entries in notes.items()
-        }
+        about = {lang: entries[key] for lang, entries in notes.items()}
         profile: dict[str, Any] = dict(
             id=key,
             family=machine["family"],

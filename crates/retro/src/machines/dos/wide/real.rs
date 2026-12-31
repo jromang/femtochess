@@ -1,0 +1,99 @@
+use super::{Model, Square, Wide};
+
+pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
+    Some(match model {
+        Model::Rex => {
+            let code = *pc
+                .ram()
+                .get(0x3e450 + 32 * (7 - usize::from(sq.rank())) + 2 * usize::from(sq.file()))?;
+            let role = match code & 0x0f {
+                1 => 1,
+                2 => 2,
+                3 => 6,
+                4 => 3,
+                8 => 4,
+                12 => 5,
+                _ => return None,
+            };
+            if code & 0x20 != 0 { role } else { -role }
+        }
+        Model::Sargon5 => {
+            let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;
+            let role = [1, 4, 3, 2, 6, 5][usize::from(c % 6)];
+            match c {
+                0..=5 => role,
+                6..=11 => -role,
+                _ => return None,
+            }
+        }
+        Model::Kallisto => {
+            let c = *pc.ram().get(0x44460 + 2 * usize::from(sq))? as i8;
+            match c {
+                1..=6 => 7 - c,
+                7..=12 => c - 13,
+                _ => return None,
+            }
+        }
+        Model::Fritz3 => {
+            let c = *pc
+                .ram()
+                .get(0x47de8 + 8 * usize::from(sq.file()) + usize::from(sq.rank()))?;
+            let role = match c & 7 {
+                1 => 6,
+                2 => 5,
+                3 => 2,
+                4 => 3,
+                5 => 4,
+                6 => 1,
+                _ => return None,
+            };
+            if c & 8 == 0 { role } else { -role }
+        }
+        Model::Fritz => {
+            let c = *pc.ram().get(0x63840 + usize::from(sq))?;
+            // Rooks and kings have separate codes after losing castling rights.
+            let role = match c & 15 {
+                0 => 1,
+                2 => 2,
+                4 => 3,
+                6 | 8 => 4,
+                10 => 5,
+                12 | 14 => 6,
+                _ => return None,
+            };
+            match c & 0x30 {
+                0x10 => role,
+                0x20 => -role,
+                _ => return None,
+            }
+        }
+        Model::Genius | Model::Genius3 | Model::Genius5 => {
+            let base = match model {
+                Model::Genius3 => 0x19d53,
+                Model::Genius5 => 0x19e6c,
+                _ => 0x180ec,
+            };
+            *pc.ram().get(base + usize::from(sq.flip_vertical()))? as i8
+        }
+        Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 => {
+            let base = match model {
+                Model::Hiarcs3 => 0x4d44d,
+                Model::Hiarcs6 => 0x54b6b,
+                _ => 0x534df,
+            };
+            let at = base + 16 * usize::from(sq);
+            let c = *pc.ram().get(at)? as i8;
+            if *pc.ram().get(at + 1)? == 0 {
+                c
+            } else {
+                c.wrapping_neg()
+            }
+        }
+        Model::Isi => {
+            let c = *pc.ram().get(0x76ec0 + usize::from(sq))?;
+            let role = (c / 2) as i8;
+            if c & 1 == 0 { role } else { -role }
+        }
+        _ => return None,
+    })
+}

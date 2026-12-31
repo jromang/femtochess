@@ -123,24 +123,26 @@ fn sargon(pc: &Wide, sq: Square, model: Model) -> Option<i8> {
     Some(if index < 16 { role } else { -role })
 }
 
+fn rex(pc: &Wide, sq: Square) -> Option<i8> {
+    let code = *pc
+        .ram()
+        .get(0x3e450 + 32 * (7 - usize::from(sq.rank())) + 2 * usize::from(sq.file()))?;
+    let role = match code & 0x0f {
+        1 => 1,
+        2 => 2,
+        3 => 6,
+        4 => 3,
+        8 => 4,
+        12 => 5,
+        _ => return None,
+    };
+    Some(if code & 0x20 != 0 { role } else { -role })
+}
+
 pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
         Model::Genius2 => return genius2(pc, sq),
-        Model::Rex => {
-            let code = *pc
-                .ram()
-                .get(0x3e450 + 32 * (7 - usize::from(sq.rank())) + 2 * usize::from(sq.file()))?;
-            let role = match code & 0x0f {
-                1 => 1,
-                2 => 2,
-                3 => 6,
-                4 => 3,
-                8 => 4,
-                12 => 5,
-                _ => return None,
-            };
-            if code & 0x20 != 0 { role } else { -role }
-        }
+        Model::Rex => return rex(pc, sq),
         Model::Champion => return champion(pc, sq),
         Model::Grandmaster => return grandmaster(pc, sq),
         Model::ChessPlayer => return chess_player(pc, sq),

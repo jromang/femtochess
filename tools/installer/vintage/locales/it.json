@@ -220,6 +220,7 @@
     "zeus31": "Nimzo e Zeus usavano un’estensione DOS per eseguire codice a 32 bit oltre i 640 KiB di memoria convenzionale del PC.",
     "tiger10": "Qui il tempo vale per l’intera partita. Ogni giocatore ha quindici minuti in Grandmaster Chess e cinque in Chess Tiger.",
     "battle": "Il gioco del 1988 permetteva di giocare con la tastiera su una scacchiera bidimensionale. FemtoChess inserisce le mosse in questo modo.",
+    "battle4000": "Entrambi i giochi usavano la memoria espansa del DOS. In Battle Chess 4000, FemtoChess fa clic su due case. In Kasparov’s Gambit trascina il pezzo con il mouse.",
     "cm2000": "Contro 1.e4 lo Chessmaster del 1986 ha scelto la difesa Nimzowitsch nei nostri test. Le edizioni 2100 e 3000 hanno giocato e5.",
     "sargon3": "Dopo Sargon II su cartuccia per il VIC-20, gli Spracklen portarono la serie su DOS. Sargon III stava in un unico eseguibile COM.",
     "rebel7": "Rebel 7 richiedeva il libro delle aperture MVS. Le successive edizioni DOS giocano qui senza quel libro, con due secondi a mossa."

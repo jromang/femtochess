@@ -4,13 +4,13 @@
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
 The [21 DOS programs supported at baseline](../dos.md) are controls. Another
 14 versions cover the ten priorities in the issue. The second group adds
-Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2000 and 2100,
+Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2000, 2100 and 3000,
 Sargon III, Sargon 4, Complete Chess System, Chess Player 2150,
 Grandmaster Chess and Chess Champion 2175. The issue tracks driver
 support separately.
 
-The runs produced **264 observed replies in 276 cases**. All six cases
-completed for 20 of the 21 controls and 24 of the 25 candidate versions.
+The runs produced **270 observed replies in 282 cases**. All six cases
+completed for 20 of the 21 controls and 25 of the 26 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -50,11 +50,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 270 physical trials
+### Interpreting the first 276 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 45 playable versions each have two positions and three trials.
+timer. The 46 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -301,6 +301,11 @@ For the Complete Chess System reference disk omit the two unused
 The normal VGA pieces and book stay enabled. Use algebraic input with
 an uppercase N for Na3. After 1.e4 the reference chooses e5 and the
 FemtoChess emulator chooses c6, so those times measure different replies.
+
+The Chessmaster 3000 (1.0.5) loads the VGA data and the overlays in
+`CM.EXE` directly. Play → Response Controls defaults to five seconds
+per move. The PCs played e5, c6 and d6 respectively after 1.e4 with
+the book mounted. The driver reads the completed display copy.
 
 The Chessmaster 2000 runs directly from `CM.EXE` with `CM.DAT`.
 Level 1 allows 60 moves in five minutes. After e4 the reference PCs

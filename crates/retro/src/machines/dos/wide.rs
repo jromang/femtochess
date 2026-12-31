@@ -97,6 +97,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Grandmaster => real::GRANDMASTER_POLL,
         Model::ChessPlayer => 0x124db,
         Model::Complete => complete::POLL,
+        Model::Chessmaster3000 => 0x65a0, // completion of the 128-byte board copy
         Model::Chessmaster2000 => 0x4825,
         Model::Chessmaster => 0x24f,
         Model::Sargon3 => 0x6d0e,
@@ -406,6 +407,7 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::Chessmaster3000 => real::start_cm3000(pc, stop)?,
         Model::Chessmaster2000 => {
             reach(pc, 0x4793, stop)?;
             pc.text(b"\r");
@@ -728,6 +730,7 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
             | Model::Socrates
             | Model::Tiger
             | Model::Chessmaster
+            | Model::Chessmaster3000
             | Model::Chessmaster2000
             | Model::ChessPlayer
             | Model::Champion

@@ -2,6 +2,15 @@ use super::{HZ, Halt, Model, Square, Wide};
 
 pub(super) const GRANDMASTER_POLL: u32 = 0x19e22;
 
+pub(super) fn start_cm3000(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    // CM.EXE loads its own overlays. Its keyboard handler is installed
+    // during the VGA initialisation, before the first game is ready.
+    pc.run(14 * HZ, None, stop)?;
+    pc.key(0x1c, 13, stop)?;
+    pc.run(5 * HZ, None, stop)?;
+    Ok(())
+}
+
 pub(super) fn grandmaster_prompt(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     // A modal prompt can follow the score redraw. Its keyboard loop
     // consumes the player's coordinates unless acknowledged separately.
@@ -86,6 +95,7 @@ fn chess_player(pc: &Wide, sq: Square) -> Option<i8> {
 
 fn chessmaster(pc: &Wide, sq: Square, model: Model) -> Option<i8> {
     let base = match model {
+        Model::Chessmaster3000 => 0x5c5a4,
         Model::Chessmaster2000 => 0x2baee,
         Model::Chessmaster => 0x5b7d2,
         _ => return None,
@@ -146,7 +156,9 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
         Model::Champion => return champion(pc, sq),
         Model::Grandmaster => return grandmaster(pc, sq),
         Model::ChessPlayer => return chess_player(pc, sq),
-        Model::Chessmaster | Model::Chessmaster2000 => return chessmaster(pc, sq, model),
+        Model::Chessmaster | Model::Chessmaster2000 | Model::Chessmaster3000 => {
+            return chessmaster(pc, sq, model);
+        }
         Model::Sargon3 | Model::Sargon4 => return sargon(pc, sq, model),
         Model::Sargon5 => {
             let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;

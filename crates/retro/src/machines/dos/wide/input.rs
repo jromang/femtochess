@@ -43,6 +43,11 @@ pub(in super::super) fn slow_keys(
     model: Model,
     stop: &dyn Fn() -> bool,
 ) -> Result<(), Halt> {
+    if model == Model::Chessmaster3000 {
+        // The display copy precedes the redraw and the keyboard reset.
+        pc.run(2 * HZ, None, stop)?;
+        return command(pc, keys.as_bytes(), stop);
+    }
     if model == Model::Grandmaster {
         real::grandmaster_prompt(pc, stop)?;
     }

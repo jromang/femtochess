@@ -4496,3 +4496,18 @@ files = [
     { file = "CM.EXE", size = 123161, crc32 = "96bf8f76", sha1 = "e9bcfd6c3600011026558148689badd12706df9b", sha256 = "89f3b9ec1e8ff762a3e7129a27a706f78cc55d660f87a0964b92c46714b1cbf1" },
     { file = "CM.DAT", size = 40646, crc32 = "6ec3245e", sha1 = "0f27079d88392cdd634174ac983976b64ffb8904", sha256 = "76c3fdf529abf137b5227e52454a856610e98e119b73d623358bc166ce3bf3f3" },
 ]
+
+[[rom]]
+set = "cm3000"
+files = [
+    { file = "CM.EXE", size = 589216, crc32 = "7f80b893", sha1 = "14cf055da33b76e472ae8e914a46c76b2bbb8b4a", sha256 = "baf539e2f37ec02dddd921eeea7ae30ef1ff8706363690938ae419916a066557" },
+    { file = "CM.LST", size = 920, crc32 = "b729fb7c", sha1 = "5b2982b0dccb5ed153b812431c90028faf164422", sha256 = "596b7fa46cf420edab08ffc23b87504ebe1ba0f60191d68b3a2f34c6282335d9" },
+    { file = "BOOK.DAT", size = 11879, crc32 = "86e12104", sha1 = "650a82f71d50e165ccb4865af850fa4d81d3b438", sha256 = "1ed094516d6e935eb39f36eb6bfb2596741f00fe4a7b53ea0987014c2e21526e" },
+    { file = "CMDATA.RES", size = 117456, crc32 = "0a323141", sha1 = "9bcf1c548fdfe2e33cddd1a666e859cdb8243f87", sha256 = "3c788ce05ffc42709a8f219199f3bb1d8e30d157fe82087cc1451318df0332b1" },
+    { file = "PIECES.VGA", size = 9708, crc32 = "d2e0fd2b", sha1 = "47252af6389e3afc228e2aece6091e43f8decc89", sha256 = "f3ab0d333b4abdea0a24345428ae9bb2fb19f4d4f5d019ba20ec47bf5eaf8153" },
+    { file = "BOARDS.VGA", size = 1716, crc32 = "92ad3aa0", sha1 = "c6f9482bb640b1c25d9afff19e695a605a448c72", sha256 = "6f07964dcc1b4b47e7e38ddd610e5d27d053dc9ad208db5e832f5054a5a8c873" },
+    { file = "STRING.RES", size = 1924, crc32 = "c839c76d", sha1 = "e3e5085eb1d4d287c7a637eb84312ca37849aa5f", sha256 = "a3ee632d91fc043e1411b4fc5ae86e6453609e7d27ffe9783a7c505f9c6167ff" },
+    { file = "TGI.VGA", size = 1580, crc32 = "f9706451", sha1 = "86a260ae242c31058520c88dc30af46efe057181", sha256 = "3b95744227610e01200dc3cdc20a4ae1d7acf398093b8fd3f90742a6c036d3c5" },
+    { file = "CONFIG.CM", size = 82, crc32 = "0cd4a6a6", sha1 = "8dbcdd2c407c84010b045cdea9c39a396465ae39", sha256 = "4b2cba646ab52a7ac2ca045ad0bd6580a687e00fd9b36aacc8f7b0f244f760b2" },
+    { file = "MISC.VGA", size = 661, crc32 = "d5038add", sha1 = "74cb4a2925691b12eaf19f4d1cf0d684267e60dc", sha256 = "0605879083c1334319f378042cf12e536fbdfdca5855456e928f6a94f48ee7c9" },
+]

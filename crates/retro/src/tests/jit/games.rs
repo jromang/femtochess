@@ -145,6 +145,7 @@ games! {
     i386_mchess: "mchess171", First;
     i386_tiger: "tiger10", First;
     i386_zeus: "zeus31", First;
+    i386_cm3000: "cm3000", First;
     i386_cm2000: "cm2000", First;
     i386_cc2175: "cc2175", First;
     i386_gmchess: "gmchess", First;

@@ -137,6 +137,7 @@ wchess105
 zeus31 nimzo35
 tiger10 gmchess
 battle
+battle4000 kgambit
 cm2000 cm2100 cm3000
 sargon3 sargon4 sargon5
 rebel7 rebel8 rebel9 rebel10 rebel12

@@ -101,7 +101,11 @@ pub(in super::super) fn gambit_move(
 
 pub(super) fn gambit_piece(pc: &Wide, sq: Square) -> Option<Piece> {
     let index = 0x68b7c + usize::from(sq);
-    let code = i8::try_from(*pc.ram().get(index)?).ok()?;
+    // Gambit stores the colour separately, so a negative byte cannot be a piece.
+    let code = pc.ram().get(index)?.cast_signed();
+    if code <= 0 {
+        return None;
+    }
     match pc.ram().get(index + 64)? {
         0 => signed_piece(code),
         1 => signed_piece(-code),

@@ -486,12 +486,45 @@ mod tests {
                 assert_eq!(bytes, data);
                 Some(chip.sha256)
             });
-            assert_eq!(loaded.map(VerifiedSet::into_bytes), Ok(data.clone()));
+            let loaded = loaded.expect("the fake verifier accepted the chip");
+            assert_eq!(loaded.set(), chip.set);
+            let shared = loaded.shared_bytes();
+            assert_eq!(loaded.bytes().as_ptr(), shared.as_ptr());
+            assert_eq!(loaded.into_bytes(), data);
+            assert_eq!(shared.as_ref(), data);
             zip[dir + 24..dir + 28].copy_from_slice(&1u32.to_le_bytes());
             assert_eq!(
                 load_set_with(&zip, chip.set, |_| panic!("wrong size")).map(|_| "a set"),
                 Err(SetError::Missing(chip.file))
             );
+        }
+    }
+
+    #[test]
+    fn card_readers_distinguish_unknown_sets_missing_chips_and_invalid_archives() {
+        use std::io::Cursor;
+
+        let zip = zip_of(&[("readme.txt", b"unrelated")], false);
+        let chip = set_files("kgambit").next().expect("Gambit has files");
+        for result in [
+            read_set(&mut Cursor::new(&zip), chip.set).map(drop),
+            check_set(&mut Cursor::new(&zip), chip.set),
+        ] {
+            assert!(
+                matches!(result, Err(ReadError::Set(SetError::Missing(file))) if file == chip.file)
+            );
+        }
+        for result in [
+            read_set(&mut Cursor::new(&zip), "unknown").map(drop),
+            check_set(&mut Cursor::new(&zip), "unknown"),
+        ] {
+            assert!(matches!(result, Err(ReadError::Set(SetError::Unknown))));
+        }
+        for result in [
+            read_set(&mut Cursor::new([]), chip.set).map(drop),
+            check_set(&mut Cursor::new([]), chip.set),
+        ] {
+            assert!(matches!(result, Err(ReadError::Archive(_))));
         }
     }
 

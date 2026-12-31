@@ -17,6 +17,7 @@ const PACKED_VGA: u32 = 0x101;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Extender {
     format: Format,
+    video: Adapter,
     pub(super) fpu: Fpu,
     pub(super) heap: usize,
     blocks: std::collections::BTreeMap<usize, usize>,
@@ -24,9 +25,16 @@ pub(super) struct Extender {
     timer: Option<u32>,
 }
 #[derive(Debug, Clone, Default)]
+enum Adapter {
+    #[default]
+    Vga,
+    Vbe,
+}
+#[derive(Debug, Clone, Default)]
 enum Format {
     #[default]
     Le,
+    LeWithAlias,
     X32,
 }
 impl Extender {
@@ -38,6 +46,18 @@ impl Extender {
     }
     pub(super) fn is_x32(&self) -> bool {
         matches!(self.format, Format::X32)
+    }
+    pub(super) fn bases(&self) -> &'static [(u16, u32)] {
+        match self.format {
+            Format::LeWithAlias => &BASES,
+            Format::Le | Format::X32 => &BASES[1..],
+        }
+    }
+    pub(super) fn base(&self, selector: u16) -> u32 {
+        self.bases()
+            .iter()
+            .find(|&&(s, _)| s == selector)
+            .map_or(0, |&(_, base)| base)
     }
 }
 #[derive(Clone, Debug, Copy)]
@@ -55,12 +75,6 @@ pub(super) const BASES: [(u16, u32); 4] = [
     (DOS_SEL, DOS_SEG * 16),
 ];
 
-pub(super) fn base(selector: u16) -> u32 {
-    BASES
-        .iter()
-        .find(|&&(s, _)| s == selector)
-        .map_or(0, |&(_, base)| base)
-}
 pub(super) fn stub(exe: &[u8]) -> Result<&[u8], Halt> {
     let pages = usize::from(word(exe, 4)?);
     let last = usize::from(word(exe, 2)?);
@@ -294,6 +308,9 @@ impl Wide {
         let Mode::Flat(ext) = &mut self.mode else {
             return Err(Halt::Refused);
         };
+        if count == 4 {
+            ext.format = Format::LeWithAlias;
+        }
         ext.heap = end.next_multiple_of(PAGE);
         self.pc.mem.grow(ext.heap)?;
         // Watcom tests the ROM date syntax to select IBM PC keyboard services.
@@ -304,7 +321,8 @@ impl Wide {
         self.seg = [PSP_SEL, 0x1b, 0x23, 0x23, 0, 0];
         self.r = [0; 8];
         self.r[SP] = (data.base + stack) as u32;
-        self.write(base(PSP_SEL) + 0x2c, Word, u32::from(ENV_SEL))
+        let psp = ext.base(PSP_SEL);
+        self.write(psp + 0x2c, Word, u32::from(ENV_SEL))
     }
     pub(super) fn timer(&mut self) -> Result<(), Halt> {
         let Mode::Flat(ext) = &self.mode else {
@@ -341,7 +359,11 @@ impl Wide {
         if end > self.pc.mem.ram.len() {
             self.pc.mem.grow(end)?;
         }
-        ext.blocks.insert(start, end);
+        if matches!(ext.format, Format::LeWithAlias) {
+            ext.blocks.insert(start, end);
+        } else {
+            ext.heap = end;
+        }
         self.r[BX] = (start >> 16) as u32;
         self.r[CX] = start as u32 & 65535;
         self.r[SI] = self.r[BX];
@@ -378,10 +400,24 @@ impl Wide {
         }
         Ok(())
     }
+    /// Select a packed-pixel VESA adapter for a driver that needs SVGA.
+    pub fn enable_vbe(&mut self) -> Result<(), Halt> {
+        let Mode::Flat(ext) = &mut self.mode else {
+            return Err(Halt::Refused);
+        };
+        ext.video = Adapter::Vbe;
+        Ok(())
+    }
+    fn has_vbe(&self) -> bool {
+        matches!(&self.mode, Mode::Flat(ext) if matches!(ext.video, Adapter::Vbe))
+    }
     fn dpmi(&mut self) -> Result<(), Halt> {
         match self.r[AX] as u16 {
             6 => {
-                let b = base(self.r[BX] as u16);
+                let Mode::Flat(ext) = &self.mode else {
+                    return Err(Halt::Refused);
+                };
+                let b = ext.base(self.r[BX] as u16);
                 self.r[CX] = b >> 16;
                 self.r[DX] = b & 65535;
             }
@@ -409,6 +445,8 @@ impl Wide {
                 let at = self.linear(ES, self.r[DI]);
                 let ax = at.checked_add(28).ok_or(Halt::Crashed)?;
                 match self.read(ax, Word)? {
+                    // The original flat profiles depend on the legacy VGA adapter.
+                    0x4f00 | 0x4f01 if !self.has_vbe() => self.write(ax, Word, 0x14f)?,
                     0x4f01 if self.read(at + 24, Word)? != PACKED_VGA => {
                         self.write(ax, Word, 0x14f)?;
                     }
@@ -421,7 +459,9 @@ impl Wide {
                 }
             }
             0x501 => self.allocate()?,
-            0x502 => {
+            // Comet selects its hash table size by probing DPMI services.
+            // Retain the fixed allocation order of the flat DOS profile.
+            0x502 if self.reuses_blocks() => {
                 let Mode::Flat(ext) = &mut self.mode else {
                     return Err(Halt::Refused);
                 };
@@ -439,6 +479,9 @@ impl Wide {
             }
         }
         Ok(())
+    }
+    fn reuses_blocks(&self) -> bool {
+        matches!(&self.mode, Mode::Flat(ext) if matches!(ext.format, Format::LeWithAlias))
     }
     fn dos32(&mut self, ah: u8) -> Result<(), Halt> {
         let buf = self.linear(DS, self.r[DX]) as usize;
@@ -585,7 +628,7 @@ impl Wide {
             (0x21, _) => self.dos32(ah)?,
             (0x31, _) => self.dpmi()?,
             (0x10, 0) => self.write(0x449, Byte, u32::from(a & 127))?,
-            (0x10, 0x4f) if matches!(a as u8, 2 | 5) => self.r[AX] = 0x4f,
+            (0x10, 0x4f) if self.has_vbe() && matches!(a as u8, 2 | 5) => self.r[AX] = 0x4f,
             (0x10, 0x0f) => {
                 self.r[AX] = 0x5000 + self.read(0x449, Byte)?;
                 self.r[BX] = 0;

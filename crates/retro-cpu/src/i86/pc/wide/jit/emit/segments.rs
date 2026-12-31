@@ -1,4 +1,4 @@
-use super::super::super::{CS, ES, Mode, le, x32};
+use super::super::super::{CS, ES, Mode, x32};
 use super::super::BASE_SHIFT;
 use super::address::segment_slot;
 use super::{
@@ -23,7 +23,7 @@ impl Builder {
             let bases = if ext.is_x32() {
                 &x32::BASES[..]
             } else {
-                &le::BASES[..]
+                ext.bases()
             };
             self.li(
                 D,

@@ -418,7 +418,7 @@ fn dpmi_reuses_a_freed_block_below_another_allocation() {
 
 #[test]
 fn vbe_reports_only_the_advertised_packed_pixel_mode() {
-    for (mode, status) in [(1, 0x4f_u16), (2, 0x14f)] {
+    for (vbe, mode, status) in [(false, 1, 0x14f_u16), (true, 1, 0x4f), (true, 2, 0x14f)] {
         let code = [
             0x1e, 0x07, // push ds, pop es
             0xbf, 0, 0, 0x1f, 0, // edi = real-mode register frame
@@ -427,6 +427,9 @@ fn vbe_reports_only_the_advertised_packed_pixel_mode() {
             0x66, 0xc7, 0x47, 28, 1, 0x4f, 0xbb, 0x10, 0, 0, 0, 0xb8, 0, 3, 0, 0, 0xcd, 0x31,
         ];
         let mut pc = Wide::load_le(files(four_objects(&code, &[]))).expect("a DPMI video query");
+        if vbe {
+            pc.enable_vbe().expect("a protected-mode adapter");
+        }
         assert_eq!(pc.run(2000, Some(code.len() as u32), &|| false), Ok(true));
         assert_eq!(&pc.ram()[0x1f001c..0x1f001e], &status.to_le_bytes());
         if status == 0x4f {

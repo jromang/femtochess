@@ -293,6 +293,9 @@ pub(super) fn boot(
     });
     match model {
         Model::Sargon5 | Model::Tal => {
+            if model == Model::Tal {
+                pc.enable_vbe()?;
+            }
             if !pc.run(40 * HZ, goal(model), stop)? {
                 return Err(Halt::Refused);
             }

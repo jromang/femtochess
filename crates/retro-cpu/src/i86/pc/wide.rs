@@ -281,7 +281,7 @@ impl Wide {
         match &self.mode {
             Mode::Real | Mode::Resident => self.real_address(s, n),
             Mode::Flat(ext) if ext.is_x32() => x32::linear(self.seg[s], n),
-            Mode::Flat(_) => le::base(self.seg[s]).wrapping_add(n),
+            Mode::Flat(ext) => ext.base(self.seg[s]).wrapping_add(n),
         }
     }
     // Keep the full segment calculation out of each operand fetch.

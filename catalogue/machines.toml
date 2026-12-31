@@ -6194,6 +6194,15 @@ author = "Marty Hirsch"
 keys = ["sides"]
 
 [[machine]]
+set = "cc2175"
+name = "Chess Champion 2175"
+levels = "factory_20s"
+year = 1992
+maker = "PC DOS"
+author = "Chris Whittington"
+keys = ["sides"]
+
+[[machine]]
 set = "gmchess"
 name = "Grandmaster Chess"
 levels = "game_15m"

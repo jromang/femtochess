@@ -69,6 +69,8 @@ cp2150,e2e4,3,observed,c7c6,3702031,182,172722,1126452,response_ms,observed,e7e5
 cp2150,b1a3,3,observed,g8f6,3701512,182,906457,8360541,response_ms,observed,g8f6,1160,observed,g8f6,580,observed,g8f6,320
 gmchess,e2e4,3,observed,e7e5,686136,307067,115168,606888,response_ms,observed,g7g6,380,observed,c7c5,460,observed,e7e5,420
 gmchess,b1a3,3,observed,d7d5,686054,295257,4188622,18765135,response_ms,observed,e7e5,35140,observed,e7e5,20500,observed,e7e5,18080
+cc2175,e2e4,3,observed,e7e5,1986602,183,2445483,8028673,response_ms,observed,g8f6,12480,observed,c7c6,11740,observed,c7c6,11400
+cc2175,b1a3,3,observed,d7d5,1986446,183,734413,2800714,response_ms,observed,d7d5,2560,observed,d7d5,2140,observed,d7d5,1820
 cm2100,e2e4,3,observed,e7e5,2161615,422355,166781,1256235,response_ms,observed,e7e5,800,observed,c7c5,720,observed,c7c6,440
 cm2100,b1a3,3,observed,g8f6,2161551,366186,255057,2071549,response_ms,observed,g8f6,1400,observed,g8f6,1280,observed,g8f6,1200
 sargon3,e2e4,3,observed,g7g6,210438,190,209121,2147845,response_ms,observed,g7g6,1980,observed,d7d5,1980,observed,g8f6,1820

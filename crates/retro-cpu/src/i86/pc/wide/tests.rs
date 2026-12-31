@@ -207,6 +207,42 @@ pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn wrapped_mz_segment_must_still_enter_the_loaded_image() {
+    let mut exe = mz(&[0x0e, 0x58, 0xa3, 0, 3, 0xeb, 0xfe]); // save CS
+    exe[22..24].copy_from_slice(&0xfff0_u16.to_le_bytes());
+    for ip in [0xff_u16, 0x107] {
+        exe[20..22].copy_from_slice(&ip.to_le_bytes());
+        assert!(matches!(Wide::load(files(exe.clone())), Err(Halt::Crashed)));
+    }
+    exe[20..22].copy_from_slice(&0x100_u16.to_le_bytes());
+    let mut pc = Wide::load(files(exe)).expect("PSP:0100 aliases the first code byte");
+    assert_eq!(pc.run(1000, Some(5), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10302], &0x1000_u16.to_le_bytes());
+}
+
+#[test]
+fn a_seek_beyond_eof_is_reversible_and_reads_no_data() {
+    let mut exe = mz(&[
+        0xba, 0x40, 1, 0xb8, 0, 0x3d, 0xcd, 0x21, // open at DS:0140
+        0x93, 0x31, 0xc9, 0xba, 2, 0, 0xb8, 2, 0x42, 0xcd, 0x21, // end + 2
+        0xb9, 1, 0, 0xba, 0, 3, 0xb4, 0x3f, 0xcd, 0x21, 0xa3, 2, 3, 0xb9, 0xff, 0xff, 0xba, 0xfd,
+        0xff, 0xb8, 1, 0x42, 0xcd, 0x21, // current - 3
+        0xb9, 1, 0, 0xba, 1, 3, 0xb4, 0x3f, 0xcd, 0x21, 0xeb, 0xfe,
+    ]);
+    exe.resize(32 + 64, 0);
+    exe.extend_from_slice(b"A.BIN\0");
+    exe[2] = exe.len() as u8;
+    let mut set = files(exe).to_vec();
+    set.push(File {
+        name: "A.BIN",
+        data: Arc::from([1, 2, 3]),
+    });
+    let mut pc = Wide::load(set.into()).expect("a real-mode file reader");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10304], &[0, 3, 0, 0]);
+}
+
+#[test]
 fn dos_enumerates_only_mounted_files_with_the_requested_extension() {
     let exe = mz(&[
         0xc7, 6, 0, 3, b'*', b'.', 0xc7, 6, 2, 3, b'b', b'k', 0xba, 0, 3, 0xb4, 0x4e, 0xcd,

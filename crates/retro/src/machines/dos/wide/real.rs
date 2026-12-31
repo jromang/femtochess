@@ -13,6 +13,36 @@ pub(super) fn grandmaster_prompt(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Resu
     Ok(())
 }
 
+pub(super) fn champion_busy(
+    pc: &mut Wide,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<bool, Halt> {
+    // The opening banner polls so frequently that stopping on every poll
+    // starves the BIOS timer. Pondering uses a different stack frame.
+    if pc.input_pending() || pc.stack_pointer() == 0xd2a8 {
+        pc.run((HZ / 10).min(end.saturating_sub(pc.cycles())), None, stop)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn champion(pc: &Wide, sq: Square) -> Option<i8> {
+    let code = *pc.ram().get(0x40a40 + usize::from(sq.flip_vertical()))?;
+    // The piece codes follow the four occupied ranks, from Black's
+    // back rank to White's. Both pawn ranks lie in the middle.
+    let role = match code {
+        0 | 24 => 4,
+        1 | 25 => 2,
+        2 | 26 => 3,
+        3 | 27 => 5,
+        4 | 28 => 6,
+        8 | 16 => 1,
+        _ => return None,
+    };
+    Some(if code < 16 { -role } else { role })
+}
+
 fn grandmaster(pc: &Wide, sq: Square) -> Option<i8> {
     let offset = 32 * usize::from(sq.rank()) + 2 * usize::from(sq.file());
     let code = *pc.ram().get(0x4dea6 + offset)? as i8;
@@ -106,6 +136,7 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
             };
             if code & 0x20 != 0 { role } else { -role }
         }
+        Model::Champion => return champion(pc, sq),
         Model::Grandmaster => return grandmaster(pc, sq),
         Model::ChessPlayer => return chess_player(pc, sq),
         Model::Chessmaster => return chessmaster(pc, sq),

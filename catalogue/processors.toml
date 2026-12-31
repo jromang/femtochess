@@ -133,7 +133,7 @@ native = ["turochamp"]
     "socrates95", "tascbase", "wchess105", "zeus31",
 ]
 "x86" = [
-    "ccs", "centaur3", "chesskng", "cm2100", "colossus", "cp2150", "debutm", "diogenes501", "fritz2", "fritz3",
+    "cc2175", "ccs", "centaur3", "chesskng", "cm2100", "colossus", "cp2150", "debutm", "diogenes501", "fritz2", "fritz3",
     "genius1", "genius2", "genius3", "genius5", "gmchess", "hiarcs1",
     "hiarcs3", "hiarcs6", "hiarcs71", "isichess25", "kallisto2", "mchess171", "tiger10",
     "mcp4", "mcp5", "nero53", "psion213", "rex230", "sargon3", "sargon4", "sargon5", "zarkov304",

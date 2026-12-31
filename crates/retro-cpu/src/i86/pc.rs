@@ -169,13 +169,17 @@ impl Reader {
         };
         self.offset = start
             .checked_add_signed(distance as isize)
-            .filter(|&p| p <= self.data.len())
+            .filter(|&p| u32::try_from(p).is_ok())
             .ok_or(Halt::Crashed)?;
         Ok(())
     }
 
     fn read(&mut self, buf: &mut [u8]) -> usize {
-        let source = &self.data[self.offset..];
+        // DOS permits seeking past EOF. A read there returns zero bytes
+        // and leaves the cursor in place for the next relative seek.
+        let Some(source) = self.data.get(self.offset..) else {
+            return 0;
+        };
         let len = source.len().min(buf.len());
         buf[..len].copy_from_slice(&source[..len]);
         self.offset += len;
@@ -332,17 +336,18 @@ impl Pc {
         let mut pc = Self::blank(files);
         pc.mem.image(exe, LOAD, LOAD)?;
         let size = exe.len() - usize::from(word(exe, 8)?) * 16;
-        let entry = usize::from(word(exe, 22)?) * 16 + usize::from(word(exe, 20)?);
+        // Packed programs can start at PSP:0100. Relocate CS as a word,
+        // then require the resulting address to be in the loaded body.
+        let cs = LOAD.wrapping_add(word(exe, 22)?);
+        let ip = word(exe, 20)?;
+        let entry = addr(cs, ip)
+            .checked_sub(addr(LOAD, 0))
+            .ok_or(Halt::Crashed)? as usize;
         if entry >= size || size + usize::from(word(exe, 10)?) * 16 > usize::from(TOP - LOAD) * 16 {
             return Err(Halt::Crashed);
         }
-        pc.cpu.sregs = [
-            PSP,
-            LOAD.wrapping_add(word(exe, 22)?),
-            LOAD.wrapping_add(word(exe, 14)?),
-            PSP,
-        ];
-        pc.cpu.ip = word(exe, 20)?;
+        pc.cpu.sregs = [PSP, cs, LOAD.wrapping_add(word(exe, 14)?), PSP];
+        pc.cpu.ip = ip;
         pc.cpu.regs[SP] = word(exe, 16)?;
         Ok(pc)
     }

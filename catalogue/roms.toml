@@ -4476,3 +4476,16 @@ files = [
     { file = "STAN2.SGA", size = 23484, crc32 = "b0d7d425", sha1 = "75730d54abb84627d9c5d8c437e98771467e02d5", sha256 = "03db20456c07cdc4775b0feb2072f14a3161e025668ddcdecb486db2213004e3" },
     { file = "STAN2.SN", size = 6694, crc32 = "be50daf5", sha1 = "4f81a7fbe2a83fd3f0974d0fd91781b745269bae", sha256 = "4d1b1324309412c7d8980e426dee773516d9a5e64addf5f666843f805bb276d2" },
 ]
+
+[[rom]]
+set = "cc2175"
+files = [
+    { file = "CHESS106.EXE", size = 112801, crc32 = "1d36cb3c", sha1 = "2bc31526d6e52ca032ba162964e1d552801d2b55", sha256 = "5d43971e48a8d80cd79f5685d7f0da5c690b428f1d6d41d1cd4f50c73c03e835" },
+    { file = "VGA256.BGI", size = 3289, crc32 = "eb8c7290", sha1 = "1fe7204c25bf93901aa2678875aa27307319824a", sha256 = "53d1cb0ede35df1cb333c231373537f6f0067d7cba61d755f45fcb96ed91d3cb" },
+    { file = "CHESS.RSC", size = 14740, crc32 = "d21d25f8", sha1 = "d90ee0fcdd365dc1f6b8a3e8785543916c3baaac", sha256 = "96dd062b75bf6196734597a9a9bfacd7cc9e93272047470ebd54febf6f80cfba" },
+    { file = "CHESS.MNU", size = 878, crc32 = "68a7bb83", sha1 = "6a5e5c58aad58ed7f11dfafb4e4bae82890dee06", sha256 = "aed1a891f9bb59e8973aee4749ff75fa77694b05c882801a7760382e66b56c48" },
+    { file = "VGAPIECE.SET", size = 19008, crc32 = "e82d1cc5", sha1 = "af4089d3f2b58f697d94fa5d031cc3f17c6ec581", sha256 = "13d39fb9f64a0249dbe6425e86d14389964fa7eae6331bd71c722d745d596f21" },
+    { file = "BOOK.BOK", size = 150958, crc32 = "2ffc9fbd", sha1 = "ad03e3aa8135c53b901a04cf4dc983ad6ca25370", sha256 = "e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581" },
+    { file = "OPENINGS.BOK", size = 5596, crc32 = "18b74f29", sha1 = "2bc11b5f22374a278f591a2882d0e44a36016d59", sha256 = "dcde1490fa818936b4a5290d918a65f51ce31a3a6fd428714ff1c74979a7f1cd" },
+    { file = "USERBOOK.TXT", size = 202, crc32 = "11826296", sha1 = "7134811f1933c86971b4ae7c1d46addb8f2b7fc7", sha256 = "5e4e698700628054955b6992fb2dd2490dac5b9ad4fe16363d31356920366f31" },
+]

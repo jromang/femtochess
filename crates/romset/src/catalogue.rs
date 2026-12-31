@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 591] = [
+pub static MACHINES: [KnownMachine; 592] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -55,6 +55,7 @@ pub static MACHINES: [KnownMachine; 591] = [
     KnownMachine { set: "cc10c", archive: "cc10c", name: "Chess Challenger 10 C 1979", cartridges: &[] },
     KnownMachine { set: "cc1x", archive: "cc1x", name: "Chess Challenger 1 (modified) 1977", cartridges: &[] },
     KnownMachine { set: "cc2150", archive: "cc2150", name: "Chess Champion 2150 1988", cartridges: &[] },
+    KnownMachine { set: "cc2175", archive: "cc2175", name: "Chess Champion 2175 1992", cartridges: &[] },
     KnownMachine { set: "cc2schach", archive: "cc2schach", name: "CC2-Schachzwerg 2009", cartridges: &[] },
     KnownMachine { set: "cc3", archive: "cc3", name: "Chess Challenger 3 1977", cartridges: &[] },
     KnownMachine { set: "cc7", archive: "cc7", name: "Chess Challenger 7 1980", cartridges: &[] },
@@ -639,7 +640,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1511] = [
+pub static KNOWN: [KnownRom; 1519] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2151,10 +2152,18 @@ pub static KNOWN: [KnownRom; 1511] = [
     KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "STANDARD.BK", size: 55655, crc32: 0x9fef7c18, sha256: hex32("a5774442329ba38da8e669ce8f058dcecd542f946c23eea0c57836160a7f6580") },
     KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "STAN2.SGA", size: 23484, crc32: 0xb0d7d425, sha256: hex32("03db20456c07cdc4775b0feb2072f14a3161e025668ddcdecb486db2213004e3") },
     KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "STAN2.SN", size: 6694, crc32: 0xbe50daf5, sha256: hex32("4d1b1324309412c7d8980e426dee773516d9a5e64addf5f666843f805bb276d2") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "CHESS106.EXE", size: 112801, crc32: 0x1d36cb3c, sha256: hex32("5d43971e48a8d80cd79f5685d7f0da5c690b428f1d6d41d1cd4f50c73c03e835") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "VGA256.BGI", size: 3289, crc32: 0xeb8c7290, sha256: hex32("53d1cb0ede35df1cb333c231373537f6f0067d7cba61d755f45fcb96ed91d3cb") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "CHESS.RSC", size: 14740, crc32: 0xd21d25f8, sha256: hex32("96dd062b75bf6196734597a9a9bfacd7cc9e93272047470ebd54febf6f80cfba") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "CHESS.MNU", size: 878, crc32: 0x68a7bb83, sha256: hex32("aed1a891f9bb59e8973aee4749ff75fa77694b05c882801a7760382e66b56c48") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "VGAPIECE.SET", size: 19008, crc32: 0xe82d1cc5, sha256: hex32("13d39fb9f64a0249dbe6425e86d14389964fa7eae6331bd71c722d745d596f21") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "BOOK.BOK", size: 150958, crc32: 0x2ffc9fbd, sha256: hex32("e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "OPENINGS.BOK", size: 5596, crc32: 0x18b74f29, sha256: hex32("dcde1490fa818936b4a5290d918a65f51ce31a3a6fd428714ff1c74979a7f1cd") },
+    KnownRom { set: "cc2175", name: "Chess Champion 2175 1992", file: "USERBOOK.TXT", size: 202, crc32: 0x11826296, sha256: hex32("5e4e698700628054955b6992fb2dd2490dac5b9ad4fe16363d31356920366f31") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 592] = [
+pub(super) static FILES: [(&str, u16, u16); 593] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2212,6 +2221,7 @@ pub(super) static FILES: [(&str, u16, u16); 592] = [
     ("cc10c", 108, 109),
     ("cc1x", 891, 892),
     ("cc2150", 109, 110),
+    ("cc2175", 1511, 1519),
     ("cc2schach", 110, 111),
     ("cc3", 111, 112),
     ("cc7", 112, 113),

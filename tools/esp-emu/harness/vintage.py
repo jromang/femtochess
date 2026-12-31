@@ -108,7 +108,7 @@ MACHINES = {
     "hiarcs1": interpreted("e7e5", "b8c6", "b8c6"),
     "nero53": interpreted("b8c6", "g8f6", "g8f6"),
     "psion213": interpreted("e7e5", "e5d4", "e5e4"),
-    "rex230": interpreted("e7e5", "f8a3", "b8c6"),
+    "rex230": i386("e7e5", "f8a3", "b8c6"),
     "zarkov304": interpreted("d7d5", "c8f5", "c8f5"),
     "feagv5": interpreted("d7d5", "e7e6", "e7e6"),
     "feagv7": m68k("e7e6", "d7d5", "g8f6"),

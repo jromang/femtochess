@@ -2,6 +2,8 @@ use super::{
     Arc, Chess, Color, File, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role,
     Square, State, Wide, board_reply,
 };
+// Rex returns to its main command loop after every keystroke and after its reply.
+const REX_KEY: u32 = 0x53ef;
 const ISI_KEY: u32 = 0x34106;
 const FRITZ_MOUSE: u32 = 0x6d74;
 const SOCRATES_KEY: u32 = 0x1f8ef;
@@ -70,6 +72,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius => 0xf808,
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
+        Model::Rex => REX_KEY,
         Model::Sargon5 => 0x84b1,
         _ => rebel(model)?.poll,
     })
@@ -234,6 +237,30 @@ fn rebel_boot(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<()
     }
     Ok(())
 }
+pub(super) fn rex_level(pc: &mut Wide, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    // Alt-L, Set level, Special. The cursor starts at five plies.
+    pc.key(0x26, 0, stop)?;
+    pc.text(b"\r");
+    for _ in 0..4 {
+        pc.key(0x50, 0, stop)?;
+    }
+    pc.text(b"\r");
+    for _ in level..5 {
+        pc.key(0x48, 0, stop)?;
+    }
+    pc.text(b"\r");
+    reach(pc, REX_KEY, stop)
+}
+
+pub(super) fn rex_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    for key in keys.bytes() {
+        pc.text(&[key]);
+        reach(pc, REX_KEY, stop)?;
+    }
+    pc.text(b"\r");
+    Ok(())
+}
+
 pub(super) fn tiger_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     pc.run(8 * HZ, None, stop)?;
     command(pc, keys.as_bytes(), stop)?;
@@ -292,6 +319,12 @@ pub(super) fn boot(
         _ => Wide::load(files)?,
     });
     match model {
+        Model::Rex => {
+            pc.select_cga();
+            if !pc.run(40 * HZ, Some(REX_KEY), stop)? {
+                return Err(Halt::Refused);
+            }
+        }
         Model::Sargon5 | Model::Tal => {
             if model == Model::Tal {
                 pc.enable_vbe()?;
@@ -532,6 +565,21 @@ fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
 
 fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
+        Model::Rex => {
+            let code = *pc
+                .ram()
+                .get(0x3e450 + 32 * (7 - usize::from(sq.rank())) + 2 * usize::from(sq.file()))?;
+            let role = match code & 0x0f {
+                1 => 1,
+                2 => 2,
+                3 => 6,
+                4 => 3,
+                8 => 4,
+                12 => 5,
+                _ => return None,
+            };
+            if code & 0x20 != 0 { role } else { -role }
+        }
         Model::Sargon5 => {
             let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;
             let role = [1, 4, 3, 2, 6, 5][usize::from(c % 6)];

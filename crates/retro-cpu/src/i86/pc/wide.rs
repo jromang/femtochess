@@ -177,6 +177,10 @@ impl Wide {
     pub fn load(files: Arc<[File]>) -> Result<Self, Halt> {
         Self::start(files, Mode::Real)
     }
+    /// Report a CGA adapter to programs whose installed graphics files are CGA-only.
+    pub fn select_cga(&mut self) {
+        self.pc.ega_switches = None;
+    }
     pub fn load_resident(files: Arc<[File]>) -> Result<Self, Halt> {
         Self::start(files, Mode::Resident)
     }

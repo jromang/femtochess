@@ -58,8 +58,9 @@ for independent checks of the drivers.
 ## What runs on the P4
 
 The [PC](../../crates/retro-cpu/src/i86/pc.rs) relocates an MZ executable in
-640 KiB of conventional memory. Eight programs run on the V20 interpreter.
-The other 26 use the [386 core](../../crates/retro-cpu/src/i86/pc/wide.rs).
+640 KiB of conventional memory. Seven programs run on the V20 interpreter.
+The other 27 use the [386 core](../../crates/retro-cpu/src/i86/pc/wide.rs).
+RexChess selects a CGA adapter to match its two graphics files.
 On the CoreP4X, its [RV32 translator](rv32/i386.md) compiles frequently
 executed code and the interpreter handles the rest.
 The virtual clock runs at 8 MHz. The 386 charges eight

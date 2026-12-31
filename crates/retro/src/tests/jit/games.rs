@@ -119,6 +119,7 @@ games! {
     i386_rebel8: "rebel8", First;
     i386_rebel9: "rebel9", First;
     i386_rebel10: "rebel10", First;
+    i386_rex: "rex230", First;
     i386_rebel: "rebel12", First;
     h8: "gk2000", Both;
     h8s: "ssapphire", Both;

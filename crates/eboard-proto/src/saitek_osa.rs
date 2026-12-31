@@ -16,9 +16,9 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 // Allow a slow BOARD ON prompt to follow a stray byte before retrying.
 const BOARD_ON_GRACE: Duration = Duration::from_secs(2);
 const IDLE_POLL: Duration = Duration::from_secs(15);
-// Like PicoChess, allow the board to finish a physical NEW GAME reset.
-// The Renaissance can repeat the line and silently drop commands in between.
-const NEW_GAME_SETTLE: Duration = Duration::from_millis(1500);
+// Physical resets and takebacks can repeat in bursts. The Renaissance
+// silently drops commands until it has finished handling the buttons.
+const BOARD_SETTLE: Duration = Duration::from_millis(1500);
 // Give the source time to light. After PLAY, Analyst D can acknowledge a
 // key within 350 ms of ANALYSIS without displaying the destination.
 const SOURCE_LIGHT: Duration = Duration::from_millis(600);
@@ -56,19 +56,43 @@ fn move_command(mv: &str) -> Option<String> {
     Some(format!("MOVE {notation}\r"))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Attempt {
+    First,
+    Retry,
+}
+
+#[derive(Debug, Default)]
+enum MoveReply {
+    #[default]
+    None,
+    Echo(ReportedMove),
+    Refused {
+        notation: String,
+        attempt: Attempt,
+    },
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
     Open,
     RetryOpen,
     BoardOff,
-    Move { line: String, expected: String },
+    Move {
+        line: String,
+        expected: String,
+        attempt: Attempt,
+    },
     Guide,
+    EndGuide,
     BoardOn,
     RetryBoardOn,
     New,
     Play,
     Analysis,
-    Game { empty: bool },
+    Game {
+        empty: bool,
+    },
     Position,
 }
 
@@ -85,7 +109,7 @@ impl Command {
             Self::BoardOn | Self::RetryBoardOn => b"BOARD ON\r",
             Self::New => b"NEW\r",
             Self::Play => b"PLAY\r",
-            Self::Analysis => b"ANALYSIS\r",
+            Self::Analysis | Self::EndGuide => b"ANALYSIS\r",
             Self::Game { .. } => b"GAME\r",
             Self::Position => POSITION,
         }
@@ -133,7 +157,13 @@ impl Decoder {
                     "" => None,
                     ">" if byte == 0x17 => Some(Event::Ready),
                     "New Game" => Some(Event::NewGame),
-                    "Takeback" => Some(Event::Takeback),
+                    // A burst can repeat the initial T, even across spaces.
+                    _ if text
+                        .strip_suffix("Takeback")
+                        .is_some_and(|prefix| prefix.bytes().all(|b| matches!(b, b'T' | b' '))) =>
+                    {
+                        Some(Event::Takeback)
+                    }
                     ".5-.5" | "1/2-1/2" => Some(Event::Draw),
                     _ if text.ends_with("???") => Some(Event::Refused),
                     _ if text.starts_with("- Saitek OSA (")
@@ -322,6 +352,12 @@ enum Transfer {
     },
 }
 
+enum Recovery {
+    EnableSensors,
+    ReadPosition,
+    ResumeQueue,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 enum Firmware {
     #[default]
@@ -331,7 +367,8 @@ enum Firmware {
 }
 
 /// One command in flight. A diagram is authoritative on connection, on
-/// takeback and when a move is uncertain. Never retry a MOVE.
+/// takeback and when a move is uncertain. Only an explicit refusal and
+/// an unchanged diagram can justify a second MOVE.
 #[derive(Debug, Default)]
 pub struct Osa {
     decoder: Decoder,
@@ -343,7 +380,7 @@ pub struct Osa {
     check_orientation: bool,
     position: Option<Pieces>,
     last_move: Option<ReportedMove>,
-    echo: Option<ReportedMove>,
+    reply: MoveReply,
     poll_moves: Vec<ReportedMove>,
     draw_pending: bool,
     poll_at: Option<Duration>,
@@ -372,7 +409,7 @@ impl Osa {
         self.check_orientation = check_orientation;
         self.position = None;
         self.last_move = None;
-        self.echo = None;
+        self.reply = MoveReply::None;
         self.poll_moves.clear();
         self.draw_pending = false;
         self.queue.clear();
@@ -385,17 +422,13 @@ impl Osa {
             .extend([Command::BoardOn, Command::Analysis, Command::Position]);
     }
 
-    fn physical_reset(&mut self, now: Duration) {
+    fn settle(&mut self, now: Duration) {
         // A button press can interrupt a command without returning its prompt.
-        // Discard the partial reply and silence the engine before enabling input.
         self.transfer = Transfer::Resetting {
-            until: now + NEW_GAME_SETTLE,
+            until: now + BOARD_SETTLE,
         };
         self.diagram.clear();
         self.retrying_position = false;
-        self.clear_position(false);
-        self.queue
-            .extend([Command::Analysis, Command::BoardOn, Command::Position]);
     }
 
     fn awaiting(&self) -> Option<&Command> {
@@ -425,7 +458,8 @@ impl Osa {
         // inconsistent the last move may still be the player's.
         if cmd == Command::Analysis
             && self.queue.front() == Some(&Command::Position)
-            && let Some(mv) = self.echo.take()
+            && matches!(self.reply, MoveReply::Echo(_))
+            && let MoveReply::Echo(mv) = std::mem::take(&mut self.reply)
             && self.apply_move(mv, now, out)
         {
             self.queue.pop_front();
@@ -455,18 +489,11 @@ impl Osa {
 
     fn finish_position(&mut self, now: Duration, out: &mut Vec<Reading>) {
         let Ok(codes) = std::mem::take(&mut self.diagram).try_into() else {
-            // The FTDI trace occasionally has a stray byte and/or ???
-            // instead of a diagram. Retry this read once after the prompt.
-            if self.retrying_position {
-                self.fault = Some("OSA incomplete position");
-            } else {
-                self.retrying_position = true;
-                self.queue.push_front(Command::Position);
-            }
+            self.retry_position();
             return;
         };
         self.retrying_position = false;
-        // A takeback can interrupt a poll. Wait for the new diagram.
+        // A resynchronisation can supersede an outstanding poll.
         if self.position.is_none() && !self.queue.is_empty() {
             return;
         }
@@ -483,10 +510,24 @@ impl Osa {
             return;
         }
         self.poll_at = Some(now + IDLE_POLL);
-        // Two moves can both precede the prompt.
-        // The diagram may already include either ply. Deliver both in
-        // order only if the diagram agrees with the reported sequence.
         let moves = std::mem::take(&mut self.poll_moves);
+        if let MoveReply::Refused { notation, attempt } = std::mem::take(&mut self.reply)
+            && self.position == Some(codes)
+            && moves.is_empty()
+            && self.queue.is_empty()
+            && !self.draw_pending
+        {
+            match attempt {
+                // PLAY already set the orientation on the first attempt.
+                Attempt::First => self.queue_move(&notation, false, Attempt::Retry),
+                Attempt::Retry => out.push(Reading::Note(format!(
+                    "OSA refused {notation} twice, waiting for manual play"
+                ))),
+            }
+            return;
+        }
+        // Two moves can both precede the prompt. The diagram may already
+        // include either ply. Deliver both only if the sequence agrees.
         if !moves.is_empty() && self.matches_poll(&moves, &codes) {
             for mv in moves {
                 if !self.apply_move(mv, now, out) {
@@ -534,7 +575,9 @@ impl Osa {
         // A Renaissance can repeat a line within 64 ms. In particular,
         // sending POSITION here can collide with the repeated Black move
         // and leave us waiting for a prompt that never comes.
-        if self.last_move.as_ref() == Some(&mv) || self.echo.as_ref() == Some(&mv) {
+        if self.last_move.as_ref() == Some(&mv)
+            || matches!(&self.reply, MoveReply::Echo(echo) if echo == &mv)
+        {
             return;
         }
         self.cancel_guidance();
@@ -546,8 +589,16 @@ impl Osa {
         }) {
             self.synchronise(false);
         } else if let Some(Command::Move { expected, .. }) = self.awaiting() {
-            self.echo = (*expected == mv.notation).then_some(mv);
+            // A late echo cannot confirm a refused command.
+            if !matches!(self.reply, MoveReply::Refused { .. }) {
+                self.reply = if *expected == mv.notation {
+                    MoveReply::Echo(mv)
+                } else {
+                    MoveReply::None
+                };
+            }
         } else if self.awaiting() == Some(&Command::Position) && self.queue.is_empty() {
+            self.reply = MoveReply::None;
             if self.poll_moves.last() != Some(&mv) {
                 // Bound notifications to one pair of moves per diagram.
                 if self.poll_moves.len() == 2 {
@@ -561,16 +612,118 @@ impl Osa {
             || !self.queue.is_empty()
             || !self.apply_move(mv, now, out)
         {
-            self.echo = None;
+            self.reply = MoveReply::None;
             self.refresh();
         }
     }
 
-    // On the FTDI link an isolated non-ASCII byte can replace the whole
-    // BOARD ON reply. Enabling sensors is idempotent. Never retry a key or MOVE.
-    fn damaged_board_on(&self) -> bool {
-        self.awaiting() == Some(&Command::BoardOn)
-            && matches!(self.decoder.line.as_slice(), [0x80..=0xff])
+    // The reader checks failure before calling outgoing. Only waive a
+    // timeout when a specific recovery can actually run on this tick.
+    fn recovery(&self, now: Duration, sent: Duration) -> Option<Recovery> {
+        let elapsed = now.saturating_sub(sent);
+        let settled = elapsed >= BOARD_SETTLE && !self.wait_for_line(now, sent);
+        match self.awaiting()? {
+            // An isolated non-ASCII byte can replace the whole BOARD ON
+            // reply on FTDI. Enabling sensors is idempotent.
+            Command::BoardOn
+                if elapsed >= BOARD_ON_GRACE
+                    && matches!(self.decoder.line.as_slice(), [0x80..=0xff]) =>
+            {
+                Some(Recovery::EnableSensors)
+            }
+            // The first bytes of a move can reach USB just after POSITION.
+            // The board may then finish the move without replying at all.
+            Command::Position
+                if elapsed >= TIMEOUT
+                    && !self.poll_moves.is_empty()
+                    && self.diagram.is_empty()
+                    && !self.retrying_position =>
+            {
+                Some(Recovery::ReadPosition)
+            }
+            // A move report can replace the display command's prompt.
+            Command::Guide | Command::EndGuide
+                if settled && self.queue.front() == Some(&Command::Position) =>
+            {
+                Some(Recovery::ResumeQueue)
+            }
+            // Restore the sensors before verifying a refusal.
+            Command::Move { .. } if settled && matches!(self.reply, MoveReply::Refused { .. }) => {
+                Some(Recovery::ResumeQueue)
+            }
+            _ => None,
+        }
+    }
+
+    // A partial line can be the blank White column preceding Black's move.
+    // Bound the wait in case the DIN cable was unplugged mid-line.
+    fn wait_for_line(&self, now: Duration, deadline: Duration) -> bool {
+        !self.decoder.line.is_empty() && now.saturating_sub(deadline) < TIMEOUT
+    }
+
+    fn retry_position(&mut self) {
+        if self.retrying_position {
+            self.fault = Some("OSA incomplete position");
+        } else {
+            self.retrying_position = true;
+            self.queue.push_front(Command::Position);
+        }
+    }
+
+    fn refused(&mut self, out: &mut Vec<Reading>) {
+        match self.awaiting() {
+            Some(Command::Open) => {
+                if self.queue.front() != Some(&Command::RetryOpen) {
+                    self.queue.push_front(Command::RetryOpen);
+                }
+            }
+            Some(Command::Position) => self.diagram.clear(),
+            Some(Command::Guide | Command::EndGuide) => {
+                self.refresh();
+                out.push(Reading::Note("OSA refused move guidance".into()));
+            }
+            Some(Command::Move {
+                line,
+                expected,
+                attempt,
+            }) => {
+                out.push(Reading::Note(format!("OSA refused {}", line.trim())));
+                self.reply = MoveReply::Refused {
+                    notation: expected.clone(),
+                    attempt: *attempt,
+                };
+            }
+            _ => self.fault = Some("OSA command refused"),
+        }
+    }
+
+    fn queue_move(&mut self, mv: &str, flip: bool, attempt: Attempt) {
+        let Some(line) = move_command(mv) else {
+            return;
+        };
+        self.cancel_guidance();
+        // PLAY flips the sensors only after NEW. Analyst D needs ANALYSIS
+        // before MOVE to stop its own engine. NORMAL would undo the flip.
+        if flip {
+            self.queue.extend([
+                Command::New,
+                Command::BoardOff,
+                Command::Play,
+                Command::Analysis,
+            ]);
+        } else {
+            self.queue.push_back(Command::BoardOff);
+        }
+        self.queue.extend([
+            Command::Move {
+                line,
+                expected: mv.into(),
+                attempt,
+            },
+            Command::BoardOn,
+            Command::Analysis,
+            Command::Position,
+        ]);
     }
 
     fn row(&mut self, line: &str) {
@@ -622,37 +775,17 @@ impl Protocol for Osa {
         {
             return;
         }
-        if let Some(line) = move_command(mv) {
-            self.cancel_guidance();
-            // PicoChess's OSA driver flips the sensors with PLAY just after NEW.
-            // Analyst D needs ANALYSIS before the first MOVE to stop its own
-            // engine. NORMAL would undo the flip on the next reply.
-            if flip_opening && crate::certabo::is_start(before) {
-                self.queue.extend([
-                    Command::New,
-                    Command::BoardOff,
-                    Command::Play,
-                    Command::Analysis,
-                ]);
-            } else {
-                self.queue.push_back(Command::BoardOff);
-            }
-            self.queue.extend([
-                Command::Move {
-                    line,
-                    expected: mv.into(),
-                },
-                Command::BoardOn,
-                Command::Analysis,
-                Command::Position,
-            ]);
-        }
+        self.queue_move(
+            mv,
+            flip_opening && crate::certabo::is_start(before),
+            Attempt::First,
+        );
     }
 
     fn failure(&self, now: Duration) -> Option<&'static str> {
         if self.paused_until.is_some_and(|deadline| now >= deadline)
             || matches!(self.transfer, Transfer::Awaiting { sent, .. }
-                if now.saturating_sub(sent) >= TIMEOUT && !self.damaged_board_on())
+                if now.saturating_sub(sent) >= TIMEOUT && self.recovery(now, sent).is_none())
         {
             return Some("OSA response timed out");
         }
@@ -664,26 +797,34 @@ impl Protocol for Osa {
             return vec![];
         }
         match self.transfer {
-            Transfer::Awaiting { sent, .. }
-                if now.saturating_sub(sent) >= BOARD_ON_GRACE && self.damaged_board_on() =>
-            {
-                self.decoder.line.clear();
-                self.queue.push_front(Command::RetryBoardOn);
-            }
-            Transfer::Awaiting { .. } => return vec![],
+            Transfer::Awaiting { sent, .. } => match self.recovery(now, sent) {
+                Some(Recovery::EnableSensors) => {
+                    self.decoder.line.clear();
+                    self.queue.push_front(Command::RetryBoardOn);
+                }
+                Some(Recovery::ReadPosition) => self.retry_position(),
+                Some(Recovery::ResumeQueue) => (),
+                None => return vec![],
+            },
             Transfer::Resetting { until }
             | Transfer::ShowingSource { until }
             | Transfer::ShowingMove { until }
-                if now < until =>
+                if now < until || self.wait_for_line(now, until) =>
             {
                 return vec![];
             }
             Transfer::ShowingSource { .. } => self.queue.push_front(Command::Guide),
-            Transfer::ShowingMove { .. } => self.queue.push_front(Command::Analysis),
+            Transfer::ShowingMove { .. } => self.queue.push_front(Command::EndGuide),
             Transfer::Resetting { .. } | Transfer::Idle => (),
         }
         // Unplugging the DIN cable leaves the FTDI USB device connected.
-        if self.queue.is_empty() && self.poll_at.is_some_and(|deadline| now >= deadline) {
+        if self.queue.is_empty()
+            && let Some(deadline) = self.poll_at
+            && now >= deadline
+        {
+            if self.wait_for_line(now, deadline) {
+                return vec![];
+            }
             self.refresh();
         }
         let Some(command) = self.queue.pop_front() else {
@@ -736,6 +877,11 @@ impl Protocol for Osa {
                     *empty = false;
                 }
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
+                Event::Line(_)
+                    if matches!(self.awaiting(), Some(Command::Guide | Command::EndGuide)) =>
+                {
+                    self.refresh();
+                }
                 Event::Move(mv) => self.reported_move(mv, now, &mut out),
                 Event::Draw => {
                     // The result can follow the prompt in the same read.
@@ -745,31 +891,17 @@ impl Protocol for Osa {
                 // Buffered notifications must not displace a queued OPEN.
                 Event::Takeback | Event::NewGame if !self.recognised() => (),
                 Event::NewGame if self.awaiting() == Some(&Command::New) => (),
-                Event::NewGame => self.physical_reset(now),
-                Event::Takeback => self.synchronise(true),
-                Event::Refused => {
-                    if self.awaiting() == Some(&Command::Open) {
-                        if self.queue.front() != Some(&Command::RetryOpen) {
-                            self.queue.push_front(Command::RetryOpen);
-                        }
-                    } else if self.awaiting() == Some(&Command::Position) {
-                        self.diagram.clear();
-                    } else if self.awaiting() == Some(&Command::Guide) {
-                        self.refresh();
-                        out.push(Reading::Note("OSA refused move guidance".into()));
-                    } else if let Transfer::Awaiting {
-                        command: Command::Move { line, expected },
-                        ..
-                    } = &mut self.transfer
-                    {
-                        // A late echo cannot confirm a refused command.
-                        out.push(Reading::Note(format!("OSA refused {}", line.trim())));
-                        expected.clear();
-                        self.echo = None;
-                    } else {
-                        self.fault = Some("OSA command refused");
-                    }
+                Event::NewGame => {
+                    self.settle(now);
+                    self.clear_position(false);
+                    self.queue
+                        .extend([Command::Analysis, Command::BoardOn, Command::Position]);
                 }
+                Event::Takeback => {
+                    self.settle(now);
+                    self.synchronise(true);
+                }
+                Event::Refused => self.refused(&mut out),
                 Event::Overflow => self.fault = Some("OSA response too long"),
                 Event::Line(_) => (),
             }

@@ -23,14 +23,14 @@ each read waits {20ms}
    3039  > "ANALYSIS\r"
    3049  diagram: rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR
    3649  > "-\r"
-   6000  > "BOARD ON\r"
-   6010  > "ANALYSIS\r"
-   6020  > "POSITION\r"
-   6070  diagram: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
    7000  -- asked: play Ng1-f3
-   8000  > "BOARD ON\r"
-   8010  > "ANALYSIS\r"
-   8020  > "POSITION\r"
-   8070  diagram: 4k3/P7/8/8/8/8/8/4K3
+   7500  > "BOARD ON\r"
+   7510  > "ANALYSIS\r"
+   7520  > "POSITION\r"
+   7570  diagram: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
+   9500  > "BOARD ON\r"
+   9510  > "ANALYSIS\r"
+   9520  > "POSITION\r"
+   9570  diagram: 4k3/P7/8/8/8/8/8/4K3
   10000  diagram: Q3k3/8/8/8/8/8/8/4K3
   25000  > "POSITION\r"

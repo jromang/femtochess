@@ -328,6 +328,25 @@ impl Memory {
 impl Pc {
     /// Load the initial MZ image and set up its PSP and interrupt table.
     pub fn load(exe: &[u8], files: Arc<[File]>) -> Result<Self, Halt> {
+        let mut pc = Self::blank(files);
+        pc.mem.image(exe, LOAD, LOAD)?;
+        let size = exe.len() - usize::from(word(exe, 8)?) * 16;
+        let entry = usize::from(word(exe, 22)?) * 16 + usize::from(word(exe, 20)?);
+        if entry >= size || size + usize::from(word(exe, 10)?) * 16 > usize::from(TOP - LOAD) * 16 {
+            return Err(Halt::Crashed);
+        }
+        pc.cpu.sregs = [
+            PSP,
+            LOAD.wrapping_add(word(exe, 22)?),
+            LOAD.wrapping_add(word(exe, 14)?),
+            PSP,
+        ];
+        pc.cpu.ip = word(exe, 20)?;
+        pc.cpu.regs[SP] = word(exe, 16)?;
+        Ok(pc)
+    }
+
+    fn blank(files: Arc<[File]>) -> Self {
         let mut mem = Memory {
             ram: vec![0; usize::from(TOP) * 16],
             #[cfg(feature = "i386-jit")]
@@ -338,12 +357,6 @@ impl Pc {
             keyboard: 0,
             key_pending: false,
         };
-        mem.image(exe, LOAD, LOAD)?;
-        let size = exe.len() - usize::from(word(exe, 8)?) * 16;
-        let entry = usize::from(word(exe, 22)?) * 16 + usize::from(word(exe, 20)?);
-        if entry >= size || size + usize::from(word(exe, 10)?) * 16 > usize::from(TOP - LOAD) * 16 {
-            return Err(Halt::Crashed);
-        }
         for n in 0..256 {
             mem.write_word(n * 4, n as u16);
             mem.write_word(n * 4 + 2, BIOS);
@@ -358,16 +371,8 @@ impl Pc {
         mem.write_word(0x41a, 0x1e);
         mem.write_word(0x41c, 0x1e);
         let mut cpu = V20::new();
-        cpu.sregs = [
-            PSP,
-            LOAD.wrapping_add(word(exe, 22)?),
-            LOAD.wrapping_add(word(exe, 14)?),
-            PSP,
-        ];
-        cpu.ip = word(exe, 20)?;
-        cpu.regs[SP] = word(exe, 16)?;
         cpu.iflag = true;
-        Ok(Self {
+        Self {
             cpu,
             mem,
             cycles: 0,
@@ -377,7 +382,7 @@ impl Pc {
             transfer_area: addr(PSP, 0x80) as usize,
             ega_switches: None,
             blocks: Blocks([(PSP, TOP - PSP)].into()),
-        })
+        }
     }
 
     /// Report a colour EGA monitor to programs probing the adapter switches.

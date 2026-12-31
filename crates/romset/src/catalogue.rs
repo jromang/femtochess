@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 590] = [
+pub static MACHINES: [KnownMachine; 591] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -277,6 +277,7 @@ pub static MACHINES: [KnownMachine; 590] = [
     KnownMachine { set: "gk2000a", archive: "gk2000a", name: "Saitek Kasparov GK 2000 (1992)", cartridges: &[] },
     KnownMachine { set: "gk2100", archive: "gk2100", name: "Saitek Kasparov GK 2100", cartridges: &[] },
     KnownMachine { set: "glasgow", archive: "glasgow", name: "Glasgow 1984", cartridges: &[] },
+    KnownMachine { set: "gmchess", archive: "gmchess", name: "Grandmaster Chess 1992", cartridges: &[] },
     KnownMachine { set: "gms30", archive: "gms30", name: "Sargon 3.0 GMS 1981", cartridges: &[] },
     KnownMachine { set: "gms40", archive: "gms40", name: "Sargon 4.0 GMS 1984", cartridges: &[] },
     KnownMachine { set: "granada", archive: "granada", name: "Sphinx Granada 1988", cartridges: &[] },
@@ -638,7 +639,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1505] = [
+pub static KNOWN: [KnownRom; 1511] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2144,10 +2145,16 @@ pub static KNOWN: [KnownRom; 1505] = [
     KnownRom { set: "cp2150", name: "Chess Player 2150 1990", file: "CU.WIN", size: 2524, crc32: 0x73dc7df8, sha256: hex32("f620a6f8de3d15f414347698d1cfbc9ed6712cb5235dce5c8ec8d0148c4489ed") },
     KnownRom { set: "cp2150", name: "Chess Player 2150 1990", file: "CPFIG.2E", size: 6153, crc32: 0x0f770a6a, sha256: hex32("f752ec2827b57b7651582b9b18ab5cfd891428ea8f1097992784d44676b661c5") },
     KnownRom { set: "cp2150", name: "Chess Player 2150 1990", file: "CP.BOK", size: 80000, crc32: 0x67e07b74, sha256: hex32("580385d7f8eeb94ab2f70d7f9691b7dd842f08fa6e22eafd1a9ee69011814567") },
+    KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "GMCHESS.EXE", size: 298169, crc32: 0xcd3ca6e2, sha256: hex32("8701a9827423759dc33357e8ad9cb0f5d9226fe444e59d594d5d8a895d5141c5") },
+    KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "CHESS.CNF", size: 152, crc32: 0x0ff33493, sha256: hex32("2fe327926f4513e6c619034ee7f819cc9c448d89b0c4c4cfed5b371e44fc1906") },
+    KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "SOUNDRV.COM", size: 2256, crc32: 0xcdc13117, sha256: hex32("4a0261811034959f728cfd1309fc38d6ac2ccefb6f45c92a42cfb055eb353999") },
+    KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "STANDARD.BK", size: 55655, crc32: 0x9fef7c18, sha256: hex32("a5774442329ba38da8e669ce8f058dcecd542f946c23eea0c57836160a7f6580") },
+    KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "STAN2.SGA", size: 23484, crc32: 0xb0d7d425, sha256: hex32("03db20456c07cdc4775b0feb2072f14a3161e025668ddcdecb486db2213004e3") },
+    KnownRom { set: "gmchess", name: "Grandmaster Chess 1992", file: "STAN2.SN", size: 6694, crc32: 0xbe50daf5, sha256: hex32("4d1b1324309412c7d8980e426dee773516d9a5e64addf5f666843f805bb276d2") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 591] = [
+pub(super) static FILES: [(&str, u16, u16); 592] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2421,6 +2428,7 @@ pub(super) static FILES: [(&str, u16, u16); 591] = [
     ("gk2000a", 752, 753),
     ("gk2100", 753, 754),
     ("glasgow", 21, 25),
+    ("gmchess", 1505, 1511),
     ("gms30", 49, 52),
     ("gms40", 52, 55),
     ("granada", 792, 793),

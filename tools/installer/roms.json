@@ -13546,6 +13546,60 @@
       "crc32": "67e07b74",
       "sha1": "0c40a3ca09c3e2eb897f54f7da11b202ccc9f331",
       "sha256": "580385d7f8eeb94ab2f70d7f9691b7dd842f08fa6e22eafd1a9ee69011814567"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "GMCHESS.EXE",
+      "size": 298169,
+      "crc32": "cd3ca6e2",
+      "sha1": "d6e06f712a12be1de0b4ecde969d1f2fe38d1353",
+      "sha256": "8701a9827423759dc33357e8ad9cb0f5d9226fe444e59d594d5d8a895d5141c5"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "CHESS.CNF",
+      "size": 152,
+      "crc32": "0ff33493",
+      "sha1": "7514faac1cbd70fd033fb480b1efe66e36445bd3",
+      "sha256": "2fe327926f4513e6c619034ee7f819cc9c448d89b0c4c4cfed5b371e44fc1906"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "SOUNDRV.COM",
+      "size": 2256,
+      "crc32": "cdc13117",
+      "sha1": "3386757751de4929b2c41099522738b6d726c478",
+      "sha256": "4a0261811034959f728cfd1309fc38d6ac2ccefb6f45c92a42cfb055eb353999"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "STANDARD.BK",
+      "size": 55655,
+      "crc32": "9fef7c18",
+      "sha1": "adda3120cb76a0c3481485597c48f703213e67a8",
+      "sha256": "a5774442329ba38da8e669ce8f058dcecd542f946c23eea0c57836160a7f6580"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "STAN2.SGA",
+      "size": 23484,
+      "crc32": "b0d7d425",
+      "sha1": "75730d54abb84627d9c5d8c437e98771467e02d5",
+      "sha256": "03db20456c07cdc4775b0feb2072f14a3161e025668ddcdecb486db2213004e3"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "STAN2.SN",
+      "size": 6694,
+      "crc32": "be50daf5",
+      "sha1": "4f81a7fbe2a83fd3f0974d0fd91781b745269bae",
+      "sha256": "4d1b1324309412c7d8980e426dee773516d9a5e64addf5f666843f805bb276d2"
     }
   ]
 }

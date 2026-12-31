@@ -1,4 +1,27 @@
-use super::{Model, Square, Wide};
+use super::{HZ, Halt, Model, Square, Wide};
+
+pub(super) const GRANDMASTER_POLL: u32 = 0x19e22;
+
+pub(super) fn grandmaster_prompt(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    // A modal prompt can follow the score redraw. Its keyboard loop
+    // consumes the player's coordinates unless acknowledged separately.
+    pc.run(HZ / 3, None, stop)?;
+    if pc.run(HZ / 10, Some(GRANDMASTER_POLL), stop)? && pc.stack_pointer() == 0x94a0 {
+        pc.text(b"\r");
+        pc.run(2 * HZ, None, stop)?;
+    }
+    Ok(())
+}
+
+fn grandmaster(pc: &Wide, sq: Square) -> Option<i8> {
+    let offset = 32 * usize::from(sq.rank()) + 2 * usize::from(sq.file());
+    let code = *pc.ram().get(0x4dea6 + offset)? as i8;
+    match code {
+        0x11..=0x16 => Some(code - 16),
+        9..=14 => Some(8 - code),
+        _ => None,
+    }
+}
 
 fn genius2(pc: &Wide, sq: Square) -> Option<i8> {
     let code = *pc.ram().get(0x12868 + usize::from(sq.flip_vertical()))?;
@@ -83,6 +106,7 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
             };
             if code & 0x20 != 0 { role } else { -role }
         }
+        Model::Grandmaster => return grandmaster(pc, sq),
         Model::ChessPlayer => return chess_player(pc, sq),
         Model::Chessmaster => return chessmaster(pc, sq),
         Model::Sargon3 | Model::Sargon4 => return sargon(pc, sq, model),

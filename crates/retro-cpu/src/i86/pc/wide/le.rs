@@ -17,7 +17,6 @@ const PACKED_VGA: u32 = 0x101;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Extender {
     format: Format,
-    video: Adapter,
     pub(super) fpu: Fpu,
     pub(super) heap: usize,
     blocks: std::collections::BTreeMap<usize, usize>,
@@ -25,7 +24,7 @@ pub(super) struct Extender {
     timer: Option<u32>,
 }
 #[derive(Debug, Clone, Default)]
-enum Adapter {
+pub(super) enum Adapter {
     #[default]
     Vga,
     Vbe,
@@ -370,11 +369,31 @@ impl Wide {
         self.r[DI] = self.r[CX];
         Ok(())
     }
-    // The GUI selects the 640 x 480 packed-pixel mode through DPMI. Only
-    // the mode data and bank switching are needed for headless operation.
+    // Both the DPMI frame and the real-mode BIOS use ES:DI for the buffer.
     fn vbe_info(&mut self, regs: u32, op: u32) -> Result<(), Halt> {
         let segment = self.read(regs.checked_add(34).ok_or(Halt::Crashed)?, Word)?;
         let ptr = segment * 16 + self.read(regs, Word)?;
+        self.vbe_buffer(ptr, op)
+    }
+
+    pub(super) fn real_vbe(&mut self) -> Result<(), Halt> {
+        let status = match self.r[AX] & 0xffff {
+            0x4f01 if self.r[CX] & 0xffff != PACKED_VGA => 0x14f,
+            op @ (0x4f00 | 0x4f01) => {
+                let ptr = super::addr(self.seg[ES], self.r[DI] as u16);
+                self.vbe_buffer(ptr, op)?;
+                0x4f
+            }
+            // The headless BIOS has no framebuffer to remap.
+            0x4f02 if self.r[BX] & 0x3fff == PACKED_VGA => 0x4f,
+            0x4f05 if self.r[BX] & 0xffff <= 1 => 0x4f,
+            _ => 0x14f,
+        };
+        self.set(AX, Word, status);
+        Ok(())
+    }
+
+    fn vbe_buffer(&mut self, ptr: u32, op: u32) -> Result<(), Halt> {
         if op == 0x4f00 {
             self.write(ptr, super::Long, u32::from_le_bytes(*b"VESA"))?;
             self.write(ptr + 4, Word, 0x102)?;
@@ -402,14 +421,14 @@ impl Wide {
     }
     /// Select a packed-pixel VESA adapter for a driver that needs SVGA.
     pub fn enable_vbe(&mut self) -> Result<(), Halt> {
-        let Mode::Flat(ext) = &mut self.mode else {
+        if matches!(self.mode, Mode::Resident) {
             return Err(Halt::Refused);
-        };
-        ext.video = Adapter::Vbe;
+        }
+        self.video = Adapter::Vbe;
         Ok(())
     }
-    fn has_vbe(&self) -> bool {
-        matches!(&self.mode, Mode::Flat(ext) if matches!(ext.video, Adapter::Vbe))
+    pub(super) fn has_vbe(&self) -> bool {
+        matches!(self.video, Adapter::Vbe)
     }
     fn dpmi(&mut self) -> Result<(), Halt> {
         match self.r[AX] as u16 {

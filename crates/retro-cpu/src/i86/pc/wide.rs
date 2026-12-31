@@ -153,6 +153,7 @@ pub struct Wide {
     flags: u16,
     cr0: u32,
     mode: Mode,
+    video: le::Adapter,
     mouse: Mouse,
     // The BIOS programs timer 0 for alternating low and high byte reads.
     timer_high: Option<u8>,
@@ -233,6 +234,7 @@ impl Wide {
             flags: INTERRUPT | 2,
             cr0: 0x10,
             mode,
+            video: le::Adapter::default(),
             mouse: Mouse::default(),
             timer_high: None,
             callback: None,
@@ -545,6 +547,10 @@ impl Wide {
             let ax = self.pop(Word)?;
             self.set(AX, Word, ax);
             self.seg[DS] = self.pop(Word)? as u16;
+            return self.return_from_bios();
+        }
+        if self.ip == u32::from(VIDEO) && (self.r[AX] >> 8) as u8 == 0x4f && self.has_vbe() {
+            self.real_vbe()?;
             return self.return_from_bios();
         }
         // Cursor positioning and character output have no side effects

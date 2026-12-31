@@ -1518,6 +1518,7 @@ vintage-about-rex230 = Programma DOS di Larry Kaufman e Don Dailey, dal Suo arch
 vintage-about-zarkov304 = Programma DOS di John Stanback, dal Suo archivio
 vintage-about-psion213 = Programma DOS di Richard Lang, dal Suo archivio
 vintage-about-sargon5 = Programma DOS di Dan e Kathe Spracklen, dal Suo archivio
+vintage-about-gmchess = { vintage-about-cstal }
 vintage-about-cp2150 = { vintage-about-cstal }
 vintage-about-ccs = { vintage-about-cstal }
 vintage-about-sargon4 = { vintage-about-sargon5 }

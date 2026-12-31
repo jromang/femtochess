@@ -5,11 +5,12 @@ Each game starts from the initial position as Black after 1.e4 or 1.Na3.
 The [21 DOS programs supported at baseline](../dos.md) are controls. Another
 14 versions cover the ten priorities in the issue. The second group adds
 Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2100, Sargon III,
-Sargon 4, Complete Chess System and Chess Player 2150. A successful PC run
+Sargon 4, Complete Chess System, Chess Player 2150 and Grandmaster Chess.
+A successful PC run
 says nothing about whether a FemtoChess driver exists for that program.
 
-The runs produced **246 observed replies in 258 cases**. All six cases
-completed for 20 of the 21 controls and 21 of the 22 candidate versions.
+The runs produced **252 observed replies in 264 cases**. All six cases
+completed for 20 of the 21 controls and 22 of the 23 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -49,11 +50,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 252 physical trials
+### Interpreting the first 258 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 42 playable versions each have two positions and three trials.
+timer. The 43 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -251,6 +252,7 @@ on the temporary disk, level keys and screen coordinates.
 | Fritz 3 | `fritz3` | `fritz3 /X` |
 | Chess System Tal | `cstal` | `chess` |
 | Complete Chess System | `ccs` | `chess` with the original DATAFILE and PIECESET folders |
+| Grandmaster Chess | `gmchess` | `gmchess`, Enter, 15 minutes per game, standard book |
 | Chess Player 2150 | `cp2150` | `cp2150`, F1 for English, Alt-D then Up and Enter for 2D EGA, Alt-E and Alt-F to disable pondering and sliding pieces |
 | The Fidelity Chessmaster 2100 | `cm2100` | `cm2100` |
 | Rebel 7 | `rebel7` | `rebel7 W6` |
@@ -267,6 +269,11 @@ For the Complete Chess System reference disk omit the two unused
 The normal VGA pieces and book stay enabled. Use algebraic input with
 an uppercase N for Na3. After 1.e4 the reference chooses e5 and the
 FemtoChess emulator chooses c6, so those times measure different replies.
+
+Grandmaster Chess uses its 640 × 480 VESA board. After Na3 the three
+PCs chose e5 in 35.14, 20.50 and 18.08 seconds respectively. The
+CoreP4X chose d5 in 4.19 seconds. The different replies and the game
+clock preclude a speed rating. Replies to e4 varied even among the PCs.
 
 Chess Player 2150 uses the Average level with its book. All machines
 replied Nf6 to Na3. The board took 906 ms and the reference 386 took

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use super::{AX, BX, Bus, CARRY, CS, CX, DS, DX, ES, Halt, SP, SS, V20, ZERO};
 use crate::arm::{Pages, Spare};
 
+mod find;
 #[cfg(feature = "i386-jit")]
 mod marks;
 pub mod wide;
@@ -654,13 +655,11 @@ impl Pc {
     }
 
     fn open(&mut self, operation: u8, at: usize, flags: &mut u16) -> Result<(), Halt> {
-        let path = self.mem.ram.get(at..).ok_or(Halt::Crashed)?;
-        let len = path
-            .iter()
-            .take(128)
-            .position(|&b| b == 0)
-            .ok_or(Halt::Crashed)?;
-        let Some(file) = self.files.iter().find(|f| f.matches(&path[..len])) else {
+        if operation == 0x4e {
+            return self.find_first(at, flags);
+        }
+        let path = find::path(&self.mem.ram, at)?;
+        let Some(file) = self.files.iter().find(|f| f.matches(path)) else {
             self.cpu.regs[AX] = 2;
             *flags |= CARRY;
             return Ok(());
@@ -676,18 +675,6 @@ impl Pc {
             let base = self.mem.read_word(at);
             let fix = self.mem.read_word(at + 2);
             self.mem.image(&file.data, base, fix)?;
-            self.cpu.regs[AX] = 0;
-            return Ok(());
-        }
-        if operation == 0x4e {
-            // FindFirst for an exact name. No directory enumeration or host access.
-            let entry = self.mem.edit(self.transfer_area, 43)?;
-            entry.fill(0);
-            entry[26..30].copy_from_slice(&(file.data.len() as u32).to_le_bytes());
-            entry[30..42]
-                .get_mut(..file.name.len())
-                .ok_or(Halt::Crashed)?
-                .copy_from_slice(file.name.as_bytes());
             self.cpu.regs[AX] = 0;
             return Ok(());
         }
@@ -752,6 +739,7 @@ impl Pc {
             // Game logs are discarded. Only files of the verified archive can be read.
             0x3c => c.regs[AX] = 6,
             0x3d | 0x4e => self.open(ah, buf, flags)?,
+            0x4f => self.find_next(flags)?,
             0x4b if al == 3 => self.open(ah, buf, flags)?,
             0x3e => {
                 self.readers.remove(&c.regs[BX]);

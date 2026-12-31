@@ -6194,6 +6194,15 @@ author = "Marty Hirsch"
 keys = ["sides"]
 
 [[machine]]
+set = "gmchess"
+name = "Grandmaster Chess"
+levels = "game_15m"
+year = 1992
+maker = "PC DOS"
+author = "Capstone Software"
+keys = ["sides"]
+
+[[machine]]
 set = "cp2150"
 name = "Chess Player 2150"
 levels = "factory_10s"

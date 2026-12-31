@@ -44,6 +44,7 @@ models! {
         MChess = "mchess171",
         MChess4 = "mcp4",
         MChess5 = "mcp5",
+        Grandmaster = "gmchess",
         ChessPlayer = "cp2150",
         Complete = "ccs",
         Chessmaster = "cm2100",
@@ -524,6 +525,7 @@ impl Hands for Machine {
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
+            Model::Grandmaster => self.wide()?.text(&[0, 0x22]), // DOS extended Alt-G.
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
@@ -598,7 +600,7 @@ impl Hands for Machine {
                 self.wide()?.text(b"\r");
             }
             Model::Complete => wide::complete::play(self.wide()?, position, m),
-            Model::Chessmaster | Model::Sargon5 => {
+            Model::Chessmaster | Model::Grandmaster | Model::Sargon5 => {
                 let model = self.model;
                 wide::slow_keys(self.wide()?, &format!("{keys}\r"), model, stop)?;
             }

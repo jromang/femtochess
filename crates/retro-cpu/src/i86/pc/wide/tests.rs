@@ -207,6 +207,43 @@ pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn dos_enumerates_only_mounted_files_with_the_requested_extension() {
+    let exe = mz(&[
+        0xc7, 6, 0, 3, b'*', b'.', 0xc7, 6, 2, 3, b'b', b'k', 0xba, 0, 3, 0xb4, 0x4e, 0xcd,
+        0x21, // FindFirst *.bk
+        0xa0, 0x9e, 0, 0xa2, 0, 4, // first letter from the PSP's DTA
+        0xb4, 0x4f, 0xcd, 0x21, // FindNext
+        0xa0, 0x9e, 0, 0xa2, 1, 4, 0xb4, 0x4f, 0xcd, 0x21, 0xa3, 2, 4, 0xeb, 0xfe,
+    ]);
+    let mut set = files(exe).to_vec();
+    for name in ["A.BK", "B.BIN", "C.BK"] {
+        set.push(File {
+            name,
+            data: Arc::from([0]),
+        });
+    }
+    let mut pc = Wide::load(set.into()).expect("a real-mode directory search");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10400..0x10404], &[b'A', b'C', 18, 0]);
+    assert_eq!(&pc.ram()[0x1009e..0x100a3], b"C.BK\0");
+}
+
+#[test]
+fn real_mode_vesa_reports_its_mode_and_rejects_an_unknown_mode() {
+    let exe = mz(&[
+        0xbf, 0, 3, 0xb8, 0, 0x4f, 0xcd, 0x10, // VBE information at ES:0300
+        0xa3, 0, 4, 0xbb, 1, 1, 0xb8, 2, 0x4f, 0xcd, 0x10, 0xa3, 2, 4, 0xbb, 2, 1, 0xb8, 2, 0x4f,
+        0xcd, 0x10, 0xa3, 4, 4, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode VESA client");
+    pc.enable_vbe().expect("a real-mode video adapter");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10304], b"VESA");
+    assert_eq!(&pc.ram()[0xc0000..0xc0004], &[1, 1, 0xff, 0xff]);
+    assert_eq!(&pc.ram()[0x10400..0x10406], &[0x4f, 0, 0x4f, 0, 0x4f, 1]);
+}
+
+#[test]
 fn real_mode_coprocessor_probe_leaves_the_test_word_untouched() {
     let exe = mz(&[
         0xc7, 6, 0, 3, 0x55, 0xaa, // MOV word [0300h], AA55h

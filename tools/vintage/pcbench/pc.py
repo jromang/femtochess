@@ -7,6 +7,7 @@ import signal
 import subprocess
 import tempfile
 from collections.abc import Generator, Iterable
+from enum import Enum
 from pathlib import Path
 from types import FrameType
 from typing import BinaryIO
@@ -15,6 +16,24 @@ from .. import dos_reference
 from . import profiles
 
 Bounds = tuple[int, int, int, int]
+
+
+class Adapter(Enum):
+    VGA = "et4000ax"
+    CGA = "cga"
+
+
+def equipment(cmos: bytes, adapter: Adapter) -> bytes:
+    """Tell the AMI BIOS which display is present on a private copy of the NVRAM."""
+    if adapter is Adapter.VGA:
+        return cmos
+    if len(cmos) != 128 or sum(cmos[16:46]) != int.from_bytes(cmos[46:48], "big"):
+        raise ValueError("Invalid AT CMOS image")
+    image = bytearray(cmos)
+    image[0x14] = (image[0x14] & ~0x30) | 0x20  # 80-column colour display.
+    image[46:48] = sum(image[16:46]).to_bytes(2, "big")
+    return bytes(image)
+
 
 CPUS = {
     "386": ("i386dx", 33333333, 1, "387"),
@@ -117,12 +136,19 @@ def timeout(signum: int, frame: FrameType | None) -> None:
 
 
 @contextlib.contextmanager
-def machine(lab: Path, work: Path, cpu: str, serial: bool = False) -> Generator[PC, None, None]:
+def machine(
+    lab: Path, work: Path, cpu: str, serial: bool = False, adapter: Adapter = Adapter.VGA
+) -> Generator[PC, None, None]:
     family, speed, multi, fpu = CPUS[cpu]
     template = Path(__file__).with_name("pc.cfg").read_text()
     (work / "86box.cfg").write_text(
         template.format(
-            family=family, speed=speed, multi=multi, fpu=fpu, mouse="msserial" if serial else "none"
+            adapter=adapter.value,
+            family=family,
+            speed=speed,
+            multi=multi,
+            fpu=fpu,
+            mouse="msserial" if serial else "none",
         )
     )
     binary = lab / "build/src/86Box"
@@ -174,12 +200,14 @@ def initialise(lab: Path) -> None:
 
 
 @contextlib.contextmanager
-def game_pc(lab: Path, cpu: str, game: str, archive: Path) -> Generator[PC, None, None]:
+def game_pc(
+    lab: Path, cpu: str, game: str, archive: Path, adapter: Adapter = Adapter.VGA
+) -> Generator[PC, None, None]:
     with tempfile.TemporaryDirectory(dir=lab) as tmp:
         work = Path(tmp)
         dos_reference.prepare(work, lab / "FD14LITE.img", archive)
         (work / "nvr").mkdir()
-        shutil.copyfile(lab / "cmos", work / NVR)
+        (work / NVR).write_bytes(equipment((lab / "cmos").read_bytes(), adapter))
         configure(work, game, lab / "MOUSE.COM")
-        with machine(lab, work, cpu, game in profiles.MOUSE) as pc:
+        with machine(lab, work, cpu, game in profiles.MOUSE, adapter) as pc:
             yield pc

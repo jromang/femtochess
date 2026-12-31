@@ -56,6 +56,7 @@ class Marker:
 # Counts of lit samples in the VGA glyphs for Rex's black "4 PLY" and
 # Comet's "Search Ply: 2". The Comet label covers the end of "searching"
 # which is blank during "waiting". Rex flashes THINKING in reverse video.
+REX_CGA = Marker((104, 126, 64, 8), (176, 102, 8, 8), 3744)
 MARKERS = {
     "rex230": Marker((104, 161, 64, 10), (176, 119, 8, 10), 3024),
     "comet": Marker((376, 21, 16, 12), (528, 21, 8, 12), 2400),

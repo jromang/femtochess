@@ -14088,6 +14088,213 @@
       "sha256": "0605879083c1334319f378042cf12e536fbdfdca5855456e928f6a94f48ee7c9"
     },
     {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "GAMBIT.EXE",
+      "size": 282387,
+      "crc32": "d5ecdb72",
+      "sha1": "818e959d21059d730682b5fcbff3fea99e7deee5",
+      "sha256": "919bb6a7ac46155c9a0ba0ee708ae2f0825c91b733afb1edce15d9a726b9c7ba"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "CURRENT.CFG",
+      "size": 449,
+      "crc32": "9f9d05a5",
+      "sha1": "709b55bba1e576e80a0275650cf94d9569f968fd",
+      "sha256": "12181e217d8478040e7b3380d6b6b9e738ce81659d80055ef590f32fa9c33520"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "BOOK.POS",
+      "size": 46192,
+      "crc32": "b90f345f",
+      "sha1": "45f5edd26073dad369b747d4805d02bc18d9d71e",
+      "sha256": "89edb1ee1b96cde2294e1b7cd37c698edaf21123280d360e1d10ad7578877a5d"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "BOOK.LCK",
+      "size": 3223,
+      "crc32": "14f6c19d",
+      "sha1": "dbcd354441eb7990f63c969b035d496d552ff5fd",
+      "sha256": "cbd24613ed37045da5cd083c0c39083daf263f1023a6c286c5cbe69b3839a677"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "ICONSLRG.BIN",
+      "size": 6763,
+      "crc32": "cf4d6030",
+      "sha1": "7e71103a293940e086b4a48cbaaf3236e7de8f16",
+      "sha256": "2fb86daec710553abc695622d57055530b315119a6394f76d7b7a597ec547bbe"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "ICONSSML.BIN",
+      "size": 2498,
+      "crc32": "fb0920da",
+      "sha1": "f1b681434fb6b21c35bb73f8b5d60b7d7035e41c",
+      "sha256": "40e856d7b67f00341714fc3c5aae10382d60d128590d266721cabdb4933b5cfe"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "KFACELRG.CPR",
+      "size": 16014,
+      "crc32": "d1ca70c9",
+      "sha1": "6478bf2ccd34094cd7400b75be44051cdff486fe",
+      "sha256": "c434d8f6dfb9c15553f73c8767df9c9e19a67ce3ca9e6f1a27f0946cf4e45b07"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "PIECESLG.BIN",
+      "size": 7769,
+      "crc32": "fdfd1e5f",
+      "sha1": "a4cc2d88529d2b62d8d5efb0fe6cff9b2b691b5d",
+      "sha256": "34a98f1d4e8673fb68404a1a6b230b84a193f3bfdc20f267462b2b1b4353cb74"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "SPLASH.LBD",
+      "size": 256194,
+      "crc32": "838c4797",
+      "sha1": "aa4949d5c3725089fe615ebe2dee10423023368f",
+      "sha256": "40dcf9e02074106131944100844ce14ee9289be5a5c1d4b6c81ac25a279715e9"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "SQSDLG.BIN",
+      "size": 16532,
+      "crc32": "6555d452",
+      "sha1": "1ded1d99e8d2ae4c3bb715f79c6e7a5eb8d6233d",
+      "sha256": "b4c0fcee1695570ce3096aad0c25a73134c33a00f477cc33de4e82a3cbd4c505"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "SQSLLG.BIN",
+      "size": 16532,
+      "crc32": "7c4d22e8",
+      "sha1": "e2783291c81b7007ec882817841af24015a0fd59",
+      "sha256": "4e586fd9957e129a5bc30260a6fecf1b60b4b0cbc5d577ae8f294959f3f43669"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "PLAYERS.DEF",
+      "size": 2142,
+      "crc32": "63aaf506",
+      "sha1": "efc5fdc95d5d1d6173dc7fbf952e67baa8e3ade7",
+      "sha256": "389a9999a1687d81c5ecea37a43b4529ca8928b920a66fe395b022bd36a08d96"
+    },
+    {
+      "set": "kgambit",
+      "name": "Kasparov’s Gambit 1993",
+      "file": "TBOOK.1",
+      "size": 65096,
+      "crc32": "cea89c01",
+      "sha1": "b7c5031ccc9e80f07a2ca3a1f8b7ef10fbf38aa4",
+      "sha256": "cfb2bff542b46bfb0878c436d29b427d5c5cb0dc80c51f9a92774ff4b5bf68cb"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "BC4000.EXE",
+      "size": 253317,
+      "crc32": "af2275e4",
+      "sha1": "ac4cb65310d473cbb2114056d4d6bce79c41c765",
+      "sha256": "3a35a8b5480ff974afa7d2eb03ad735d408b261ed28f0f2f8e44d0c33a8f99b4"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "DATA640.DAT",
+      "size": 12331008,
+      "crc32": "bbc54d9b",
+      "sha1": "5e68f6edc95c0782893dd1d72ad0486aea15c7e5",
+      "sha256": "a2b66202ea4f1796b51243c8537dced52e9d0c258ee66a82ce81f790056d9102"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "DATA640.OFF",
+      "size": 2092,
+      "crc32": "c1b32d00",
+      "sha1": "043368f7c37a4fa5376e995095e9da3ebb709b11",
+      "sha256": "96d92531a360d1d3d619c415b8e86005781b6349ea32e0816ead46a29577c61e"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "DATA640.SIZ",
+      "size": 2092,
+      "crc32": "b87ff4fe",
+      "sha1": "1b628cd4e87df3e508ea02aeba43fa15baa6a004",
+      "sha256": "6d121937d748a6608c330ae04faae9dc06ac827d0907e7e3c3e1db9ed8c858c3"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "CHESS.INF",
+      "size": 46,
+      "crc32": "267d8349",
+      "sha1": "b8c9542d3cc9909c7328a67b80a970fa9bd016dc",
+      "sha256": "4b934c2a0b37cfeaa084b0d7959db74945619039ff9094fd4f6980d8b341ddf0"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "CHESS.RSC",
+      "size": 13406,
+      "crc32": "3998cac5",
+      "sha1": "461bb88193a23d3651fb4c30548d211502dffe2d",
+      "sha256": "4e0be8f06f48ac4d54b94b03e64d20adc9e7eb736cf403f727df89343deb65cf"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "CHESS.MNU",
+      "size": 817,
+      "crc32": "72d4a082",
+      "sha1": "ef50abd7f8f10d111f007db7e264839934dfcb5b",
+      "sha256": "5f33ae7f41076a5a9b76d739324b9d6c238369e4b1af4bd532773b851293c8f3"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "INTRPLAY.CFG",
+      "size": 16,
+      "crc32": "388a07d2",
+      "sha1": "7d41f6b7b6a3633ceec988f86d8dc2dd65c62791",
+      "sha256": "6b6f14e6af2627186bf8a55e474dcf6ef3f6ce81af560da871ec51eb670171a9"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "BOOK.BOK",
+      "size": 150958,
+      "crc32": "2ffc9fbd",
+      "sha1": "ad03e3aa8135c53b901a04cf4dc983ad6ca25370",
+      "sha256": "e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581"
+    },
+    {
+      "set": "battle4000",
+      "name": "Battle Chess 4000 1992",
+      "file": "OPENINGS.BOK",
+      "size": 5596,
+      "crc32": "18b74f29",
+      "sha1": "2bc11b5f22374a278f591a2882d0e44a36016d59",
+      "sha256": "dcde1490fa818936b4a5290d918a65f51ce31a3a6fd428714ff1c74979a7f1cd"
+    },
+    {
       "set": "battle",
       "name": "Battle Chess 1988",
       "file": "CHESS.EXE",

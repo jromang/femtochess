@@ -127,7 +127,7 @@ impl Bus for Memory {
 #[derive(Clone, Debug)]
 pub struct File {
     pub name: &'static str,
-    pub data: Arc<[u8]>,
+    pub data: bytes::Bytes,
 }
 
 impl File {
@@ -157,7 +157,7 @@ impl File {
 
 #[derive(Clone, Debug)]
 struct Reader {
-    data: Arc<[u8]>,
+    data: bytes::Bytes,
     offset: usize,
 }
 

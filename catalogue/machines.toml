@@ -6239,6 +6239,24 @@ author = "Chris Whittington"
 keys = ["sides"]
 
 [[machine]]
+set = "kgambit"
+name = "Kasparov’s Gambit"
+levels = "factory_15s"
+year = 1993
+maker = "PC DOS"
+author = "Heuristic Software"
+keys = ["sides"]
+
+[[machine]]
+set = "battle4000"
+name = "Battle Chess 4000"
+levels = "move_5s"
+year = 1992
+maker = "PC DOS"
+author = "Interplay"
+keys = ["sides"]
+
+[[machine]]
 set = "battle"
 name = "Battle Chess"
 levels = "factory_10s"

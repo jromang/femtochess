@@ -681,7 +681,7 @@ impl Wide {
                     pc.readers.insert(
                         ems::DEVICE_HANDLE,
                         super::Reader {
-                            data: Arc::from([]),
+                            data: bytes::Bytes::new(),
                             offset: 0,
                         },
                     );
@@ -692,7 +692,7 @@ impl Wide {
                 if ah == 0x3c {
                     self.scratch = Some(Scratch {
                         path: path.to_vec(),
-                        data: Arc::from([]),
+                        data: bytes::Bytes::new(),
                     });
                 }
                 if let Some(file) = self
@@ -984,5 +984,5 @@ struct Mouse {
 #[derive(Debug, Clone)]
 struct Scratch {
     path: Vec<u8>,
-    data: Arc<[u8]>,
+    data: bytes::Bytes,
 }

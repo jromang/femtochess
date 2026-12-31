@@ -13,6 +13,9 @@ impl VerifiedSet {
     /// `bytes` in the place of `set`'s program.
     pub fn made_of(set: &str, bytes: Vec<u8>) -> VerifiedSet {
         let set = identity(set).unwrap_or_else(|| panic!("{set} is not in the catalogue"));
-        VerifiedSet { set, bytes }
+        VerifiedSet {
+            set,
+            bytes: bytes.into(),
+        }
     }
 }

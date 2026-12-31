@@ -133,7 +133,7 @@ fn a_dos_read_preserves_the_middle_and_edges_of_a_multi_page_transfer() {
         0x89, 0xc3, 0xb9, 2, 8, 0xba, 0xff, 0x13, // handle, 2050 bytes, DS:13FFh
         0xb4, 0x3f, 0xcd, 0x21, 0xeb, 0xfe, 0, 0, b'D', b'A', b'T', 0,
     ]);
-    let data: Arc<[u8]> = vec![0x5a; 2050].into();
+    let data: bytes::Bytes = vec![0x5a; 2050].into();
     let mut pc = Wide::load(Arc::from([
         File {
             name: "TEST.EXE",
@@ -306,7 +306,7 @@ fn a_seek_beyond_eof_is_reversible_and_reads_no_data() {
     let mut set = files(exe).to_vec();
     set.push(File {
         name: "A.BIN",
-        data: Arc::from([1, 2, 3]),
+        data: bytes::Bytes::from_static(&[1, 2, 3]),
     });
     let mut pc = Wide::load(set.into()).expect("a real-mode file reader");
     assert_eq!(pc.run(4000, None, &|| false), Ok(false));
@@ -326,7 +326,7 @@ fn dos_enumerates_only_mounted_files_with_the_requested_extension() {
     for name in ["A.BK", "B.BIN", "C.BK"] {
         set.push(File {
             name,
-            data: Arc::from([0]),
+            data: bytes::Bytes::from_static(&[0]),
         });
     }
     let mut pc = Wide::load(set.into()).expect("a real-mode directory search");

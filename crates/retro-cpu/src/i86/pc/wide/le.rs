@@ -585,7 +585,7 @@ impl Wide {
                     .ok_or(Halt::Crashed)?;
                 self.scratch = Some(super::Scratch {
                     path: path[..n].to_vec(),
-                    data: std::sync::Arc::from([]),
+                    data: bytes::Bytes::new(),
                 });
                 self.r[AX] = 6;
             }

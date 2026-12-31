@@ -1,7 +1,7 @@
 //! X-32VM profile for Rebel. The two DOS loaders precede an uncompressed
 //! flat image. Conventional memory is also addressable through a zero-base
 //! selector and through negative DGROUP offsets.
-use std::sync::Arc;
+use bytes::Bytes;
 
 use super::super::{Reader, word};
 use super::{AX, BP, BX, Byte, CARRY, CX, DS, DX, Halt, Long, Mode, PSP, SP, Wide, Word, le};
@@ -22,7 +22,7 @@ const LEARNING_NAMES: [&[u8]; 2] = [b"WBOOK.LRN", b"BBOOK.LRN"];
 const FIRST_LEARNING: u16 = 21;
 const MAX_LEARNING: usize = 16 * 1024;
 #[derive(Clone, Debug, Default)]
-pub(super) struct Learning([Option<Arc<[u8]>>; LEARNING_NAMES.len()]);
+pub(super) struct Learning([Option<Bytes>; LEARNING_NAMES.len()]);
 
 // All other selectors address the flat image, except for negative
 // offsets into DGROUP. The translator uses the same fixed mappings.
@@ -140,7 +140,7 @@ impl Wide {
                 return Err(Halt::Refused);
             };
             let data = if op == 0x3c {
-                Arc::from([])
+                Bytes::new()
             } else if let Some(data) = ext.learning.0[index].take() {
                 data
             } else {
@@ -187,14 +187,16 @@ impl Wide {
             .filter(|&n| n <= MAX_LEARNING)
             .ok_or(Halt::Refused)?;
         if count == 0 {
-            file.data = Arc::from(&file.data[..file.offset]);
+            file.data.truncate(file.offset);
         } else if limit > file.data.len() {
             let mut data = Vec::with_capacity(limit);
             data.extend_from_slice(&file.data[..file.offset]);
             data.extend_from_slice(bytes);
             file.data = data.into();
         } else {
-            Arc::make_mut(&mut file.data)[file.offset..limit].copy_from_slice(bytes);
+            let mut data = bytes::BytesMut::from(std::mem::take(&mut file.data));
+            data[file.offset..limit].copy_from_slice(bytes);
+            file.data = data.freeze();
         }
         file.offset = limit;
         self.r[AX] = self.r[CX];

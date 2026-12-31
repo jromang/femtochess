@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 48 PC programs supported by FemtoChess. Copy the original
+contains 50 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -40,6 +40,8 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
 | `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
 | `battle.zip` | Battle Chess | Level 1, 2D board |
+| `battle4000.zip` | Battle Chess 4000 | Strong, 5 seconds on average, pondering off |
+| `kgambit.zip` | Kasparov’s Gambit | Supplied settings and opening book |
 | `cm3000.zip` | The Chessmaster 3000 (1.0.5) | Fixed time, 5 s/move |
 | `cm2000.zip` | The Chessmaster 2000 | Level 1, 60 moves in 5 min |
 | `cc2175.zip` | Chess Champion 2175 (1.06) | Tournament, 00:20 |
@@ -91,6 +93,17 @@ can take several seconds on the board, especially during startup.
 The PC supplies just the BIOS and DOS services
 these versions use, with read access limited to files of the verified set.
 Logs are discarded. No external computer or DOS installation is required.
+
+Battle Chess 4000 and Kasparov’s Gambit use a banked VESA display and
+[expanded memory](../../crates/retro-cpu/src/i86/pc/ems.rs). They share a
+1.5 MiB EMS configuration. The emulator allocates backing pages as the
+guest writes them. The card reader streams large files into the verified
+set so the ZIP and its 12 MB graphics file need not coexist in RAM.
+Battle Chess 4000 uses the supplied launcher’s three returns, then selects
+Strong and Average. The driver uses Move now when a search exceeds five
+guest seconds. Gambit uses the DOS mouse callback to drag pieces and the
+W and F commands to start as White.
+
 Programs that hook the keyboard interrupt receive key presses and releases
 on port 60h. Complete Chess System uses Alt-S to switch sides and reads
 algebraic moves. Its driver follows the figurine notation in the live

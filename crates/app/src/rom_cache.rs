@@ -11,7 +11,7 @@ use femtochess_sdpack::hash::Sha256;
 use femtochess_storage::FolderFiles;
 use log::{info, warn};
 
-use crate::engines::{card_set, rom_programs};
+use crate::engines::{card_set_present, rom_programs};
 
 /// Set name to archive length and modification stamp, from one FAT directory walk.
 pub type RomDirectory = BTreeMap<String, (u64, u64)>;
@@ -66,7 +66,7 @@ pub(crate) fn vintages(
 ) -> Offered {
     scan(card, directory, scripted, progress, |set| {
         // A program's archive, or a cartridge's.
-        card_set(card, set).is_some()
+        card_set_present(card, set)
     })
 }
 

@@ -172,6 +172,9 @@ The [Confort page](https://www.chess.lumn.eu/dos-echecs/confort.html) contains
 the program-specific keyboard and mouse sequences and recognises positions
 from DOSBox video. The firmware observes board data in guest RAM.
 
+The [driver investigations](dos-candidates.md) include a GNU Chess 3.1
+reference game, the Quest board layout and outstanding loader checks.
+
 For comparison on a workstation, install QEMU (`qemu-system-i386`), mtools
 and Python 3. Extract `FD14LITE.img` from the
 [FreeDOS 1.4 LiteUSB archive](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/distributions/1.4/).

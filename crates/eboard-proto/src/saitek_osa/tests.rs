@@ -619,6 +619,44 @@ fn renaissance_black_capture_is_reported_once_without_a_position_request() {
     assert_eq!(osa.failure(now + TIMEOUT), None);
 }
 
+fn guiding_castle() -> Osa {
+    let mut osa = connected_board(RENAISSANCE, E4);
+    let now = Duration::ZERO;
+    let opening = b"e7-e5\r\n2. Ng1-f3\x17Ng8-f6\r\n3. Bf1-c4\x17Bf8-c5\r\n4. d2-d3\x17";
+    let Some(Reading::Pieces(mut codes)) = osa.receive(opening, now).pop() else {
+        panic!("the opening should produce a position");
+    };
+    osa.engine_move("O-O", &codes, false);
+    assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
+    osa.receive(b">\x17", now);
+    assert_eq!(osa.outgoing(now), [b"MOVE O-O\r"]);
+    osa.receive(b" O-O 00:01\r\n>\x17", now);
+    assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+    codes.swap(4, 6);
+    codes.swap(7, 5);
+    assert_eq!(osa.receive(b">\x17", now), [Reading::Pieces(codes)]);
+    assert!(osa.outgoing(now).is_empty());
+    assert_eq!(osa.outgoing(SOURCE_LIGHT), [b"-\r"]);
+    osa.receive(b">\x17", SOURCE_LIGHT);
+    osa
+}
+
+#[test]
+fn castling_pairs_the_display_keys_without_restoring_rook_guidance() {
+    let mut osa = guiding_castle();
+    let end = SOURCE_LIGHT + SHOW_MOVE;
+    assert_eq!(osa.outgoing(end), [b"+\r"]);
+    assert!(osa.receive(b">\x17", end).is_empty());
+    assert!(osa.outgoing(end).is_empty());
+}
+
+#[test]
+fn a_takeback_during_castling_cancels_the_plus_key() {
+    let mut osa = guiding_castle();
+    osa.receive(b" Takeback\x17", SOURCE_LIGHT);
+    assert_eq!(osa.outgoing(SOURCE_LIGHT + SHOW_MOVE), [b"BOARD ON\r"]);
+}
+
 #[test]
 fn both_sides_can_castle_in_succession() {
     let now = Duration::ZERO;

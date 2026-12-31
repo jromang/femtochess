@@ -7,7 +7,7 @@ use femtochess_eboard_proto::{PieceCode, Protocol, Reading, saitek_osa::Osa};
 use femtochess_retro::follow::{Clocked, Hands};
 use femtochess_retro::machines::saitek::leonardo::{Halt, Host, Key, Machine, Model};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, File, Position, Rank, Square};
+use shakmaty::{Chess, Color, File, Move, Position, Rank, Square};
 use std::time::Duration;
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first (the
@@ -537,9 +537,8 @@ fn osa_renaissance_with_analyst_d() {
         }
         let start = exchange(&mut m, &mut osa);
         assert_position(&start, &[]);
-        if baud == 9600 {
-            castling_game(m.clone());
-        }
+        take_back_pair(m.clone());
+        special_moves(&m);
         flipped_game(m.clone(), baud);
 
         // Fool's mate, moving the pieces on the board between replies.
@@ -571,37 +570,107 @@ fn osa_renaissance_with_analyst_d() {
     }
 }
 
-fn castling_game(mut board: Machine) {
+fn take_back_pair(mut board: Machine) {
+    let mut osa = Osa::default();
+    osa.start(Duration::ZERO);
+    assert_position(&exchange(&mut board, &mut osa), &[]);
+    play(&mut board, Square::E2, Square::E4);
+    let white = exchange(&mut board, &mut osa);
+    assert_position(&white, &["e2e4"]);
+    osa.engine_move("e7e5", &white, false);
+    assert_position(
+        &guided(&mut board, &mut osa, Square::E7, Square::E5),
+        &["e2e4", "e7e5"],
+    );
+    play(&mut board, Square::E7, Square::E5);
+    play(&mut board, Square::E5, Square::E7);
+    assert_eq!(exchange(&mut board, &mut osa), white);
+    play(&mut board, Square::E4, Square::E2);
+    assert_position(&exchange(&mut board, &mut osa), &[]);
+    play(&mut board, Square::D2, Square::D4);
+    assert_position(&exchange(&mut board, &mut osa), &["d2d4"]);
+}
+
+fn special_moves(board: &Machine) {
+    // Both orientations from the Renaissance report. Play on past each
+    // castle or en passant to check that the sensors accept the reply.
+    let black = |moves: &[&str]| osa_game(board.clone(), Color::Black, moves);
+    let white = |moves: &[&str]| osa_game(board.clone(), Color::White, moves);
+    black(&[
+        "d2d4", "d7d5", "c2c4", "g8f6", "b1c3", "e7e6", "c1g5", "f8b4", "e2e3", "e8g8", "a2a3",
+    ]);
+    white(&[
+        "e2e4", "e7e5", "f1c4", "g8f6", "c2c3", "b8c6", "d1c2", "f8c5", "g1f3", "d7d6", "e1g1",
+        "a7a6",
+    ]);
+    white(&[
+        "d2d4", "d7d5", "b1c3", "b8c6", "c1f4", "c8f5", "d1d2", "d8d7", "e1c1", "a7a6",
+    ]);
+    black(&[
+        "e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5d8", "g1f3", "b8c6", "f1b5", "c8g4", "e1g1",
+        "d8d7", "d2d3", "e8c8", "a2a3",
+    ]);
+    black(&["g1f3", "d7d5", "a2a3", "d5d4", "e2e4", "d4e3", "d2e3"]);
+    black(&["e2e4", "a7a6", "e4e5", "d7d5", "e5d6", "c7d6"]);
+}
+
+fn osa_game(mut board: Machine, engine: Color, moves: &[&str]) {
+    let physical = |sq: Square| {
+        if engine == Color::White {
+            sq.rotate_180()
+        } else {
+            sq
+        }
+    };
     let mut osa = Osa::default();
     osa.start(Duration::ZERO);
     let mut codes = exchange(&mut board, &mut osa);
     let mut game = Chess::default();
-    let moves = [
-        "e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5d8", "g1f3", "b8c6", "f1b5", "c8g4", "e1g1",
-        "d8d7", "d2d3", "e8c8",
-    ];
     for (ply, notation) in moves.iter().enumerate() {
         let uci = notation
             .parse::<UciMove>()
             .expect("the game uses UCI notation");
         let mv = uci.to_move(&game).expect("the game should be legal");
-        if ply % 2 == 1 {
-            let UciMove::Normal { from, to, .. } = uci else {
-                panic!("the game only uses coordinate moves");
-            };
+        let UciMove::Normal { from, to, .. } = uci else {
+            panic!("the game only uses coordinate moves");
+        };
+        if game.turn() == engine {
             osa.engine_move(
-                if mv.is_castle() { "O-O-O" } else { notation },
+                match mv.castling_side() {
+                    Some(side) if side.is_king_side() => "O-O",
+                    Some(_) => "O-O-O",
+                    None => notation,
+                },
                 &codes,
-                false,
+                ply == 0,
             );
-            codes = guided(&mut board, &mut osa, from, to);
+            codes = guided(&mut board, &mut osa, physical(from), physical(to));
         }
-        board.play(&game, mv, &NEVER).expect("move pieces");
-        board.run(1., &NEVER).expect("settle");
-        if ply % 2 == 0 {
-            codes = exchange(&mut board, &mut osa);
+        if engine == Color::White {
+            assert!(!mv.is_capture());
+            play(&mut board, physical(from), physical(to));
+            if let Move::Castle { rook, .. } = mv {
+                let side = mv.castling_side().expect("a castle has a side");
+                let dest = Square::from_coords(side.rook_to_file(), rook.rank());
+                play(&mut board, physical(rook), physical(dest));
+            }
         } else {
+            board.play(&game, mv, &NEVER).expect("move pieces");
+            board.run(1., &NEVER).expect("settle");
+        }
+        if game.turn() == engine {
             assert_eq!(poll_osa(&mut board, &mut osa), None);
+            if mv.is_castle() || mv.is_en_passant() {
+                board.leds();
+                board.run(1., &NEVER).expect("one complete flash cycle");
+                let lamps = board.leds();
+                assert!(
+                    (0..=8).all(|row| lamps.wide_row(row, 0.01) == 0),
+                    "{notation}"
+                );
+            }
+        } else {
+            codes = exchange(&mut board, &mut osa);
         }
         game.play_unchecked(mv);
         assert_position(&codes, &moves[..=ply]);

@@ -47,6 +47,7 @@ BOARDS = {
     "mcp5": (23, 29, 376, 376),
     "gideon": (29, 29, 352, 352),
     "cm2100": (28, 14, 480, 368),
+    "sargon3": (279, 7, 432, 384),
     "sargon4": (23, 56, 400, 336),
     "sargon5": (23, 30, 432, 336),
     "hiarcs3": (40, 52, 320, 240),
@@ -74,6 +75,7 @@ START = {
     "tiger10": "enter",
     "kallisto2": "enter 2500",
     "rebel12": "space 6000 space 1500 f2 down right enter",
+    "sargon3": "f10",
     "sargon4": "enter",
     "cm2100": "enter",
     "mcp8": "enter",
@@ -107,6 +109,7 @@ SARGON_INSTALL = "\r\n".join(
 )
 
 COMMAND = {
+    "sargon3": "sargon3 -g",
     "sargon4": SARGON_INSTALL,
     "cm2100": "cm2100",
     "genius2": "cg2",
@@ -146,6 +149,7 @@ ENTER = {
     "hiarcs3",
     "hiarcs6",
     "cm2100",
+    "sargon3",
     "sargon4",
     "sargon5",
 }
@@ -188,6 +192,7 @@ def codes(script: str) -> Iterator[int | list[int]]:
         "space": 57,
         "f2": 60,
         "f4": 62,
+        "f10": 68,
     }
     for offset, row in [(2, "1234567890"), (16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")]:
         keys.update({c: offset + i for i, c in enumerate(row)})

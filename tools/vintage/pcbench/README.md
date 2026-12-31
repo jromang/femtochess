@@ -4,11 +4,12 @@
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
 The [21 DOS programs supported at baseline](../dos.md) are controls. Another
 14 versions cover the ten priorities in the issue. The second group adds
-Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2100 and Sargon 4. A successful PC run
+Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2100, Sargon III and
+Sargon 4. A successful PC run
 says nothing about whether a FemtoChess driver exists for that program.
 
-The runs produced **228 observed replies in 240 cases**. All six cases
-completed for 20 of the 21 controls and 18 of the 19 candidate versions.
+The runs produced **234 observed replies in 246 cases**. All six cases
+completed for 20 of the 21 controls and 19 of the 20 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -48,11 +49,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 234 physical trials
+### Interpreting the first 240 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 39 playable versions each have two positions and three trials.
+timer. The 40 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -253,6 +254,7 @@ on the temporary disk, level keys and screen coordinates.
 | Rebel 8, 9 and 10 | `rebel8`, `rebel9`, `rebel10` | `rebel8`, `rebel`, `rebel` |
 | TascBase with The King 2.55 | `tascbase` | `tascbase` with King386 |
 | Gideon | `gideon` | `gideon` |
+| Sargon III | `sargon3` | `sargon3 -g` with minimal FreeDOS configuration, F10 for easy play |
 | Sargon 4 | `sargon4` | `sargon4` with resources under `C:\CHESS\SARGON\V4` |
 | Sargon V | `sargon5` | `sargon5` |
 | HIARCS 3 and 6 | `hiarcs3`, `hiarcs6` | `hiarcs -s` |

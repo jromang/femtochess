@@ -45,6 +45,7 @@ models! {
         MChess4 = "mcp4",
         MChess5 = "mcp5",
         Chessmaster = "cm2100",
+        Sargon3 = "sargon3",
         Sargon4 = "sargon4",
         Sargon5 = "sargon5",
         Rebel7 = "rebel7",
@@ -101,6 +102,21 @@ pub fn depth_control() -> bool {
 }
 
 impl Machine {
+    fn zarkov_input(&mut self, m: Move, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let input = match m.castling_side() {
+            Some(CastlingSide::KingSide) => "o-o",
+            Some(CastlingSide::QueenSide) => "o-o-o",
+            None => keys,
+        };
+        // While pondering Zarkov can poll several times per key. Wait
+        // for each actual DOS read before sending the next character.
+        for key in input.bytes().chain(std::iter::once(b'\r')) {
+            self.pc()?.type_keys(&[key]);
+            self.reach(ZARKOV_READ, stop)?;
+        }
+        Ok(())
+    }
+
     pub fn new(model: Model, set: &VerifiedSet) -> Option<Self> {
         if set.set() != model.set() {
             return None;
@@ -507,6 +523,7 @@ impl Hands for Machine {
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
+            Model::Sargon3 => self.wide()?.text(&[0x13]), // Ctrl-S
             Model::Sargon4 => self.wide()?.control_text(b'C', stop)?,
             Model::Sargon5 => self.wide()?.control_key(0x2e, stop)?,
             Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
@@ -565,10 +582,13 @@ impl Hands for Machine {
             | Model::Genius2
             | Model::Genius3
             | Model::Genius5
-            | Model::MChess4 => {
-                self.wide()?.text(keys.as_bytes());
-            }
-            Model::Socrates | Model::Zeus | Model::MChess | Model::MChess5 | Model::Sargon4 => {
+            | Model::MChess4 => self.wide()?.text(keys.as_bytes()),
+            Model::Socrates
+            | Model::Zeus
+            | Model::MChess
+            | Model::MChess5
+            | Model::Sargon3
+            | Model::Sargon4 => {
                 self.wide()?.text(keys.as_bytes());
                 self.wide()?.text(b"\r");
             }
@@ -633,19 +653,7 @@ impl Hands for Machine {
                 }
             }
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
-            Model::Zarkov => {
-                let input = match m.castling_side() {
-                    Some(CastlingSide::KingSide) => "o-o",
-                    Some(CastlingSide::QueenSide) => "o-o-o",
-                    None => &keys,
-                };
-                // While pondering Zarkov can poll several times per key. Wait
-                // for each actual DOS read before sending the next character.
-                for key in input.bytes().chain(std::iter::once(b'\r')) {
-                    self.pc()?.type_keys(&[key]);
-                    self.reach(ZARKOV_READ, stop)?;
-                }
-            }
+            Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
         }
         // The follower clones the input state before asking for a reply.
         // Share its pages instead of allocating another contiguous DOS heap.

@@ -146,6 +146,7 @@ games! {
     i386_tiger: "tiger10", First;
     i386_zeus: "zeus31", First;
     i386_cm2100: "cm2100", First;
+    i386_sargon3: "sargon3", First;
     i386_sargon4: "sargon4", First;
     i386_sargon5: "sargon5", First;
     i386_rebel7: "rebel7", First;

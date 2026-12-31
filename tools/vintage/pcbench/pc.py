@@ -52,7 +52,7 @@ def configure(work: Path, game: str, mouse: Path) -> None:
             ["mcopy", "-o", "-i", disk, "-", "::" + name], input=data, timeout=10, check=True
         )
 
-    if game in {"genius3", "genius5", "hiarcs3", "hiarcs6", "hiarcs71"}:
+    if game in {"genius3", "genius5", "hiarcs3", "hiarcs6", "hiarcs71", "sargon3"}:
         put("FDCONFIG.SYS", b"FILES=40\r\nSHELL=\\COMMAND.COM /P=\\FDAUTO.BAT\r\n")
     if game in profiles.COMMAND or game in profiles.MOUSE:
         commands = ["@echo off"]

@@ -207,6 +207,62 @@ pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn timer_callback_can_use_ax_and_ds_as_scratch_registers() {
+    let mut body = vec![
+        0x0e, 0x1f, // DS = CS
+        0xba, 0x20, 0, 0xb8, 0x1c, 0x25, 0xcd, 0x21, // hook INT 1Ch
+        0xb8, 0x34, 0x12, // AX = 1234h
+        0x26, 0x80, 0x3e, 0, 3, 0, 0x74, 0xf8, // wait for ES:300h
+        0x26, 0xa3, 1, 3, // save AX
+        0x26, 0x8c, 0x1e, 3, 3, // save DS
+        0xeb, 0xfe,
+    ];
+    body.resize(0x20, 0);
+    body.extend_from_slice(&[
+        0x26, 0xc6, 6, 0, 3, 1, // ES:300h = 1
+        0x31, 0xc0, 0x8e, 0xd8, 0xcf, // zero AX and DS, then IRET
+    ]);
+    let mut pc = Wide::load(files(mz(&body))).expect("a timer callback");
+    assert_eq!(pc.run(2 * super::TICK, Some(30), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10305], &[1, 0x34, 0x12, 0x10, 0x10]);
+}
+
+#[test]
+fn com_starts_after_its_psp_with_a_near_return_to_dos() {
+    let exe = vec![
+        0x8c, 0x06, 0x00, 3, // save ES
+        0x8c, 0x0e, 0x02, 3, // CS
+        0x8c, 0x16, 0x04, 3, // SS
+        0x8c, 0x1e, 0x06, 3, // DS
+        0x89, 0x26, 0x08, 3, // SP
+        0x58, 0xa3, 0x0a, 3, // return address
+        0xeb, 0xfe,
+    ];
+    let mut pc = Wide::load_com(files(exe)).expect("a flat program");
+    assert_eq!(pc.run(1000, Some(24), &|| false), Ok(true));
+    assert_eq!(
+        &pc.ram()[0x10300..0x1030c],
+        &[0, 16, 0, 16, 0, 16, 0, 16, 0xfe, 0xff, 0, 0]
+    );
+    assert_eq!(&pc.ram()[0x10000..0x10002], &[0xcd, 0x20]);
+}
+
+#[test]
+fn com_must_fit_below_the_stack_and_an_invalid_mz_is_not_a_com() {
+    for len in [0, 0xfeff, 0xffff] {
+        assert!(matches!(
+            Wide::load_com(files(vec![0; len])),
+            Err(Halt::Crashed)
+        ));
+    }
+    assert!(Wide::load_com(files(vec![0; 0xfefe])).is_ok());
+    assert!(matches!(
+        Wide::load(files(vec![0x90; 32])),
+        Err(Halt::Crashed)
+    ));
+}
+
+#[test]
 fn timer_zero_advances_between_reads_without_a_bios_tick() {
     let exe = mz(&[
         0xe4, 0x40, 0xa2, 0x00, 3, // low byte

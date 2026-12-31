@@ -91,6 +91,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius5 => 0x23b02,
         Model::Rex => REX_KEY,
         Model::Chessmaster => 0x24f,
+        Model::Sargon3 => 0x6d0e,
         Model::Sargon4 => 0xf4bb,
         Model::Sargon5 => 0x84b1,
         _ => rebel(model)?.poll,
@@ -338,6 +339,7 @@ fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
         | Model::Rebel10
         | Model::Rebel
         | Model::Gideon => Wide::load_x32(files)?,
+        Model::Sargon3 => Wide::load_com(files)?,
         _ => Wide::load(files)?,
     }))
 }
@@ -447,6 +449,13 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::Sargon3 => {
+            pc.command_tail(b" -g")?;
+            reach(pc, poll, stop)?;
+            pc.key(0x44, 0, stop)?; // F10 disables pondering.
+            pc.run(HZ / 20, None, stop)?;
+            reach(pc, poll, stop)?;
+        }
         Model::Sargon4 => {
             reach(pc, poll, stop)?;
             pc.text(b"\r");
@@ -714,6 +723,7 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
             | Model::Socrates
             | Model::Tiger
             | Model::Chessmaster
+            | Model::Sargon3
             | Model::Sargon4
             | Model::Sargon5
             | Model::Rebel7
@@ -877,6 +887,7 @@ pub(super) fn reply(
         if rebel(model)
             .is_some_and(|profile| pc.input_pending() || pc.stack_pointer() != profile.stack)
             || (model == Model::Isi && pc.stack_pointer() != 0x2ece)
+            || (model == Model::Sargon3 && (pc.input_pending() || pc.stack_pointer() != 0xc55f))
             || (model == Model::Sargon4 && pc.stack_pointer() != 0xc594)
         {
             continue;

@@ -15,6 +15,7 @@ mod jit;
 #[cfg(feature = "i386-jit")]
 pub use jit::{HotPage, recording_profile};
 mod le;
+mod real;
 mod resident;
 #[cfg(test)]
 mod tests;
@@ -195,13 +196,17 @@ impl Wide {
     fn start(files: Arc<[File]>, mode: Mode) -> Result<Self, Halt> {
         let exe = &files.first().ok_or(Halt::Crashed)?.data;
         let exe = le::stub(exe)?;
-        let mut pc = Pc::load(exe, files.clone())?;
-        let [es, cs, ss, ds] = pc.cpu.sregs;
-        let ip = u32::from(pc.cpu.ip);
-        let r = pc.cpu.regs.map(u32::from);
+        let pc = Pc::load(exe, files.clone())?;
         let max = super::word(exe, 12)?;
         let paragraphs = exe.len().div_ceil(16) - usize::from(super::word(exe, 8)?);
         let size = (paragraphs + 16 + usize::from(max)).min(usize::from(super::TOP - PSP)) as u16;
+        Self::loaded(files, mode, pc, size)
+    }
+
+    fn loaded(files: Arc<[File]>, mode: Mode, mut pc: Pc, size: u16) -> Result<Self, Halt> {
+        let [es, cs, ss, ds] = pc.cpu.sregs;
+        let ip = u32::from(pc.cpu.ip);
+        let r = pc.cpu.regs.map(u32::from);
         pc.blocks.0.insert(PSP, size);
         pc.mem.write_word(addr(PSP, 2), PSP + size);
         pc.mem.grow(0x10_0000)?;
@@ -536,6 +541,12 @@ impl Wide {
         Ok(())
     }
     fn service(&mut self) -> Result<(), Halt> {
+        if self.ip == real::TIMER_RETURN {
+            let ax = self.pop(Word)?;
+            self.set(AX, Word, ax);
+            self.seg[DS] = self.pop(Word)? as u16;
+            return self.return_from_bios();
+        }
         // Cursor positioning and character output have no side effects
         // in the headless video BIOS. The interrupt's stack stores have
         // already invalidated any translated bytes they touched.
@@ -865,16 +876,8 @@ impl Wide {
                 if self.flag(INTERRUPT) {
                     self.timer()?;
                 }
-                let irq = if self.read(34, Word)? == u32::from(BIOS) {
-                    0x1c
-                } else {
-                    8
-                };
-                if !matches!(self.mode, Mode::Flat(_))
-                    && self.flag(INTERRUPT)
-                    && self.read(4 * irq + 2, Word)? != u32::from(BIOS)
-                {
-                    self.interrupt(irq as u8)?;
+                if !matches!(self.mode, Mode::Flat(_)) && self.flag(INTERRUPT) {
+                    self.real_timer()?;
                 }
             }
         }

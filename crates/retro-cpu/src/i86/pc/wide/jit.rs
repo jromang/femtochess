@@ -155,8 +155,34 @@ impl Shared {
     }
 }
 
+/// Entry offsets that recur across training games. The masks carry no
+/// guest bytes or native code. All decoding uses the live machine's RAM.
+#[derive(Debug)]
+pub struct HotPage {
+    pub segment: u16,
+    pub ip: u32,
+    pub starts: [u32; PAGE / 32],
+}
+
+pub fn recording_profile() -> bool {
+    cfg!(all(feature = "jit-check", feature = "board-bench"))
+        && option_env!("FEMTOCHESS_JIT_TRAIN") == Some("1")
+}
+
+impl Wide {
+    /// Hints sorted by code segment and page IP for this executable.
+    pub fn compilation_profile(&self, pages: &'static [HotPage]) {
+        if !recording_profile()
+            && let Some(mut cache) = self.jit.lock()
+        {
+            cache.profile = pages;
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Cache {
+    profile: &'static [HotPage],
     slots: Vec<Option<Box<Slot>>>,
     links: Links,
 }
@@ -299,6 +325,9 @@ impl Cache {
             slot.seen = Starts::default();
             slot.tried = Starts::default();
             slot.heat = 0;
+            if !self.profile.is_empty() && slot.builds == 0 {
+                slot.seed(self.profile, pc.seg[CS], ip);
+            }
         }
         let index = base as usize / PAGE + 1;
         // A loop inside a page can only hit the driver's stopping address
@@ -355,6 +384,16 @@ impl Cache {
 }
 
 impl Slot {
+    #[inline(never)]
+    fn seed(&mut self, profile: &[HotPage], segment: u16, ip: u32) {
+        if let Ok(index) = profile.binary_search_by_key(&(segment, ip), |p| (p.segment, p.ip)) {
+            // Still sample a short path to pick up entry points specific to
+            // this game. Later builds use the normal back-off and checks.
+            self.seen = Starts(profile[index].starts);
+            self.heat = WARM - 128;
+        }
+    }
+
     fn threshold(&self) -> u32 {
         WARM << self.builds.min(2)
     }
@@ -418,6 +457,10 @@ impl Slot {
         self.heat = 0;
         self.builds += 1;
         self.tried = self.seen;
+        #[cfg(all(feature = "jit-check", feature = "board-bench"))]
+        if recording_profile() {
+            eprintln!("I386PAGE {:x} {:x} {:x?}", pc.seg[CS], ip, self.seen.0);
+        }
         if let Some(mark) = pc.pc.mem.marks.tags.get_mut(index) {
             *mark = UNKNOWN;
         }

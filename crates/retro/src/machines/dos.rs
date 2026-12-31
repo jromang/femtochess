@@ -38,6 +38,7 @@ models! {
         Rex = "rex230",
         Socrates = "socrates95",
         Tiger = "tiger10",
+        Tal = "cstal",
         TascBase = "tascbase",
         MChess = "mchess171",
         MChess5 = "mcp5",
@@ -518,6 +519,7 @@ impl Hands for Machine {
             Model::Tiger => self.wide()?.key(0x40, 0, stop)?,
             Model::MChess | Model::MChess5 => self.wide()?.text(b"m"),
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
+            Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
             Model::Sargon5 => self.wide()?.control_key(0x2e, stop)?,
             Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
@@ -590,7 +592,7 @@ impl Hands for Machine {
             Model::TascBase => {
                 wide::tasc_drag(self.wide()?, position.turn(), from, to, stop)?;
             }
-            Model::Fritz | Model::Fritz3 => {
+            Model::Fritz | Model::Fritz3 | Model::Tal => {
                 for sq in [from, to] {
                     let model = self.model;
                     wide::click(self.wide()?, model, sq, stop)?;

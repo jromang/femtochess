@@ -1522,6 +1522,7 @@ vintage-about-rebel8 = { vintage-about-rebel12 }
 vintage-about-rebel9 = { vintage-about-rebel12 }
 vintage-about-rebel10 = { vintage-about-rebel12 }
 vintage-about-rebel12 = Programma DOS di Ed Schröder, dal Suo archivio
+vintage-about-cstal = Programma DOS di Chris Whittington, dal Suo archivio
 vintage-about-tascbase = Programma DOS di Johan de Koning, dal Suo archivio
 vintage-about-gideon = Programma DOS di Ed Schröder, dal Suo archivio
 vintage-about-mchess171 = Programma DOS di Marty Hirsch, dal Suo archivio

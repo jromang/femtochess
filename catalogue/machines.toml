@@ -6014,6 +6014,15 @@ author = "Frans Morsch"
 keys = ["sides"]
 
 [[machine]]
+set = "cstal"
+name = "Chess System Tal"
+levels = "factory_10s"
+year = 1997
+maker = "PC DOS"
+author = "Chris Whittington"
+keys = ["sides"]
+
+[[machine]]
 set = "tascbase"
 name = "TascBase · The King 2.55"
 levels = "factory_10s"

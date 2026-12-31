@@ -55,8 +55,8 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Fidelity",
-                    detail: "33 programs · none on the card",
+                    name: "PC DOS",
+                    detail: "34 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
@@ -68,7 +68,7 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "PC DOS",
+                    name: "Fidelity",
                     detail: "33 programs · none on the card",
                     elo: "",
                     side: More,

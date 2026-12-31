@@ -1703,6 +1703,7 @@ vintage-about-rebel8 = { vintage-about-rebel12 }
 vintage-about-rebel9 = { vintage-about-rebel12 }
 vintage-about-rebel10 = { vintage-about-rebel12 }
 vintage-about-rebel12 = The DOS program by Ed Schröder, from your archive
+vintage-about-cstal = The DOS program by Chris Whittington, from your archive
 vintage-about-tascbase = The DOS program by Johan de Koning, from your archive
 vintage-about-gideon = The DOS program by Ed Schröder, from your archive
 vintage-about-mchess171 = The DOS program by Marty Hirsch, from your archive

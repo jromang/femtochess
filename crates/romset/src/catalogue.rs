@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 581] = [
+pub static MACHINES: [KnownMachine; 582] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -146,6 +146,7 @@ pub static MACHINES: [KnownMachine; 581] = [
     KnownMachine { set: "csce", archive: "csce", name: "Elite Champion Challenger 1981", cartridges: &[] },
     KnownMachine { set: "cscet", archive: "cscet", name: "Elite Champion Travemünde 1981", cartridges: &[] },
     KnownMachine { set: "csss", archive: "csss", name: "Classical Super Strong 1982", cartridges: &[] },
+    KnownMachine { set: "cstal", archive: "cstal", name: "Chess System Tal 1997", cartridges: &[] },
     KnownMachine { set: "dallas16", archive: "dallas16", name: "Dallas 1986", cartridges: &[] },
     KnownMachine { set: "dallas16g", archive: "dallas16g", name: "Dallas (Glasgow) 1986", cartridges: &[] },
     KnownMachine { set: "dallas32", archive: "dallas32", name: "Dallas 68020 1986", cartridges: &[] },
@@ -629,7 +630,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1402] = [
+pub static KNOWN: [KnownRom; 1418] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2032,10 +2033,26 @@ pub static KNOWN: [KnownRom; 1402] = [
     KnownRom { set: "sargon5", name: "Sargon V 1991", file: "SMORE.HUH", size: 18584, crc32: 0x65a33bfb, sha256: hex32("b48da3dc14c8d798b849f8c7854fc1fa1c1adfda368282dd5c4ed9cc3912475c") },
     KnownRom { set: "sargon5", name: "Sargon V 1991", file: "OPENE.BOK", size: 79181, crc32: 0x8015fdf9, sha256: hex32("1038bb9fb84ef3210acd5defebcffaa8538299674153692575e47c8e16e7ea79") },
     KnownRom { set: "sargon5", name: "Sargon V 1991", file: "FONTS.FNT", size: 10292, crc32: 0x9c57963e, sha256: hex32("345e4ae8847af862f442846cb826b44c19e49ee07a8aa4c572d4f60b1e72fe1e") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "CHESS.EXE", size: 1008018, crc32: 0x63a9ecc0, sha256: hex32("d85addc66a32105920dcabf7610042ad7030809defb8c1846ba173b704de1075") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "8X16.FON", size: 4394, crc32: 0x581c2d20, sha256: hex32("cc25b2994552074e8863b84dd259a67b695381adf4ee0b9cab656f01db229fdc") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "BWPIECES.MON", size: 26306, crc32: 0xe9adb552, sha256: hex32("32e501014757cbce8b0ba5d115e67afa450929d72a261cbb7955bbafa05a2239") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "CHESS.HUF", size: 2048, crc32: 0x8675b0a9, sha256: hex32("5a859fe11506d204c32846e69a4172cf320b8298af4176b076e8e65b3edca0d9") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "CHESS.INI", size: 5814, crc32: 0xaf25377a, sha256: hex32("921decd23b9f32ff1e43d4dfd527ed0f70d4b05b6a14a5053732ac6cb889214c") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "CHESS.STY", size: 156, crc32: 0xca7470a9, sha256: hex32("d7ce2a2a1336a1122bf771d9d2bc1dda59f55573a0de301326dc2ae926139fc5") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "HARDWARE.CFG", size: 3, crc32: 0x58c2dcbe, sha256: hex32("2408e793c71efae288868a98576ea180763fc5c825ec00021314dacc34f4561b") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENG.MNU", size: 10602, crc32: 0x679631db, sha256: hex32("fc09c4b3a4d2d5a2228db984ee6cd6932a4a3f6de9c1027fdc30090d8f3ae0c2") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENG.RSC", size: 45722, crc32: 0xc35752f3, sha256: hex32("11d6c5ad53f0546cc028abb9f05d09adfd48ede265106befa8d9c89adb52ac8c") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENGDB.MNU", size: 3305, crc32: 0xe58c3935, sha256: hex32("8794fdd0f7dd57065f80723d24a7b7596459ca126c5dfe7f7e4440ec215bf226") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENGOPEN.TXT", size: 166470, crc32: 0x684db098, sha256: hex32("864a745b5883068db59ed1d9e2b161f891746d53d3ef9519af2763cb0bc6856c") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "NEW.POS", size: 311951, crc32: 0x71d51f4a, sha256: hex32("b483f14ace5e0f4a2f266a49654694ef206eff5e841859af7c687dfcd67b0494") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "STAUNT.2DS", size: 539231, crc32: 0x1834a9ff, sha256: hex32("d02851aa7d76cb0d8c80e969cd3f4ad670fe3cb47e99e39fb246400b20aabb55") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENG2D.LST", size: 143, crc32: 0x924717e3, sha256: hex32("0f4145c6fc1c62301d4c4b4cf6d5f9990b652ad86d5e2274ee618d96c00d09c2") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENG3D.LST", size: 146, crc32: 0x60260173, sha256: hex32("5d6d46f5d61160e8667f67ec350bcc6685624d684990b232e36ecd1400238159") },
+    KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "STAUNT.3DS", size: 375581, crc32: 0xa7703c39, sha256: hex32("4dbb4834b958c8fd645526ea0f76a1295fe1b7390a22ba968132c0846096f9d0") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 582] = [
+pub(super) static FILES: [(&str, u16, u16); 583] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2185,6 +2202,7 @@ pub(super) static FILES: [(&str, u16, u16); 582] = [
     ("csce", 207, 214),
     ("cscet", 214, 222),
     ("csss", 716, 718),
+    ("cstal", 1402, 1418),
     ("dallas16", 8, 10),
     ("dallas16g", 37, 41),
     ("dallas32", 25, 26),

@@ -555,11 +555,22 @@ fn the_tutors_settings() {
 
 #[test]
 fn extended_dos_keeps_the_opening_tree_when_neural_analysis_does_not_fit() {
+    let mut checked = Vec::new();
+    for program in &femtochess_core::vintage::PROGRAMS {
+        if program.processor == Some("i386") {
+            check_dos_tutor(program.set);
+            checked.push(program.set);
+        }
+    }
+    assert!(checked.contains(&"rebel12"));
+}
+
+fn check_dos_tutor(set: &str) {
     let session = Session::new(Settings::default());
     let mut ui = Ui::new(
         Preferences {
             opponent: Opponent::Vintage,
-            vintage: "rebel12".into(),
+            vintage: set.into(),
             tutor: TutorLevel::Players,
             ..Preferences::default()
         },

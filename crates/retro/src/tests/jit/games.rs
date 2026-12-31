@@ -102,6 +102,7 @@ games! {
     i386_fritz3: "fritz3", First;
     i386_gideon: "gideon", First;
     i386_mcp5: "mcp5", First;
+    i386_cstal: "cstal", First;
     i386_tascbase: "tascbase", First;
     i386_wchess: "wchess105", First;
     i386_hiarcs3: "hiarcs3", First;

@@ -15,6 +15,13 @@ fn dos_takeback_and_castling() {
     }
 }
 
+#[test]
+#[ignore = "needs the Chess System Tal archive"]
+fn tal_fits_the_catalogued_size_while_the_archive_is_in_memory() {
+    let bytes = roms::load(Model::Tal.set()).into_bytes();
+    assert_eq!(bytes.capacity(), bytes.len());
+}
+
 fn long_games(model: Model) {
     const PLIES: usize = 40;
     let set = model.set();
@@ -55,6 +62,7 @@ promotion_games! {
     promotion_hiarcs3: Hiarcs3,
     promotion_hiarcs6: Hiarcs6,
     promotion_mcp5: MChess5,
+    promotion_cstal: Tal,
     promotion_tascbase: TascBase,
     promotion_rebel8: Rebel8,
     promotion_rebel9: Rebel9,
@@ -82,6 +90,7 @@ games! {
     fritz3: Fritz3,
     gideon: Gideon,
     mcp5: MChess5,
+    cstal: Tal,
     tascbase: TascBase,
     genius: Genius,
     genius3: Genius3,

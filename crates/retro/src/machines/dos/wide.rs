@@ -52,6 +52,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::MChess => MCHESS_KEY,
         Model::MChess5 => 0x4cfbb,
         Model::Gideon => 0x26a7e,
+        Model::Tal => 0x5d1d3,
         Model::TascBase => 0x583c5,
         Model::Tiger => TIGER_KEY,
         Model::Nimzo => NIMZO_KEY,
@@ -133,6 +134,18 @@ pub(super) fn click(
     sq: Square,
     stop: &dyn Fn() -> bool,
 ) -> Result<(), Halt> {
+    if model == Model::Tal {
+        let x = 450 + 25 * i16::from(u8::from(sq.file()));
+        let y = 209 - 25 * i16::from(u8::from(sq.rank()));
+        // The DOS mouse handler reports motion separately from button changes.
+        pc.mouse_event(x, y, false, stop)?;
+        pc.run(HZ / 10, None, stop)?;
+        for down in [true, false] {
+            pc.mouse_event(x, y, down, stop)?;
+            pc.run(HZ, None, stop)?;
+        }
+        return Ok(());
+    }
     if model == Model::Fritz3 {
         let x = 44 + 40 * u16::from(sq.file());
         let y = 346 - 40 * u16::from(sq.rank());
@@ -270,6 +283,7 @@ pub(super) fn boot(
         | Model::WChess
         | Model::Nimzo
         | Model::Zeus
+        | Model::Tal
         | Model::TascBase => Wide::load_le(files)?,
         Model::MChess => Wide::load_resident(files)?,
         Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel | Model::Gideon => {
@@ -278,7 +292,7 @@ pub(super) fn boot(
         _ => Wide::load(files)?,
     });
     match model {
-        Model::Sargon5 => {
+        Model::Sargon5 | Model::Tal => {
             if !pc.run(40 * HZ, goal(model), stop)? {
                 return Err(Halt::Refused);
             }
@@ -749,6 +763,45 @@ fn rebel_reply(
     Err(FollowError::Silent)
 }
 
+// Tal scrolls the move list after Black's reply. An empty half-row can
+// retain old coordinates, so check the ply stored at the end of each row.
+fn tal_reply(
+    pc: &mut Wide,
+    position: &Chess,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<Move, FollowError> {
+    let black = position.turn() == Color::Black;
+    let ply = (position.fullmoves().get() - 1)
+        .checked_mul(2)
+        .and_then(|v| v.checked_add(u32::from(black)))
+        .filter(|&v| v < u32::from(u16::MAX))
+        .ok_or(FollowError::Misread)?;
+    let offset = 0x24ac1a + usize::from(black) * 21;
+    while pc.cycles() < end {
+        pc.run(HZ.min(end - pc.cycles()), None, stop)?;
+        let row = pc.ram().get(offset..offset + 21).ok_or(Halt::Crashed)?;
+        if u32::from(u16::from_le_bytes([row[19], row[20]])) != ply {
+            continue;
+        }
+        let from = Square::from_ascii(&row[..2]).map_err(|_| FollowError::Misread)?;
+        let to = Square::from_ascii(&row[2..4]).map_err(|_| FollowError::Misread)?;
+        let reply = position
+            .legal_moves()
+            .into_iter()
+            .find(|&m| {
+                m.from() == Some(from)
+                    && super::target(position, m) == to
+                    && m.promotion().is_none_or(|role| role == Role::Queen)
+            })
+            .ok_or(FollowError::Misread)?;
+        // Finish the board animation before handing the mouse back to the player.
+        pc.run(8 * HZ, None, stop)?;
+        return Ok(reply);
+    }
+    Err(FollowError::Silent)
+}
+
 pub(super) fn reply(
     pc: &mut Wide,
     model: Model,
@@ -757,6 +810,9 @@ pub(super) fn reply(
     stop: &dyn Fn() -> bool,
 ) -> Result<Move, FollowError> {
     let end = pc.cycles().saturating_add(budget.min(HZ * 120));
+    if model == Model::Tal {
+        return tal_reply(pc, position, end, stop);
+    }
     if matches!(model, Model::Rebel8 | Model::Rebel9 | Model::Rebel10) {
         return rebel_reply(pc, model, position, end, stop);
     }

@@ -129,7 +129,7 @@ native = ["turochamp"]
     "zxchessmg", "zxchessmgo", "zxchesstx", "zxchessty",
 ]
 "i386" = [
-    "comet", "gideon", "nimzo35", "rebel8", "rebel9", "rebel10", "rebel12",
+    "comet", "cstal", "gideon", "nimzo35", "rebel8", "rebel9", "rebel10", "rebel12",
     "socrates95", "tascbase", "wchess105", "zeus31",
 ]
 "x86" = [

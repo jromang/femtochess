@@ -1,4 +1,6 @@
 use super::*;
+mod recovery;
+
 fn decode(bytes: &[u8]) -> Vec<Event> {
     let mut decoder = Decoder::default();
     bytes.iter().filter_map(|&b| decoder.push(b)).collect()
@@ -318,7 +320,7 @@ fn new_game_interrupts_guidance_and_a_real_takeback_still_resynchronises() {
     for event in [b"New Game\r\n".as_slice(), b"Takeback\r\n"] {
         let mut osa = guiding();
         assert!(osa.receive(event, SOURCE_LIGHT).is_empty());
-        let now = SOURCE_LIGHT + NEW_GAME_SETTLE;
+        let now = SOURCE_LIGHT + BOARD_SETTLE;
         let commands = if event.starts_with(b"New") {
             ["ANALYSIS\r", "BOARD ON\r"]
         } else {
@@ -404,7 +406,7 @@ fn repeated_new_game_lines_restart_the_wait_without_reopening_the_link() {
             assert!(osa.receive(bytes, now).is_empty());
             assert!(osa.outgoing(now).is_empty());
         }
-        let now = first + NEW_GAME_SETTLE;
+        let now = first + BOARD_SETTLE;
         assert!(osa.outgoing(now).is_empty());
         let now = now + Duration::from_millis(48);
         for cmd in ["ANALYSIS\r", "BOARD ON\r"] {
@@ -432,7 +434,7 @@ fn a_physical_reset_can_interrupt_a_diagram_without_a_prompt() {
     let reset = IDLE_POLL + TIMEOUT.saturating_sub(Duration::from_millis(100));
     osa.receive(b"r n b q k b n r\r\nNew Game\r\n", reset);
     assert_eq!(osa.failure(IDLE_POLL + TIMEOUT), None);
-    let now = reset + NEW_GAME_SETTLE;
+    let now = reset + BOARD_SETTLE;
     for cmd in ["ANALYSIS\r", "BOARD ON\r"] {
         assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
         osa.receive(b">\x17", now);
@@ -455,6 +457,7 @@ fn takeback_during_open_restores_white_once_before_reporting_the_start() {
         b"- Saitek OSA (9600 baud), Version 1.5 -\r\n  Takeback\r\n>\x17",
         now,
     );
+    let now = now + BOARD_SETTLE;
     for cmd in [
         "BOARD ON\r",
         "ANALYSIS\r",
@@ -477,9 +480,9 @@ fn takeback_during_open_restores_white_once_before_reporting_the_start() {
         osa.receive(START, now),
         [Reading::Pieces(crate::certabo::start_position())]
     );
-    assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
-    assert!(osa.receive(START, IDLE_POLL).is_empty());
-    assert!(osa.outgoing(IDLE_POLL).is_empty());
+    assert_eq!(osa.outgoing(now + IDLE_POLL), [POSITION]);
+    assert!(osa.receive(START, now + IDLE_POLL).is_empty());
+    assert!(osa.outgoing(now + IDLE_POLL).is_empty());
 }
 
 #[test]
@@ -492,6 +495,7 @@ fn a_repetition_or_an_uncertain_history_never_resets_the_game() {
     ] {
         let mut osa = idle_board();
         osa.receive(b"Takeback\r\n", now);
+        let now = now + BOARD_SETTLE;
         for cmd in ["BOARD ON\r", "ANALYSIS\r"] {
             assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
             osa.receive(b">\x17", now);
@@ -730,7 +734,7 @@ fn a_draw_follows_a_player_move_but_does_not_survive_a_reset() {
     assert!(osa.receive(b" .5-.5\r\nNew Game\r\n", now).is_empty());
     assert!(osa.receive(diagram('-').as_bytes(), now).is_empty());
     assert!(osa.outgoing(now).is_empty());
-    let now = now + NEW_GAME_SETTLE;
+    let now = now + BOARD_SETTLE;
     for command in ["ANALYSIS\r", "BOARD ON\r", "POSITION\r"] {
         assert_eq!(osa.outgoing(now), [command.as_bytes()]);
         if command != "POSITION\r" {
@@ -741,6 +745,68 @@ fn a_draw_follows_a_player_move_but_does_not_survive_a_reset() {
         osa.receive(diagram('-').as_bytes(), now),
         [Reading::Pieces([PieceCode::Empty; 64])]
     );
+}
+
+#[test]
+fn idle_poll_waits_for_the_black_move_already_on_the_wire() {
+    let mut osa = connected_board(
+        b"- Saitek OSA (1200 baud), Version 1.5 -\r\n>\x17",
+        b"r - - - k - - r\r\np p - n - p p p\r\n- - - - p n - -\r\nq - - - - - - -\r\n\
+          - b - P - - - -\r\nP - N - - N - -\r\n- P - B - P P P\r\nR - - Q K - - R\r\n>\x17",
+    );
+    // At 1,200 baud the FTDI delivers the blank White column in pairs.
+    let start = IDLE_POLL.saturating_sub(Duration::from_millis(81));
+    for offset in [0, 16, 32, 49, 65, 81] {
+        let now = start + Duration::from_millis(offset);
+        assert!(osa.receive(b"  ", now).is_empty());
+        assert!(osa.outgoing(now).is_empty());
+    }
+    let end = IDLE_POLL + Duration::from_millis(400);
+    let readings = osa.receive(b"                                Bb4xc3   00:12\r\n", end);
+    let [Reading::Pieces(codes)] = readings.as_slice() else {
+        panic!("one board update per capture");
+    };
+    assert_eq!(
+        crate::testing::placement(codes),
+        "r3k2r/pp1n1ppp/4pn2/q7/3P4/P1b2N2/1P1B1PPP/R2QK2R"
+    );
+    assert!(osa.receive(b" Bb4xc3   00:12\r\n", end).is_empty());
+    assert_eq!(osa.failure(end + TIMEOUT), None);
+    osa.engine_move("d2c3", codes, false);
+    assert_eq!(osa.outgoing(end + TIMEOUT), [b"BOARD OFF\r"]);
+    osa.receive(b">\x17", end + TIMEOUT);
+    assert_eq!(osa.outgoing(end + TIMEOUT), [b"MOVE D2-C3\r"]);
+}
+
+#[test]
+fn a_move_that_reaches_usb_just_after_the_poll_allows_one_read_retry() {
+    let retry = IDLE_POLL + TIMEOUT;
+    for cable_present in [true, false] {
+        let mut osa = connected_board(RENAISSANCE, E4);
+        assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+        let now = IDLE_POLL + Duration::from_millis(16);
+        assert!(osa.receive(b" e7-e5   00:12\r\n", now).is_empty());
+        assert!(osa.outgoing(now).is_empty());
+        assert_eq!(osa.failure(retry), None);
+        assert_eq!(osa.outgoing(retry), [POSITION]);
+        if cable_present {
+            assert_eq!(osa.receive(E4, retry), [Reading::Pieces(after_e5())]);
+            assert!(osa.receive(b" e7-e5\r\n", retry).is_empty());
+            assert_eq!(osa.failure(retry + TIMEOUT), None);
+        } else {
+            assert!(osa.failure(retry + TIMEOUT).is_some());
+        }
+        assert!(osa.outgoing(retry + TIMEOUT).is_empty());
+    }
+}
+
+#[test]
+fn a_truncated_move_cannot_hide_a_disconnected_board() {
+    let mut osa = connected_board(RENAISSANCE, E4);
+    assert!(osa.receive(b"     e7-", IDLE_POLL).is_empty());
+    assert!(osa.outgoing(IDLE_POLL).is_empty());
+    assert_eq!(osa.outgoing(IDLE_POLL + TIMEOUT), [POSITION]);
+    assert!(osa.failure(IDLE_POLL + TIMEOUT * 2).is_some());
 }
 
 #[test]
@@ -777,7 +843,7 @@ fn a_reset_during_board_off_restores_the_board_and_cancels_the_move() {
     assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
     osa.receive(b"New Game\r\n>\x17", now);
     assert!(osa.outgoing(now).is_empty());
-    let now = now + NEW_GAME_SETTLE;
+    let now = now + BOARD_SETTLE;
     assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
     osa.receive(b">\x17", now);
     assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);

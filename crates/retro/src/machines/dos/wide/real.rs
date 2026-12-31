@@ -84,9 +84,14 @@ fn chess_player(pc: &Wide, sq: Square) -> Option<i8> {
     Some(if code & 128 == 0 { role } else { -role })
 }
 
-fn chessmaster(pc: &Wide, sq: Square) -> Option<i8> {
+fn chessmaster(pc: &Wide, sq: Square, model: Model) -> Option<i8> {
+    let base = match model {
+        Model::Chessmaster2000 => 0x2baee,
+        Model::Chessmaster => 0x5b7d2,
+        _ => return None,
+    };
     let offset = 16 * (7 - usize::from(sq.rank())) + usize::from(sq.file());
-    let code = *pc.ram().get(0x5b7d2 + offset)?;
+    let code = *pc.ram().get(base + offset)?;
     match code {
         0x10..=0x15 => Some(0x16 - code as i8),
         0x20..=0x25 => Some(code as i8 - 0x26),
@@ -139,7 +144,7 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
         Model::Champion => return champion(pc, sq),
         Model::Grandmaster => return grandmaster(pc, sq),
         Model::ChessPlayer => return chess_player(pc, sq),
-        Model::Chessmaster => return chessmaster(pc, sq),
+        Model::Chessmaster | Model::Chessmaster2000 => return chessmaster(pc, sq, model),
         Model::Sargon3 | Model::Sargon4 => return sargon(pc, sq, model),
         Model::Sargon5 => {
             let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;

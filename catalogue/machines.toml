@@ -6230,6 +6230,15 @@ author = "Chris Whittington"
 keys = ["sides"]
 
 [[machine]]
+set = "cm2000"
+name = "The Chessmaster 2000"
+levels = "sixty_in_five"
+year = 1986
+maker = "PC DOS"
+author = "The Software Toolworks"
+keys = ["sides"]
+
+[[machine]]
 set = "cm2100"
 name = "The Fidelity Chessmaster 2100"
 levels = "move_5s"

@@ -427,6 +427,7 @@ impl Slot {
             pc.pc.cycles = pc.cycles().saturating_add(TICKS);
             let offset = (pc.ip & MASK) as usize;
             if pc.cycles() >= until
+                || pc.activity == super::Activity::WaitingForInterrupt
                 || pc.seg[CS] != segment
                 || pc.ip & !MASK != page
                 || stop_ip == Some(pc.ip)

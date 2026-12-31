@@ -31,6 +31,8 @@ factory_10s = [
     { option = "default", move = 10 },
 ]
 
+sixty_in_five = [{ option = "default", moves = [60, 5] }]
+
 factory_20s = [{ option = "default", move = 20 }]
 
 factory_30s = [

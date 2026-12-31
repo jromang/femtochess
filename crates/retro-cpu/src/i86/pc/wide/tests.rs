@@ -308,6 +308,30 @@ fn alt_key_chained_to_the_bios_reaches_the_ring_once() {
 }
 
 #[test]
+fn halt_waits_for_a_timer_interrupt_across_a_snapshot() {
+    let exe = mz(&[
+        0x0e, 0x1f, // DS = CS
+        0xba, 0x14, 0, 0xb8, 0x1c, 0x25, 0xcd, 0x21, // hook INT 1Ch
+        0xfb, 0xf4, // STI, HLT
+        0x26, 0xfe, 0x06, 0, 3, // increment ES:300h after the callback
+        0xeb, 0xfe, 0x90, 0x26, 0xc6, 6, 0, 3, 41, 0xcf, // callback sets ES:300h and returns
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode clock wait");
+    assert_eq!(pc.run(8192, Some(17), &|| false), Ok(false));
+    pc.compact();
+    assert_eq!(pc.run(super::TICK - 8192, Some(17), &|| false), Ok(false));
+    assert_eq!(pc.ram()[0x10300], 0);
+    assert_eq!(pc.run(8192, Some(17), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x10300], 42);
+}
+
+#[test]
+fn halt_with_interrupts_masked_cannot_resume_on_a_timer_tick() {
+    let mut pc = Wide::load(files(mz(&[0xfa, 0xf4, 0xeb, 0xfe]))).expect("a masked HLT");
+    assert_eq!(pc.run(super::TICK * 2, None, &|| false), Err(Halt::Refused));
+}
+
+#[test]
 fn timer_callback_can_use_ax_and_ds_as_scratch_registers() {
     let mut body = vec![
         0x0e, 0x1f, // DS = CS

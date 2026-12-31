@@ -1,5 +1,18 @@
 use super::{HZ, Halt, Model, REX_KEY, Wide, command, reach, real};
 
+pub(in super::super) fn chessmaster_sides(
+    pc: &mut Wide,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    // F2 opens the game menu. Changing sides leaves it over the board.
+    pc.key(0x3c, 0, stop)?;
+    for _ in 0..8 {
+        pc.key(0x50, 0, stop)?;
+    }
+    pc.text(b"\r");
+    pc.key(1, 27, stop)
+}
+
 pub(in super::super) fn rex_move(
     pc: &mut Wide,
     keys: &str,

@@ -48,6 +48,7 @@ models! {
         Grandmaster = "gmchess",
         ChessPlayer = "cp2150",
         Complete = "ccs",
+        Chessmaster2000 = "cm2000",
         Chessmaster = "cm2100",
         Sargon3 = "sargon3",
         Sargon4 = "sargon4",
@@ -529,6 +530,7 @@ impl Hands for Machine {
             Model::Grandmaster => self.wide()?.text(&[0, 0x22]), // DOS extended Alt-G.
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Champion | Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
+            Model::Chessmaster2000 => wide::chessmaster_sides(self.wide()?, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
             Model::Sargon3 => self.wide()?.text(&[0x13]), // Ctrl-S
             Model::Sargon4 => self.wide()?.control_text(b'C', stop)?,
@@ -592,6 +594,7 @@ impl Hands for Machine {
             | Model::Genius5
             | Model::MChess4 => self.wide()?.text(keys.as_bytes()),
             Model::Socrates
+            | Model::Chessmaster2000
             | Model::Champion
             | Model::Zeus
             | Model::MChess

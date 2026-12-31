@@ -4,12 +4,13 @@
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
 The [21 DOS programs supported at baseline](../dos.md) are controls. Another
 14 versions cover the ten priorities in the issue. The second group adds
-Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2100, Sargon III,
-Sargon 4, Complete Chess System, Chess Player 2150, Grandmaster Chess and
-Chess Champion 2175. The issue tracks driver support separately.
+Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2000 and 2100,
+Sargon III, Sargon 4, Complete Chess System, Chess Player 2150,
+Grandmaster Chess and Chess Champion 2175. The issue tracks driver
+support separately.
 
-The runs produced **258 observed replies in 270 cases**. All six cases
-completed for 20 of the 21 controls and 23 of the 24 candidate versions.
+The runs produced **264 observed replies in 276 cases**. All six cases
+completed for 20 of the 21 controls and 24 of the 25 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -49,11 +50,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 264 physical trials
+### Interpreting the first 270 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 44 playable versions each have two positions and three trials.
+timer. The 45 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -94,6 +95,10 @@ submitting the move to recognising the reply, including work outside
 the visible search. It beats the Bronze time in both positions, with
 matching replies and work. These are two RexChess results. The clocks
 and display events do not establish a general CPU equivalence.
+
+With the dispatch changes below, three further trials per move gave
+961,955 and 970,394 µs on the board. The guest step counts still match
+the profiled runs in the CSV (8,151,526 and 8,348,134 respectively).
 
 ## Comet with a fresh game after start-up
 
@@ -150,6 +155,11 @@ three native instructions per ordinary LE memory operand. Together they
 reduce the matched intervals by 7.5% and 7.1%. Reaching Silver still
 requires savings of 53,627 and 22,908 µs. Compare rows within this run,
 as firmware layout and diagnostics affect the timing.
+
+Repeating the six measurements without the configuration switch gave
+347,373 and 217,967 µs between the markers. The full driver intervals
+were 553,597 and 428,232 µs. The replies and instruction counts matched
+the four-way comparison in every trial.
 
 ## Fixed-depth controls
 
@@ -291,6 +301,12 @@ For the Complete Chess System reference disk omit the two unused
 The normal VGA pieces and book stay enabled. Use algebraic input with
 an uppercase N for Na3. After 1.e4 the reference chooses e5 and the
 FemtoChess emulator chooses c6, so those times measure different replies.
+
+The Chessmaster 2000 runs directly from `CM.EXE` with `CM.DAT`.
+Level 1 allows 60 moves in five minutes. After e4 the reference PCs
+played Nf6, d6 and e5 respectively. The board replied Nc6. The driver
+can also observe the reply while the guest is already pondering, so
+these response times include some work after the move.
 
 Chess Champion 2175 displays the opening name over the board. The
 driver lets its timer run until that window closes. The PCs played

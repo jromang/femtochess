@@ -13672,6 +13672,24 @@
       "crc32": "11826296",
       "sha1": "7134811f1933c86971b4ae7c1d46addb8f2b7fc7",
       "sha256": "5e4e698700628054955b6992fb2dd2490dac5b9ad4fe16363d31356920366f31"
+    },
+    {
+      "set": "cm2000",
+      "name": "The Chessmaster 2000 1986",
+      "file": "CM.EXE",
+      "size": 123161,
+      "crc32": "96bf8f76",
+      "sha1": "e9bcfd6c3600011026558148689badd12706df9b",
+      "sha256": "89f3b9ec1e8ff762a3e7129a27a706f78cc55d660f87a0964b92c46714b1cbf1"
+    },
+    {
+      "set": "cm2000",
+      "name": "The Chessmaster 2000 1986",
+      "file": "CM.DAT",
+      "size": 40646,
+      "crc32": "6ec3245e",
+      "sha1": "0f27079d88392cdd634174ac983976b64ffb8904",
+      "sha256": "76c3fdf529abf137b5227e52454a856610e98e119b73d623358bc166ce3bf3f3"
     }
   ]
 }

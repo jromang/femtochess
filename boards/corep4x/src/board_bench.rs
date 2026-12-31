@@ -7,7 +7,7 @@ use femtochess_core::preferences::VINTAGE;
 use femtochess_engines::{Engine, Limits};
 use femtochess_gaia::{Gaia, NETWORK};
 use femtochess_nn::Packed;
-use femtochess_platform::{ThreadClass, Threads};
+use femtochess_platform::{Files as _, ThreadClass, Threads};
 use femtochess_retro as retro;
 use femtochess_retro::rom::VerifiedSet;
 use femtochess_ui::{BootData, DeviceWindow, slint::ComponentHandle};
@@ -58,10 +58,11 @@ fn vintage(set: &str) {
         "microchess" | "turochamp" => None,
         _ => {
             let archive = retro::rom::archive_set(set);
-            let path = Path::new(SD).join(format!("engines/retro/{archive}.zip"));
-            let rom = std::fs::read(path)
+            let card = femtochess_app::FolderFiles::new(SD.into());
+            let rom = card
+                .open(&format!("engines/retro/{archive}.zip"))
                 .map_err(Error::from)
-                .and_then(|zip| Ok(retro::rom::load_set(&zip, set)?));
+                .and_then(|mut zip| Ok(retro::rom::read_set(&mut zip, set)?));
             match rom {
                 Ok(rom) => Some(rom),
                 Err(e) => {

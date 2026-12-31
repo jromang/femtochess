@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 596] = [
+pub static MACHINES: [KnownMachine; 598] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -27,6 +27,7 @@ pub static MACHINES: [KnownMachine; 596] = [
     KnownMachine { set: "avrmax", archive: "avrmax", name: "AVR-Max 2009", cartridges: &[] },
     KnownMachine { set: "avrmaxg", archive: "avrmaxg", name: "AVR-Max-Schachzwerg 2009", cartridges: &[] },
     KnownMachine { set: "battle", archive: "battle", name: "Battle Chess 1988", cartridges: &[] },
+    KnownMachine { set: "battle4000", archive: "battle4000", name: "Battle Chess 4000 1992", cartridges: &[] },
     KnownMachine { set: "beluga", archive: "beluga", name: "Beluga 1990", cartridges: &[] },
     KnownMachine { set: "berl16", archive: "berl16", name: "Berlin 68000 1992", cartridges: &[] },
     KnownMachine { set: "berl16_oc", archive: "berl16_oc", name: "Berlin 68000 (v0.03, 24 MHz) 1992", cartridges: &[] },
@@ -307,6 +308,7 @@ pub static MACHINES: [KnownMachine; 596] = [
     KnownMachine { set: "kblitzxa", archive: "kblitzxa", name: "Kasparov Blitz X (early) 1990", cartridges: &[] },
     KnownMachine { set: "kchal", archive: "kchal", name: "Challenge 1996", cartridges: &[] },
     KnownMachine { set: "kchala", archive: "kchala", name: "Challenge 1994", cartridges: &[] },
+    KnownMachine { set: "kgambit", archive: "kgambit", name: "Kasparov’s Gambit 1993", cartridges: &[] },
     KnownMachine { set: "kishon", archive: "kishon", name: "Kishon Chesster 2.3 1991", cartridges: &[] },
     KnownMachine { set: "kishona", archive: "kishona", name: "Kishon Chesster 2.2 1991", cartridges: &[] },
     KnownMachine { set: "lc80e", archive: "lc80e", name: "LC 80 Export · SC-80", cartridges: &[] },
@@ -644,7 +646,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1568] = [
+pub static KNOWN: [KnownRom; 1591] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2210,13 +2212,36 @@ pub static KNOWN: [KnownRom; 1568] = [
     KnownRom { set: "cm3000", name: "The Chessmaster 3000 1992", file: "TGI.VGA", size: 1580, crc32: 0xf9706451, sha256: hex32("3b95744227610e01200dc3cdc20a4ae1d7acf398093b8fd3f90742a6c036d3c5") },
     KnownRom { set: "cm3000", name: "The Chessmaster 3000 1992", file: "CONFIG.CM", size: 82, crc32: 0x0cd4a6a6, sha256: hex32("4b2cba646ab52a7ac2ca045ad0bd6580a687e00fd9b36aacc8f7b0f244f760b2") },
     KnownRom { set: "cm3000", name: "The Chessmaster 3000 1992", file: "MISC.VGA", size: 661, crc32: 0xd5038add, sha256: hex32("0605879083c1334319f378042cf12e536fbdfdca5855456e928f6a94f48ee7c9") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "GAMBIT.EXE", size: 282387, crc32: 0xd5ecdb72, sha256: hex32("919bb6a7ac46155c9a0ba0ee708ae2f0825c91b733afb1edce15d9a726b9c7ba") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "CURRENT.CFG", size: 449, crc32: 0x9f9d05a5, sha256: hex32("12181e217d8478040e7b3380d6b6b9e738ce81659d80055ef590f32fa9c33520") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "BOOK.POS", size: 46192, crc32: 0xb90f345f, sha256: hex32("89edb1ee1b96cde2294e1b7cd37c698edaf21123280d360e1d10ad7578877a5d") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "BOOK.LCK", size: 3223, crc32: 0x14f6c19d, sha256: hex32("cbd24613ed37045da5cd083c0c39083daf263f1023a6c286c5cbe69b3839a677") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "ICONSLRG.BIN", size: 6763, crc32: 0xcf4d6030, sha256: hex32("2fb86daec710553abc695622d57055530b315119a6394f76d7b7a597ec547bbe") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "ICONSSML.BIN", size: 2498, crc32: 0xfb0920da, sha256: hex32("40e856d7b67f00341714fc3c5aae10382d60d128590d266721cabdb4933b5cfe") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "KFACELRG.CPR", size: 16014, crc32: 0xd1ca70c9, sha256: hex32("c434d8f6dfb9c15553f73c8767df9c9e19a67ce3ca9e6f1a27f0946cf4e45b07") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "PIECESLG.BIN", size: 7769, crc32: 0xfdfd1e5f, sha256: hex32("34a98f1d4e8673fb68404a1a6b230b84a193f3bfdc20f267462b2b1b4353cb74") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "SPLASH.LBD", size: 256194, crc32: 0x838c4797, sha256: hex32("40dcf9e02074106131944100844ce14ee9289be5a5c1d4b6c81ac25a279715e9") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "SQSDLG.BIN", size: 16532, crc32: 0x6555d452, sha256: hex32("b4c0fcee1695570ce3096aad0c25a73134c33a00f477cc33de4e82a3cbd4c505") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "SQSLLG.BIN", size: 16532, crc32: 0x7c4d22e8, sha256: hex32("4e586fd9957e129a5bc30260a6fecf1b60b4b0cbc5d577ae8f294959f3f43669") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "PLAYERS.DEF", size: 2142, crc32: 0x63aaf506, sha256: hex32("389a9999a1687d81c5ecea37a43b4529ca8928b920a66fe395b022bd36a08d96") },
+    KnownRom { set: "kgambit", name: "Kasparov’s Gambit 1993", file: "TBOOK.1", size: 65096, crc32: 0xcea89c01, sha256: hex32("cfb2bff542b46bfb0878c436d29b427d5c5cb0dc80c51f9a92774ff4b5bf68cb") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "BC4000.EXE", size: 253317, crc32: 0xaf2275e4, sha256: hex32("3a35a8b5480ff974afa7d2eb03ad735d408b261ed28f0f2f8e44d0c33a8f99b4") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "DATA640.DAT", size: 12331008, crc32: 0xbbc54d9b, sha256: hex32("a2b66202ea4f1796b51243c8537dced52e9d0c258ee66a82ce81f790056d9102") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "DATA640.OFF", size: 2092, crc32: 0xc1b32d00, sha256: hex32("96d92531a360d1d3d619c415b8e86005781b6349ea32e0816ead46a29577c61e") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "DATA640.SIZ", size: 2092, crc32: 0xb87ff4fe, sha256: hex32("6d121937d748a6608c330ae04faae9dc06ac827d0907e7e3c3e1db9ed8c858c3") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "CHESS.INF", size: 46, crc32: 0x267d8349, sha256: hex32("4b934c2a0b37cfeaa084b0d7959db74945619039ff9094fd4f6980d8b341ddf0") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "CHESS.RSC", size: 13406, crc32: 0x3998cac5, sha256: hex32("4e0be8f06f48ac4d54b94b03e64d20adc9e7eb736cf403f727df89343deb65cf") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "CHESS.MNU", size: 817, crc32: 0x72d4a082, sha256: hex32("5f33ae7f41076a5a9b76d739324b9d6c238369e4b1af4bd532773b851293c8f3") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "INTRPLAY.CFG", size: 16, crc32: 0x388a07d2, sha256: hex32("6b6f14e6af2627186bf8a55e474dcf6ef3f6ce81af560da871ec51eb670171a9") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "BOOK.BOK", size: 150958, crc32: 0x2ffc9fbd, sha256: hex32("e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581") },
+    KnownRom { set: "battle4000", name: "Battle Chess 4000 1992", file: "OPENINGS.BOK", size: 5596, crc32: 0x18b74f29, sha256: hex32("dcde1490fa818936b4a5290d918a65f51ce31a3a6fd428714ff1c74979a7f1cd") },
     KnownRom { set: "battle", name: "Battle Chess 1988", file: "CHESS.EXE", size: 83415, crc32: 0x7cd6d48a, sha256: hex32("3c6b0eea79e4f44f924c4cdd27cc3869a2684ba9febfecd3a88eadcc1e2a2eae") },
     KnownRom { set: "battle", name: "Battle Chess 1988", file: "ALLCANM1", size: 185726, crc32: 0x80ba0192, sha256: hex32("aa50ef9fb55e5271526e25ccc6e60b2908f00440c3f33380d13d27ecd4cbc564") },
     KnownRom { set: "battle", name: "Battle Chess 1988", file: "ALLCANM2", size: 339592, crc32: 0x074d879d, sha256: hex32("114a46f323f6766396eba42bd741768e415ded55685ee0778f127a48377c084d") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 597] = [
+pub(super) static FILES: [(&str, u16, u16); 599] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2239,7 +2264,8 @@ pub(super) static FILES: [(&str, u16, u16); 597] = [
     ("avcc", 76, 78),
     ("avrmax", 78, 79),
     ("avrmaxg", 79, 80),
-    ("battle", 1565, 1568),
+    ("battle", 1588, 1591),
+    ("battle4000", 1578, 1588),
     ("beluga", 80, 81),
     ("berl16", 81, 83),
     ("berl16_oc", 892, 894),
@@ -2526,6 +2552,7 @@ pub(super) static FILES: [(&str, u16, u16); 597] = [
     ("kblitzxa", 750, 751),
     ("kchal", 781, 782),
     ("kchala", 780, 781),
+    ("kgambit", 1565, 1578),
     ("kishon", 416, 418),
     ("kishona", 418, 420),
     ("kso", 911, 912),

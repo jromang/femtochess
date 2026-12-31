@@ -4,6 +4,7 @@ mod comet_bench;
 #[cfg(feature = "i386-jit")]
 mod comet_profile;
 pub(super) mod complete;
+pub(super) mod expanded;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
 mod input;
@@ -101,6 +102,8 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::ChessPlayer => 0x124db,
         Model::Complete => complete::POLL,
         Model::Battle => battle::POLL,
+        Model::Battle4000 => expanded::BATTLE,
+        Model::Gambit => expanded::GAMBIT,
         Model::Chessmaster3000 => 0x65a0, // completion of the 128-byte board copy
         Model::Chessmaster2000 => 0x4825,
         Model::Chessmaster => 0x24f,
@@ -295,6 +298,7 @@ fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
         | Model::Tal
         | Model::TascBase => Wide::load_le(files)?,
         Model::MChess => Wide::load_resident(files)?,
+        Model::Battle4000 | Model::Gambit => Wide::load_ems(files)?,
         Model::Rebel7
         | Model::Rebel8
         | Model::Rebel9
@@ -404,6 +408,7 @@ pub(super) fn boot(
             reach(&mut pc, SOCRATES_KEY, stop)?;
         }
         Model::Battle => battle::start(&mut pc, stop)?,
+        Model::Battle4000 => expanded::start_battle(&mut pc, stop)?,
         _ => start_interface(&mut pc, model, stop)?,
     }
     pc.compact();
@@ -414,6 +419,10 @@ fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Resu
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
         Model::Chessmaster3000 => real::start_cm3000(pc, stop)?,
+        Model::Gambit => {
+            pc.enable_vbe()?;
+            reach(pc, poll, stop)?;
+        }
         Model::Chessmaster2000 => {
             reach(pc, 0x4793, stop)?;
             pc.text(b"\r");
@@ -553,6 +562,8 @@ fn file_major_piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
 
 fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
     let code = match model {
+        Model::Gambit => return expanded::gambit_piece(pc, sq),
+        Model::Battle4000 => return expanded::battle_piece(pc, sq),
         Model::Gideon
         | Model::Rebel7
         | Model::Rebel8
@@ -733,6 +744,8 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
     if !matches!(
         model,
         Model::Hiarcs3
+            | Model::Battle4000
+            | Model::Gambit
             | Model::MChess8
             | Model::Hiarcs6
             | Model::Hiarcs7
@@ -868,6 +881,9 @@ pub(super) fn reply(
         #[cfg(feature = "board-bench")]
         Model::Comet if comet_bench::enabled() => comet_bench::measure(pc, end, stop)?,
         Model::Battle => return battle::reply(pc, position, end, stop),
+        Model::Battle4000 | Model::Gambit => {
+            return expanded::reply(pc, model, position, end, stop);
+        }
         Model::Complete => return complete::reply(pc, position, end, stop),
         Model::Tal => return tal_reply(pc, position, end, stop),
         Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 => {

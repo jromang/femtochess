@@ -44,6 +44,7 @@ jit-check = [
 test-platform = []
 
 [dependencies]
+bytes.workspace = true
 bytemuck = "1"
 femtochess-retro-devices.workspace = true
 # What the JITs write their code with.

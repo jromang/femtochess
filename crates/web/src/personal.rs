@@ -7,13 +7,13 @@ use femtochess_core::personal::Problem;
 use femtochess_core::{estimate::Estimate, preferences::Preferences, puzzle, repertoire};
 use femtochess_platform::Files;
 use femtochess_romset as rom;
-use femtochess_storage::{Folder, FolderFiles, Storage as _};
+use femtochess_storage::{Folder, FolderFiles, Opened, Storage as _};
 use std::collections::HashSet;
 use std::io::Read as _;
 
 pub(super) const MAX_RECORD: usize = 64 * 1024;
-/// The largest DOS sets exceed 4 MiB even before adding the ZIP directory.
-pub(super) const MAX_ROM: usize = 5 * 1024 * 1024;
+/// The browser applies the same per-file limit to games and ROMs in a backup.
+pub(super) const MAX_ROM: usize = library::MAX_FILE;
 const RECORDS: [&str; 4] = [
     "settings.toml",
     "rating.toml",
@@ -163,15 +163,12 @@ pub(super) fn roms(card: Option<&FolderFiles>) -> Result<Vec<String>, WebError> 
 }
 
 /// A whole file of at most `limit` bytes.
-fn read(folder: &Folder, name: &str, limit: usize) -> Result<Vec<u8>, WebError> {
-    let mut file = library::opened(folder, name)?;
+fn bounded_file(folder: &Folder, name: &str, limit: usize) -> Result<Opened, WebError> {
+    let file = library::opened(folder, name)?;
     if file.length() > limit as u64 {
         return Err(WebError::FileTooLarge);
     }
-    // Keep room for the verified chips alongside the archive in PSRAM.
-    let mut data = vec![0; file.length() as usize];
-    file.read_exact(&mut data)?;
-    Ok(data)
+    Ok(file)
 }
 
 pub(super) fn export_record(card: Option<&FolderFiles>, name: &str) -> Result<Vec<u8>, WebError> {
@@ -179,7 +176,9 @@ pub(super) fn export_record(card: Option<&FolderFiles>, name: &str) -> Result<Ve
     if !RECORDS.contains(&name) {
         return Err(WebError::FileNotFound);
     }
-    let data = read(&dir, name, MAX_RECORD)?;
+    let mut file = bounded_file(&dir, name, MAX_RECORD)?;
+    let mut data = vec![0; file.length() as usize];
+    file.read_exact(&mut data)?;
     let text = str::from_utf8(&data).map_err(|_| WebError::InvalidRecord)?;
     Ok(RecordData::parse(name, text)?.text().into_bytes())
 }
@@ -190,12 +189,17 @@ pub(super) fn export_rom(card: Option<&FolderFiles>, set: &str) -> Result<Vec<u8
     if !known(set) {
         return Err(WebError::FileNotFound);
     }
-    let archive = read(&dir, &format!("{set}.zip"), MAX_ROM)?;
-    rom::load_set(&archive, set)
+    // Holding a DOS archive and its uncompressed graphics together can
+    // exhaust PSRAM while a game is running.
+    let mut archive = bounded_file(&dir, &format!("{set}.zip"), MAX_ROM)?;
+    rom::read_set(&mut archive, set)
         .map(rom::VerifiedSet::into_bytes)
         .map_err(|e| {
             log::warn!("engines/retro/{set}.zip: {e}");
-            WebError::InvalidRom
+            match e {
+                rom::ReadError::Set(rom::SetError::NoMemory) => WebError::TransferFailed,
+                _ => WebError::InvalidRom,
+            }
         })
 }
 

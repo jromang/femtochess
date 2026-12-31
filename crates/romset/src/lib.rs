@@ -16,7 +16,9 @@ mod zip;
 
 use self::catalogue::{ALIASES, FILES};
 pub use self::catalogue::{CARTRIDGES, KNOWN, MACHINES};
-pub use self::verified::{SetError, VerifiedSet, load_set, load_set_with};
+pub use self::verified::{
+    ReadError, SetError, VerifiedSet, check_set, load_set, load_set_with, read_set,
+};
 use crate::zip::{LARGEST, entries, unpack};
 pub use crate::zip::{archive, crc32, from_zip};
 
@@ -464,6 +466,14 @@ mod tests {
             let at = zip.len() - 6;
             let dir = u32::from_le_bytes(zip[at..at + 4].try_into().expect("four bytes")) as usize;
             zip[dir + 16..dir + 20].copy_from_slice(&chip.crc32.to_le_bytes());
+            assert!(matches!(
+                read_set(&mut std::io::Cursor::new(&zip), chip.set),
+                Err(ReadError::Extract { .. })
+            ));
+            assert!(matches!(
+                check_set(&mut std::io::Cursor::new(&zip), chip.set),
+                Err(ReadError::Extract { .. })
+            ));
             let error = |sha256: fn(&[u8]) -> Option<[u8; 32]>| {
                 load_set_with(&zip, chip.set, sha256).map(|_| "a set")
             };

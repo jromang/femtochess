@@ -33,6 +33,7 @@ factory_10s = [
 
 sixty_in_five = [{ option = "default", moves = [60, 5] }]
 
+factory_15s = [{ option = "default", move = 15 }]
 factory_20s = [{ option = "default", move = 20 }]
 
 # The installed game starts with its book. Fixed depths use the search alone.

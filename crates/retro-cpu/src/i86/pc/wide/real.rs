@@ -88,6 +88,42 @@ impl Pc {
 }
 
 impl Wide {
+    /// Install expanded memory before any guest instruction can be translated.
+    pub fn load_ems(files: Arc<[File]>) -> Result<Self, Halt> {
+        let mut pc = Self::load(files)?;
+        pc.pc.mem.install_ems()?;
+        Ok(pc)
+    }
+
+    #[cfg(feature = "i386-jit")]
+    pub(super) fn native_limit(&self) -> usize {
+        // Native stores cannot update aliases. The interpreter handles the
+        // page frame and any operand straddling its lower boundary.
+        if self.pc.mem.ems.is_some() {
+            super::super::ems::BASE.min(self.ram().len())
+        } else {
+            self.ram().len()
+        }
+    }
+
+    // A replacement IRQ1 handler sees make and break codes independently.
+    // Sargon needs Control to remain pressed until the C key is released.
+    pub fn control_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.chord(0x1d, sc, stop)
+    }
+
+    pub fn alt_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.chord(0x38, sc, stop)
+    }
+
+    fn chord(&mut self, modifier: u8, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.restore()?;
+        if matches!(self.mode, Mode::Flat(_)) || self.read(38, Word)? == u32::from(BIOS) {
+            return Err(Halt::Refused);
+        }
+        self.scan_codes(&[modifier, sc, sc | 128, modifier | 128], stop)
+    }
+
     /// Leave the real-mode mouse driver unloaded for software that
     /// selects its input method by probing INT 33h on start-up.
     pub fn omit_mouse_driver(&mut self) {

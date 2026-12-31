@@ -314,7 +314,7 @@ pub(super) fn compile(
     seen: &Starts,
     stop: StopCheck,
 ) -> Result<Option<Translation>, Error> {
-    let bank = pc.ram().len();
+    let bank = pc.native_limit();
     if !bank.is_multiple_of(4) || bank > u32::MAX as usize {
         return Ok(None);
     }

@@ -16,6 +16,23 @@ fn dos_takeback_and_castling() {
 }
 
 #[test]
+#[ignore = "needs battle4000.zip and kgambit.zip"]
+fn streaming_dos_archives_preserves_the_verified_file_order() {
+    for model in [Model::Battle4000, Model::Gambit] {
+        let set = model.set();
+        let archive = femtochess_test_support::rom_archive(set);
+        let streamed = femtochess_retro::rom::read_set(&mut std::io::Cursor::new(&archive), set)
+            .expect("catalogued files in the card archive");
+        assert_eq!(streamed.set(), set);
+        femtochess_retro::rom::check_set(&mut std::io::Cursor::new(&archive), set)
+            .expect("the running program is also available for selection");
+        assert!(streamed.bytes() == roms::load(set).bytes());
+        let shared = streamed.shared_bytes();
+        assert_eq!(shared.as_ptr(), streamed.bytes().as_ptr());
+    }
+}
+
+#[test]
 #[ignore = "needs the Chess System Tal archive"]
 fn tal_fits_the_catalogued_size_while_the_archive_is_in_memory() {
     let bytes = roms::load(Model::Tal.set()).into_bytes();
@@ -72,6 +89,8 @@ promotion_games! {
     promotion_rebel9: Rebel9,
     promotion_rebel10: Rebel10,
     promotion_battle: Battle,
+    promotion_battle4000: Battle4000,
+    promotion_kgambit: Gambit,
     promotion_cm3000: Chessmaster3000,
     promotion_cm2000: Chessmaster2000,
     promotion_cc2175: Champion,
@@ -126,6 +145,8 @@ games! {
     tiger: Tiger,
     mchess: MChess,
     battle: Battle,
+    battle4000: Battle4000,
+    kgambit: Gambit,
     cm3000: Chessmaster3000,
     cm2000: Chessmaster2000,
     cc2175: Champion,

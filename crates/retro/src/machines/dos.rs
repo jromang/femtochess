@@ -50,6 +50,8 @@ models! {
         ChessPlayer = "cp2150",
         Complete = "ccs",
         Battle = "battle",
+        Battle4000 = "battle4000",
+        Gambit = "kgambit",
         Chessmaster3000 = "cm3000",
         Chessmaster2000 = "cm2000",
         Chessmaster = "cm2100",
@@ -129,15 +131,16 @@ impl Machine {
         if set.set() != model.set() {
             return None;
         }
-        let mut bytes = set.bytes();
+        let mut bytes = set.shared_bytes();
         let mut files = Vec::new();
         for file in set_files(model.set()) {
-            let (data, rest) = bytes.split_at_checked(file.size)?;
+            if file.size > bytes.len() {
+                return None;
+            }
             files.push(File {
                 name: file.file,
-                data: Arc::from(data),
+                data: bytes.split_to(file.size),
             });
-            bytes = rest;
         }
         if depth_control() && matches!(model, Model::Comet | Model::Rex) {
             files.retain(|file| !matches!(file.name, "REX.BOK" | "COMET.SBK" | "COMET.LBK"));
@@ -145,7 +148,7 @@ impl Machine {
             // Comet requires an empty companion to the opening book.
             files.push(File {
                 name: "COMET.HBK",
-                data: Arc::from([]),
+                data: Vec::new().into(),
             });
         }
         Some(Self {
@@ -539,6 +542,8 @@ impl Hands for Machine {
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Champion | Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
             Model::Battle => wide::battle::sides(self.wide()?, stop)?,
+            Model::Battle4000 => self.wide()?.alt_key(0x1f, stop)?,
+            Model::Gambit => wide::expanded::gambit_white(self.wide()?, stop)?,
             Model::Chessmaster3000 => self.wide()?.alt_key(0x22, stop)?,
             Model::Chessmaster2000 => wide::chessmaster_sides(self.wide()?, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
@@ -591,7 +596,8 @@ impl Hands for Machine {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
         let keys = format!("{from}{to}");
-        match self.model {
+        let model = self.model;
+        match model {
             Model::Kallisto => {
                 self.wide()?.run(HZ * 2, None, stop)?;
                 self.wide()?.text(keys.as_bytes());
@@ -616,9 +622,10 @@ impl Hands for Machine {
                 self.wide()?.text(b"\r");
             }
             Model::Battle => wide::battle::play(self.wide()?, from, to, stop)?,
+            Model::Battle4000 => wide::expanded::battle_move(self.wide()?, from, to, stop)?,
+            Model::Gambit => wide::expanded::gambit_move(self.wide()?, from, to, stop)?,
             Model::Complete => wide::complete::play(self.wide()?, position, m),
             Model::Chessmaster | Model::Chessmaster3000 | Model::Grandmaster | Model::Sargon5 => {
-                let model = self.model;
                 wide::slow_keys(self.wide()?, &format!("{keys}\r"), model, stop)?;
             }
             Model::Rebel7
@@ -627,7 +634,6 @@ impl Hands for Machine {
             | Model::Rebel10
             | Model::Rebel
             | Model::Gideon => {
-                let model = self.model;
                 wide::slow_keys(self.wide()?, &keys, model, stop)?;
             }
             Model::Tiger => wide::tiger_move(self.wide()?, &keys, stop)?,
@@ -637,7 +643,6 @@ impl Hands for Machine {
             }
             Model::Fritz | Model::Fritz3 | Model::Tal => {
                 for sq in [from, to] {
-                    let model = self.model;
                     wide::click(self.wide()?, model, sq, stop)?;
                 }
             }

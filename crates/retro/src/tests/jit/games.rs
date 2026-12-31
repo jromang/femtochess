@@ -147,6 +147,8 @@ games! {
     i386_tiger: "tiger10", First;
     i386_zeus: "zeus31", First;
     i386_battle: "battle", First;
+    i386_battle4000: "battle4000", First;
+    i386_kgambit: "kgambit", First;
     i386_cm3000: "cm3000", First;
     i386_cm2000: "cm2000", First;
     i386_cc2175: "cc2175", First;

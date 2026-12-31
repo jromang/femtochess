@@ -2251,6 +2251,7 @@ name = "femtochess-retro-cpu"
 version = "0.3.2"
 dependencies = [
  "bytemuck",
+ "bytes",
  "femtochess-m68k",
  "femtochess-random",
  "femtochess-retro-devices",
@@ -2276,6 +2277,7 @@ dependencies = [
 name = "femtochess-romset"
 version = "0.3.2"
 dependencies = [
+ "bytes",
  "femtochess-bounded",
  "flate2",
  "sha2",

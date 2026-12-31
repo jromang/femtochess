@@ -29,8 +29,8 @@ Vintage(
         items: [
             Row(
                 VintageRow {
-                    name: "Saitek & SciSys",
-                    detail: "49 programs · none on the card",
+                    name: "PC DOS",
+                    detail: "50 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
@@ -42,12 +42,12 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Mephisto",
-                    detail: "48 programs · 3 on the card",
+                    name: "Saitek & SciSys",
+                    detail: "49 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
-                    missing: false,
+                    missing: true,
                     command: OpenVintageMaker(
                         1,
                     ),
@@ -55,12 +55,12 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "PC DOS",
-                    detail: "48 programs · none on the card",
+                    name: "Mephisto",
+                    detail: "48 programs · 3 on the card",
                     elo: "",
                     side: More,
                     selected: false,
-                    missing: true,
+                    missing: false,
                     command: OpenVintageMaker(
                         2,
                     ),

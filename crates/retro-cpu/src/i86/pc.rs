@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use super::{AX, BX, Bus, CARRY, CS, CX, DS, DX, ES, Halt, SP, SS, V20, ZERO};
 use crate::arm::{Pages, Spare};
 
+mod ems;
 mod find;
 #[cfg(feature = "i386-jit")]
 mod marks;
@@ -46,6 +47,7 @@ fn addr(seg: u16, off: u16) -> u32 {
 #[derive(Clone, Debug)]
 struct Memory {
     ram: Vec<u8>,
+    ems: Option<Box<ems::Manager>>,
     #[cfg(feature = "i386-jit")]
     marks: marks::Marks,
     pages: Pages,
@@ -125,7 +127,7 @@ impl Bus for Memory {
 #[derive(Clone, Debug)]
 pub struct File {
     pub name: &'static str,
-    pub data: Arc<[u8]>,
+    pub data: bytes::Bytes,
 }
 
 impl File {
@@ -155,7 +157,7 @@ impl File {
 
 #[derive(Clone, Debug)]
 struct Reader {
-    data: Arc<[u8]>,
+    data: bytes::Bytes,
     offset: usize,
 }
 
@@ -262,6 +264,7 @@ impl Memory {
     fn store_byte(&mut self, a: u32, v: u8) {
         if let Some(b) = self.ram.get_mut(a as usize) {
             *b = v;
+            self.written(a as usize, 1);
         }
     }
 
@@ -355,6 +358,7 @@ impl Pc {
     fn blank(files: Arc<[File]>) -> Self {
         let mut mem = Memory {
             ram: vec![0; usize::from(TOP) * 16],
+            ems: None,
             #[cfg(feature = "i386-jit")]
             marks: marks::Marks::default(),
             pages: Pages::default(),
@@ -639,6 +643,7 @@ impl Pc {
             block[12..14].fill(0);
             block[14..16].copy_from_slice(&128_u16.to_le_bytes());
             block[16..20].copy_from_slice(&(file.data.len() as u32).to_le_bytes());
+            self.mem.written(at + 12, 8);
             self.cpu.set_al(0);
             return Ok(());
         }
@@ -652,8 +657,10 @@ impl Pc {
         let count = requested.min(file.data.len() - start);
         let next = start.checked_add(count).ok_or(Halt::Crashed)?;
         block[33..37].copy_from_slice(&(next as u32).to_le_bytes());
+        self.mem.written(at + 33, 4);
         let out = self.mem.edit(self.transfer_area, count)?;
         out.copy_from_slice(&file.data[start..next]);
+        self.mem.written(self.transfer_area, count);
         self.cpu.regs[CX] = count as u16;
         self.cpu.set_al(u8::from(count != requested));
         Ok(())
@@ -756,6 +763,7 @@ impl Pc {
                     .get_mut(&c.regs[BX])
                     .ok_or(Halt::Crashed)?
                     .read(out) as u16;
+                m.written(buf, usize::from(c.regs[AX]));
             }
             0x40 => c.regs[AX] = c.regs[CX],
             0x42 => {
@@ -765,7 +773,12 @@ impl Pc {
                 c.regs[AX] = reader.offset as u16;
                 c.regs[DX] = (reader.offset >> 16) as u16;
             }
-            0x44 => c.regs[DX] = if c.regs[BX] < 5 { 0x80 } else { 0 },
+            0x44 => {
+                let handle = c.regs[BX];
+                let device = handle < 5
+                    || handle == ems::DEVICE_HANDLE && self.readers.contains_key(&handle);
+                c.regs[DX] = if device { 0x80 } else { 0 };
+            }
             0x48..=0x4a => self.blocks.service(ah, c, flags),
             0x4c => return Err(Halt::Crashed),
             _ => {

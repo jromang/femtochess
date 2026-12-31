@@ -62,16 +62,19 @@ fn a_program_shows_its_strongest_then_newest_version() {
 #[test]
 fn the_makers_of_several_programs_then_the_others() {
     let makers = makers();
-    let names: Vec<&str> = makers.iter().map(|m| m.name).collect();
-    assert_eq!(
-        names[0], "Saitek & SciSys",
-        "the maker of the most programs first"
-    );
-    assert_eq!(names.last(), Some(&""), "the others last");
-    for pair in makers[..makers.len() - 1].windows(2) {
-        assert!(pair[0].families.len() >= pair[1].families.len());
+    let (others, groups) = makers
+        .split_last()
+        .expect("the catalogue includes singletons");
+    assert!(others.name.is_empty());
+    for maker in groups {
+        assert!(!maker.name.is_empty() && maker.families.len() > 1);
     }
-    let others = &makers[makers.len() - 1];
+    for [first, second] in groups.array_windows() {
+        assert!(
+            first.families.len() > second.families.len()
+                || (first.families.len() == second.families.len() && first.name < second.name)
+        );
+    }
     let sets: Vec<&str> = others
         .families
         .iter()

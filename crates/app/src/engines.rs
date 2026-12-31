@@ -437,27 +437,57 @@ const LONGEST_SET: usize = 16 * 1024 * 1024;
 /// A machine's or a cartridge's MAME set on the card, in `engines/retro/<set>.zip` or the archive
 /// it shares.
 pub(crate) fn card_set(card: &FolderFiles, set: &str) -> Option<VerifiedSet> {
+    with_archive(
+        card,
+        set,
+        |mut input| rom::read_set(&mut input, set),
+        std::convert::identity,
+    )
+}
+
+/// During start-up the chosen opponent can already occupy most of PSRAM.
+pub(crate) fn card_set_present(card: &FolderFiles, set: &str) -> bool {
+    with_archive(card, set, |mut input| rom::check_set(&mut input, set), drop).is_some()
+}
+
+fn with_archive<T>(
+    card: &FolderFiles,
+    set: &str,
+    streamed: impl FnOnce(Box<dyn ReadSeek>) -> Result<T, rom::ReadError>,
+    buffered: impl FnOnce(VerifiedSet) -> T,
+) -> Option<T> {
     let archive = rom::archive_set(set);
-    let zip = card
-        .open(&format!("engines/retro/{archive}.zip"))
-        .map_err(femtochess_bounded::Error::from)
-        .and_then(Source::new)
-        // The archive and the verified set coexist. Growing to the next power of
-        // two wastes over 5 MiB for Chess System Tal alone.
-        .and_then(|mut source| source.bytes("an archive", source.len(), LONGEST_SET));
-    let zip = match zip {
-        Ok(zip) => zip,
+    let path = format!("engines/retro/{archive}.zip");
+    let mut input = match card.open(&path) {
+        Ok(input) => input,
         Err(e) => {
             // Most sets are not on the card.
-            if !e.is_missing() {
-                warn!("engines/retro/{archive}.zip: {e}");
+            if e.kind() != std::io::ErrorKind::NotFound {
+                warn!("{path}: {e}");
             }
             return None;
         }
     };
-    rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest)
-        .map_err(|e| warn!("engines/retro/{archive}.zip: {e}"))
-        .ok()
+    let verify = || -> Result<T, rom::ReadError> {
+        let mut source = Source::new(&mut input)?;
+        // The compressed archive and verified bytes coexist on the fast
+        // hardware SHA path. Stream sets too large to fit twice in PSRAM.
+        if source.len() <= LONGEST_SET as u64
+            && rom::set_files(set).any(|file| file.size > LONGEST_SET / 2)
+        {
+            return streamed(input);
+        }
+        let zip = source.bytes("an archive", source.len(), LONGEST_SET)?;
+        let program = rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest)?;
+        Ok(buffered(program))
+    };
+    match verify() {
+        Ok(rom) => Some(rom),
+        Err(e) => {
+            warn!("{path}: {e}");
+            None
+        }
+    }
 }
 
 /// The cartridges of the machines on the card, among those whose archive verified

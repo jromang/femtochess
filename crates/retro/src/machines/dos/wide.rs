@@ -5,6 +5,7 @@ mod comet_profile;
 pub(super) mod complete;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
+mod input;
 mod real;
 #[cfg(feature = "i386-jit")]
 mod rex_profile;
@@ -12,6 +13,7 @@ use super::{
     Arc, Chess, Color, File, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role,
     Square, State, Wide, board_reply,
 };
+pub(super) use input::{rex_move, slow_keys, tiger_move};
 use real::real_piece_code;
 // Rex returns to its main command loop after every keystroke and after its reply.
 const REX_KEY: u32 = 0x53ef;
@@ -274,64 +276,6 @@ pub(super) fn rex_level(pc: &mut Wide, level: u8, stop: &dyn Fn() -> bool) -> Re
     }
     pc.text(b"\r");
     reach(pc, REX_KEY, stop)
-}
-
-pub(super) fn rex_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-    for key in keys.bytes() {
-        pc.text(&[key]);
-        reach(pc, REX_KEY, stop)?;
-    }
-    pc.text(b"\r");
-    Ok(())
-}
-
-pub(super) fn tiger_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-    pc.run(8 * HZ, None, stop)?;
-    command(pc, keys.as_bytes(), stop)?;
-    pc.run(HZ * 3, None, stop)?;
-    pc.key(0x1c, 13, stop)
-}
-pub(super) fn slow_keys(
-    pc: &mut Wide,
-    keys: &str,
-    model: Model,
-    stop: &dyn Fn() -> bool,
-) -> Result<(), Halt> {
-    if model == Model::Grandmaster {
-        real::grandmaster_prompt(pc, stop)?;
-    }
-    // Grandmaster Chess and Rebel discard type-ahead while redrawing.
-    for key in keys.bytes() {
-        if model == Model::Grandmaster {
-            pc.text(&[key]);
-        } else {
-            command(pc, &[key], stop)?;
-        }
-        if matches!(
-            model,
-            Model::Grandmaster | Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10
-        ) {
-            for _ in 0..120 {
-                if !pc.input_pending() {
-                    break;
-                }
-                pc.run(HZ / 10, None, stop)?;
-            }
-            if pc.input_pending() {
-                return Err(Halt::Refused);
-            }
-        }
-        pc.run(
-            if matches!(model, Model::Rebel7 | Model::Rebel8) {
-                2 * HZ
-            } else {
-                HZ / 2
-            },
-            None,
-            stop,
-        )?;
-    }
-    Ok(())
 }
 
 fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {

@@ -6041,12 +6041,30 @@ author = "Ed Schröder"
 keys = ["sides"]
 
 [[machine]]
+set = "mcp4"
+name = "MChess Pro 4"
+levels = "factory_10s"
+year = 1993
+maker = "PC DOS"
+author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
 set = "mcp5"
 name = "MChess Pro 5"
 levels = "factory_10s"
 year = 1995
 maker = "PC DOS"
 author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
+set = "genius2"
+name = "Chess Genius 2"
+levels = "factory_10s"
+year = 1993
+maker = "PC DOS"
+author = "Richard Lang"
 keys = ["sides"]
 
 [[machine]]
@@ -6182,6 +6200,15 @@ levels = "factory_10s"
 year = 1991
 maker = "PC DOS"
 author = "D. & K. Spracklen"
+keys = ["sides"]
+
+[[machine]]
+set = "rebel7"
+name = "Rebel 7.00"
+levels = "move_2s"
+year = 1995
+maker = "PC DOS"
+author = "Ed Schröder"
 keys = ["sides"]
 
 [[machine]]

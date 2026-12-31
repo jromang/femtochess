@@ -56,6 +56,8 @@ macro_rules! promotion_games {
 
 promotion_games! {
     promotion_fritz3: Fritz3,
+    promotion_genius2: Genius2,
+    promotion_mcp4: MChess4,
     promotion_genius3: Genius3,
     promotion_genius5: Genius5,
     promotion_gideon: Gideon,
@@ -64,6 +66,7 @@ promotion_games! {
     promotion_mcp5: MChess5,
     promotion_cstal: Tal,
     promotion_tascbase: TascBase,
+    promotion_rebel7: Rebel7,
     promotion_rebel8: Rebel8,
     promotion_rebel9: Rebel9,
     promotion_rebel10: Rebel10,
@@ -93,6 +96,8 @@ games! {
     cstal: Tal,
     tascbase: TascBase,
     genius: Genius,
+    genius2: Genius2,
+    mcp4: MChess4,
     genius3: Genius3,
     genius5: Genius5,
     hiarcs: Hiarcs,
@@ -109,6 +114,7 @@ games! {
     tiger: Tiger,
     mchess: MChess,
     sargon5: Sargon5,
+    rebel7: Rebel7,
     rebel8: Rebel8,
     rebel9: Rebel9,
     rebel10: Rebel10,

@@ -69,3 +69,9 @@ hiarcs3,e2e4,3,observed,e7e5,738077,16430,75389,367914,response_ms,observed,e7e5
 hiarcs3,b1a3,3,observed,d7d5,738495,16509,219599,588182,response_ms,observed,d7d5,440,observed,d7d5,320,observed,d7d5,260
 hiarcs6,e2e4,3,observed,c7c5,906516,26388,70690,263474,response_ms,observed,e7e5,520,observed,c7c5,340,observed,e7e5,260
 hiarcs6,b1a3,3,observed,e7e5,906542,25965,65453,263474,response_ms,observed,e7e5,480,observed,e7e5,340,observed,e7e5,260
+genius2,e2e4,3,observed,e7e5,360700,192,511898,4795804,response_ms,observed,c7c6,540,observed,c7c6,460,observed,e7e5,540
+genius2,b1a3,3,observed,e7e5,359734,192,499039,5689310,response_ms,observed,e7e5,760,observed,e7e5,660,observed,e7e5,580
+mcp4,e2e4,3,observed,e7e6,4351534,187,1229306,4778291,response_ms,observed,e7e6,340,observed,e7e6,220,observed,e7e6,80
+mcp4,b1a3,3,observed,d7d5,4358727,183,1345437,5573895,response_ms,observed,d7d5,1100,observed,d7d5,600,observed,d7d5,360
+rebel7,e2e4,3,observed,c7c5,10593445,1607631,1148480,8000046,response_ms,observed,e7e5,560,observed,c7c5,300,observed,e7e5,180
+rebel7,b1a3,3,observed,d7d5,10591356,1635349,2455296,22525306,response_ms,observed,e7e6,2880,observed,d7d5,2320,observed,d7d5,2400

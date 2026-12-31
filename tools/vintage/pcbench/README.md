@@ -2,12 +2,13 @@
 
 [Results by game, opening and CPU](results.csv) for [#377](https://github.com/jromang/femtochess/issues/377).
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
-The [21 DOS programs supported at baseline](../dos.md) are controls. The 14 other
-versions cover the ten priorities in the issue. A successful PC run
+The [21 DOS programs supported at baseline](../dos.md) are controls. Another
+14 versions cover the ten priorities in the issue. The second group adds
+Chess Genius 2, MChess Pro 4 and Rebel 7. A successful PC run
 says nothing about whether a FemtoChess driver exists for that program.
 
-The run produced **198 observed replies in 210 cases**. All six cases
-completed for 20 of the 21 controls and 13 of the 14 candidate versions.
+The runs produced **216 observed replies in 228 cases**. All six cases
+completed for 20 of the 21 controls and 16 of the 17 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -47,11 +48,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 204 physical trials
+### Interpreting the first 222 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 34 playable versions each have two positions and three trials.
+timer. The 37 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -104,7 +105,8 @@ host interpreter games with the default FemtoChess level. They include
 Two existing host builds in the DOS 386 and Renaissance worktrees agreed
 on all 63 replies. The 42 replies to 1.e4 and 1.Na3 also match the
 [firmware harness](../../esp-emu/harness/vintage.py).
-These are correctness checks only. The physical board was not timed.
+These host checks establish correctness. The separate physical timings
+are in [the board results](corep4x.csv).
 
 To reproduce a single reply, place the control archives under
 `~/.local/share/femtochess/sd/engines/retro/` and run the existing
@@ -185,10 +187,11 @@ on the temporary disk, level keys and screen coordinates.
 
 | Candidate | Game ID | DOS command |
 |---|---|---|
-| MChess Pro 8 and 5 | `mcp8`, `mcp5` | `mcp8`, `mcp5` |
-| Chess Genius 3 and 5 | `genius3`, `genius5` | `cg3`, `cg5` |
+| MChess Pro 4, 5 and 8 | `mcp4`, `mcp5`, `mcp8` | `mcp4`, `mcp5`, `mcp8` |
+| Chess Genius 2, 3 and 5 | `genius2`, `genius3`, `genius5` | `cg2`, `cg3`, `cg5` |
 | Fritz 3 | `fritz3` | `fritz3 /X` |
 | Chess System Tal | `cstal` | `chess` |
+| Rebel 7 | `rebel7` | `rebel7 W6` |
 | Rebel 8, 9 and 10 | `rebel8`, `rebel9`, `rebel10` | `rebel8`, `rebel`, `rebel` |
 | TascBase with The King 2.55 | `tascbase` | `tascbase` with King386 |
 | Gideon | `gideon` | `gideon` |

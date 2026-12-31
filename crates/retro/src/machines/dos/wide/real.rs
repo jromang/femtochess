@@ -1,7 +1,23 @@
 use super::{Model, Square, Wide};
 
+fn genius2(pc: &Wide, sq: Square) -> Option<i8> {
+    let code = *pc.ram().get(0x12868 + usize::from(sq.flip_vertical()))?;
+    // The high bit records castling rights on the original king and rooks.
+    let role = match code & 63 {
+        4 => 1,
+        8 => 6,
+        12 => 2,
+        20 => 3,
+        24 => 4,
+        28 => 5,
+        _ => return None,
+    };
+    Some(if code & 64 == 0 { role } else { -role })
+}
+
 pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
+        Model::Genius2 => return genius2(pc, sq),
         Model::Rex => {
             let code = *pc
                 .ram()

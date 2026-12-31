@@ -28,6 +28,11 @@ struct Rebel {
 // Only the stack frame in the command loop owns the committed position.
 fn rebel(model: Model) -> Option<Rebel> {
     Some(match model {
+        Model::Rebel7 => Rebel {
+            poll: 0x4eada,
+            stack: 0xed58,
+            board: 0x16d932,
+        },
         Model::Rebel8 => Rebel {
             poll: 0x5bb5e,
             stack: 0xed58,
@@ -54,6 +59,7 @@ fn rebel(model: Model) -> Option<Rebel> {
 pub(super) fn goal(model: Model) -> Option<u32> {
     Some(match model {
         Model::MChess => MCHESS_KEY,
+        Model::MChess4 => 0x4cccf,
         Model::MChess5 => 0x4cfbb,
         Model::Gideon => 0x26a7e,
         Model::Tal => 0x5d1d3,
@@ -72,6 +78,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Hiarcs6 => 0x26105,
         Model::Hiarcs7 => 0x268cd,
         Model::Genius => 0xf808,
+        Model::Genius2 => 0x10f57,
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
         Model::Rex => REX_KEY,
@@ -278,7 +285,10 @@ pub(super) fn slow_keys(
     // Rebel flushes the type-ahead buffer after each character.
     for key in keys.bytes() {
         command(pc, &[key], stop)?;
-        if matches!(model, Model::Rebel8 | Model::Rebel9 | Model::Rebel10) {
+        if matches!(
+            model,
+            Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10
+        ) {
             for _ in 0..120 {
                 if !pc.input_pending() {
                     break;
@@ -290,7 +300,7 @@ pub(super) fn slow_keys(
             }
         }
         pc.run(
-            if model == Model::Rebel8 {
+            if matches!(model, Model::Rebel7 | Model::Rebel8) {
                 2 * HZ
             } else {
                 HZ / 2
@@ -315,9 +325,12 @@ pub(super) fn boot(
         | Model::Tal
         | Model::TascBase => Wide::load_le(files)?,
         Model::MChess => Wide::load_resident(files)?,
-        Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel | Model::Gideon => {
-            Wide::load_x32(files)?
-        }
+        Model::Rebel7
+        | Model::Rebel8
+        | Model::Rebel9
+        | Model::Rebel10
+        | Model::Rebel
+        | Model::Gideon => Wide::load_x32(files)?,
         _ => Wide::load(files)?,
     });
     match model {
@@ -335,7 +348,7 @@ pub(super) fn boot(
                 return Err(Halt::Refused);
             }
         }
-        Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
+        Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
             rebel_boot(&mut pc, model, stop)?;
         }
         Model::TascBase => {
@@ -346,7 +359,7 @@ pub(super) fn boot(
                 return Err(Halt::Refused);
             }
         }
-        Model::MChess5 => {
+        Model::MChess4 | Model::MChess5 => {
             pc.run(10 * HZ, None, stop)?;
             pc.text(b"\r");
             pc.run(15 * HZ, None, stop)?;
@@ -417,7 +430,7 @@ fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Resu
             pc.pointer(196, 220, false);
             pc.run(HZ * 3 / 10, None, stop)?;
         }
-        Model::Genius | Model::Genius3 | Model::Genius5 => {
+        Model::Genius | Model::Genius2 | Model::Genius3 | Model::Genius5 => {
             reach(pc, poll, stop)?;
             pc.text(b"\r");
             reach(pc, poll, stop)?;
@@ -480,17 +493,18 @@ fn file_major_piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
 fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
     let code = match model {
         Model::Gideon
+        | Model::Rebel7
         | Model::Rebel8
         | Model::Rebel9
         | Model::Rebel10
         | Model::Rebel
         | Model::TascBase => return file_major_piece(pc, model, sq),
-        Model::MChess | Model::MChess5 => {
+        Model::MChess | Model::MChess4 | Model::MChess5 => {
             let i = usize::from(sq);
-            let base = if model == Model::MChess5 {
-                0x763ff
-            } else {
-                0x5af73
+            let base = match model {
+                Model::MChess4 => 0x75b0f,
+                Model::MChess5 => 0x763ff,
+                _ => 0x5af73,
             };
             let c = *pc.ram().get(base + i + 2 * (i / 8))? as i8;
             match c {
@@ -588,6 +602,8 @@ fn pondering_reply(
 ) -> Result<Move, FollowError> {
     let update = match model {
         Model::Gideon => 0x1a707,
+        Model::MChess4 => 0x4366e,
+        Model::Genius2 => 0xda01,
         Model::MChess5 => 0x4380c,
         Model::Fritz3 => 0x2c4d,
         _ => return Err(Halt::Refused.into()),
@@ -603,16 +619,21 @@ fn pondering_reply(
         let reached = pc.run((end - pc.cycles()).min(2 * HZ), Some(update), stop)?;
         let ready = match model {
             Model::Gideon => !reached || matches!(pc.stack_pointer(), 0xed76 | 0xed7a),
+            Model::MChess4 => reached && pc.stack_pointer() == 0xfe68,
+            Model::Genius2 => reached && pc.stack_pointer() == 0xd246,
             Model::MChess5 => !reached || pc.stack_pointer() == 0xea9e,
             _ => true,
         };
         if ready
-            && (!pc.input_pending() || forced && gideon)
+            && (!pc.input_pending() || forced && (gideon || model == Model::MChess4))
             && let Ok(m) = board_reply(position, |sq| piece(pc, model, sq))
         {
             // F2 starts another move if the engine finished before it polled.
             if forced && gideon {
                 pc.cancel_key(0x3c, 0);
+            } else if forced && model == Model::MChess4 {
+                // A book move can finish before the program consumes Move now.
+                pc.cancel_key(0, b'm');
             }
             // Let the display update finish before the next input.
             pc.run(
@@ -631,7 +652,7 @@ fn pondering_reply(
             && pc.cycles() >= force_at
             && pc.cycles() < end
             && !pc.input_pending()
-            && model != Model::Fritz3
+            && !matches!(model, Model::Fritz3 | Model::Genius2)
         {
             if gideon {
                 pc.key(0x3c, 0, stop)?;
@@ -654,6 +675,7 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
             | Model::Socrates
             | Model::Tiger
             | Model::Sargon5
+            | Model::Rebel7
             | Model::Rebel8
             | Model::Rebel9
             | Model::Rebel10
@@ -684,6 +706,7 @@ fn rebel_reply(
     stop: &dyn Fn() -> bool,
 ) -> Result<Move, FollowError> {
     let predict = match model {
+        Model::Rebel7 => 0x4a74c,
         Model::Rebel8 => 0x573a4,
         Model::Rebel9 => 0x69f2d,
         Model::Rebel10 => 0x83884,
@@ -708,7 +731,10 @@ fn rebel_reply(
             && let Ok(m) = board_reply(position, |sq| piece(pc, model, sq))
         {
             if hit {
-                pc.run(5 * HZ, None, stop)?;
+                // Rebel 7 discards the next move while setting up its predicted
+                // continuation, especially after an opponent has promoted.
+                let delay = if model == Model::Rebel7 { 14 } else { 5 };
+                pc.run(delay * HZ, None, stop)?;
             }
             return Ok(m);
         }
@@ -766,14 +792,15 @@ pub(super) fn reply(
     stop: &dyn Fn() -> bool,
 ) -> Result<Move, FollowError> {
     let end = pc.cycles().saturating_add(budget.min(HZ * 120));
-    if model == Model::Tal {
-        return tal_reply(pc, position, end, stop);
-    }
-    if matches!(model, Model::Rebel8 | Model::Rebel9 | Model::Rebel10) {
-        return rebel_reply(pc, model, position, end, stop);
-    }
-    if matches!(model, Model::Gideon | Model::MChess5 | Model::Fritz3) {
-        return pondering_reply(pc, model, position, end, stop);
+    match model {
+        Model::Tal => return tal_reply(pc, position, end, stop),
+        Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 => {
+            return rebel_reply(pc, model, position, end, stop);
+        }
+        Model::Gideon | Model::MChess4 | Model::MChess5 | Model::Fritz3 | Model::Genius2 => {
+            return pondering_reply(pc, model, position, end, stop);
+        }
+        _ => {}
     }
     let goal = goal(model).ok_or(Halt::Refused)?;
     let mut forced = false;

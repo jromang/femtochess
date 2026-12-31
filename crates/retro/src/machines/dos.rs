@@ -23,6 +23,7 @@ models! {
         Fritz = "fritz2",
         Fritz3 = "fritz3",
         Genius = "genius1",
+        Genius2 = "genius2",
         Genius3 = "genius3",
         Genius5 = "genius5",
         Gideon = "gideon",
@@ -41,8 +42,10 @@ models! {
         Tal = "cstal",
         TascBase = "tascbase",
         MChess = "mchess171",
+        MChess4 = "mcp4",
         MChess5 = "mcp5",
         Sargon5 = "sargon5",
+        Rebel7 = "rebel7",
         Rebel8 = "rebel8",
         Rebel9 = "rebel9",
         Rebel10 = "rebel10",
@@ -491,18 +494,18 @@ impl Hands for Machine {
         }
         match self.model {
             Model::Diogenes => self.pc()?.type_keys(b"s\r"),
-            Model::Genius | Model::Genius3 | Model::Genius5 | Model::Socrates => {
+            Model::Genius | Model::Genius2 | Model::Genius3 | Model::Genius5 | Model::Socrates => {
                 self.wide()?.key(0x2e, 0, stop)?;
             }
             Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
             Model::WChess => self.wide()?.text(b"g\r"),
             Model::Tiger => self.wide()?.key(0x40, 0, stop)?,
-            Model::MChess | Model::MChess5 => self.wide()?.text(b"m"),
+            Model::MChess | Model::MChess4 | Model::MChess5 => self.wide()?.text(b"m"),
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
             Model::Sargon5 => self.wide()?.control_key(0x2e, stop)?,
-            Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
+            Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
                 self.wide()?.key(0x32, 0, stop)?;
             }
             Model::Nimzo => wide::nimzo_go(self.wide()?, stop)?,
@@ -553,7 +556,12 @@ impl Hands for Machine {
                 self.wide()?.run(HZ * 2, None, stop)?;
                 self.wide()?.text(keys.as_bytes());
             }
-            Model::WChess | Model::Genius | Model::Genius3 | Model::Genius5 => {
+            Model::WChess
+            | Model::Genius
+            | Model::Genius2
+            | Model::Genius3
+            | Model::Genius5
+            | Model::MChess4 => {
                 self.wide()?.text(keys.as_bytes());
             }
             Model::Socrates | Model::Zeus | Model::MChess | Model::MChess5 => {
@@ -563,7 +571,12 @@ impl Hands for Machine {
             Model::Sargon5 => {
                 wide::slow_keys(self.wide()?, &format!("{keys}\r"), Model::Sargon5, stop)?;
             }
-            Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel | Model::Gideon => {
+            Model::Rebel7
+            | Model::Rebel8
+            | Model::Rebel9
+            | Model::Rebel10
+            | Model::Rebel
+            | Model::Gideon => {
                 let model = self.model;
                 wide::slow_keys(self.wide()?, &keys, model, stop)?;
             }

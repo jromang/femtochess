@@ -101,6 +101,8 @@ games! {
     i386_fritz: "fritz2", First;
     i386_fritz3: "fritz3", First;
     i386_gideon: "gideon", First;
+    i386_genius2: "genius2", First;
+    i386_mcp4: "mcp4", First;
     i386_mcp5: "mcp5", First;
     i386_cstal: "cstal", First;
     i386_tascbase: "tascbase", First;
@@ -116,6 +118,7 @@ games! {
     i386_tiger: "tiger10", First;
     i386_zeus: "zeus31", First;
     i386_sargon5: "sargon5", First;
+    i386_rebel7: "rebel7", First;
     i386_rebel8: "rebel8", First;
     i386_rebel9: "rebel9", First;
     i386_rebel10: "rebel10", First;

@@ -6,6 +6,36 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-31
+
+**Saitek Renaissance players can follow the engine’s move on the LEDs and keep playing
+through captures and takebacks.** This release also brings 47 DOS opponents, a live
+scoresheet in the browser and battery monitoring on the CoreP4X.
+
+### Fixed
+
+- On the Renaissance, the LEDs show the engine’s departure and arrival squares.
+  A position check waits for an incoming move to finish. If the board misses a request,
+  FemtoChess retries the read without playing the move twice. Thanks to Luigi for the
+  game that reproduced the disconnect at 1,200 baud (#126, #379).
+- Recover more reliably when a USB chessboard reconnects, and keep the interface
+  responsive while checking the microSD card (#47, #48).
+- Recover from captures on Mephisto machines and recognise resignations on the AVCC (#367).
+- Read the history and author of each DOS program in all six catalogue languages (#209).
+
+### Added
+
+- Play 47 DOS programs including Battle Chess, Fritz, Chess Genius, HIARCS and Rebel
+  with your own archives. See the [programs and settings](https://github.com/jromang/femtochess/blob/v0.3.2/tools/vintage/dos.md)
+  for time controls and CoreP4X memory limits (#377).
+- Run the standalone FemtoChess Vintage engine in a UCI chess interface (#359).
+- Follow the live scoresheet in FemtoChess Web. On a trusted network you can choose
+  to allow direct access without a PIN (#374, #376).
+- Set different times for the two players and save clock choices in playing profiles
+  (#219, #240). Choose how often each opening book plays its alternatives (#220, #342).
+- Check the battery level and charging status on the CoreP4X and adjust power settings
+  (#227). Illustrated quick guides are available in all six languages (#33).
+
 ## [0.3.1] - 2026-12-29
 
 **Play by voice, share one board between several players and use a Novag machine's
@@ -370,7 +400,8 @@ The first release on GitHub. Earlier development builds need a one-time USB inst
 - The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
 - 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
 
-[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.1...main
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.2...main
+[0.3.2]: https://github.com/jromang/femtochess/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/jromang/femtochess/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jromang/femtochess/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/jromang/femtochess/compare/v0.2.8...v0.2.9

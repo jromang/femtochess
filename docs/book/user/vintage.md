@@ -1,5 +1,18 @@
 # Vintage opponents
 
+## Play a DOS program
+
+Import your original ZIP file with the installer or copy it to `engines/retro/` on
+the microSD card. You can play either colour on your electronic board. FemtoChess
+runs the program and handles its keyboard or mouse input. You do not need a DOS
+installation. Choose a search depth for RexChess. Other programs start with a
+fixed setting. A pawn can promote only to a queen when you enter a move.
+
+On the CoreP4X, some 32-bit programs use the memory normally available to the
+tutor. Opening statistics are still available. Configure a remote computer for
+hints and move evaluations during those games. See the
+[supported programs and settings](https://github.com/jromang/femtochess/blob/main/tools/vintage/dos.md).
+
 ## Try the machine's keys
 
 During your turn in a local game, open **… → Machine panel** on the device or **Play →

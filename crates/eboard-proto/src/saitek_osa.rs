@@ -19,11 +19,11 @@ const IDLE_POLL: Duration = Duration::from_secs(15);
 // Physical resets and takebacks can repeat in bursts. The Renaissance
 // silently drops commands until it has finished handling the buttons.
 const BOARD_SETTLE: Duration = Duration::from_millis(1500);
-// Give the source time to light. After PLAY, Analyst D can acknowledge a
-// key within 350 ms of ANALYSIS without displaying the destination.
+// Analyst D can acknowledge an early minus key without displaying the
+// move, including after BOARD ON with the sensors flipped at 4800 baud.
 const SOURCE_LIGHT: Duration = Duration::from_millis(600);
 // The Renaissance keeps flashing the last move even after it has been
-// copied. Give it several cycles, then restore normal sensor guidance.
+// copied. Give it several cycles, then leave the last-move display.
 const SHOW_MOVE: Duration = Duration::from_secs(4);
 
 /// UCI coordinates or explicit castling (O-O or O-O-O).
@@ -74,6 +74,13 @@ enum MoveReply {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+enum Guidance {
+    Show,
+    Clear,
+    RestoreSensors,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 enum Command {
     Open,
     RetryOpen,
@@ -83,8 +90,7 @@ enum Command {
         expected: String,
         attempt: Attempt,
     },
-    Guide,
-    EndGuide,
+    Guide(Guidance),
     BoardOn,
     RetryBoardOn,
     New,
@@ -105,11 +111,14 @@ impl Command {
             Self::Move { line, .. } => line.as_bytes(),
             // The first minus key shows the last move. A serial TAKEBACK
             // would undo it and flash the player's preceding move.
-            Self::Guide => b"-\r",
+            Self::Guide(Guidance::Show) => b"-\r",
+            // Plus leaves the last-move display without asking the board
+            // to highlight a difference between the two positions.
+            Self::Guide(Guidance::Clear) => b"+\r",
             Self::BoardOn | Self::RetryBoardOn => b"BOARD ON\r",
             Self::New => b"NEW\r",
             Self::Play => b"PLAY\r",
-            Self::Analysis | Self::EndGuide => b"ANALYSIS\r",
+            Self::Analysis | Self::Guide(Guidance::RestoreSensors) => b"ANALYSIS\r",
             Self::Game { .. } => b"GAME\r",
             Self::Position => POSITION,
         }
@@ -255,11 +264,21 @@ fn parse_token(token: &str) -> Option<String> {
 type Pieces = [PieceCode; Field::COUNT];
 
 impl ReportedMove {
+    fn is_castle(&self) -> bool {
+        matches!(self.notation.as_str(), "O-O" | "O-O-O")
+    }
+
+    // ANALYSIS can point at the rook or the captured pawn while the
+    // player is still looking for the piece to move.
+    fn needs_direct_guidance(&self) -> bool {
+        self.is_castle() || self.en_passant
+    }
+
     /// The Saitek already accepted this move. Update its logical diagram
     /// only when the pieces agree. The session still checks legality.
     fn apply(&self, mut codes: Pieces) -> Option<Pieces> {
         let white = self.piece.is_ascii_uppercase();
-        if matches!(self.notation.as_str(), "O-O" | "O-O-O") {
+        if self.is_castle() {
             let (base, king, rook) = if white {
                 (56, PieceCode::WhiteKing, PieceCode::WhiteRook)
             } else {
@@ -449,26 +468,12 @@ impl Osa {
             self.fault = Some("OSA prompt without identification");
             return;
         }
-        if cmd == Command::Guide && self.queue.is_empty() && !self.draw_pending {
+        if cmd == Command::Guide(Guidance::Show) && self.queue.is_empty() && !self.draw_pending {
             self.transfer = Transfer::ShowingMove {
                 until: now + SHOW_MOVE,
             };
         }
-        // Only show a confirmed engine move. If its echo is absent or
-        // inconsistent the last move may still be the player's.
-        if cmd == Command::Analysis
-            && self.queue.front() == Some(&Command::Position)
-            && matches!(self.reply, MoveReply::Echo(_))
-            && let MoveReply::Echo(mv) = std::mem::take(&mut self.reply)
-            && self.apply_move(mv, now, out)
-        {
-            self.queue.pop_front();
-            if self.firmware == Firmware::Renaissance && !self.draw_pending {
-                self.transfer = Transfer::ShowingSource {
-                    until: now + SOURCE_LIGHT,
-                };
-            }
-        }
+        self.confirm_move(&cmd, now, out);
         if let Command::Game { empty } = cmd {
             // GAME lists the moves up to the current ply. A repetition of
             // the starting position must not erase the game on reconnect.
@@ -485,6 +490,34 @@ impl Osa {
             return;
         }
         self.finish_position(now, out);
+    }
+
+    // If the echo is absent or inconsistent the last move may still be
+    // the player's. Leave the diagram check queued in that case.
+    fn confirm_move(&mut self, cmd: &Command, now: Duration, out: &mut Vec<Reading>) {
+        let MoveReply::Echo(mv) = &self.reply else {
+            return;
+        };
+        let guide = self.firmware == Firmware::Renaissance && !self.draw_pending;
+        let direct = guide
+            && mv.needs_direct_guidance()
+            && matches!(cmd, Command::BoardOn | Command::RetryBoardOn)
+            && self.queue.front() == Some(&Command::Analysis);
+        let analysed = *cmd == Command::Analysis && self.queue.front() == Some(&Command::Position);
+        if (direct || analysed)
+            && let MoveReply::Echo(mv) = std::mem::take(&mut self.reply)
+            && self.apply_move(mv, now, out)
+        {
+            if direct {
+                self.queue.pop_front();
+            }
+            self.queue.pop_front();
+            if guide {
+                self.transfer = Transfer::ShowingSource {
+                    until: now + SOURCE_LIGHT,
+                };
+            }
+        }
     }
 
     fn finish_position(&mut self, now: Duration, out: &mut Vec<Reading>) {
@@ -642,9 +675,7 @@ impl Osa {
                 Some(Recovery::ReadPosition)
             }
             // A move report can replace the display command's prompt.
-            Command::Guide | Command::EndGuide
-                if settled && self.queue.front() == Some(&Command::Position) =>
-            {
+            Command::Guide(_) if settled && self.queue.front() == Some(&Command::Position) => {
                 Some(Recovery::ResumeQueue)
             }
             // Restore the sensors before verifying a refusal.
@@ -678,7 +709,7 @@ impl Osa {
                 }
             }
             Some(Command::Position) => self.diagram.clear(),
-            Some(Command::Guide | Command::EndGuide) => {
+            Some(Command::Guide(_)) => {
                 self.refresh();
                 out.push(Reading::Note("OSA refused move guidance".into()));
             }
@@ -813,8 +844,19 @@ impl Protocol for Osa {
             {
                 return vec![];
             }
-            Transfer::ShowingSource { .. } => self.queue.push_front(Command::Guide),
-            Transfer::ShowingMove { .. } => self.queue.push_front(Command::EndGuide),
+            Transfer::ShowingSource { .. } => self.queue.push_front(Command::Guide(Guidance::Show)),
+            Transfer::ShowingMove { .. } => {
+                let end = if self
+                    .last_move
+                    .as_ref()
+                    .is_some_and(ReportedMove::needs_direct_guidance)
+                {
+                    Guidance::Clear
+                } else {
+                    Guidance::RestoreSensors
+                };
+                self.queue.push_front(Command::Guide(end));
+            }
             Transfer::Resetting { .. } | Transfer::Idle => (),
         }
         // Unplugging the DIN cable leaves the FTDI USB device connected.
@@ -877,9 +919,7 @@ impl Protocol for Osa {
                     *empty = false;
                 }
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
-                Event::Line(_)
-                    if matches!(self.awaiting(), Some(Command::Guide | Command::EndGuide)) =>
-                {
+                Event::Line(_) if matches!(self.awaiting(), Some(Command::Guide(_))) => {
                     self.refresh();
                 }
                 Event::Move(mv) => self.reported_move(mv, now, &mut out),

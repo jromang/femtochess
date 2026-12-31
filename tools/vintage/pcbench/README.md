@@ -177,6 +177,74 @@ operands to the interpreter. All cells are medians of three trials in µs.
 Neither change improved either position. The release keeps the smaller
 cache and handles unaligned operands inside the translated code.
 
+### Budget checks in groups
+
+A diagnostic build checked the instruction budget on entry, at local
+jumps and after a group of translated instructions. It returned control
+to the interpreter for short remainders. The 24 physical trials all
+returned Nf6 with the same instruction counts as the control.
+
+| Instructions per group | Boot e4 | Boot Na3 | Matched e4 | Matched Na3 |
+|---|---:|---:|---:|---:|
+| 1 (control) | 6,538,496 | 6,538,815 | 349,462 | 219,725 |
+| 4 | 6,888,966 | 6,888,553 | 373,449 | 234,372 |
+| 12 | 8,117,946 | 8,118,445 | 430,934 | 272,367 |
+| 24 | 10,266,979 | 10,269,236 | 541,937 | 343,686 |
+
+Each cell is the median of three trials in µs. Every grouping increased
+both start-up time and search time. Keep the per-instruction check.
+
+### Registers, scheduling and writes to translated pages
+
+Two further experiments each compared four settings on 24 fresh games.
+In each set the control and both changes shared one diagnostic image.
+Compare times within a set. Nf6 and the two instruction counts were
+unchanged throughout. The figures are medians of three trials in µs.
+
+| Set | Configuration | Boot e4 | Boot Na3 | Matched e4 | Matched Na3 |
+|---|---|---:|---:|---:|---:|
+| J | Control | 6,522,267 | 6,522,020 | 347,422 | 218,392 |
+| J | P4 load scheduling | 6,528,437 | 6,526,673 | 346,145 | 217,534 |
+| J | Direct register operands | 6,470,030 | 6,470,246 | 344,089 | 216,270 |
+| J | Both | 6,474,942 | 6,474,228 | 342,828 | 215,396 |
+| K | Control | 6,543,190 | 6,542,415 | 350,109 | 219,669 |
+| K | Skip redundant validation | 6,410,968 | 6,411,670 | 337,175 | 206,851 |
+| K | Two aligned reads for an unaligned dword | 6,531,911 | 6,532,777 | 350,081 | 219,555 |
+| K | Both | 6,400,562 | 6,400,763 | 337,345 | 206,711 |
+
+Direct operands saved about 1% in search and 52 ms at start-up. The
+scheduler used by the 68000 translator saved another 1.3 and 0.9 ms in
+search, less than its cost at start-up. Keep direct operands alone.
+
+When a store changes translated code, even a known entry can fail
+validation. Once a page has used all its builds, the interpreter can
+finish the current batch without retrying that image at each instruction.
+The next dispatch validates it again. This cut matched times by 3.7% and
+5.8%. Keep the byte loads for unaligned data. Two aligned reads saved
+under 0.2 ms in either search and slightly slowed one combination.
+
+### Retest without experimental switches
+
+With direct register operands and one check per batch for invalid
+translations, three fresh trials per position on the physical CoreP4X
+gave the following medians in µs. Boot starts after transfer over USB.
+The 18 replies and guest step counts matched the earlier board runs.
+
+| Game | White | Black | Boot | Input | Driver search | Matched search |
+|---|---|---|---:|---:|---:|---:|
+| Comet | e4 | Nf6 | 6,335,027 | 1,898 | 529,360 | 331,495 |
+| Comet | Na3 | Nf6 | 6,335,192 | 1,894 | 404,748 | 203,140 |
+| RexChess | e4 | e5 | 1,777,000 | 7,613 | 966,776 | — |
+| RexChess | Na3 | d5 | 1,776,890 | 7,632 | 975,196 | — |
+| HIARCS 7.1 | e4 | c5 | 679,525 | 20,950 | 60,201 | — |
+| HIARCS 7.1 | Na3 | e5 | 679,558 | 22,111 | 44,996 | — |
+
+Comet saved 4.6% and 6.8% between the markers compared with the
+previous retest without switches. Silver requires another 35,101
+and 8,637 µs. RexChess took about 5 ms longer per reply and still
+beat the CGA Bronze reference. HIARCS used Instant, so its response
+times cannot establish a CPU rating.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

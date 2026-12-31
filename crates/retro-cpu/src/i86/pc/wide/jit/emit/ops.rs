@@ -2,7 +2,7 @@ use super::super::super::{BP, BX, DI, DX, ES, SI};
 use super::address::segment_slot;
 use super::{
     A, AF, AX, B, Builder, Byte, CF, CX, D, DS, E, Emitter, Flow, GPR, Halt, LEFT, Location, Long,
-    NEXT, NZ, OF, SIGN_PARITY, SP, Size, T, Test, U, Wide, Word, Z,
+    NEXT, NZ, OF, Reg, SIGN_PARITY, SP, Size, T, Test, U, Wide, Word, Z,
 };
 use super::{FRAME, frame};
 use Flow::{FallThrough, Next, Transferred};
@@ -32,21 +32,25 @@ impl Builder {
     }
 
     fn arithmetic(&mut self, k: u8, size: Size) -> Result<(), Halt> {
+        self.combine(k, size, A, B)
+    }
+
+    fn combine(&mut self, k: u8, size: Size, left: Reg, right: Reg) -> Result<(), Halt> {
         let sub = matches!(k, 3 | 5 | 7);
         match k {
-            0 => self.add(D, A, B),
-            1 => self.or(D, A, B),
+            0 => self.add(D, left, right),
+            1 => self.or(D, left, right),
             2 => {
-                self.add(D, A, B);
+                self.add(D, left, right);
                 self.add(D, D, CF);
             }
             3 => {
-                self.sub(D, A, B);
+                self.sub(D, left, right);
                 self.sub(D, D, CF);
             }
-            4 => self.and(D, A, B),
-            5 | 7 => self.sub(D, A, B),
-            6 => self.xor(D, A, B),
+            4 => self.and(D, left, right),
+            5 | 7 => self.sub(D, left, right),
+            6 => self.xor(D, left, right),
             _ => return Err(Halt::Refused),
         }
         self.narrow(D, D, size);
@@ -54,8 +58,8 @@ impl Builder {
         if matches!(k, 1 | 4 | 6) {
             self.logical_flags();
         } else {
-            self.xor(AF, A, B);
-            self.xor(T, A, D);
+            self.xor(AF, left, right);
+            self.xor(T, left, D);
             if sub {
                 self.and(OF, T, AF);
             } else {
@@ -65,7 +69,7 @@ impl Builder {
             if size != Long {
                 self.slli(OF, OF, 32 - size.bytes() * 8);
             }
-            let (lhs, rhs) = if sub { (A, B) } else { (D, A) };
+            let (lhs, rhs) = if sub { (left, right) } else { (D, left) };
             if matches!(k, 2 | 3) {
                 // The incoming carry breaks ties for ADC and SBB.
                 self.xor(T, lhs, rhs);
@@ -80,9 +84,22 @@ impl Builder {
         Ok(())
     }
 
-    fn binary(&mut self, k: u8, size: Size, dst: Location) -> Result<(), Halt> {
-        self.read(A, dst, size);
-        self.arithmetic(k, size)?;
+    // Arithmetic computes the flags before writing back D. Even when
+    // both operands alias, a full register stays live through the last use.
+    fn source(&mut self, scratch: Reg, loc: Location, size: Size) -> Reg {
+        if size == Long
+            && let Register(i) = loc
+        {
+            GPR[i]
+        } else {
+            self.read(scratch, loc, size);
+            scratch
+        }
+    }
+
+    fn binary(&mut self, k: u8, size: Size, dst: Location, right: Reg) -> Result<(), Halt> {
+        let left = self.source(A, dst, size);
+        self.combine(k, size, left, right)?;
         if k != 7 {
             self.write_narrowed(dst, size, D);
         }
@@ -90,17 +107,17 @@ impl Builder {
     }
 
     fn inc_dec(&mut self, dec: bool, size: Size, dst: Location) {
-        self.read(A, dst, size);
-        self.addi(D, A, if dec { -1 } else { 1 });
+        let src = self.source(A, dst, size);
+        self.addi(D, src, if dec { -1 } else { 1 });
         self.narrow(D, D, size);
         self.flags(size);
         // Adding or subtracting one leaves CF alone. OF is the sign
         // change in the direction opposite to the unit step.
-        self.xor(AF, A, D);
+        self.xor(AF, src, D);
         if dec {
-            self.andn(OF, A, D);
+            self.andn(OF, src, D);
         } else {
-            self.andn(OF, D, A);
+            self.andn(OF, D, src);
         }
         if size != Long {
             self.slli(OF, OF, 32 - size.bytes() * 8);
@@ -188,7 +205,7 @@ impl Builder {
                     self.test_value(rm, size);
                 } else {
                     self.li(B, value);
-                    self.binary(k, size, rm)?;
+                    self.binary(k, size, rm, B)?;
                 }
             }
             0x84 | 0x85 if rm == reg => self.test_value(reg, size),
@@ -511,9 +528,9 @@ impl Builder {
 
     fn alu_operand(&mut self, pc: &mut Wide, op: u8, size: Size) -> Result<(), Halt> {
         let k = op >> 3;
-        let dst = if op & 4 != 0 {
+        let (dst, right) = if op & 4 != 0 {
             self.li(B, pc.fetch(size)?);
-            Register(AX)
+            (Register(AX), B)
         } else {
             let m = pc.byte()?;
             let rm = self.operand(pc, m, size, op & 2 == 0 && k != 7)?;
@@ -537,10 +554,9 @@ impl Builder {
                 }
             }
             let (from, to) = if op & 2 == 0 { (reg, rm) } else { (rm, reg) };
-            self.read(B, from, size);
-            to
+            (to, self.source(B, from, size))
         };
-        self.binary(k, size, dst)
+        self.binary(k, size, dst, right)
     }
 
     fn low_flags(&mut self) {

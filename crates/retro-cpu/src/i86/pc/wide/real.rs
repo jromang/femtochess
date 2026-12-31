@@ -1,4 +1,69 @@
-use super::{AX, Arc, BIOS, Bus, CS, DS, File, Halt, Mode, PSP, Pc, SP, Wide, Word, addr};
+use super::super::{Memory, TOP};
+use super::{
+    AX, Arc, BIOS, Bus, CS, DS, File, Halt, Mode, PSP, Pc, SP, Wide, Word, addr, resident,
+};
+
+/// The launcher's DOS calendar, local to one guest and its snapshots.
+#[derive(Clone, Copy, Debug)]
+pub struct DosDate {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+    /// INT 21h counts from Sunday (zero).
+    pub weekday: u8,
+}
+
+impl Default for DosDate {
+    fn default() -> Self {
+        Self {
+            year: 2002,
+            month: 2,
+            day: 1,
+            weekday: 5,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Arena {
+    Private,
+    Published,
+}
+
+impl Arena {
+    pub(super) fn service(&mut self, pc: &mut Pc, at: u32, flags: u16, ah: u8) -> Result<(), Halt> {
+        if ah == 0x52 {
+            resident::filesystem(pc, at, flags, ah)?;
+            *self = Self::Published;
+        } else {
+            pc.service()?;
+        }
+        // A guest can keep the list pointer across allocation calls. Use the
+        // allocator's map, never a link or length supplied by the guest.
+        if matches!(self, Self::Published) {
+            let mut cursor = PSP - 1;
+            for (&base, &size) in &pc.blocks.0 {
+                let header = base - 1;
+                if cursor < header {
+                    Self::header(&mut pc.mem, cursor, header, 0);
+                }
+                cursor = base + size;
+                Self::header(&mut pc.mem, header, cursor, PSP);
+            }
+            if cursor < TOP {
+                Self::header(&mut pc.mem, cursor, TOP, 0);
+            }
+        }
+        Ok(())
+    }
+
+    fn header(mem: &mut Memory, segment: u16, next: u16, owner: u16) {
+        let at = addr(segment, 0);
+        mem.write(at, if next == TOP { b'Z' } else { b'M' });
+        mem.write_word(at + 1, owner);
+        mem.write_word(at + 3, next - segment - 1);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MouseDriver {
@@ -47,7 +112,7 @@ impl Wide {
         pc.cpu.sregs = [PSP; 4];
         pc.cpu.ip = ENTRY;
         pc.cpu.regs[SP] = STACK;
-        Self::loaded(files, Mode::Real, pc, super::super::TOP - PSP)
+        Self::loaded(files, Mode::Real(Arena::Private), pc, TOP - PSP)
     }
 
     pub(super) fn real_timer(&mut self) -> Result<(), Halt> {

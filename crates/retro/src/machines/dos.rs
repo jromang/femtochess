@@ -44,6 +44,7 @@ models! {
         MChess = "mchess171",
         MChess4 = "mcp4",
         MChess5 = "mcp5",
+        MChess8 = "mcp8",
         Champion = "cc2175",
         Grandmaster = "gmchess",
         ChessPlayer = "cp2150",
@@ -391,6 +392,7 @@ impl Program for Machine {
     fn level(&self, text: &str) -> Option<u8> {
         match self.model {
             Model::Rex => number_in(text, 1..=4),
+            Model::MChess8 if matches!(text, "2" | "4") => number_in(text, 2..=4),
             _ if text == "default" => Some(self.first_level()),
             _ => None,
         }
@@ -473,6 +475,8 @@ impl Program for Machine {
         self.wake(stop)?;
         if self.model == Model::Rex {
             wide::rex_level(self.wide()?, level, stop)?;
+        } else if self.model == Model::MChess8 && level != self.first_level() {
+            wide::mcp8_depth(self.wide()?, level, stop)?;
         }
         Ok(())
     }
@@ -525,7 +529,9 @@ impl Hands for Machine {
             Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
             Model::WChess => self.wide()?.text(b"g\r"),
             Model::Tiger => self.wide()?.key(0x40, 0, stop)?,
-            Model::MChess | Model::MChess4 | Model::MChess5 => self.wide()?.text(b"m"),
+            Model::MChess | Model::MChess4 | Model::MChess5 | Model::MChess8 => {
+                self.wide()?.text(b"m");
+            }
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
@@ -596,7 +602,8 @@ impl Hands for Machine {
             | Model::Genius2
             | Model::Genius3
             | Model::Genius5
-            | Model::MChess4 => self.wide()?.text(keys.as_bytes()),
+            | Model::MChess4
+            | Model::MChess8 => self.wide()?.text(keys.as_bytes()),
             Model::Socrates
             | Model::Chessmaster2000
             | Model::Champion

@@ -1499,6 +1499,7 @@ vintage-about-sargon4 = { vintage-about-sargon5 }
 vintage-about-sargon3 = { vintage-about-sargon5 }
 vintage-about-genius2 = { vintage-about-genius3 }
 vintage-about-mcp4 = { vintage-about-mcp5 }
+vintage-about-mcp8 = { vintage-about-mcp5 }
 vintage-about-rebel7 = { vintage-about-rebel12 }
 vintage-about-rebel8 = { vintage-about-rebel12 }
 vintage-about-rebel9 = { vintage-about-rebel12 }

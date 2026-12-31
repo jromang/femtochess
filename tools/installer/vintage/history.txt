@@ -131,7 +131,7 @@ isichess25
 fritz2 fritz3
 cp2150 cc2175 ccs cstal
 tascbase gideon
-mchess171 mcp4 mcp5
+mchess171 mcp4 mcp5 mcp8
 comet
 wchess105
 zeus31 nimzo35

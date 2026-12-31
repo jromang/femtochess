@@ -148,6 +148,19 @@ def test_colossus_cursor() -> None:
     assert detect.reply(board(), frame, "b1a3", "comet") is None
 
 
+def test_mcp8_launch_and_move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    writes: list[tuple[str, list[bytes]]] = []
+
+    def capture(command: list[str], *, input: bytes, **kwargs: object) -> None:
+        writes.append((command[-1], input.splitlines()))
+
+    monkeypatch.setattr(pc.subprocess, "run", capture)
+    pc.configure(tmp_path, "mcp8", tmp_path / "MOUSE.COM")
+    assert writes == [("::FDAUTO.BAT", [b"@echo off", b"C.BAT"])]
+    for move in profiles.MOVES:
+        assert list(profiles.codes(profiles.move_keys("mcp8", move))) == list(profiles.codes(move))
+
+
 def test_profiles() -> None:
     assert set(profiles.controls()) <= profiles.BOARDS.keys()
     assert len(set(detect.REPLIES)) == 20

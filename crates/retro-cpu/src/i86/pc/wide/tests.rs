@@ -21,6 +21,73 @@ pub(super) fn mz(body: &[u8]) -> Vec<u8> {
     exe
 }
 
+// The handler records two return IPs in the PSP segment and clears TF
+// in the second interrupt frame so the final loop runs at normal speed.
+pub(super) const SINGLE_STEP: &[u8] = &[
+    0x1e, 0x0e, 0x1f, 0xba, 29, 0, // DS:DX = handler
+    0xb8, 1, 0x25, 0xcd, 0x21, 0x1f, // install INT 1, restore DS
+    0xbf, 0, 3, 0x16, 0x58, // DI = 0300h, AX = SS
+    0x68, 2, 1, 0x9d, // POPF enables single stepping
+    0x8e, 0xd0, 0xbc, 0, 2, // MOV SS,AX inhibits a trap until after MOV SP
+    0x42, 0xeb, 0xfe, // INC DX, JMP $
+    0x55, 0x89, 0xe5, 0x8b, 0x46, 2, 0xab, // save the return IP
+    0x81, 0xff, 4, 3, 0x75, 5, // keep stepping until DI = 0304h
+    0x81, 0x66, 6, 0xff, 0xfe, 0x5d, 0xcf, // clear TF, POP BP, IRET
+];
+
+#[test]
+fn single_step_resumes_after_the_stack_pair_and_honours_the_saved_flags() {
+    let mut pc = Wide::load(files(mz(SINGLE_STEP))).expect("a real-mode INT 1 handler");
+    assert_eq!(pc.run(1000, Some(21), &|| false), Ok(true));
+    pc.compact();
+    assert_eq!(pc.run(1000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10306], &[26, 0, 27, 0, 0, 0]);
+    assert_eq!(pc.stack_pointer(), 0x200);
+}
+
+#[test]
+fn dos_calendar_belongs_to_the_launched_guest() {
+    let exe = mz(&[
+        0xb4, 0x2a, 0xcd, 0x21, // get DOS date
+        0x89, 0x0e, 0, 3, 0x89, 0x16, 2, 3, 0xa2, 4, 3, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("DOS calendar reader");
+    let mut guest = pc.clone();
+    guest.date = super::DosDate {
+        year: 2024,
+        month: 2,
+        day: 29,
+        weekday: 4,
+    };
+    guest.compact();
+    assert_eq!(guest.run(1000, None, &|| false), Ok(false));
+    assert_eq!(&guest.ram()[0x10300..0x10305], &[0xe8, 7, 29, 2, 4]);
+    assert_eq!(pc.run(1000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10305], &[0xd2, 7, 1, 2, 5]);
+}
+
+#[test]
+fn dos_list_links_the_process_to_live_conventional_memory_blocks() {
+    let exe = mz(&[
+        0xb4, 0x52, 0xcd, 0x21, // ES:BX points two bytes past the first MCB segment
+        0x26, 0x8b, 0x47, 0xfe, 0xa3, 0, 3, // segment of the process header
+        0x26, 0x8b, 0x47, 0x22, 0xa3, 2, 3, // NUL ends the device list
+        0x1e, 0x07, 0xbb, 0x40, 0, 0xb4, 0x4a, 0xcd, 0x21, // resize PSP
+        0xbb, 2, 0, 0xb4, 0x48, 0xcd, 0x21, // allocate two paragraphs
+        0x8e, 0xc0, 0xb4, 0x49, 0xcd, 0x21, // free the new block
+        0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a DOS arena reader");
+    assert_eq!(pc.run(1000, Some(34), &|| false), Ok(true));
+    let ram = pc.ram();
+    assert_eq!(&ram[0x10300..0x10304], &[0xff, 0x0f, 0xff, 0xff]);
+    assert_eq!(&ram[0xfff0..0xfff5], &[b'M', 0, 0x10, 0x40, 0]);
+    assert_eq!(&ram[0x10400..0x10405], &[b'M', 0, 0x10, 2, 0]);
+    assert_eq!(&ram[0x10430..0x10435], &[b'Z', 0, 0, 0xbc, 0x8f]);
+    assert_eq!(pc.run(1000, Some(40), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10400..0x10405], &[b'Z', 0, 0, 0xbf, 0x8f]);
+}
+
 #[test]
 fn keyboard_reports_control_during_the_read_and_releases_it_afterwards() {
     let exe = mz(&[

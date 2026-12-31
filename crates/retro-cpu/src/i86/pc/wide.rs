@@ -1,7 +1,7 @@
 //! 386 integer instructions for DOS. All transfers go through the checked RAM
 //! window, including instruction fetches and effective addresses built with SIB.
 use super::super::{
-    AUX, BP, CARRY, DI, DIRECTION, INTERRUPT, OVERFLOW, PARITY, PARITY_TABLE, SI, SIGN, ZERO,
+    AUX, BP, CARRY, DI, DIRECTION, INTERRUPT, OVERFLOW, PARITY, PARITY_TABLE, SI, SIGN, TRAP, ZERO,
 };
 use super::{
     AX, Arc, BIOS, BX, Bus, CS, CX, DS, DX, ES, File, Halt, LOAD, PSP, Pc, SP, SS, TICK, addr,
@@ -16,6 +16,7 @@ mod jit;
 pub use jit::{HotPage, recording_profile};
 mod le;
 mod real;
+pub use real::DosDate;
 mod resident;
 #[cfg(test)]
 mod tests;
@@ -151,6 +152,7 @@ enum Activity {
 
 #[derive(Debug, Clone)]
 pub struct Wide {
+    pub date: DosDate,
     activity: Activity,
     pc: Pc,
     psp: u16,
@@ -174,7 +176,7 @@ pub struct Wide {
 }
 #[derive(Debug, Clone)]
 enum Mode {
-    Real,
+    Real(real::Arena),
     Resident,
     Flat(Box<le::Extender>),
 }
@@ -187,7 +189,7 @@ impl Wide {
     }
 
     pub fn load(files: Arc<[File]>) -> Result<Self, Halt> {
-        Self::start(files, Mode::Real)
+        Self::start(files, Mode::Real(real::Arena::Private))
     }
     /// Report a CGA adapter to programs whose installed graphics files are CGA-only.
     pub fn select_cga(&mut self) {
@@ -228,12 +230,14 @@ impl Wide {
             files[0].name
         );
         let at = usize::from(PSP - 16) * 16;
-        pc.mem.ram[at..at + 256]
+        // The paragraph immediately below the PSP holds its DOS allocation header.
+        pc.mem.ram[at..usize::from(PSP - 1) * 16]
             .get_mut(..env.len())
             .ok_or(Halt::Refused)?
             .copy_from_slice(env.as_bytes());
         pc.enable_ega();
         let mut out = Self {
+            date: DosDate::default(),
             pc,
             psp: PSP,
             r,
@@ -297,7 +301,7 @@ impl Wide {
     }
     fn width(&self) -> Size {
         match self.mode {
-            Mode::Real | Mode::Resident => Word,
+            Mode::Real(_) | Mode::Resident => Word,
             Mode::Flat(_) => Long,
         }
     }
@@ -307,7 +311,7 @@ impl Wide {
     }
     fn linear(&self, s: usize, n: u32) -> u32 {
         match &self.mode {
-            Mode::Real | Mode::Resident => self.real_address(s, n),
+            Mode::Real(_) | Mode::Resident => self.real_address(s, n),
             Mode::Flat(ext) if ext.is_x32() => x32::linear(self.seg[s], n),
             Mode::Flat(ext) => ext.base(self.seg[s]).wrapping_add(n),
         }
@@ -548,7 +552,7 @@ impl Wide {
         self.push(u32::from(self.flags), Word)?;
         self.push(u32::from(self.seg[CS]), Word)?;
         self.push(self.ip, Word)?;
-        self.flags &= !(INTERRUPT | super::super::TRAP);
+        self.flags &= !(INTERRUPT | TRAP);
         self.ip = self.read(at, Word)?;
         self.seg[CS] = self.read(at + 2, Word)? as u16;
         Ok(())
@@ -581,7 +585,7 @@ impl Wide {
         let f = pc.mem.read_word(at);
         let ah = (self.r[AX] >> 8) as u8;
         match (c.ip, ah) {
-            (8, _) => {}
+            (1 | 8, _) => {}
             (0x25, _) if matches!(self.mode, Mode::Resident) => return self.absolute_read(f),
             (0x21, 0x31) if matches!(self.mode, Mode::Resident) => return self.stay_resident(),
             (0x21, 0x08) if pc.keys.is_empty() => {
@@ -737,6 +741,9 @@ impl Wide {
         let pc = &mut self.pc;
         let c = &mut pc.cpu;
         match (c.ip, ah) {
+            (0x21, 0x52 | 0x48..=0x4a) if let Mode::Real(arena) = &mut self.mode => {
+                arena.service(pc, at, f, ah)?;
+            }
             (0x21, 0x3c | 0x3d | 0x40) => return self.file_service(ah, at, f),
             (0x21, 0x44) if c.regs[AX] == 0x4400 && c.regs[BX] < 3 => {
                 c.regs[DX] = 0x80d3;
@@ -785,9 +792,9 @@ impl Wide {
             }
             (0x21, 0x62 | 0x51) => c.regs[BX] = self.psp,
             (0x21, 0x2a) => {
-                c.regs[CX] = 2002;
-                c.regs[DX] = 0x201;
-                c.set_al(5);
+                c.regs[CX] = self.date.year;
+                c.regs[DX] = u16::from_be_bytes([self.date.month, self.date.day]);
+                c.set_al(self.date.weekday);
             }
             (0x21, 0x36) => {
                 c.regs[AX] = 8;
@@ -849,7 +856,7 @@ impl Wide {
         stop: &dyn Fn() -> bool,
     ) -> Result<bool, Halt> {
         let origin = match &self.mode {
-            Mode::Real | Mode::Resident => addr(LOAD, 0),
+            Mode::Real(_) | Mode::Resident => addr(LOAD, 0),
             Mode::Flat(ext) if ext.is_x32() => x32::CODE,
             Mode::Flat(_) => le::CODE,
         };
@@ -873,6 +880,8 @@ impl Wide {
             while self.cycles() < until && self.activity == Activity::Running {
                 if self.seg[CS] == BIOS && !matches!(self.mode, Mode::Flat(_)) {
                     self.service()?;
+                } else if self.flag(TRAP) && self.width() == Word {
+                    self.single_step()?;
                 } else {
                     #[cfg(feature = "i386-jit")]
                     if let Some(cache) = cache.as_deref_mut()

@@ -134,6 +134,8 @@ COMMAND = {
     "cm2100": "cm2100",
     "genius2": "cg2",
     "mcp4": "mcp4",
+    # Direct entry into MCP8.EXE skips the installed game's start-up helpers.
+    "mcp8": "C.BAT",
     "rebel7": "rebel7 W6",
     "wchess105": "wchess -h1048576",
     "kallisto2": "k2 N",
@@ -163,7 +165,6 @@ ENTER = {
     "tiger10",
     "socrates95",
     "centaur3",
-    "mcp8",
     "mcp4",
     "mcp5",
     "hiarcs3",

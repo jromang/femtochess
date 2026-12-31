@@ -1,6 +1,55 @@
 use super::{HZ, Halt, Model, Square, Wide};
 
 pub(super) const GRANDMASTER_POLL: u32 = 0x19e22;
+pub(super) const MCP8_KEY: u32 = 0x50377;
+
+pub(super) fn start_mcp8(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    // Reproduce the installed edition's C.BAT in the guest. The catalogue
+    // verifies the pristine M_CHESS8.PRO that the launcher copies into place.
+    pc.date = crate::cpu::i86::pc::wide::DosDate {
+        year: 2005,
+        month: 3,
+        day: 2,
+        weekday: 3,
+    };
+    super::reach(pc, MCP8_KEY, stop)?;
+    pc.text(b"\r");
+    mcp8_prompt(pc, stop)
+}
+
+pub(in super::super) fn mcp8_depth(
+    pc: &mut Wide,
+    depth: u8,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    // F1 opens the menus. Select fixed depth, then disable both books.
+    for scan in [0x3b, 0x4d, 0x4d, 0x50, 0x50, 0x50] {
+        pc.key(scan, 0, stop)?;
+    }
+    pc.text(b"\r");
+    match depth {
+        2 => {
+            // The editor needs the Backspace scan code to erase the suggested four.
+            pc.key(0x0e, 8, stop)?;
+            pc.text(b"2");
+        }
+        4 => {}
+        _ => return Err(Halt::Refused),
+    }
+    pc.text(b"\rku");
+    mcp8_prompt(pc, stop)
+}
+
+fn mcp8_prompt(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    let end = pc.cycles().saturating_add(12 * HZ);
+    while pc.cycles() < end && pc.run(end - pc.cycles(), Some(MCP8_KEY), stop)? {
+        // The title and modal dialogues share the BIOS keyboard wrapper.
+        if pc.stack_pointer() == 0xd41c && !pc.input_pending() {
+            return Ok(());
+        }
+    }
+    Err(Halt::Refused)
+}
 
 pub(super) fn start_cm3000(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     // CM.EXE loads its own overlays. Its keyboard handler is installed

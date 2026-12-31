@@ -15,6 +15,7 @@ use super::{
     Square, State, Wide, board_reply,
 };
 pub(super) use input::{chessmaster_sides, rex_move, slow_keys, tiger_move};
+pub(super) use real::mcp8_depth;
 use real::real_piece_code;
 // Rex returns to its main command loop after every keystroke and after its reply.
 const REX_KEY: u32 = 0x53ef;
@@ -73,6 +74,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::MChess => MCHESS_KEY,
         Model::MChess4 => 0x4cccf,
         Model::MChess5 => 0x4cfbb,
+        Model::MChess8 => real::MCP8_KEY,
         Model::Gideon => 0x26a7e,
         Model::Tal => 0x5d1d3,
         Model::TascBase => 0x583c5,
@@ -343,6 +345,7 @@ pub(super) fn boot(
                 return Err(Halt::Refused);
             }
         }
+        Model::MChess8 => real::start_mcp8(&mut pc, stop)?,
         Model::MChess4 | Model::MChess5 => {
             pc.run(10 * HZ, None, stop)?;
             pc.text(b"\r");
@@ -557,11 +560,13 @@ fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
         | Model::Rebel10
         | Model::Rebel
         | Model::TascBase => return file_major_piece(pc, model, sq),
-        Model::MChess | Model::MChess4 | Model::MChess5 => {
+        Model::MChess | Model::MChess4 | Model::MChess5 | Model::MChess8 => {
             let i = usize::from(sq);
             let base = match model {
                 Model::MChess4 => 0x75b0f,
                 Model::MChess5 => 0x763ff,
+                // The display board stays committed while the engine ponders.
+                Model::MChess8 => 0x79475,
                 _ => 0x5af73,
             };
             let c = *pc.ram().get(base + i + 2 * (i / 8))? as i8;
@@ -728,6 +733,7 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
     if !matches!(
         model,
         Model::Hiarcs3
+            | Model::MChess8
             | Model::Hiarcs6
             | Model::Hiarcs7
             | Model::Socrates
@@ -957,6 +963,7 @@ fn poll_reply(
                 | Model::Socrates
                 | Model::Kallisto
                 | Model::MChess
+                | Model::MChess8
         ) && pc.input_pending()
         {
             continue;

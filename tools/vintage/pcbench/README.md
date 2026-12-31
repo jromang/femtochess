@@ -9,11 +9,10 @@ Sargon III, Sargon 4, Complete Chess System, Chess Player 2150,
 Grandmaster Chess, Chess Champion 2175 and Battle Chess. The issue tracks driver
 support separately.
 
-The runs produced **276 observed replies in 288 cases**. All six cases
-completed for 20 of the 21 controls and 26 of the 27 candidate versions.
-Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
-requests its CD-ROM. Both remain in the table with no timings. Rebel 12
-plays normally through the FemtoChess driver.
+The runs produced **282 observed replies in 288 cases**. All six cases
+completed for 20 of the 21 controls and all 27 candidate versions.
+Rebel 12 stops with interrupt 06h under FreeDOS on these PCs.
+It plays normally through the FemtoChess driver.
 
 ## Physical CoreP4X
 
@@ -50,13 +49,18 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 282 physical trials
+### Interpreting the 288 physical trials
 
-The diagnostic firmware runs on a CoreP4X with no user interface. Loading
-the player's files over USB and verifying them happens before the start-up
-timer. The 47 playable versions each have two positions and three trials.
+The first 47 versions used a diagnostic firmware with no user interface.
+MChess Pro 8 ran with the display and radio initialised. In both cases the
+start-up timer excludes USB transfer and archive verification. Each of the
+48 versions has two positions and three trials.
 All three replies and guest search times agreed for each position.
-MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
+
+For MChess Pro 8 the physical board replied e6 to 1.e4 and d5 to 1.Na3.
+Median search times were 479,504 and 392,502 µs respectively at the
+installed level. Both are book moves. Keep these timings separate from
+the fixed-depth trials below.
 
 At four plies RexChess took 5,539 and 5,681 ms on the V20 interpreter
 after 1.e4 and 1.Na3. Using the 386 JIT reduced these to 1,412 and
@@ -362,7 +366,8 @@ on the temporary disk, level keys and screen coordinates.
 
 | Candidate | Game ID | DOS command |
 |---|---|---|
-| MChess Pro 4, 5 and 8 | `mcp4`, `mcp5`, `mcp8` | `mcp4`, `mcp5`, `mcp8` |
+| MChess Pro 4 and 5 | `mcp4`, `mcp5` | `mcp4`, `mcp5` |
+| MChess Pro 8 | `mcp8` | `C.BAT`, Enter at the title screen, five seconds per move, tournament book |
 | Chess Genius 2, 3 and 5 | `genius2`, `genius3`, `genius5` | `cg2`, `cg3`, `cg5` |
 | Fritz 3 | `fritz3` | `fritz3 /X` |
 | Chess System Tal | `cstal` | `chess` |
@@ -380,6 +385,38 @@ on the temporary disk, level keys and screen coordinates.
 | Sargon 4 | `sargon4` | `sargon4` with resources under `C:\CHESS\SARGON\V4` |
 | Sargon V | `sargon5` | `sargon5` |
 | HIARCS 3 and 6 | `hiarcs3`, `hiarcs6` | `hiarcs -s` |
+
+Use the installed edition of MChess Pro 8 with its supplied launcher and
+support files at the ZIP root. Launching `MCP8.EXE` directly brings up a
+CD prompt. The launcher completed all six FreeDOS trials without a CD
+mounted. The fourth coordinate key submits the move, so timing starts
+on that key. The three PCs replied e5, c6 and e6 respectively to 1.e4
+and all played d5 after 1.Na3. Separate MS-DOS 7.1 trials with the same
+executable produced c6, e5 and c5 after 1.e4 and d5 after 1.Na3.
+Only the FreeDOS trials contribute to the CSV files.
+
+For an independent fixed-depth check of MChess Pro 8, start a fresh
+FreeDOS guest for each case. At the initial position press F1, Right
+twice, Down three times and Enter. Accept the suggested four plies
+with Enter, or use Backspace, 2, Enter for two plies. Press K and U
+once each to disable the engine and user books. Check the depth and
+the book settings before typing the move.
+
+All three reference CPUs showed the following results. The counts
+come from the DOS positions display. Keep these trials separate from
+the default book timings and the UCI rewrite's node counts.
+
+| Plies | Move | Reply | Positions | Evaluation |
+|---|---|---|---:|---:|
+| 2 | e2e4 | d7d5 | 597 | −0.32 |
+| 2 | b1a3 | e7e5 | 310 | +0.15 |
+| 4 | e2e4 | d7d5 | 12,827 | −0.38 |
+| 4 | b1a3 | e7e5 | 7,035 | +0.44 |
+
+The FemtoChess interpreter and RV32 simulator reproduced all four replies
+using the driver's two depth settings. Only the reference PCs supplied the
+position counts and evaluations in this table. The two-ply selection uses
+the Backspace scan code to clear the suggested four.
 
 For the Complete Chess System reference disk omit the two unused
 `PIECESET/B&W_VGA.*` files. The disk builder rejects ampersands.

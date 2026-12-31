@@ -367,7 +367,7 @@ impl Cache {
                 })
             });
         }
-        // No more builds are possible, so batch misses until a native entry.
+        // No more builds are possible, so batch misses within this page.
         if slot.builds == MAX_BUILDS {
             return Lookup::Warming(slot);
         }
@@ -422,6 +422,12 @@ impl Slot {
         let stop_ip = goal.map(|at| at.wrapping_sub(cs));
         let last = (self.threshold() - 1).min(self.heat + LOOP_STEPS - 1);
         let exhausted = self.builds == MAX_BUILDS;
+        // A miss at a translated offset means the image itself failed
+        // validation. Rechecking it at every instruction is expensive on
+        // self-modifying pages. Interpret until the next dispatch boundary,
+        // where lookup can validate the image again.
+        let entry = (pc.ip & MASK) as usize;
+        let usable = self.image.as_ref().filter(|p| !p.entries.has(entry));
         loop {
             pc.warm_step(cs)?;
             pc.pc.cycles = pc.cycles().saturating_add(TICKS);
@@ -435,7 +441,7 @@ impl Slot {
                 return Ok(true);
             }
             if exhausted {
-                if self.image.as_ref().is_some_and(|p| p.entries.has(offset)) {
+                if usable.is_some_and(|p| p.entries.has(offset)) {
                     return Ok(true);
                 }
                 continue;

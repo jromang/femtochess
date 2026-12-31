@@ -464,6 +464,23 @@ fn flat_loop(body: &[u8]) -> Wide {
 }
 
 #[test]
+fn aliased_dword_operands_keep_the_carry_until_writeback() {
+    host::install();
+    let mut pc = flat_loop(&[
+        0xb8, 0, 0, 0, 0xc0, // MOV EAX,C0000000h
+        0x01, 0xc0, 0x40, // ADD EAX,EAX then INC with carry set
+        0x11, 0xc0, 0x48, // ADC EAX,EAX produces 3 and carry, DEC leaves 2
+        0x83, 0xd0, 5, // ADC EAX,5 produces 8
+        0x01, 0x05, 0x10, 0x10, 0x11, 0, // ADD [111010h],EAX
+        0xeb, 0xea,
+    ]);
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 80_001, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x111010..0x111014], &80_000_u32.to_le_bytes());
+}
+
+#[test]
 fn a_flat_clock_poll_observes_the_next_hundredth_inside_one_run() {
     host::install();
     let mut pc = flat_loop(&[

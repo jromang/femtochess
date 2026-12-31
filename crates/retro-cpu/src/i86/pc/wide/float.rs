@@ -171,9 +171,17 @@ impl Fpu {
             (0xdb, 4, 3) => *self = Self::default(),
             (0xdb, 4, 2) => self.sw = 0,
             (0xd9, 5, 0) => self.fld(1.),
+            (0xd9, 5, 5) => self.fld(std::f64::consts::LN_2),
+            (0xd9, 6, 1) => {
+                self.fp[1] *= a.log2();
+                self.fpop();
+            }
             (0xd9, 5, 6) => self.fld(0.),
             (0xd9, 4, 0) => self.fp[0] = -a,
+            (0xd9, 7, 2) => self.fp[0] = a.sqrt(),
             (0xd9, 7, 4) => self.fp[0] = self.round(a),
+            (0xd9, 7, 6) => self.fp[0] = a.sin(),
+            (0xd9, 7, 7) => self.fp[0] = a.cos(),
             (0xd9, 4, 1) => self.fp[0] = a.abs(),
             (0xd9, 4, 4) => self.fmath(2, 0, 0.),
             (0xd9, 0, _) => self.fld(b),

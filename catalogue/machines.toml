@@ -6014,6 +6014,15 @@ author = "Frans Morsch"
 keys = ["sides"]
 
 [[machine]]
+set = "cstal"
+name = "Chess System Tal"
+levels = "factory_10s"
+year = 1997
+maker = "PC DOS"
+author = "Chris Whittington"
+keys = ["sides"]
+
+[[machine]]
 set = "tascbase"
 name = "TascBase · The King 2.55"
 levels = "factory_10s"
@@ -6164,6 +6173,42 @@ levels = "factory_10s"
 year = 1992
 maker = "PC DOS"
 author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
+set = "sargon5"
+name = "Sargon V"
+levels = "factory_10s"
+year = 1991
+maker = "PC DOS"
+author = "D. & K. Spracklen"
+keys = ["sides"]
+
+[[machine]]
+set = "rebel8"
+name = "Rebel 8.00"
+levels = "move_2s"
+year = 1996
+maker = "PC DOS"
+author = "Ed Schröder"
+keys = ["sides"]
+
+[[machine]]
+set = "rebel9"
+name = "Rebel 9.0"
+levels = "move_2s"
+year = 1997
+maker = "PC DOS"
+author = "Ed Schröder"
+keys = ["sides"]
+
+[[machine]]
+set = "rebel10"
+name = "Rebel 10"
+levels = "move_2s"
+year = 1998
+maker = "PC DOS"
+author = "Ed Schröder"
 keys = ["sides"]
 
 [[machine]]

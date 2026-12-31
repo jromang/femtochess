@@ -57,6 +57,8 @@ fn identity(set: &str) -> Option<&'static str> {
 pub enum SetError {
     #[error("the set is not in the catalogue")]
     Unknown,
+    #[error("insufficient memory for the verified set")]
+    NoMemory,
     /// No file of the archive has its size and its CRC-32.
     #[error("{0} is not in the archive")]
     Missing(&'static str),
@@ -83,12 +85,22 @@ pub fn load_set_with(
 ) -> Result<VerifiedSet, SetError> {
     let set = identity(set).ok_or(SetError::Unknown)?;
     let entries = entries(zip);
+    // The compressed archive stays live throughout verification. Growing the
+    // output by doubling can need both the old and new buffers in PSRAM.
+    let size = set_files(set)
+        .try_fold(0usize, |total, file| total.checked_add(file.size))
+        .ok_or(SetError::NoMemory)?;
     let mut bytes = Vec::new();
     for file in set_files(set) {
         let entry = entries
             .iter()
             .find(|e| e.crc == file.crc32 && e.size == file.size)
             .ok_or(SetError::Missing(file.file))?;
+        if bytes.capacity() == 0 {
+            bytes
+                .try_reserve_exact(size)
+                .map_err(|_| SetError::NoMemory)?;
+        }
         let chip = extract(zip, entry).ok_or(SetError::Damaged(file.file))?;
         if sha256(&chip).ok_or(SetError::Unchecked(file.file))? != file.sha256 {
             return Err(SetError::Other(file.file));

@@ -1,4 +1,4 @@
-//! Flat DOS/4GW executables with two uncompressed objects. The loader supplies
+//! DOS/4GW executables with two or four uncompressed objects. The loader supplies
 //! the PSP, memory and DOS services directly. It does not execute the extender.
 use super::super::{HZ, word};
 use super::{
@@ -13,17 +13,28 @@ const ENV_SEL: u16 = 0x2c;
 const DOS_SEL: u16 = 0x31;
 const DOS_SEG: u32 = 0x2000;
 const TIMER_RETURN: u32 = 0xf0200;
+const PACKED_VGA: u32 = 0x101;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Extender {
     format: Format,
+    video: Adapter,
     pub(super) fpu: Fpu,
     pub(super) heap: usize,
+    blocks: std::collections::BTreeMap<usize, usize>,
+    pub(super) learning: super::x32::Learning,
     timer: Option<u32>,
+}
+#[derive(Debug, Clone, Default)]
+enum Adapter {
+    #[default]
+    Vga,
+    Vbe,
 }
 #[derive(Debug, Clone, Default)]
 enum Format {
     #[default]
     Le,
+    LeWithAlias,
     X32,
 }
 impl Extender {
@@ -36,6 +47,18 @@ impl Extender {
     pub(super) fn is_x32(&self) -> bool {
         matches!(self.format, Format::X32)
     }
+    pub(super) fn bases(&self) -> &'static [(u16, u32)] {
+        match self.format {
+            Format::LeWithAlias => &BASES,
+            Format::Le | Format::X32 => &BASES[1..],
+        }
+    }
+    pub(super) fn base(&self, selector: u16) -> u32 {
+        self.bases()
+            .iter()
+            .find(|&&(s, _)| s == selector)
+            .map_or(0, |&(_, base)| base)
+    }
 }
 #[derive(Clone, Debug, Copy)]
 pub(super) struct Callback {
@@ -43,18 +66,15 @@ pub(super) struct Callback {
     pub(super) ip: u32,
     pub(super) mask: u16,
 }
-pub(super) const BASES: [(u16, u32); 3] = [
+// Watcom uses a 16-bit alias for the third object's far pointers.
+const ALIAS: (u16, u32) = (0x4b, 0x1e0000);
+pub(super) const BASES: [(u16, u32); 4] = [
+    ALIAS,
     (PSP_SEL, PSP as u32 * 16),
     (ENV_SEL, (PSP - 16) as u32 * 16),
     (DOS_SEL, DOS_SEG * 16),
 ];
 
-pub(super) fn base(selector: u16) -> u32 {
-    BASES
-        .iter()
-        .find(|&&(s, _)| s == selector)
-        .map_or(0, |&(_, base)| base)
-}
 pub(super) fn stub(exe: &[u8]) -> Result<&[u8], Halt> {
     let pages = usize::from(word(exe, 4)?);
     let last = usize::from(word(exe, 2)?);
@@ -104,7 +124,7 @@ impl Object {
     }
 }
 struct Image<'a> {
-    objects: [Object; 2],
+    objects: &'a [Object],
     pages: &'a [u8],
     map: &'a [u8],
     offsets: &'a [u8],
@@ -113,7 +133,8 @@ struct Image<'a> {
 }
 impl Image<'_> {
     fn load(&self, ram: &mut [u8]) -> Result<(), Halt> {
-        for object in &self.objects {
+        let total: usize = self.objects.iter().map(|o| o.pages).sum();
+        for object in self.objects {
             for i in 0..object.pages {
                 let p = object.first + i;
                 let entry = number(self.map, 4 * p)?;
@@ -121,11 +142,7 @@ impl Image<'_> {
                 if (entry as u32).swap_bytes() != ((p as u32 + 1) << 8) {
                     return Err(Halt::Refused);
                 }
-                let bytes = if p + 1 == self.objects[0].pages + self.objects[1].pages {
-                    self.last
-                } else {
-                    PAGE
-                };
+                let bytes = if p + 1 == total { self.last } else { PAGE };
                 let dst = object.base + i * PAGE;
                 let data = sub(self.pages, p * PAGE)?
                     .get(..bytes)
@@ -135,28 +152,18 @@ impl Image<'_> {
                     .copy_from_slice(data);
             }
         }
-        for object in &self.objects {
+        for object in self.objects {
             for i in 0..object.pages {
                 let p = object.first + i;
                 let start = number(self.offsets, 4 * p)?;
                 let end = number(self.offsets, 4 * p + 4)?;
                 let mut records = self.fixups.get(start..end).ok_or(Halt::Crashed)?;
                 while !records.is_empty() {
-                    // Internal 32-bit offset fixup, with a 16- or 32-bit target offset.
-                    let [7, flags, lo, hi, index, ..] = *records else {
+                    let [kind, flags, lo, hi, index, ..] = *records else {
                         return Err(Halt::Refused);
                     };
-                    let target = match index {
-                        1 => &self.objects[0],
-                        2 => &self.objects[1],
-                        _ => return Err(Halt::Crashed),
-                    };
-                    let offset = match flags {
-                        0 => usize::from(word(records, 5)?),
-                        16 => number(records, 5)?,
-                        _ => return Err(Halt::Refused),
-                    };
-                    let value = target.base.checked_add(offset).ok_or(Halt::Crashed)?;
+                    let index = usize::from(index.checked_sub(1).ok_or(Halt::Crashed)?);
+                    let target = self.objects.get(index).ok_or(Halt::Crashed)?;
                     let delta = i16::from_le_bytes([lo, hi]);
                     let at = (i * PAGE)
                         .checked_add_signed(delta.into())
@@ -164,11 +171,38 @@ impl Image<'_> {
                     let data = ram
                         .get_mut(object.base..object.base + object.size)
                         .ok_or(Halt::Crashed)?;
-                    data.get_mut(at..)
-                        .and_then(|b| b.get_mut(..4))
-                        .ok_or(Halt::Crashed)?
-                        .copy_from_slice(&(value as u32).to_le_bytes());
-                    records = sub(records, if flags == 0 { 7 } else { 9 })?;
+                    let slot = data.get_mut(at..).ok_or(Halt::Crashed)?;
+                    let bytes = match (kind, flags) {
+                        (7, 0 | 16) => {
+                            let offset = if flags == 0 {
+                                u32::from(word(records, 5)?)
+                            } else {
+                                number(records, 5)? as u32
+                            };
+                            let value = (target.base as u32)
+                                .checked_add(offset)
+                                .ok_or(Halt::Crashed)?;
+                            slot.get_mut(..4)
+                                .ok_or(Halt::Crashed)?
+                                .copy_from_slice(&value.to_le_bytes());
+                            if flags == 0 { 7 } else { 9 }
+                        }
+                        (2 | 0x12 | 5, 0) => {
+                            let value = match (kind, index) {
+                                (2, 0) => 0x1b,
+                                (2, i) if i + 1 == self.objects.len() => 0x23,
+                                (0x12, 2) if target.base == ALIAS.1 as usize => ALIAS.0,
+                                (5, 2) if target.base == ALIAS.1 as usize => word(records, 5)?,
+                                _ => return Err(Halt::Refused),
+                            };
+                            slot.get_mut(..2)
+                                .ok_or(Halt::Crashed)?
+                                .copy_from_slice(&value.to_le_bytes());
+                            if kind == 5 { 7 } else { 5 }
+                        }
+                        _ => return Err(Halt::Refused),
+                    };
+                    records = sub(records, bytes)?;
                 }
             }
         }
@@ -230,17 +264,21 @@ impl Wide {
     }
     pub(super) fn map_le(&mut self, exe: &[u8]) -> Result<(), Halt> {
         let h = sub(exe, number(exe, 60)?)?;
+        let count = number(h, 68)?;
         if !h.starts_with(b"LE\0\0")
             || number(h, 40)? != PAGE
-            || number(h, 68)? != 2
+            || !matches!(count, 2 | 4)
             || number(h, 24)? != 1
-            || number(h, 32)? != 2
+            || number(h, 32)? != count
         {
             return Err(Halt::Refused);
         }
         let table = sub(h, number(h, 64)?)?;
-        let code = Object::parse(table)?;
-        let data = Object::parse(sub(table, 24)?)?;
+        let objects = (0..count)
+            .map(|i| Object::parse(sub(table, 24 * i)?))
+            .collect::<Result<Vec<_>, Halt>>()?;
+        let code = objects.first().ok_or(Halt::Crashed)?;
+        let data = objects.last().ok_or(Halt::Crashed)?;
         let entry = number(h, 28)?;
         let stack = number(h, 36)?;
         let pages = number(h, 20)?;
@@ -248,27 +286,31 @@ impl Wide {
         if code.base != CODE as usize
             || entry >= code.size
             || stack > data.size
-            || data.base < code.base + code.size
             || code.first != 0
-            || data.first != code.pages
-            || code.pages + data.pages != pages
+            || objects.windows(2).any(|w| {
+                w[1].base < w[0].base + w[0].size.max(w[0].pages * PAGE)
+                    || w[1].first != w[0].first + w[0].pages
+            })
+            || data.first + data.pages != pages
             || last > PAGE
         {
             return Err(Halt::Crashed);
         }
-        let objects = [code, data];
         let image = Image {
-            objects,
+            objects: &objects,
             pages: sub(exe, number(h, 128)?)?,
             map: sub(h, number(h, 72)?)?,
             offsets: sub(h, number(h, 104)?)?,
             fixups: sub(h, number(h, 108)?)?,
             last: if last == 0 { PAGE } else { last },
         };
-        let end = image.objects[1].base + image.objects[1].size;
+        let end = data.base + data.size;
         let Mode::Flat(ext) = &mut self.mode else {
             return Err(Halt::Refused);
         };
+        if count == 4 {
+            ext.format = Format::LeWithAlias;
+        }
         ext.heap = end.next_multiple_of(PAGE);
         self.pc.mem.grow(ext.heap)?;
         // Watcom tests the ROM date syntax to select IBM PC keyboard services.
@@ -278,8 +320,9 @@ impl Wide {
         self.ip = CODE + entry as u32;
         self.seg = [PSP_SEL, 0x1b, 0x23, 0x23, 0, 0];
         self.r = [0; 8];
-        self.r[SP] = (image.objects[1].base + stack) as u32;
-        self.write(base(PSP_SEL) + 0x2c, Word, u32::from(ENV_SEL))
+        self.r[SP] = (data.base + stack) as u32;
+        let psp = ext.base(PSP_SEL);
+        self.write(psp + 0x2c, Word, u32::from(ENV_SEL))
     }
     pub(super) fn timer(&mut self) -> Result<(), Halt> {
         let Mode::Flat(ext) = &self.mode else {
@@ -298,25 +341,83 @@ impl Wide {
             return Err(Halt::Refused);
         };
         let n = ((self.r[BX] << 16) | (self.r[CX] & 65535)) as usize;
-        let start = ext.heap;
+        // Watcom probes available memory by repeatedly allocating and freeing
+        // successively larger blocks. Keep the high-water mark in the RAM image.
+        let mut start = ext.heap;
+        for (&base, &limit) in &ext.blocks {
+            if base.saturating_sub(start) >= n {
+                break;
+            }
+            start = limit;
+        }
         if n == 0 || n > MAX_RAM.saturating_sub(start) {
             self.mark(CARRY, true);
             self.r[AX] = 0x8012;
             return Ok(());
         }
         let end = (start + n).next_multiple_of(PAGE);
-        self.pc.mem.grow(end)?;
-        ext.heap = end;
+        if end > self.pc.mem.ram.len() {
+            self.pc.mem.grow(end)?;
+        }
+        if matches!(ext.format, Format::LeWithAlias) {
+            ext.blocks.insert(start, end);
+        } else {
+            ext.heap = end;
+        }
         self.r[BX] = (start >> 16) as u32;
         self.r[CX] = start as u32 & 65535;
         self.r[SI] = self.r[BX];
         self.r[DI] = self.r[CX];
         Ok(())
     }
+    // The GUI selects the 640 x 480 packed-pixel mode through DPMI. Only
+    // the mode data and bank switching are needed for headless operation.
+    fn vbe_info(&mut self, regs: u32, op: u32) -> Result<(), Halt> {
+        let segment = self.read(regs.checked_add(34).ok_or(Halt::Crashed)?, Word)?;
+        let ptr = segment * 16 + self.read(regs, Word)?;
+        if op == 0x4f00 {
+            self.write(ptr, super::Long, u32::from_le_bytes(*b"VESA"))?;
+            self.write(ptr + 4, Word, 0x102)?;
+            self.write(ptr + 6, super::Long, 0xc0000040)?;
+            self.write(ptr + 14, super::Long, 0xc0000000)?;
+            self.write(ptr + 18, Word, 16)?;
+            self.write(0xc0000, super::Long, 0xffff0000 | PACKED_VGA)?;
+        } else {
+            for (offset, value) in [
+                (0, 0x1b),
+                (2, 7),
+                (4, 64),
+                (6, 64),
+                (8, 0xa000),
+                (16, 640),
+                (18, 640),
+                (20, 480),
+                (24, 0x0801),
+                (26, 0x0405),
+            ] {
+                self.write(ptr + offset, Word, value)?;
+            }
+        }
+        Ok(())
+    }
+    /// Select a packed-pixel VESA adapter for a driver that needs SVGA.
+    pub fn enable_vbe(&mut self) -> Result<(), Halt> {
+        let Mode::Flat(ext) = &mut self.mode else {
+            return Err(Halt::Refused);
+        };
+        ext.video = Adapter::Vbe;
+        Ok(())
+    }
+    fn has_vbe(&self) -> bool {
+        matches!(&self.mode, Mode::Flat(ext) if matches!(ext.video, Adapter::Vbe))
+    }
     fn dpmi(&mut self) -> Result<(), Halt> {
         match self.r[AX] as u16 {
             6 => {
-                let b = base(self.r[BX] as u16);
+                let Mode::Flat(ext) = &self.mode else {
+                    return Err(Halt::Refused);
+                };
+                let b = ext.base(self.r[BX] as u16);
                 self.r[CX] = b >> 16;
                 self.r[DX] = b & 65535;
             }
@@ -343,14 +444,33 @@ impl Wide {
             0x300 if self.r[BX] as u8 == 0x10 => {
                 let at = self.linear(ES, self.r[DI]);
                 let ax = at.checked_add(28).ok_or(Halt::Crashed)?;
-                // Only legacy VGA modes, without VESA extensions.
                 match self.read(ax, Word)? {
-                    0x4f00 => self.write(ax, Word, 0x14f)?,
+                    // The original flat profiles depend on the legacy VGA adapter.
+                    0x4f00 | 0x4f01 if !self.has_vbe() => self.write(ax, Word, 0x14f)?,
+                    0x4f01 if self.read(at + 24, Word)? != PACKED_VGA => {
+                        self.write(ax, Word, 0x14f)?;
+                    }
+                    op @ (0x4f00 | 0x4f01) => {
+                        self.vbe_info(at, op)?;
+                        self.write(ax, Word, 0x4f)?;
+                    }
                     0x1012 => {}
                     _ => return Err(Halt::Refused),
                 }
             }
             0x501 => self.allocate()?,
+            // Comet selects its hash table size by probing DPMI services.
+            // Retain the fixed allocation order of the flat DOS profile.
+            0x502 if self.reuses_blocks() => {
+                let Mode::Flat(ext) = &mut self.mode else {
+                    return Err(Halt::Refused);
+                };
+                let handle = (self.r[SI] << 16 | (self.r[DI] & 65535)) as usize;
+                if ext.blocks.remove(&handle).is_none() {
+                    self.mark(CARRY, true);
+                    self.r[AX] = 0x8023;
+                }
+            }
             // Guest pages are always resident. Locking does not cause host allocation.
             0x600 | 0x601 => {}
             _ => {
@@ -359,6 +479,9 @@ impl Wide {
             }
         }
         Ok(())
+    }
+    fn reuses_blocks(&self) -> bool {
+        matches!(&self.mode, Mode::Flat(ext) if matches!(ext.format, Format::LeWithAlias))
     }
     fn dos32(&mut self, ah: u8) -> Result<(), Halt> {
         let buf = self.linear(DS, self.r[DX]) as usize;
@@ -378,12 +501,12 @@ impl Wide {
                 self.r[DX] = u32::from(time.seconds_hundredths);
             }
             0x30 => self.r[AX] = 6,
-            0x25 if self.r[AX] as u8 == 0x1c => {
+            0x25 if matches!(self.r[AX] as u8, 8 | 0x1c) => {
                 if let Mode::Flat(ext) = &mut self.mode {
                     ext.timer = (buf != TIMER_RETURN as usize).then_some(buf as u32);
                 }
             }
-            0x35 if self.r[AX] as u8 == 0x1c => {
+            0x35 if matches!(self.r[AX] as u8, 8 | 0x1c) => {
                 if let Mode::Flat(ext) = &self.mode {
                     self.r[BX] = ext.timer.unwrap_or(TIMER_RETURN);
                     self.seg[ES] = self.seg[super::CS];
@@ -452,8 +575,13 @@ impl Wide {
                 self.pc.readers.remove(&handle);
             }
             0x3f => {
+                let Some(r) = self.pc.readers.get_mut(&handle) else {
+                    // DOS returns error 6 when a program reuses a closed handle.
+                    self.mark(CARRY, true);
+                    self.r[AX] = 6;
+                    return Ok(());
+                };
                 let b = self.pc.mem.edit(buf, self.r[CX] as usize)?;
-                let r = self.pc.readers.get_mut(&handle).ok_or(Halt::Crashed)?;
                 self.r[AX] = r.read(b) as u32;
             }
             0x42 => {
@@ -500,6 +628,7 @@ impl Wide {
             (0x21, _) => self.dos32(ah)?,
             (0x31, _) => self.dpmi()?,
             (0x10, 0) => self.write(0x449, Byte, u32::from(a & 127))?,
+            (0x10, 0x4f) if self.has_vbe() && matches!(a as u8, 2 | 5) => self.r[AX] = 0x4f,
             (0x10, 0x0f) => {
                 self.r[AX] = 0x5000 + self.read(0x449, Byte)?;
                 self.r[BX] = 0;

@@ -220,6 +220,51 @@ fn x32_starts_after_a_short_null_call_trap() {
 }
 
 #[test]
+fn x32_reports_a_bad_read_handle_to_the_caller() {
+    let exe = x32_image(&[
+        0xbb, 6, 0, 0, 0, // unallocated handle
+        0xb9, 1, 0, 0, 0, 0xba, 0, 0x10, 0, 0, 0xb4, 0x3f, 0xcd, 0x21, 0x72, 1,
+        0xf4, // stop on unexpected success
+        0xa2, 0, 0x10, 0, 0, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load_x32(files(exe)).expect("an X-32VM DOS read");
+    assert_eq!(pc.run(1000, Some(40), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x101000], 6);
+}
+
+#[test]
+fn x32_learning_files_survive_interleaved_writes_and_close() {
+    let mut body = Vec::new();
+    for (offset, register) in [(0x100u16, 0xc6), (0x110, 0xc7)] {
+        body.push(0xba);
+        body.extend_from_slice(&u32::from(offset).to_le_bytes());
+        body.extend_from_slice(&[0xb4, 0x3c, 0xcd, 0x21, 0x89, register]); // save handle in ESI / EDI
+    }
+    for (offset, register) in [(0x100u16, 0xf3), (0x110, 0xfb)] {
+        body.extend_from_slice(&[0x89, register, 0xba]);
+        body.extend_from_slice(&u32::from(offset).to_le_bytes());
+        body.extend_from_slice(&[
+            0xb9, 1, 0, 0, 0, 0xb4, 0x40, 0xcd, 0x21, // write first byte of filename
+            0xb4, 0x3e, 0xcd, 0x21, // close
+        ]);
+    }
+    for (name, destination) in [(0x110u32, 0x1000u32), (0x100, 0x1001)] {
+        body.push(0xba);
+        body.extend_from_slice(&name.to_le_bytes());
+        body.extend_from_slice(&[0xb8, 0, 0x3d, 0, 0, 0xcd, 0x21, 0x89, 0xc3, 0xba]);
+        body.extend_from_slice(&destination.to_le_bytes());
+        body.extend_from_slice(&[0xb4, 0x3f, 0xcd, 0x21]); // CX still holds one byte
+    }
+    let end = 13 + body.len() as u32;
+    body.extend_from_slice(&[0xeb, 0xfe]);
+    body.resize(0x100 - 13, 0);
+    body.extend_from_slice(b"wbook.lrn      \0bbook.lrn      \0");
+    let mut pc = Wide::load_x32(files(x32_image(&body))).expect("a two-file DOS programme");
+    assert_eq!(pc.run(2000, Some(end), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x101000..0x101002], b"bw");
+}
+
+#[test]
 fn protected_mode_attributes_only_see_mounted_files() {
     let exe = x32_image(&[
         0xba, 39, 0, 0, 0, // EDX points to the name after the loop
@@ -292,6 +337,117 @@ pub(super) fn linear_image() -> Vec<u8> {
     h[220..227].copy_from_slice(&[7, 0, 2, 0, 2, 0, 0]);
     exe.extend_from_slice(&[0xc7, 5, 0, 0, 0, 0, 0x12, 0x34, 0x56, 0x78, 0xeb, 0xfe]);
     exe
+}
+
+// A 32-bit code object, two small objects addressed by far pointers and
+// a flat data object with the stack. Only the code has initialised bytes.
+fn four_objects(code: &[u8], relocations: &[u8]) -> Vec<u8> {
+    let mut exe = linear_image();
+    exe.truncate(512);
+    let h = &mut exe[64..];
+    h[184..].fill(0);
+    for (offset, value) in [
+        (32, 4),
+        (44, code.len()),
+        (68, 4),
+        (72, 256),
+        (104, 260),
+        (108, 268),
+        (184, 64),
+        (188, 0xd0000),
+        (196, 2),
+        (208, 65536),
+        (212, 0xe0000),
+        (220, 2),
+        (232, 4096),
+        (236, 0xf0000),
+        (244, 2),
+        (264, relocations.len()),
+    ] {
+        h[offset..offset + 4].copy_from_slice(&(value as u32).to_le_bytes());
+    }
+    h[258] = 1;
+    h[268..268 + relocations.len()].copy_from_slice(relocations);
+    exe.extend_from_slice(code);
+    exe
+}
+
+#[test]
+fn far_fixups_write_through_the_16_bit_alias() {
+    let code = [
+        0x66, 0xb8, 0, 0, 0x8e, 0xc0, // load ES from the selector fixup
+        0x26, 0x67, 0xc6, 0x06, 0, 0, 0x5a, // byte ptr es:[disp16]
+        0xeb, 0xfe,
+    ];
+    let mut records = [0x12, 0, 2, 0, 3, 5, 0, 10, 0, 3, 0x23, 1];
+    let mut pc = Wide::load_le(files(four_objects(&code, &records))).expect("a four-object LE");
+    assert_eq!(pc.run(1000, Some(13), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x1e0123], 0x5a);
+    for index in [0, 5] {
+        records[4] = index;
+        assert!(matches!(
+            Wide::load_le(files(four_objects(&code, &records))),
+            Err(Halt::Crashed)
+        ));
+    }
+    records[4] = 3;
+    records[2..4].copy_from_slice(&4095u16.to_le_bytes());
+    assert!(matches!(
+        Wide::load_le(files(four_objects(&code, &records))),
+        Err(Halt::Crashed)
+    ));
+}
+
+#[test]
+fn dpmi_reuses_a_freed_block_below_another_allocation() {
+    let mut code = Vec::new();
+    let allocate = [
+        0x31, 0xdb, 0xb9, 0, 0x10, 0, 0, 0xb8, 1, 5, 0, 0, 0xcd, 0x31,
+    ];
+    code.extend_from_slice(&allocate);
+    code.extend_from_slice(&[0x56, 0x57]); // save handle in SI:DI
+    code.extend_from_slice(&allocate);
+    code.extend_from_slice(&[0x5f, 0x5e, 0xb8, 2, 5, 0, 0, 0xcd, 0x31]);
+    code.extend_from_slice(&allocate);
+    code.extend_from_slice(&[0x89, 0x0d, 0, 0, 0x1f, 0]); // store low half of address
+    let mut pc = Wide::load_le(files(four_objects(&code, &[]))).expect("a DPMI memory probe");
+    assert_eq!(pc.run(2000, Some(code.len() as u32), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x1f0000..0x1f0004], &0x1000u32.to_le_bytes());
+    assert_eq!(pc.ram().len(), 0x1f3000);
+}
+
+#[test]
+fn vbe_reports_only_the_advertised_packed_pixel_mode() {
+    for (vbe, mode, status) in [(false, 1, 0x14f_u16), (true, 1, 0x4f), (true, 2, 0x14f)] {
+        let code = [
+            0x1e, 0x07, // push ds, pop es
+            0xbf, 0, 0, 0x1f, 0, // edi = real-mode register frame
+            0x66, 0xc7, 0x47, 34, 0, 0x20, // real-mode buffer 2000:0000
+            0x66, 0xc7, 0x47, 24, mode, 1, // video mode in CX
+            0x66, 0xc7, 0x47, 28, 1, 0x4f, 0xbb, 0x10, 0, 0, 0, 0xb8, 0, 3, 0, 0, 0xcd, 0x31,
+        ];
+        let mut pc = Wide::load_le(files(four_objects(&code, &[]))).expect("a DPMI video query");
+        if vbe {
+            pc.enable_vbe().expect("a protected-mode adapter");
+        }
+        assert_eq!(pc.run(2000, Some(code.len() as u32), &|| false), Ok(true));
+        assert_eq!(&pc.ram()[0x1f001c..0x1f001e], &status.to_le_bytes());
+        if status == 0x4f {
+            assert_eq!(&pc.ram()[0x20012..0x20016], &[0x80, 2, 0xe0, 1]);
+        }
+    }
+}
+
+#[test]
+fn x87_transcendentals_preserve_the_stack() {
+    let code = [
+        0xd9, 0xee, 0xd9, 0xfe, 0xd9, 0xff, 0xd9, 0xfa, // sqrt(cos(sin(0)))
+        0xd9, 0xed, 0xd9, 0xe8, 0xd9, 0xf1, // ln(2) * log2(1)
+        0xde, 0xc1, 0xdd, 0x1d, 0, 0, 0x1f, 0,
+    ];
+    let mut pc = Wide::load_le(files(four_objects(&code, &[]))).expect("an x87 calculation");
+    assert_eq!(pc.run(2000, Some(code.len() as u32), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x1f0000..0x1f0008], &1f64.to_le_bytes());
 }
 
 #[test]

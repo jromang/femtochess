@@ -15,6 +15,13 @@ fn dos_takeback_and_castling() {
     }
 }
 
+#[test]
+#[ignore = "needs the Chess System Tal archive"]
+fn tal_fits_the_catalogued_size_while_the_archive_is_in_memory() {
+    let bytes = roms::load(Model::Tal.set()).into_bytes();
+    assert_eq!(bytes.capacity(), bytes.len());
+}
+
 fn long_games(model: Model) {
     const PLIES: usize = 40;
     let set = model.set();
@@ -32,6 +39,35 @@ fn long_games(model: Model) {
             "{set} {moves:?}"
         );
     }
+}
+
+macro_rules! promotion_games {
+    ($($test:ident: $model:ident),* $(,)?) => {$(
+        #[test]
+        #[ignore = "needs the DOS archives"]
+        fn $test() {
+            let set = Model::$model.set();
+            let mut engine = machines::engine(&roms::load(set)).expect("catalogued DOS opponent");
+            let (promoted, moves) = keyed::promotion(&mut |p, h| engine.find_soon(p, h), 160);
+            assert!(promoted.is_some(), "{set} {moves:?}");
+        }
+    )*};
+}
+
+promotion_games! {
+    promotion_fritz3: Fritz3,
+    promotion_genius3: Genius3,
+    promotion_genius5: Genius5,
+    promotion_gideon: Gideon,
+    promotion_hiarcs3: Hiarcs3,
+    promotion_hiarcs6: Hiarcs6,
+    promotion_mcp5: MChess5,
+    promotion_cstal: Tal,
+    promotion_tascbase: TascBase,
+    promotion_rebel8: Rebel8,
+    promotion_rebel9: Rebel9,
+    promotion_rebel10: Rebel10,
+    promotion_sargon5: Sargon5,
 }
 
 // Keep the slow games independent so a failure in one driver doesn't hide another.
@@ -54,6 +90,7 @@ games! {
     fritz3: Fritz3,
     gideon: Gideon,
     mcp5: MChess5,
+    cstal: Tal,
     tascbase: TascBase,
     genius: Genius,
     genius3: Genius3,
@@ -71,6 +108,10 @@ games! {
     socrates: Socrates,
     tiger: Tiger,
     mchess: MChess,
+    sargon5: Sargon5,
+    rebel8: Rebel8,
+    rebel9: Rebel9,
+    rebel10: Rebel10,
     rebel: Rebel,
     wchess: WChess,
     zarkov: Zarkov,

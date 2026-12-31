@@ -281,7 +281,7 @@ impl Wide {
         match &self.mode {
             Mode::Real | Mode::Resident => self.real_address(s, n),
             Mode::Flat(ext) if ext.is_x32() => x32::linear(self.seg[s], n),
-            Mode::Flat(_) => le::base(self.seg[s]).wrapping_add(n),
+            Mode::Flat(ext) => ext.base(self.seg[s]).wrapping_add(n),
         }
     }
     // Keep the full segment calculation out of each operand fetch.
@@ -869,16 +869,31 @@ impl Wide {
         }
         Ok(false)
     }
+    // A replacement IRQ1 handler sees make and break codes independently.
+    // Sargon needs Control to remain pressed until the C key is released.
+    pub fn control_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.restore()?;
+        if matches!(self.mode, Mode::Flat(_)) || self.read(38, Word)? == u32::from(BIOS) {
+            return Err(Halt::Refused);
+        }
+        self.scan_codes(&[0x1d, sc, sc | 128, 0x9d], stop)
+    }
+
+    fn scan_codes(&mut self, codes: &[u8], stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        for &code in codes {
+            self.pc.mem.keyboard = code;
+            self.interrupt(9)?;
+            self.run(80000, None, stop)?;
+        }
+        Ok(())
+    }
+
     pub fn key(&mut self, sc: u8, ascii: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.restore()?;
         if matches!(self.mode, Mode::Flat(_)) {
             self.pc.keys.push_back(u16::from_le_bytes([ascii, sc]));
         } else if self.read(38, Word)? != u32::from(BIOS) {
-            for code in [sc, sc | 128] {
-                self.pc.mem.keyboard = code;
-                self.interrupt(9)?;
-                self.run(80000, None, stop)?;
-            }
+            self.scan_codes(&[sc, sc | 128], stop)?;
         } else {
             let tail = self.read(0x41c, Word)?;
             if !(30..=60).contains(&tail) {

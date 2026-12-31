@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use femtochess_bounded::read_whole;
+use femtochess_bounded::Source;
 use femtochess_core::books;
 use femtochess_core::preferences::{self, Opponent, Preferences};
 use femtochess_core::session::SearchLimits;
@@ -431,7 +431,7 @@ pub(crate) fn machine_rom(card: &FolderFiles, set: &str) -> Option<VerifiedSet> 
     card_set(card, set)
 }
 
-/// The longest archive read into memory: a set is 2 MB at most, with its clones some more.
+/// A DOS archive may include several builds in addition to the selected program.
 const LONGEST_SET: usize = 16 * 1024 * 1024;
 
 /// A machine's or a cartridge's MAME set on the card, in `engines/retro/<set>.zip` or the archive
@@ -441,7 +441,10 @@ pub(crate) fn card_set(card: &FolderFiles, set: &str) -> Option<VerifiedSet> {
     let zip = card
         .open(&format!("engines/retro/{archive}.zip"))
         .map_err(femtochess_bounded::Error::from)
-        .and_then(|file| read_whole(file, "an archive", LONGEST_SET));
+        .and_then(Source::new)
+        // The archive and the verified set coexist. Growing to the next power of
+        // two wastes over 5 MiB for Chess System Tal alone.
+        .and_then(|mut source| source.bytes("an archive", source.len(), LONGEST_SET));
     let zip = match zip {
         Ok(zip) => zip,
         Err(e) => {

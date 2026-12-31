@@ -25,6 +25,7 @@ class Job:
     trial: int
     shots: Path | None
     limit: int
+    adapter: pc.Adapter = pc.Adapter.VGA
 
 
 @dataclass(frozen=True)
@@ -35,8 +36,23 @@ class Outcome:
     indicator_to_reply_ms: int | None = None
 
 
-def play(vm: pc.PC, game: str, move: str, photo: Path | None, limit: int) -> Outcome:
-    vm.advance(33000 if game not in ("genius3", "genius5") else 98000)
+def play(
+    vm: pc.PC,
+    game: str,
+    move: str,
+    photo: Path | None,
+    limit: int,
+    adapter: pc.Adapter = pc.Adapter.VGA,
+) -> Outcome:
+    if adapter is pc.Adapter.CGA:
+        if game != "rex230":
+            raise ValueError("CGA requires the RexChess board detector")
+        # Acknowledge the BIOS equipment change before starting FreeDOS.
+        vm.advance(9000)
+        vm.type_keys([[0x3B]])
+        vm.advance(24000)
+    else:
+        vm.advance(33000 if game not in ("genius3", "genius5") else 98000)
     vm.type_keys(profiles.codes(profiles.START.get(game, "")))
     # On a 486, Colossus also interprets the last Insert as selecting e4.
     if game == "colossus" and vm.cpu != "386":
@@ -44,9 +60,9 @@ def play(vm: pc.PC, game: str, move: str, photo: Path | None, limit: int) -> Out
     vm.advance(5500)
     if photo:
         vm.photo(photo.with_suffix(".before.png"))
-    bounds = profiles.BOARDS[game]
+    bounds = (294, 48, 352, 136) if adapter is pc.Adapter.CGA else profiles.BOARDS[game]
     before = vm.samples(bounds)
-    marker = detect.MARKERS.get(game)
+    marker = detect.REX_CGA if adapter is pc.Adapter.CGA else detect.MARKERS.get(game)
     if marker and marker.thinking(vm):
         raise ValueError("Search indicator active before the first move")
     *prefix, last = profiles.codes(profiles.move_keys(game, move))
@@ -95,8 +111,8 @@ def measure(job: Job) -> dict[str, object]:
         if archive:
             row["sha256"] = sha256(archive)
             path = job.shots / f"{game}-{job.cpu}-{job.move}-{job.trial}" if job.shots else None
-            with pc.game_pc(job.lab, job.cpu, game, archive) as vm:
-                outcome = play(vm, game, job.move, path, job.limit)
+            with pc.game_pc(job.lab, job.cpu, game, archive, job.adapter) as vm:
+                outcome = play(vm, game, job.move, path, job.limit, job.adapter)
                 if path:
                     vm.photo(path.with_suffix(".after.png"))
     except (
@@ -109,6 +125,8 @@ def measure(job: Job) -> dict[str, object]:
     ) as error:
         print(game, job.cpu, job.move, error, file=sys.stderr, flush=True)
         outcome = Outcome("error")
+    if job.adapter is pc.Adapter.CGA:
+        row["adapter"] = job.adapter.value
     return {**row, **asdict(outcome)}
 
 
@@ -116,6 +134,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lab", type=Path, default=Path("target/dos-lab"))
     parser.add_argument("--init", action="store_true")
+    parser.add_argument(
+        "--rex-cga", action="store_true", help="Separate CGA control for --game rex230"
+    )
     parser.add_argument("--roms", type=Path, action="append")
     parser.add_argument("--cpu", nargs="+", choices=pc.CPUS, default=list(pc.CPUS))
     parser.add_argument("--game", nargs="+", choices=profiles.BOARDS, default=list(profiles.BOARDS))
@@ -125,6 +146,9 @@ def main() -> None:
     parser.add_argument("--shots", type=Path)
     parser.add_argument("--limit", type=int, default=36000)
     args = parser.parse_args()
+    if args.rex_cga and args.game != ["rex230"]:
+        parser.error("--rex-cga requires --game rex230")
+    adapter = pc.Adapter.CGA if args.rex_cga else pc.Adapter.VGA
     if args.jobs < 1 or args.limit < 500 or (args.repeat is not None and args.repeat < 1):
         parser.error("Expected positive jobs and repeats and at least 500 ms")
     lab = args.lab.resolve()
@@ -137,7 +161,7 @@ def main() -> None:
         args.shots.mkdir(parents=True, exist_ok=True)
     dirs = args.roms or [Path("rom"), lab / "roms"]
     jobs = [
-        Job(lab, dirs, cpu, game, move, trial, args.shots, args.limit)
+        Job(lab, dirs, cpu, game, move, trial, args.shots, args.limit, adapter)
         for game in args.game
         for cpu in args.cpu
         for move in args.move

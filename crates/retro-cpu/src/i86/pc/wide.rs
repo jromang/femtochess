@@ -12,6 +12,8 @@ mod extended;
 mod float;
 #[cfg(feature = "i386-jit")]
 mod jit;
+#[cfg(feature = "i386-jit")]
+pub use jit::{HotPage, recording_profile};
 mod le;
 mod resident;
 #[cfg(test)]

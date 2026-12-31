@@ -61,14 +61,38 @@ after 1.e4 and 1.Na3. Using the 386 JIT reduced these to 1,412 and
 1,407 ms. A separate trace counted visits to the board update at
 `CS:IP = 0563:8e56` between move entry and return to the command loop.
 The CGA and EGA runs and all three reference CPUs gave 3,065 and 3,182
-visits respectively. The board uses CGA. The PC runs use EGA. Even
-with matching replies and counts, the two timing intervals differ.
+visits respectively. The board uses CGA. The main PC runs use EGA.
+With the [offline entry points](../rv32/i386.md#offline-entry-points)
+the board took 1,048 and 1,054 ms. Start-up rose by 20 ms to 1,892 ms.
 
 Comet also gave the same moves at fixed depth. Its search differed.
 Between displaying and clearing the search message, the 386DX reference
 visited the instruction at offset `1585fh` 762 and 499 times. The driver
 trace recorded 882 and 759 visits at the corresponding write. The
 board and reference times cannot establish a CPU rating for this run.
+
+## RexChess with the same graphics adapter
+
+The CGA control runs the same executable with the same graphics files
+as the CoreP4X. The BIOS equipment change affects only the temporary
+machine. Keep these trials separate from the primary VGA results.
+
+```sh
+python3 -m tools.vintage.pcbench.bench --game rex230 --rex-cga --jobs 6 --repeat 3 > "$lab/rex-cga.csv"
+```
+
+| White | Black | CoreP4X | 386DX-33 | 486DX-33 | 486DX2-66 | Board updates |
+|---|---|---:|---:|---:|---:|---:|
+| e4 | e5 | 1,048 ms | 1,150 ms | 500 ms | 250 ms | 3,065 |
+| Na3 | d5 | 1,054 ms | 1,180 ms | 500 ms | 245 ms | 3,182 |
+
+All 18 PC trials showed four plies. A separate trace at the instruction
+above counted updates after the final key and before the next command
+prompt, excluding 20 during start-up. The driver interval runs from
+submitting the move to recognising the reply, including work outside
+the visible search. It beats the Bronze time in both positions, with
+matching replies and work. These are two RexChess results. The clocks
+and display events do not establish a general CPU equivalence.
 
 ## Fixed-depth controls
 

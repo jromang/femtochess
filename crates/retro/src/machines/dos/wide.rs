@@ -1,4 +1,10 @@
+#[cfg(feature = "i386-jit")]
+mod comet_profile;
+#[cfg(feature = "i386-jit")]
+mod hiarcs_profile;
 mod real;
+#[cfg(feature = "i386-jit")]
+mod rex_profile;
 use super::{
     Arc, Chess, Color, File, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role,
     Square, State, Wide, board_reply,
@@ -311,12 +317,9 @@ pub(super) fn slow_keys(
     }
     Ok(())
 }
-pub(super) fn boot(
-    files: Arc<[File]>,
-    model: Model,
-    stop: &dyn Fn() -> bool,
-) -> Result<Box<Wide>, Halt> {
-    let mut pc = Box::new(match model {
+
+fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
+    Ok(Box::new(match model {
         Model::Socrates
         | Model::Comet
         | Model::WChess
@@ -332,7 +335,22 @@ pub(super) fn boot(
         | Model::Rebel
         | Model::Gideon => Wide::load_x32(files)?,
         _ => Wide::load(files)?,
-    });
+    }))
+}
+
+pub(super) fn boot(
+    files: Arc<[File]>,
+    model: Model,
+    stop: &dyn Fn() -> bool,
+) -> Result<Box<Wide>, Halt> {
+    let mut pc = load(files, model)?;
+    #[cfg(feature = "i386-jit")]
+    match model {
+        Model::Comet => pc.compilation_profile(comet_profile::PAGES),
+        Model::Hiarcs7 => pc.compilation_profile(hiarcs_profile::PAGES),
+        Model::Rex => pc.compilation_profile(rex_profile::PAGES),
+        _ => {}
+    }
     match model {
         Model::Rex => {
             pc.select_cga();

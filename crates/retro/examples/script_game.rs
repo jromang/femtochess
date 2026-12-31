@@ -8,6 +8,10 @@ use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 
 fn main() {
+    #[cfg(all(feature = "jit-check", feature = "board-bench"))]
+    if femtochess_retro_cpu::i86::pc::wide::recording_profile() {
+        femtochess_retro_cpu::rv32::host::install();
+    }
     let mut args = std::env::args().skip(1);
     let set = args.next().unwrap_or_else(|| "chesster".into());
     let moves = args.next().unwrap_or_default();

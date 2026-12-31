@@ -29,6 +29,34 @@ fn replies(set: &VerifiedSet) -> [String; 3] {
     })
 }
 
+#[test]
+#[ignore = "needs RexChess 2.30"]
+fn i386_rex_four_plies() {
+    let set = "rex230";
+    let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
+    let rom = rom::load_set(&archive, set).expect("a complete archive");
+    let play = || {
+        ["e2e4", "b1a3"].map(|played| {
+            let mut engine = machines::engine(&rom).expect("the RexChess driver");
+            engine.set_option("Level", "4");
+            let mut position = Chess::default();
+            let input: UciMove = played.parse().expect("a move");
+            position.play_unchecked(input.to_move(&position).expect("a legal first move"));
+            let history = [Chess::default(), position.clone()];
+            let reply = engine
+                .go(&position, &history, &Limits::default())
+                .expect("a reply");
+            assert!(position.is_legal(reply.best));
+            UciMove::from_standard(reply.best).to_string()
+        })
+    };
+    let interpreted = play();
+    host::install();
+    let before = host::entries();
+    assert_eq!(play(), interpreted);
+    assert!(host::entries().first > before.first);
+}
+
 /// Which translations the game must have run.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tiers {

@@ -64,6 +64,23 @@ def board(*names: str) -> bytes:
     return bytes(data)
 
 
+def test_cga_equipment_preserves_disk_settings() -> None:
+    image = bytearray(128)
+    image[0x14] = 15
+    image[0x19] = 47
+    image[46:48] = (62).to_bytes(2, "big")
+    original = bytes(image)
+    assert pc.equipment(original, pc.Adapter.VGA) == original
+    cga = pc.equipment(original, pc.Adapter.CGA)
+    assert cga[0x14] == 47 and cga[0x19] == 47
+    assert int.from_bytes(cga[46:48], "big") == 94
+    assert pc.equipment(cga, pc.Adapter.CGA) == cga
+    with pytest.raises(ValueError):
+        pc.equipment(cga[:47], pc.Adapter.CGA)
+    with pytest.raises(ValueError):
+        pc.equipment(b"\x01" * 128, pc.Adapter.CGA)
+
+
 def test_openings() -> None:
     for move in profiles.MOVES:
         for response in detect.REPLIES:

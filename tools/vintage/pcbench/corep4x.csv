@@ -3,8 +3,8 @@ centaur3,e2e4,3,observed,e7e6,7601822,191,943118,2281069,response_ms,observed,e7
 centaur3,b1a3,3,observed,d7d5,7604256,194,2876586,6768890,response_ms,observed,d7d5,740,observed,d7d5,440,observed,d7d5,300
 colossus,e2e4,3,observed,e7e5,4019154,134564,2020788,4689587,response_ms,observed,e7e6,1020,observed,g8f6,1020,observed,e7e6,700
 colossus,b1a3,3,observed,d7d5,4018633,131734,2066512,4759003,response_ms,observed,d7d5,1180,observed,d7d5,1000,observed,d7d5,880
-comet,e2e4,3,observed,g8f6,7497311,2439,512896,4922640,indicator_to_reply_ms,observed,g8f6,375,observed,g8f6,190,observed,g8f6,105
-comet,b1a3,3,observed,g8f6,7496774,2430,466646,4450728,indicator_to_reply_ms,observed,g8f6,250,observed,g8f6,115,observed,g8f6,60
+comet,e2e4,3,observed,g8f6,6619170,2449,485978,4922640,indicator_to_reply_ms,observed,g8f6,375,observed,g8f6,190,observed,g8f6,105
+comet,b1a3,3,observed,g8f6,6619053,2449,433148,4450728,indicator_to_reply_ms,observed,g8f6,250,observed,g8f6,115,observed,g8f6,60
 diogenes501,e2e4,3,observed,e7e6,653206,51981,784365,2208858,response_ms,observed,e7e5,140,observed,e7e5,140,observed,e7e6,3080
 diogenes501,b1a3,3,observed,g8f6,653184,51965,4308113,11321730,response_ms,observed,g8f6,10520,observed,g8f6,5540,observed,g8f6,2840
 fritz2,e2e4,3,observed,e7e6,775675,8252,143697,631913,response_ms,observed,e7e5,600,observed,d7d5,560,observed,d7d5,540
@@ -13,8 +13,8 @@ genius1,e2e4,3,observed,d7d6,385515,180,277801,3906264,response_ms,observed,e7e5
 genius1,b1a3,3,observed,e7e5,385449,180,306418,4825019,response_ms,observed,e7e5,700,observed,e7e5,600,observed,e7e5,540
 hiarcs1,e2e4,3,observed,e7e5,3526475,128240,378550,1000010,response_ms,observed,e7e5,860,observed,c7c5,780,observed,c7c5,780
 hiarcs1,b1a3,3,observed,e7e5,3525785,128237,702080,1794264,response_ms,observed,e7e5,860,observed,e7e5,840,observed,e7e5,780
-hiarcs71,e2e4,3,observed,c7c5,948294,20798,78353,333773,response_ms,observed,g8f6,700,observed,c7c5,500,observed,e7e5,380
-hiarcs71,b1a3,3,observed,e7e5,948348,21953,63533,278475,response_ms,observed,e7e5,1180,observed,e7e5,720,observed,e7e5,480
+hiarcs71,e2e4,3,observed,c7c5,790144,20783,59711,333773,response_ms,observed,g8f6,700,observed,c7c5,500,observed,e7e5,380
+hiarcs71,b1a3,3,observed,e7e5,790059,21965,44517,278475,response_ms,observed,e7e5,1180,observed,e7e5,720,observed,e7e5,480
 isichess25,e2e4,3,observed,d7d5,2123654,56072,2132739,8570989,response_ms,observed,e7e6,16760,observed,e7e6,6960,observed,e7e5,5880
 isichess25,b1a3,3,observed,e7e5,2123628,51392,1807239,6832306,response_ms,observed,d7d5,4160,observed,e7e5,8560,observed,e7e5,4260
 kallisto2,e2e4,3,observed,e7e6,1617797,670671,1821737,13477811,response_ms,observed,c7c5,1700,observed,e7e5,1580,observed,e7e5,1500
@@ -29,8 +29,8 @@ psion213,e2e4,3,observed,c7c5,420603,256,527791,1405184,response_ms,observed,c7c
 psion213,b1a3,3,observed,e7e5,420532,264,1453563,3370834,response_ms,observed,e7e5,2640,observed,e7e5,5360,observed,e7e5,2780
 rebel12,e2e4,3,observed,d7d5,9598678,181418,1482629,13789055,response_ms,unresolved,,,unresolved,,,unresolved,,
 rebel12,b1a3,3,observed,d7d5,9598867,181644,1599868,16562544,response_ms,unresolved,,,unresolved,,,unresolved,,
-rex230,e2e4,3,observed,e7e5,1872093,7511,1412438,8151526,indicator_to_reply_ms,observed,e7e5,1220,observed,e7e5,545,observed,e7e5,260
-rex230,b1a3,3,observed,d7d5,1872709,7514,1406811,8348134,indicator_to_reply_ms,observed,d7d5,1205,observed,d7d5,530,observed,d7d5,275
+rex230,e2e4,3,observed,e7e5,1892498,7562,1047638,8151526,indicator_to_reply_ms,observed,e7e5,1220,observed,e7e5,545,observed,e7e5,260
+rex230,b1a3,3,observed,d7d5,1892195,7571,1054351,8348134,indicator_to_reply_ms,observed,d7d5,1205,observed,d7d5,530,observed,d7d5,275
 socrates95,e2e4,3,observed,e7e5,867001,191,224206,793549,response_ms,observed,e7e5,440,observed,e7e5,440,observed,e7e5,380
 socrates95,b1a3,3,observed,g8f6,866995,191,1430703,6092867,response_ms,observed,e7e6,10680,observed,e7e6,11200,observed,e7e5,15400
 tiger10,e2e4,3,observed,e7e5,6000173,1357666,421817,2357749,response_ms,observed,e7e5,420,observed,e7e5,300,observed,e7e5,220

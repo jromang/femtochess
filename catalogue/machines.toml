@@ -6230,6 +6230,15 @@ author = "Chris Whittington"
 keys = ["sides"]
 
 [[machine]]
+set = "battle"
+name = "Battle Chess"
+levels = "factory_10s"
+year = 1988
+maker = "PC DOS"
+author = "Interplay"
+keys = ["sides"]
+
+[[machine]]
 set = "cm3000"
 name = "The Chessmaster 3000"
 levels = "move_5s"

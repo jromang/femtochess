@@ -48,6 +48,7 @@ models! {
         Grandmaster = "gmchess",
         ChessPlayer = "cp2150",
         Complete = "ccs",
+        Battle = "battle",
         Chessmaster3000 = "cm3000",
         Chessmaster2000 = "cm2000",
         Chessmaster = "cm2100",
@@ -531,6 +532,7 @@ impl Hands for Machine {
             Model::Grandmaster => self.wide()?.text(&[0, 0x22]), // DOS extended Alt-G.
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Champion | Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
+            Model::Battle => wide::battle::sides(self.wide()?, stop)?,
             Model::Chessmaster3000 => self.wide()?.alt_key(0x22, stop)?,
             Model::Chessmaster2000 => wide::chessmaster_sides(self.wide()?, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
@@ -606,6 +608,7 @@ impl Hands for Machine {
                 self.wide()?.text(keys.as_bytes());
                 self.wide()?.text(b"\r");
             }
+            Model::Battle => wide::battle::play(self.wide()?, from, to, stop)?,
             Model::Complete => wide::complete::play(self.wide()?, position, m),
             Model::Chessmaster | Model::Chessmaster3000 | Model::Grandmaster | Model::Sargon5 => {
                 let model = self.model;

@@ -75,6 +75,8 @@ cm2000,e2e4,3,observed,b8c6,427894,188,292332,1746435,response_ms,observed,g8f6,
 cm2000,b1a3,3,observed,g8f6,427898,185,657340,5614365,response_ms,observed,g8f6,160,observed,g8f6,80,observed,d7d5,20
 cm3000,e2e4,3,observed,e7e5,3413774,345956,585900,1603511,response_ms,observed,e7e5,940,observed,c7c6,540,observed,d7d6,420
 cm3000,b1a3,3,observed,d7d5,3413273,346072,824363,3073954,response_ms,observed,g8f6,1440,observed,d7d5,1060,observed,g8f6,1020
+battle,e2e4,3,observed,c7c5,1962153,594890,1138600,4070507,response_ms,observed,g8f6,4820,observed,e7e6,2540,observed,e7e6,2480
+battle,b1a3,3,observed,b8c6,1961436,583544,2805798,10324400,response_ms,observed,g8f6,9960,observed,g8f6,10020,observed,g8f6,9940
 cm2100,e2e4,3,observed,e7e5,2161615,422355,166781,1256235,response_ms,observed,e7e5,800,observed,c7c5,720,observed,c7c6,440
 cm2100,b1a3,3,observed,g8f6,2161551,366186,255057,2071549,response_ms,observed,g8f6,1400,observed,g8f6,1280,observed,g8f6,1200
 sargon3,e2e4,3,observed,g7g6,210438,190,209121,2147845,response_ms,observed,g7g6,1980,observed,d7d5,1980,observed,g8f6,1820

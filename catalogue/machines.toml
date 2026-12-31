@@ -6194,6 +6194,24 @@ author = "Marty Hirsch"
 keys = ["sides"]
 
 [[machine]]
+set = "cp2150"
+name = "Chess Player 2150"
+levels = "factory_10s"
+year = 1990
+maker = "PC DOS"
+author = "Chris Whittington"
+keys = ["sides"]
+
+[[machine]]
+set = "ccs"
+name = "Complete Chess System"
+levels = "factory_10s"
+year = 1993
+maker = "PC DOS"
+author = "Chris Whittington"
+keys = ["sides"]
+
+[[machine]]
 set = "cm2100"
 name = "The Fidelity Chessmaster 2100"
 levels = "move_5s"

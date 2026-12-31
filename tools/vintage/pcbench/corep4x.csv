@@ -63,6 +63,10 @@ mcp5,e2e4,3,observed,e7e6,1948111,190,1381880,6784497,response_ms,observed,c7c5,
 mcp5,b1a3,3,observed,d7d5,1948209,191,1539852,7279079,response_ms,observed,d7d5,520,observed,d7d5,360,observed,d7d5,220
 gideon,e2e4,3,observed,c7c5,2928644,1375890,5746295,11483586,response_ms,observed,c7c5,440,observed,e7e5,220,observed,e7e5,140
 gideon,b1a3,3,observed,d7d5,2928285,1375224,3635115,12558017,response_ms,observed,d7d5,2940,observed,d7d5,5260,observed,d7d5,2800
+ccs,e2e4,3,observed,c7c6,1066624,270,4694388,14406209,response_ms,observed,e7e5,5540,observed,e7e5,5340,observed,e7e5,5300
+ccs,b1a3,3,observed,d7d5,1066633,351,685348,3369502,response_ms,observed,d7d5,560,observed,d7d5,440,observed,d7d5,320
+cp2150,e2e4,3,observed,c7c6,3702031,182,172722,1126452,response_ms,observed,e7e5,300,observed,e7e5,200,observed,e7e6,140
+cp2150,b1a3,3,observed,g8f6,3701512,182,906457,8360541,response_ms,observed,g8f6,1160,observed,g8f6,580,observed,g8f6,320
 cm2100,e2e4,3,observed,e7e5,2161615,422355,166781,1256235,response_ms,observed,e7e5,800,observed,c7c5,720,observed,c7c6,440
 cm2100,b1a3,3,observed,g8f6,2161551,366186,255057,2071549,response_ms,observed,g8f6,1400,observed,g8f6,1280,observed,g8f6,1200
 sargon3,e2e4,3,observed,g7g6,210438,190,209121,2147845,response_ms,observed,g7g6,1980,observed,d7d5,1980,observed,g8f6,1820

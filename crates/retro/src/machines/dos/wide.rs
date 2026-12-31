@@ -2,6 +2,7 @@
 mod comet_bench;
 #[cfg(feature = "i386-jit")]
 mod comet_profile;
+pub(super) mod complete;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
 mod real;
@@ -90,6 +91,8 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
         Model::Rex => REX_KEY,
+        Model::ChessPlayer => 0x124db,
+        Model::Complete => complete::POLL,
         Model::Chessmaster => 0x24f,
         Model::Sargon3 => 0x6d0e,
         Model::Sargon4 => 0xf4bb,
@@ -449,6 +452,33 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::ChessPlayer => {
+            reach(pc, 0x118e1, stop)?;
+            pc.key(0x3b, 0, stop)?; // F1 selects the English resources.
+            pc.run(10 * HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+            pc.text(b"\r");
+            pc.run(3 * HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+            // Alt-D, Up, Enter selects the same 2D EGA board as the reference PC.
+            pc.key(0x20, 0, stop)?;
+            pc.run(HZ, None, stop)?;
+            pc.key(0x48, 0, stop)?;
+            pc.text(b"\r");
+            pc.run(8 * HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+            // Disable pondering and sliding pieces before the first move.
+            for key in [0x12, 0x21] {
+                pc.key(key, 0, stop)?;
+                pc.run(HZ, None, stop)?;
+                reach(pc, poll, stop)?;
+            }
+        }
+        Model::Complete => {
+            // The top left corner opens the menus as soon as the mouse is polled.
+            pc.pointer(320, 240, false);
+            reach(pc, poll, stop)?;
+        }
         Model::Sargon3 => {
             pc.command_tail(b" -g")?;
             reach(pc, poll, stop)?;
@@ -723,6 +753,7 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
             | Model::Socrates
             | Model::Tiger
             | Model::Chessmaster
+            | Model::ChessPlayer
             | Model::Sargon3
             | Model::Sargon4
             | Model::Sargon5
@@ -846,6 +877,7 @@ pub(super) fn reply(
     match model {
         #[cfg(feature = "board-bench")]
         Model::Comet if comet_bench::enabled() => comet_bench::measure(pc, end, stop)?,
+        Model::Complete => return complete::reply(pc, position, end, stop),
         Model::Tal => return tal_reply(pc, position, end, stop),
         Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 => {
             return rebel_reply(pc, model, position, end, stop);
@@ -887,6 +919,7 @@ pub(super) fn reply(
         if rebel(model)
             .is_some_and(|profile| pc.input_pending() || pc.stack_pointer() != profile.stack)
             || (model == Model::Isi && pc.stack_pointer() != 0x2ece)
+            || (model == Model::ChessPlayer && (pc.input_pending() || pc.stack_pointer() != 0x7ac4))
             || (model == Model::Sargon3 && (pc.input_pending() || pc.stack_pointer() != 0xc55f))
             || (model == Model::Sargon4 && pc.stack_pointer() != 0xc594)
         {

@@ -413,7 +413,7 @@ impl Pc {
             if self.mem.read_word(9 * 4 + 2) == BIOS {
                 // An external interrupt executes its first instruction in the
                 // same CPU step. The BIOS stub would immediately IRET.
-                self.bios_key();
+                self.bios_key()?;
             } else {
                 self.mem.key_pending = true;
                 self.cpu.hold_irq();
@@ -526,9 +526,22 @@ impl Pc {
         Ok(None)
     }
 
-    fn bios_key(&mut self) {
+    fn bios_key(&mut self) -> Result<(), Halt> {
         let scan = self.mem.keyboard;
+        if scan & 0x7f == 0x38 {
+            let flags = self.mem.read(SHIFT_FLAGS);
+            self.mem.write(
+                SHIFT_FLAGS,
+                if scan == 0x38 { flags | 8 } else { flags & !8 },
+            );
+            return Ok(());
+        }
         if scan < 0x80 && !matches!(scan, 0x2a | 0x36 | 0x1d) {
+            // A chained IRQ 1 handler can consume Alt shortcuts in the BIOS
+            // ring before DOS gets a chance to read them.
+            if self.mem.read(SHIFT_FLAGS) & 8 != 0 {
+                return self.buffer_key(u16::from(scan) << 8);
+            }
             let ascii =
                 b"\0\x1b1234567890-=\x08\tqwertyuiop[]\r\0asdfghjkl;'\x60\0\\zxcvbnm,./\0*\0 "
                     .get(usize::from(scan))
@@ -536,6 +549,7 @@ impl Pc {
                     .unwrap_or(0);
             self.keys.push_back(u16::from_le_bytes([ascii, scan]));
         }
+        Ok(())
     }
 
     fn service(&mut self) -> Result<(), Halt> {
@@ -544,7 +558,7 @@ impl Pc {
         let mut f = self.mem.read_word(flags);
         let [al, ah] = c.regs[AX].to_le_bytes();
         match c.ip {
-            9 => self.bios_key(),
+            9 => self.bios_key()?,
             0x10 => match ah {
                 0 => self.mem.write(0x449, al),
                 0x0f => {

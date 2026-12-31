@@ -15,6 +15,22 @@ fn genius2(pc: &Wide, sq: Square) -> Option<i8> {
     Some(if code & 64 == 0 { role } else { -role })
 }
 
+fn chess_player(pc: &Wide, sq: Square) -> Option<i8> {
+    let offset = 16 * (7 - usize::from(sq.rank())) + usize::from(sq.file());
+    let code = *pc.ram().get(0x4d172 + offset)?;
+    // Bit 6 records whether a piece has moved.
+    let role = match code & 63 {
+        1 => 1,
+        2 => 6,
+        3 => 2,
+        4 => 3,
+        5 => 4,
+        6 => 5,
+        _ => return None,
+    };
+    Some(if code & 128 == 0 { role } else { -role })
+}
+
 fn chessmaster(pc: &Wide, sq: Square) -> Option<i8> {
     let offset = 16 * (7 - usize::from(sq.rank())) + usize::from(sq.file());
     let code = *pc.ram().get(0x5b7d2 + offset)?;
@@ -67,6 +83,7 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
             };
             if code & 0x20 != 0 { role } else { -role }
         }
+        Model::ChessPlayer => return chess_player(pc, sq),
         Model::Chessmaster => return chessmaster(pc, sq),
         Model::Sargon3 | Model::Sargon4 => return sargon(pc, sq, model),
         Model::Sargon5 => {

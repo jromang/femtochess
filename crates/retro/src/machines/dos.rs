@@ -101,6 +101,21 @@ pub fn depth_control() -> bool {
 }
 
 impl Machine {
+    fn zarkov_input(&mut self, m: Move, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let input = match m.castling_side() {
+            Some(CastlingSide::KingSide) => "o-o",
+            Some(CastlingSide::QueenSide) => "o-o-o",
+            None => keys,
+        };
+        // While pondering Zarkov can poll several times per key. Wait
+        // for each actual DOS read before sending the next character.
+        for key in input.bytes().chain(std::iter::once(b'\r')) {
+            self.pc()?.type_keys(&[key]);
+            self.reach(ZARKOV_READ, stop)?;
+        }
+        Ok(())
+    }
+
     pub fn new(model: Model, set: &VerifiedSet) -> Option<Self> {
         if set.set() != model.set() {
             return None;
@@ -633,19 +648,7 @@ impl Hands for Machine {
                 }
             }
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
-            Model::Zarkov => {
-                let input = match m.castling_side() {
-                    Some(CastlingSide::KingSide) => "o-o",
-                    Some(CastlingSide::QueenSide) => "o-o-o",
-                    None => &keys,
-                };
-                // While pondering Zarkov can poll several times per key. Wait
-                // for each actual DOS read before sending the next character.
-                for key in input.bytes().chain(std::iter::once(b'\r')) {
-                    self.pc()?.type_keys(&[key]);
-                    self.reach(ZARKOV_READ, stop)?;
-                }
-            }
+            Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
         }
         // The follower clones the input state before asking for a reply.
         // Share its pages instead of allocating another contiguous DOS heap.

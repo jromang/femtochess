@@ -446,28 +446,7 @@ fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Resu
             pc.run(3 * HZ, None, stop)?;
             reach(pc, poll, stop)?;
         }
-        Model::ChessPlayer => {
-            reach(pc, 0x118e1, stop)?;
-            pc.key(0x3b, 0, stop)?; // F1 selects the English resources.
-            pc.run(10 * HZ, None, stop)?;
-            reach(pc, poll, stop)?;
-            pc.text(b"\r");
-            pc.run(3 * HZ, None, stop)?;
-            reach(pc, poll, stop)?;
-            // Alt-D, Up, Enter selects the same 2D EGA board as the reference PC.
-            pc.key(0x20, 0, stop)?;
-            pc.run(HZ, None, stop)?;
-            pc.key(0x48, 0, stop)?;
-            pc.text(b"\r");
-            pc.run(8 * HZ, None, stop)?;
-            reach(pc, poll, stop)?;
-            // Disable pondering and sliding pieces before the first move.
-            for key in [0x12, 0x21] {
-                pc.key(key, 0, stop)?;
-                pc.run(HZ, None, stop)?;
-                reach(pc, poll, stop)?;
-            }
-        }
+        Model::ChessPlayer => real::start_chess_player(pc, poll, stop)?,
         Model::Complete => {
             // The top left corner opens the menus as soon as the mouse is polled.
             pc.pointer(320, 240, false);

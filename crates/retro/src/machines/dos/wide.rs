@@ -868,6 +868,16 @@ pub(super) fn reply(
         }
         _ => {}
     }
+    poll_reply(pc, model, position, end, stop)
+}
+
+fn poll_reply(
+    pc: &mut Wide,
+    model: Model,
+    position: &Chess,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<Move, FollowError> {
     let goal = goal(model).ok_or(Halt::Refused)?;
     let mut forced = false;
     let slice = if model == Model::Fritz { 20 } else { 5 } * HZ;

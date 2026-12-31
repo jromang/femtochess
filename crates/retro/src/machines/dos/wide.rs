@@ -311,12 +311,9 @@ pub(super) fn slow_keys(
     }
     Ok(())
 }
-pub(super) fn boot(
-    files: Arc<[File]>,
-    model: Model,
-    stop: &dyn Fn() -> bool,
-) -> Result<Box<Wide>, Halt> {
-    let mut pc = Box::new(match model {
+
+fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
+    Ok(Box::new(match model {
         Model::Socrates
         | Model::Comet
         | Model::WChess
@@ -332,7 +329,15 @@ pub(super) fn boot(
         | Model::Rebel
         | Model::Gideon => Wide::load_x32(files)?,
         _ => Wide::load(files)?,
-    });
+    }))
+}
+
+pub(super) fn boot(
+    files: Arc<[File]>,
+    model: Model,
+    stop: &dyn Fn() -> bool,
+) -> Result<Box<Wide>, Halt> {
+    let mut pc = load(files, model)?;
     match model {
         Model::Rex => {
             pc.select_cga();

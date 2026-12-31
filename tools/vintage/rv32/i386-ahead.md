@@ -44,3 +44,56 @@ the single-core offline profile. This small gain was measured without
 the display, network or tutor competing for the other core. Keep the
 worker experimental and test offline entry points independently in the
 regular JIT. No native instructions are stored in the profiles.
+
+## Preparing Comet before the first move
+
+[A further 90 physical games](i386-preparation.csv) used the restarted
+Comet game at depth two with the book and hash table off. Each row gives
+medians from three trials. Compare modes **within a batch**. Each batch
+used a separate diagnostic build. All trials replied Nf6 and took
+3,841,583 guest steps after e4 or 2,400,330 after Na3 between the two
+search markers. The marker instrumentation itself costs time.
+
+At load time the engine sent the worker snapshots for all 151 profiled
+pages. The worker compiled from the mounted game. The queue held no
+references into mutable guest RAM. The engine continued executing, checking
+the result against the request, CS, IP, linear address, exact RAM bound,
+stop checks, source bytes and observed entry offsets at first use. On a
+miss it compiled locally. A page prepared for the wrong RAM size cannot
+be used because generated bounds checks depend on the size.
+
+* **C** used the initial 2,248,704 bytes. No drafts survived 128 hits.
+* **D** predicted the final allocation of 6,266,880 bytes. This also
+  missed every page at 128 hits. DOS expands RAM in stages during boot.
+* **E** predicted one of five RAM sizes per page from a host boot trace.
+  At 128 hits the engine accepted 146 pages. Boot after e4 still took
+  7,707 ms against 7,576 ms locally. Compiling at the first hit reduced
+  reuse to 125 pages and made both local and parallel builds slower.
+* **F** kept 128 hits and the same predictions. The last variant also
+  let core 0 allocate, link and synchronise each mapping in PSRAM. The
+  worker handed over ownership of the mapping. Only core 1 could activate
+  it after validation. The other parallel variants handed over unlinked
+  instructions.
+
+| Batch F | Boot e4 | Boot Na3 | Matched e4 | Matched Na3 |
+| --- | ---: | ---: | ---: | ---: |
+| Local, per-page logging | 7,562 ms | 7,534 ms | 394 ms | 237 ms |
+| Local, quiet | 7,170 ms | 7,168 ms | 392 ms | 238 ms |
+| Worker translates, quiet | 7,133 ms | 7,197 ms | 393 ms | 238 ms |
+| Worker publishes, quiet | 7,125 ms | 6,915 ms | 382 ms | 235 ms |
+
+The two boots perform the same work before input. Worker publication
+varied from 85 to 123 reused pages, with boot times from 6,804 to
+7,138 ms across the six trials. The repeatable saving came from removing
+per-page logging. Parallel publication remains experimental. It competes
+for PSRAM and the second core, and the measurements excluded the normal
+UI and tutor. In the matched interval over 98.9% of steps ran natively
+and local compilation took under 5 ms. Even eliminating that entire cost
+would leave both moves short of the [486 reference](../pcbench/README.md).
+
+CSV times are in microseconds. The worker and engine compilation times
+at boot can overlap. They include publication on whichever core performed
+it. Input and search cover the driver phases. The matched time, its
+compilation time, native steps, native calls and guest steps cover just
+the interval between the search markers. Total is the median of individual
+end-to-end times.

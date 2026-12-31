@@ -2,6 +2,7 @@ use super::super::tests::image;
 use super::{File, Halt, Wide};
 use std::sync::Arc;
 
+mod ems;
 mod instructions;
 mod services;
 
@@ -345,7 +346,7 @@ fn real_mode_vesa_reports_its_mode_and_rejects_an_unknown_mode() {
     pc.enable_vbe().expect("a real-mode video adapter");
     assert_eq!(pc.run(4000, None, &|| false), Ok(false));
     assert_eq!(&pc.ram()[0x10300..0x10304], b"VESA");
-    assert_eq!(&pc.ram()[0xc0000..0xc0004], &[1, 1, 0xff, 0xff]);
+    assert_eq!(&pc.ram()[0xc0000..0xc0006], &[1, 1, 0, 1, 0xff, 0xff]);
     assert_eq!(&pc.ram()[0x10400..0x10406], &[0x4f, 0, 0x4f, 0, 0x4f, 1]);
 }
 

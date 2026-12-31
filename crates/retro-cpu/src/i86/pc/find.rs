@@ -34,6 +34,7 @@ impl Pc {
             return Ok(());
         };
         write_entry(self.mem.edit(self.transfer_area, ENTRY_SIZE)?, file)?;
+        self.mem.written(self.transfer_area, ENTRY_SIZE);
         self.cpu.regs[AX] = 0;
         Ok(())
     }
@@ -64,6 +65,7 @@ impl Pc {
         write_entry(entry, file)?;
         entry[..2].copy_from_slice(&cursor.to_le_bytes());
         entry[2..5].copy_from_slice(&ext);
+        self.mem.written(self.transfer_area, ENTRY_SIZE);
         self.cpu.regs[AX] = 0;
         Ok(())
     }

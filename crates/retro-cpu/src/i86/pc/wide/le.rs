@@ -14,6 +14,8 @@ const DOS_SEL: u16 = 0x31;
 const DOS_SEG: u32 = 0x2000;
 const TIMER_RETURN: u32 = 0xf0200;
 const PACKED_VGA: u32 = 0x101;
+const PACKED_400: u32 = 0x100;
+pub(super) const VBE_WINDOW: u32 = 0x101;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Extender {
     format: Format,
@@ -373,35 +375,67 @@ impl Wide {
     fn vbe_info(&mut self, regs: u32, op: u32) -> Result<(), Halt> {
         let segment = self.read(regs.checked_add(34).ok_or(Halt::Crashed)?, Word)?;
         let ptr = segment * 16 + self.read(regs, Word)?;
-        self.vbe_buffer(ptr, op)
+        self.vbe_buffer(ptr, op, PACKED_VGA)
     }
 
-    pub(super) fn real_vbe(&mut self) -> Result<(), Halt> {
-        let status = match self.r[AX] & 0xffff {
-            0x4f01 if self.r[CX] & 0xffff != PACKED_VGA => 0x14f,
-            op @ (0x4f00 | 0x4f01) => {
-                let ptr = super::addr(self.seg[ES], self.r[DI] as u16);
-                self.vbe_buffer(ptr, op)?;
-                0x4f
-            }
-            // The headless BIOS has no framebuffer to remap.
-            0x4f02 if self.r[BX] & 0x3fff == PACKED_VGA => 0x4f,
-            0x4f05 if self.r[BX] & 0xffff <= 1 => 0x4f,
-            _ => 0x14f,
-        };
-        self.set(AX, Word, status);
+    pub(super) fn call_window(&mut self) -> Result<(), Halt> {
+        // The window function is a FAR call, with no saved flags.
+        self.ip = self.pop(Word)?;
+        self.seg[super::CS] = self.pop(Word)? as u16;
+        self.set(AX, Word, self.window_status());
         Ok(())
     }
 
-    fn vbe_buffer(&mut self, ptr: u32, op: u32) -> Result<(), Halt> {
+    fn window_status(&self) -> u32 {
+        if self.r[BX] & 0xffff <= 1 {
+            0x4f
+        } else {
+            0x14f
+        }
+    }
+
+    pub(super) fn video_service(&mut self) -> Result<bool, Halt> {
+        match (self.r[AX] >> 8) as u8 {
+            super::SET_CURSOR | super::WRITE_CHARACTER => return Ok(true),
+            0x4f if self.has_vbe() => (),
+            _ => return Ok(false),
+        }
+        let status = match self.r[AX] & 0xffff {
+            0x4f01 if !matches!(self.r[CX] & 0xffff, PACKED_VGA | PACKED_400) => 0x14f,
+            op @ (0x4f00 | 0x4f01) => {
+                let ptr = super::addr(self.seg[ES], self.r[DI] as u16);
+                self.vbe_buffer(ptr, op, self.r[CX] & 0xffff)?;
+                0x4f
+            }
+            // The headless BIOS has no framebuffer to remap.
+            0x4f02 if matches!(self.r[BX] & 0x3fff, PACKED_VGA | PACKED_400) => 0x4f,
+            0x4f05 => self.window_status(),
+            _ => 0x14f,
+        };
+        self.set(AX, Word, status);
+        Ok(true)
+    }
+
+    fn vbe_buffer(&mut self, ptr: u32, op: u32, mode: u32) -> Result<(), Halt> {
+        let real = matches!(self.mode, Mode::Real(_));
         if op == 0x4f00 {
             self.write(ptr, super::Long, u32::from_le_bytes(*b"VESA"))?;
             self.write(ptr + 4, Word, 0x102)?;
             self.write(ptr + 6, super::Long, 0xc0000040)?;
             self.write(ptr + 14, super::Long, 0xc0000000)?;
             self.write(ptr + 18, Word, 16)?;
-            self.write(0xc0000, super::Long, 0xffff0000 | PACKED_VGA)?;
+            self.write(0xc0000, Word, PACKED_VGA)?;
+            if real {
+                self.write(0xc0002, Word, PACKED_400)?;
+            }
+            self.write(if real { 0xc0004 } else { 0xc0002 }, Word, 0xffff)?;
         } else {
+            let window = if real {
+                (u32::from(super::BIOS) << 16) | VBE_WINDOW
+            } else {
+                0
+            };
+            self.write(ptr + 12, super::Long, window)?;
             for (offset, value) in [
                 (0, 0x1b),
                 (2, 7),
@@ -410,7 +444,7 @@ impl Wide {
                 (8, 0xa000),
                 (16, 640),
                 (18, 640),
-                (20, 480),
+                (20, if mode == PACKED_400 { 400 } else { 480 }),
                 (24, 0x0801),
                 (26, 0x0405),
             ] {

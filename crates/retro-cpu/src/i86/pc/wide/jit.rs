@@ -354,7 +354,7 @@ impl Cache {
         if let Some(page) = &slot.image
             && page.entries.has(offset)
             && page.ip == ip
-            && page.bank <= pc.ram().len()
+            && page.bank <= pc.native_limit()
             && (pc.pc.mem.marks.tags.len() >= page.mark_count
                 && pc.pc.mem.marks.tags.get(index) == Some(&(page.way as u8))
                 || page.current(pc, index))
@@ -378,7 +378,7 @@ impl Cache {
             && slot
                 .image
                 .as_ref()
-                .is_none_or(|p| p.bank >= pc.ram().len() && !p.entries.has(offset))
+                .is_none_or(|p| p.bank >= pc.native_limit() && !p.entries.has(offset))
         {
             return Lookup::Interpret;
         }
@@ -530,7 +530,10 @@ impl Page {
         if (base & MASK) as usize + TEXT_BYTES > 2 * PAGE {
             return None;
         }
-        pc.ram().get(base as usize..)?.get(..PAGE)?;
+        pc.ram()
+            .get(..pc.native_limit())?
+            .get(base as usize..)?
+            .get(..PAGE)?;
         let saved = (pc.ip, pc.start, pc.p);
         let result = emit::compile(pc, base, ip, seen, stop);
         (pc.ip, pc.start, pc.p) = saved;
@@ -545,8 +548,8 @@ impl Page {
                 }
                 Some(Self {
                     code: compiled.image.publish_page()?,
-                    bank: pc.ram().len(),
-                    mark_count: marks(pc.ram().len()),
+                    bank: pc.native_limit(),
+                    mark_count: marks(pc.native_limit()),
                     way,
                     entries: compiled.entries,
                     ip,

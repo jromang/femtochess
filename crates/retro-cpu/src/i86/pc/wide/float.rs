@@ -57,6 +57,7 @@ impl Wide {
                     .mem
                     .edit(i as usize, bytes.len())?
                     .copy_from_slice(&bytes);
+                self.pc.mem.written(i as usize, bytes.len());
             }
             (0xdb, 5) => {
                 let bytes = self

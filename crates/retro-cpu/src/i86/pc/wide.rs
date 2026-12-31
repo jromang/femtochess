@@ -4,7 +4,7 @@ use super::super::{
     AUX, BP, CARRY, DI, DIRECTION, INTERRUPT, OVERFLOW, PARITY, PARITY_TABLE, SI, SIGN, TRAP, ZERO,
 };
 use super::{
-    AX, Arc, BIOS, BX, Bus, CS, CX, DS, DX, ES, File, Halt, LOAD, PSP, Pc, SP, SS, TICK, addr,
+    AX, Arc, BIOS, BX, Bus, CS, CX, DS, DX, ES, File, Halt, LOAD, PSP, Pc, SP, SS, TICK, addr, ems,
 };
 mod alu;
 mod exec;
@@ -365,6 +365,7 @@ impl Wide {
             Word => *b.first_chunk_mut().ok_or(Halt::Crashed)? = (x as u16).to_le_bytes(),
             Long => *b.first_chunk_mut().ok_or(Halt::Crashed)? = x.to_le_bytes(),
         }
+        self.pc.mem.written(at as usize, size.bytes() as usize);
         Ok(())
     }
     fn fetch(&mut self, size: Size) -> Result<u32, Halt> {
@@ -558,22 +559,19 @@ impl Wide {
         Ok(())
     }
     fn service(&mut self) -> Result<(), Halt> {
+        if self.ip == le::VBE_WINDOW && self.has_vbe() {
+            return self.call_window();
+        }
         if self.ip == real::TIMER_RETURN {
             let ax = self.pop(Word)?;
             self.set(AX, Word, ax);
             self.seg[DS] = self.pop(Word)? as u16;
             return self.return_from_bios();
         }
-        if self.ip == u32::from(VIDEO) && (self.r[AX] >> 8) as u8 == 0x4f && self.has_vbe() {
-            self.real_vbe()?;
-            return self.return_from_bios();
-        }
         // Cursor positioning and character output have no side effects
         // in the headless video BIOS. The interrupt's stack stores have
         // already invalidated any translated bytes they touched.
-        if self.ip == u32::from(VIDEO)
-            && matches!((self.r[AX] >> 8) as u8, SET_CURSOR | WRITE_CHARACTER)
-        {
+        if self.ip == u32::from(VIDEO) && self.video_service()? {
             return self.return_from_bios();
         }
         let pc = &mut self.pc;
@@ -678,22 +676,29 @@ impl Wide {
         match ah {
             0x3c | 0x3d => {
                 let a = addr(c.sregs[DS], c.regs[DX]) as usize;
-                let path = pc.mem.ram.get(a..).ok_or(Halt::Crashed)?;
-                let n = path
-                    .iter()
-                    .take(128)
-                    .position(|x| *x == 0)
-                    .ok_or(Halt::Crashed)?;
+                let path = super::find::path(&pc.mem.ram, a)?;
+                if ah == 0x3d && pc.mem.ems.is_some() && path.eq_ignore_ascii_case(ems::DEVICE) {
+                    pc.readers.insert(
+                        ems::DEVICE_HANDLE,
+                        super::Reader {
+                            data: Arc::from([]),
+                            offset: 0,
+                        },
+                    );
+                    c.regs[AX] = ems::DEVICE_HANDLE;
+                    pc.mem.write_word(at, f & !CARRY);
+                    return Ok(());
+                }
                 if ah == 0x3c {
                     self.scratch = Some(Scratch {
-                        path: path[..n].to_vec(),
+                        path: path.to_vec(),
                         data: Arc::from([]),
                     });
                 }
                 if let Some(file) = self
                     .scratch
                     .as_ref()
-                    .filter(|s| s.path.eq_ignore_ascii_case(&path[..n]))
+                    .filter(|s| s.path.eq_ignore_ascii_case(path))
                 {
                     pc.readers.insert(
                         6,
@@ -809,7 +814,8 @@ impl Wide {
             }
             (0x21, 0x0e) => c.set_al(3),
             (0x21, 0x3b) => pc.mem.write_word(at, f & !CARRY),
-            (0x2f | 0x28 | 0x67 | 0x2a, _) => {}
+            (0x67, _) => pc.mem.expanded(c, ah),
+            (0x2f | 0x28 | 0x2a, _) => {}
             _ => pc.service()?,
         }
         Ok(())

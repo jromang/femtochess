@@ -88,6 +88,24 @@ impl Pc {
 }
 
 impl Wide {
+    /// Install expanded memory before any guest instruction can be translated.
+    pub fn load_ems(files: Arc<[File]>) -> Result<Self, Halt> {
+        let mut pc = Self::load(files)?;
+        pc.pc.mem.install_ems()?;
+        Ok(pc)
+    }
+
+    #[cfg(feature = "i386-jit")]
+    pub(super) fn native_limit(&self) -> usize {
+        // Native stores cannot update aliases. The interpreter handles the
+        // page frame and any operand straddling its lower boundary.
+        if self.pc.mem.ems.is_some() {
+            super::super::ems::BASE.min(self.ram().len())
+        } else {
+            self.ram().len()
+        }
+    }
+
     // A replacement IRQ1 handler sees make and break codes independently.
     // Sargon needs Control to remain pressed until the C key is released.
     pub fn control_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {

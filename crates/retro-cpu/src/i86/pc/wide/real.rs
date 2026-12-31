@@ -88,6 +88,24 @@ impl Pc {
 }
 
 impl Wide {
+    // A replacement IRQ1 handler sees make and break codes independently.
+    // Sargon needs Control to remain pressed until the C key is released.
+    pub fn control_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.chord(0x1d, sc, stop)
+    }
+
+    pub fn alt_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.chord(0x38, sc, stop)
+    }
+
+    fn chord(&mut self, modifier: u8, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.restore()?;
+        if matches!(self.mode, Mode::Flat(_)) || self.read(38, Word)? == u32::from(BIOS) {
+            return Err(Halt::Refused);
+        }
+        self.scan_codes(&[modifier, sc, sc | 128, modifier | 128], stop)
+    }
+
     /// Leave the real-mode mouse driver unloaded for software that
     /// selects its input method by probing INT 33h on start-up.
     pub fn omit_mouse_driver(&mut self) {

@@ -249,6 +249,79 @@ and 8,637 µs. RexChess took about 5 ms longer per reply and still
 beat the CGA Bronze reference. HIARCS used Instant, so its response
 times cannot establish a CPU rating.
 
+### Conditional instructions, stack alignment and DOS allocations
+
+The host trace counted native entries between Comet’s two search
+markers and over RexChess’s full driver search. The guest instruction
+counts stayed fixed. These entries include returns to the dispatcher
+even when it immediately re-enters translated code.
+
+| Game | White | Guest instructions | Native entries before | Native entries after | Interpreted before | Interpreted after |
+|---|---|---:|---:|---:|---:|---:|
+| Comet | e4 | 3,841,583 | 17,850 | 6,842 | 30,628 | 27,436 |
+| Comet | Na3 | 2,400,330 | 11,752 | 4,154 | 24,638 | 22,887 |
+| RexChess | e4 | 8,151,118 | 71,821 | 37,032 | 175,526 | 94,306 |
+| RexChess | Na3 | 8,347,714 | 72,659 | 37,163 | 174,754 | 92,306 |
+
+The physical CoreP4X ran 72 fresh games with four configurations in
+one diagnostic image. Rotate the first configuration for each of the
+three passes. Each cell gives the median of three trials in µs. Use
+Comet’s markers for the matched search and the driver interval for
+RexChess and HIARCS.
+
+* The first change translates SETcc, LOOPE and LOOPNE and allows odd
+  real-mode stack pointers. RexChess repeatedly pushed and popped
+  words at odd addresses.
+* For Comet and HIARCS the second change links pages across DOS memory
+  allocations. The destination code must fit in the original window
+  and pass validation. Every data access retains the caller’s limit.
+* For RexChess the second change keeps only the low 16 bits of each
+  general-purpose register in native code. An instruction with an
+  operand or address size override returns to the interpreter.
+
+| Game | White | Control | First only | Second only | Both |
+|---|---|---:|---:|---:|---:|
+| Comet | e4 | 332,644 | 321,908 | 326,043 | 315,776 |
+| Comet | Na3 | 206,023 | 198,240 | 200,580 | 193,842 |
+| RexChess | e4 | 978,029 | 845,974 | 939,125 | 782,706 |
+| RexChess | Na3 | 992,978 | 843,625 | 944,624 | 786,179 |
+| HIARCS 7.1 | e4 | 61,666 | 61,724 | 61,625 | 61,682 |
+| HIARCS 7.1 | Na3 | 52,639 | 52,614 | 52,713 | 52,586 |
+
+All four configurations agreed on replies and guest work for each
+position. With both changes Comet saved 5.1% and 5.9% and RexChess
+saved 20.0% and 20.8%. HIARCS search changed by less than 0.2% and
+boot took about 5 ms longer. Its Instant setting produced different
+guest counts from the previous retest, so compare only within this run.
+
+### Retest on the 0.3.3 code base
+
+The board ran another 18 fresh games without configuration switches.
+All six combinations of moves and guest counters matched the 72 trials.
+Times are medians in µs. Total covers the engine call after archive
+transfer and includes the driver search. Comet’s matched interval is
+part of that search. The other engines have no equivalent pair of markers.
+
+| Game | White | Black | Boot | Input | Driver search | Matched search | Total |
+|---|---|---|---:|---:|---:|---:|---:|
+| Comet | e4 | Nf6 | 5,918,376 | 1,867 | 509,748 | 315,547 | 6,433,576 |
+| Comet | Na3 | Nf6 | 5,919,161 | 1,867 | 390,926 | 192,384 | 6,315,568 |
+| RexChess | e4 | e5 | 1,464,927 | 7,506 | 794,936 | — | 2,290,658 |
+| RexChess | Na3 | d5 | 1,465,439 | 7,506 | 795,974 | — | 2,292,765 |
+| HIARCS 7.1 | e4 | c5 | 699,452 | 22,039 | 61,892 | — | 787,701 |
+| HIARCS 7.1 | Na3 | e5 | 699,459 | 23,286 | 52,985 | — | 780,182 |
+
+Comet finished 2,119 µs ahead of the 486DX-33 reference after Na3
+and 19,153 µs behind after e4. Its three Na3 intervals ranged from
+192,303 to 192,428 µs. RexChess beat the CGA 386DX-33 on both moves,
+with gaps of 294,936 and 295,974 µs to the 486DX-33. The driver
+interval includes display work, so it only approximates the PC interval.
+
+The minimum free heaps during the isolated benchmark were 151 KiB of
+DMA-capable internal memory and 12,888 KiB of PSRAM. The regular
+firmware grew from 14,807,264 to 14,808,912 bytes on the same base
+(`5f9d136e`). These runs did not include the tutor.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

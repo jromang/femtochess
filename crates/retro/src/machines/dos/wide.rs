@@ -306,6 +306,8 @@ fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
         | Model::Rebel
         | Model::Gideon => Wide::load_x32(files)?,
         Model::Sargon3 => Wide::load_com(files)?,
+        #[cfg(feature = "i386-jit")]
+        Model::Rex => Wide::load_word_registers(files)?,
         _ => Wide::load(files)?,
     }))
 }

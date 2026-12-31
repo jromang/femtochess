@@ -469,6 +469,34 @@ fn flat_loop(body: &[u8]) -> Wide {
 }
 
 #[test]
+fn near_jumps_chain_across_a_dpmi_allocation() {
+    host::install();
+    // Warm up a register jump to 110014h, then use it to enter a
+    // second page for the first time after growing the guest bank.
+    let mut body = vec![
+        0xb9, 0x10, 0x27, 0, 0, // MOV ECX,10000
+        0xba, 0x14, 0, 0x11, 0, // MOV EDX,110014h
+        0x49, 0x74, 2, 0xff, 0xe2, // DEC ECX / JZ allocate / JMP EDX
+        0x31, 0xdb, 0xb9, 0, 0x10, 0, 0, // request 4 KiB
+        0xb8, 1, 5, 0, 0, 0xcd, 0x31, // DPMI 0501h
+        0x31, 0xc9, 0xba, 0, 2, 0x11, 0, 0xff, 0xe2, // enter 110200h
+    ];
+    body.resize(0x200 - 10, 0x90);
+    body.extend([
+        0xff, 5, 0x10, 0x10, 0x11, 0, // INC DWORD [111010h]
+        0xe9, 9, 0xfe, 0xff, 0xff, // JMP 110014h
+    ]);
+    let mut pc = flat_loop(&body);
+    let initial = pc.ram().len();
+    assert_eq!(pc.run(8 * (30_009 + 60_000), None, &|| false), Ok(false));
+    assert_eq!(pc.ram().len(), initial + 4096);
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 10_000, None, &|| false), Ok(false));
+    assert!((1..=16).contains(&(host::entries().first - before)));
+    assert_eq!(&pc.ram()[0x111010..0x111014], &14_000u32.to_le_bytes());
+}
+
+#[test]
 fn aliased_dword_operands_keep_the_carry_until_writeback() {
     host::install();
     let mut pc = flat_loop(&[
@@ -783,9 +811,17 @@ fn a_replaced_video_vector_runs_the_guest_handler() {
 
 #[test]
 fn near_calls_share_the_native_frame_until_a_budget_or_stop() {
+    for sp in [0x1000u16, 0x901] {
+        near_calls(sp);
+    }
+}
+
+fn near_calls(sp: u16) {
     host::install();
+    // At 0901h the return address straddles a physical page.
+    let [lo, hi] = sp.to_le_bytes();
     let exe = mz(&[
-        0xbc, 0, 0x10, 0xb8, 0, 0, // SP = 1000h, AX = 0
+        0xbc, lo, hi, 0xb8, 0, 0, // set SP, clear AX
         0x2e, 0xc7, 6, 0, 2, 0x40, 0xc3, // INC AX / RET at CS:200h
         0xe8, 0xf0, 1, 0xa3, 0, 0x0a, 0xeb, 0xf8, // call, store, repeat
     ]);
@@ -802,6 +838,51 @@ fn near_calls_share_the_native_frame_until_a_budget_or_stop() {
     assert_eq!(pc.cycles() - start, 16);
     assert_eq!(pc.run(16, None, &|| false), Ok(false));
     assert_eq!(&pc.ram()[0x10a00..0x10a02], &7001u16.to_le_bytes());
+}
+
+#[test]
+fn word_registers_preserve_the_upper_halves_for_386_overrides() {
+    host::install();
+    let exe = mz(&[
+        0x66, 0xb8, 0xff, 0xff, 0x34, 0x12, // MOV EAX,1234FFFFh
+        0x66, 0xbb, 0, 0, 1, 0, // MOV EBX,10000h
+        0xb9, 0x10, 0x27, 0x40, 0xe2, 0xfd, // INC AX ten thousand times
+        0x66, 0xa3, 0, 3, // MOV [300h],EAX
+        0x67, 0x89, 3, // MOV [EBX],AX
+        0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load_word_registers(files(exe)).expect("an MZ with 386 overrides");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 21_000, Some(25), &|| false), Ok(true));
+    assert!(host::entries().first > before);
+    assert_eq!(&pc.ram()[0x10300..0x10304], &0x1234_270fu32.to_le_bytes());
+    assert_eq!(&pc.ram()[0x20000..0x20002], &9999u16.to_le_bytes());
+}
+
+#[test]
+fn conditional_bytes_and_loops_stay_in_one_native_frame() {
+    host::install();
+    let mut body = vec![
+        0xfe, 0xc3, 0x80, 0xfb, 0x7f, // INC BL, CMP BL,7Fh
+        0x0f, 0x95, 0xc4, // SETNE AH
+    ];
+    for cc in 0..16 {
+        // All sixteen SETcc variants use the same flags and store a byte.
+        // Keep the output beyond the code page's instruction spill.
+        body.extend([0x0f, 0x90 | cc, 0x06, cc, 5]);
+    }
+    body.extend([
+        0xb9, 3, 0, 0xe0, 0xfe, // LOOPNE, with and without ZF
+        0xb9, 3, 0, 0xe1, 0xfe, // LOOPE, with and without ZF
+        0x89, 0x0e, 0x20, 5, // store the remaining count
+    ]);
+    body.extend([0xeb, (body.len() as u8 + 2).wrapping_neg()]);
+    let mut pc = Wide::load(files(mz(&body))).expect("a loop containing conditional stores");
+    // Wide::run compares the registers, flags and memory with the interpreter.
+    assert_eq!(pc.run(8 * 12_000, None, &|| false), Ok(false));
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 10_000, None, &|| false), Ok(false));
+    assert!((1..=16).contains(&(host::entries().first - before)));
 }
 
 #[test]

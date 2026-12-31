@@ -1,7 +1,7 @@
 //! One RV32 region per page. Only observed x86 instruction boundaries
 //! are eligible entry points. No indirect jump ever uses a guest address.
 use super::super::{AX, Byte, CX, DS, Halt, Long, SP, SS, Size, Wide, Word};
-use super::{Links, PAGE, Starts, StopCheck, frame};
+use super::{Links, PAGE, Registers, Starts, StopCheck, frame};
 use crate::rv32::{Bounds, Compiled, Image};
 use femtochess_rv32::{Code, Emitter, Error, Header, Reg, Test};
 
@@ -60,6 +60,7 @@ struct Guard {
 }
 
 struct Builder {
+    registers: Registers,
     code: Code,
     stop: StopCheck,
     edges: Vec<Edge>,
@@ -92,6 +93,10 @@ enum Flow {
 }
 
 impl Builder {
+    fn whole_register(&self, size: Size) -> bool {
+        size == Long || (self.registers == Registers::Words && size == Word)
+    }
+
     fn header(&mut self, pc: &Wide, base: u32, length: u32) {
         self.addi(Reg::SP, Reg::SP, -STACK_BYTES);
         self.sw(BASE, Reg::SP, SAVED_BASE);
@@ -104,7 +109,11 @@ impl Builder {
         }
         self.mov(CHECKED, Reg::new(13));
         for (i, r) in GPR.into_iter().chain(FLAGS).enumerate() {
-            self.lw(r, FRAME, frame::offset(i));
+            if self.registers == Registers::Words && i < GPR.len() {
+                self.lhu(r, FRAME, frame::offset(i));
+            } else {
+                self.lw(r, FRAME, frame::offset(i));
+            }
         }
         self.li(LIMIT, length);
         self.li(TEXT, base);
@@ -127,7 +136,11 @@ impl Builder {
             self.code.set_entry(entry, Some(self.exit));
         }
         for (i, r) in GPR.into_iter().chain(FLAGS).enumerate() {
-            self.sw(r, FRAME, frame::offset(i));
+            if self.registers == Registers::Words && i < GPR.len() {
+                self.sh(r, FRAME, frame::offset(i));
+            } else {
+                self.sw(r, FRAME, frame::offset(i));
+            }
         }
         self.sw(NEXT, FRAME, frame::offset(frame::IP));
         self.sw(LEFT, FRAME, frame::offset(frame::LEFT));
@@ -171,12 +184,13 @@ impl Builder {
         self.add(B, B, U);
         self.branch_to(Test::Ne, D, B, self.exit);
 
-        // A matching nonzero RAM extent also proves the destination
-        // bucket lies in this call's validation window. Stores clear
-        // the mark before modified text can be executed.
+        // The chain keeps the original LIMIT and validation window.
+        // Even a page built after DOS grew RAM uses that LIMIT for all
+        // data accesses. Reject empty rows before checking the tag.
         self.lw(E, A, 8);
+        self.branch_to(Test::Eq, E, Z, self.exit);
         self.andi(T, E, -4);
-        self.branch_to(Test::Ne, T, LIMIT, self.exit);
+        self.branch_to(Test::Ltu, LIMIT, T, self.exit);
         self.srli(T, D, PAGE.trailing_zeros());
         self.add(T, CHECKED, T);
         self.lbu(T, T, 1);
@@ -291,6 +305,11 @@ impl Builder {
         self.start = self.page + offset as u32;
         pc.ip = self.start;
         let op = pc.prefixes(pc.linear(super::CS, 0))?;
+        // The upper halves stay in the frame. The interpreter sees
+        // the complete registers when an override needs those bits.
+        if self.registers == Registers::Words && (pc.p.data != Word || pc.p.address != Word) {
+            return Err(Halt::Refused);
+        }
         if self.stop == StopCheck::Instruction {
             self.addi(NEXT, IP_BASE, offset as u32);
             self.require(Test::Ne, NEXT, GOAL);
@@ -319,6 +338,7 @@ pub(super) fn compile(
         return Ok(None);
     }
     let mut b = Builder {
+        registers: pc.jit.registers,
         code: Code::with_capacity(PAGE, 1024)?,
         stop,
         edges: Vec::new(),

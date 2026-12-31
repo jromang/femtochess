@@ -169,6 +169,7 @@ impl Builder {
                 self.srli(to, GPR[i - 4], 8);
                 self.andi(to, to, 255);
             }
+            Register(i) if self.whole_register(size) => self.mov(to, GPR[i]),
             Register(i) => self.narrow(to, GPR[i], size),
             Packed => {
                 let done = self.aligned_long(size, |b| b.lw(to, E, 0));
@@ -194,7 +195,7 @@ impl Builder {
     // a high byte or merge a partial destination.
     pub(super) fn transfer(&mut self, dst: Location, size: Size, src: Location) {
         match (dst, src) {
-            (Register(i), _) if size == Long => self.read(GPR[i], src, size),
+            (Register(i), _) if self.whole_register(size) => self.read(GPR[i], src, size),
             (Memory | Packed, Register(i)) if size != Byte || i < 4 => {
                 self.write(dst, size, GPR[i]);
             }
@@ -234,7 +235,7 @@ impl Builder {
                 Word => self.sh(value, E, 0),
                 Long => self.sw(value, E, 0),
             },
-            Register(i) if size == Long => self.mov(GPR[i], value),
+            Register(i) if self.whole_register(size) => self.mov(GPR[i], value),
             Register(i) => {
                 let high = size == Byte && i >= 4;
                 let reg = GPR[if high { i - 4 } else { i }];
@@ -256,13 +257,21 @@ impl Builder {
         }
     }
 
+    // DOS programs can keep an odd SP for a whole call tree. A failed
+    // alignment guard would disable each stack instruction on first use.
+    fn stack(&mut self, pc: &Wide, write: bool) -> Location {
+        let location = if pc.width() == Word { Packed } else { Memory };
+        self.linear(pc, SS);
+        self.checked_pointer(pc.p.data, write, location);
+        location
+    }
+
     pub(super) fn push_value(&mut self, pc: &Wide, value: Reg) {
         let size = pc.p.data;
         self.addi(D, GPR[SP], -(size.bytes() as i32));
         self.narrow(E, D, pc.width());
-        self.linear(pc, SS);
-        self.pointer(size, true);
-        self.write(Memory, size, value);
+        let dst = self.stack(pc, true);
+        self.write(dst, size, value);
         self.write(Register(SP), pc.width(), D);
     }
 
@@ -272,9 +281,8 @@ impl Builder {
 
     pub(super) fn pop_from(&mut self, pc: &Wide, to: Reg, extra: u32, from: usize) {
         self.narrow(E, GPR[from], pc.width());
-        self.linear(pc, SS);
-        self.pointer(pc.p.data, false);
-        self.read(to, Memory, pc.p.data);
+        let src = self.stack(pc, false);
+        self.read(to, src, pc.p.data);
         self.add_offset(D, GPR[from], pc.p.data.bytes() + extra);
         self.write(Register(SP), pc.width(), D);
     }

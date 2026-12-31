@@ -131,32 +131,47 @@ mod frame {
     }
 }
 
+// All pages in a chain must agree on which bits live in the native
+// registers. Snapshots inherit the layout together with the cache.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Registers {
+    Full,
+    Words,
+}
+
 #[derive(Clone, Debug)]
-pub(super) struct Shared(Option<Arc<Mutex<Cache>>>);
+pub(super) struct Shared {
+    cache: Option<Arc<Mutex<Cache>>>,
+    registers: Registers,
+}
 
 impl Default for Shared {
     fn default() -> Self {
-        Self(
-            INSTALL
+        Self {
+            cache: INSTALL
                 .get()
                 .map(|_| Arc::new(Mutex::new(Cache::default()))),
-        )
+            registers: Registers::Full,
+        }
     }
 }
 impl Shared {
     #[cfg(feature = "jit-check")]
     pub(super) fn reference(&self, pc: &Wide) -> Option<Wide> {
-        self.0.as_ref()?;
+        self.cache.as_ref()?;
         let mut reference = pc.clone();
         reference.interpret_only();
         Some(reference)
     }
     #[cfg(feature = "jit-check")]
     pub(super) fn disabled() -> Self {
-        Self(None)
+        Self {
+            cache: None,
+            registers: Registers::Full,
+        }
     }
     pub(super) fn lock(&self) -> Option<MutexGuard<'_, Cache>> {
-        self.0
+        self.cache
             .as_ref()
             .map(|c| c.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
@@ -177,6 +192,14 @@ pub fn recording_profile() -> bool {
 }
 
 impl Wide {
+    /// Prefer 16-bit native registers for MZ programs that rarely use
+    /// 386 overrides. Select the layout before publishing any pages.
+    pub fn load_word_registers(files: Arc<[super::File]>) -> Result<Self, Halt> {
+        let mut pc = Self::load(files)?;
+        pc.jit.registers = Registers::Words;
+        Ok(pc)
+    }
+
     /// Hints sorted by code segment and page IP for this executable.
     pub fn compilation_profile(&self, pages: &'static [HotPage]) {
         if !recording_profile()
@@ -211,9 +234,12 @@ impl Links {
 
     fn record(&mut self, page: &Page, base: u32) {
         if let Some(address) = page.code.address {
-            // The emitter requires a word-aligned bank size. Its low
-            // two bits carry the tag to check after any guest store.
-            *self.row(page.ip) = [page.ip, base, page.bank as u32 | page.way as u32, address];
+            // A near transfer skips the prologue. Only the destination
+            // text must fit in the caller's bank, including the final
+            // instruction's spill. Reserve two low bits for the way.
+            if let Some(end) = base.checked_add(TEXT_BYTES as u32 + 3) {
+                *self.row(page.ip) = [page.ip, base, (end & !3) | page.way as u32, address];
+            }
         }
     }
 }

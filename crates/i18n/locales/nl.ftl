@@ -1489,6 +1489,7 @@ vintage-about-zarkov304 = Het DOS-programma van John Stanback uit uw archief
 vintage-about-psion213 = Het DOS-programma van Richard Lang uit uw archief
 vintage-about-sargon5 = Het DOS-programma van Dan en Kathe Spracklen uit uw archief
 vintage-about-sargon4 = { vintage-about-sargon5 }
+vintage-about-sargon3 = { vintage-about-sargon5 }
 vintage-about-genius2 = { vintage-about-genius3 }
 vintage-about-mcp4 = { vintage-about-mcp5 }
 vintage-about-rebel7 = { vintage-about-rebel12 }

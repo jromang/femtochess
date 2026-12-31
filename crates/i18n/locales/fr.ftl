@@ -1506,6 +1506,7 @@ vintage-about-zarkov304 = Programme DOS de John Stanback, depuis votre archive
 vintage-about-psion213 = Programme DOS de Richard Lang, depuis votre archive
 vintage-about-sargon5 = Programme DOS de Dan et Kathe Spracklen, depuis votre archive
 vintage-about-sargon4 = { vintage-about-sargon5 }
+vintage-about-sargon3 = { vintage-about-sargon5 }
 vintage-about-genius2 = { vintage-about-genius3 }
 vintage-about-mcp4 = { vintage-about-mcp5 }
 vintage-about-rebel7 = { vintage-about-rebel12 }

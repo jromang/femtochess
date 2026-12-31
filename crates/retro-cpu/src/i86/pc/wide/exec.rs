@@ -416,6 +416,14 @@ impl Wide {
                 }
                 if op == 0xcf {
                     self.flags = self.pop(d)? as u16 | 2;
+                    // The synthetic BIOS epilogue belongs to the guest IRET.
+                    // Charging another instruction here shifts timed searches.
+                    if self.seg[CS] == super::BIOS
+                        && self.ip == super::real::TIMER_RETURN
+                        && self.width() == Word
+                    {
+                        self.service()?;
+                    }
                 }
                 self.set(SP, self.width(), self.r[SP].wrapping_add(n));
             }

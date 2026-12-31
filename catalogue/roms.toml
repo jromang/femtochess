@@ -4424,3 +4424,10 @@ files = [
     { file = "2DVGAPC.DAT", size = 7374, crc32 = "7b745773", sha1 = "044d25465b2250bbd45e3760c8344ccada27b0ef", sha256 = "3fd4feca5622f2c7de59ceea3a2e353403e1b64b4eb6626cebb21153813f5e1c" },
     { file = "SARGON4.HLP", size = 38328, crc32 = "c1c5e6f4", sha1 = "7b96be860e10926292951aa5650edf56078a604a", sha256 = "9775636343c2403e1fdab7d267fa8fce3c430bc1215cea2d54d4c7d417fb0822" },
 ]
+
+[[rom]]
+set = "sargon3"
+files = [
+    { file = "SARGON3.COM", size = 59600, crc32 = "aebb7a7b", sha1 = "0f7b57a8b992efdd2de65b7bbb7367376ecc400c", sha256 = "baa402d87d0f688bf9e71150f5cba78b444e2372cd722048d3539e503feb8cb2" },
+    { file = "SARGON3.MEM", size = 147456, crc32 = "ac0ef0ac", sha1 = "21d29f223ebec90acca18b9473cc45b938173a9a", sha256 = "b448e8411a65dd6a56aae9231ff49066406383f46a79991fa4cc28803bf93410" },
+]

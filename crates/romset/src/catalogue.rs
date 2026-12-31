@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 587] = [
+pub static MACHINES: [KnownMachine; 588] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -468,6 +468,7 @@ pub static MACHINES: [KnownMachine; 587] = [
     KnownMachine { set: "sapphire", archive: "sapphire", name: "Sapphire 1994", cartridges: &[] },
     KnownMachine { set: "sapphire2", archive: "sapphire2", name: "Sapphire II 1997", cartridges: &[] },
     KnownMachine { set: "sargon25", archive: "sargon25", name: "Sargon 2.5 1980", cartridges: &[] },
+    KnownMachine { set: "sargon3", archive: "sargon3", name: "Sargon III 1984", cartridges: &[] },
     KnownMachine { set: "sargon35", archive: "sargon35", name: "Sargon 3.5 1983", cartridges: &[] },
     KnownMachine { set: "sargon4", archive: "sargon4", name: "Sargon 4 1989", cartridges: &[] },
     KnownMachine { set: "sargon5", archive: "sargon5", name: "Sargon V 1991", cartridges: &[] },
@@ -635,7 +636,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1479] = [
+pub static KNOWN: [KnownRom; 1481] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2115,10 +2116,12 @@ pub static KNOWN: [KnownRom; 1479] = [
     KnownRom { set: "sargon4", name: "Sargon 4 1989", file: "2DVGA.PAK", size: 3901, crc32: 0x900e7e7d, sha256: hex32("ddc2ddacefce67e45951a034e478c45ba7ddf7b7b072b37af75c6f909cc7cb1a") },
     KnownRom { set: "sargon4", name: "Sargon 4 1989", file: "2DVGAPC.DAT", size: 7374, crc32: 0x7b745773, sha256: hex32("3fd4feca5622f2c7de59ceea3a2e353403e1b64b4eb6626cebb21153813f5e1c") },
     KnownRom { set: "sargon4", name: "Sargon 4 1989", file: "SARGON4.HLP", size: 38328, crc32: 0xc1c5e6f4, sha256: hex32("9775636343c2403e1fdab7d267fa8fce3c430bc1215cea2d54d4c7d417fb0822") },
+    KnownRom { set: "sargon3", name: "Sargon III 1984", file: "SARGON3.COM", size: 59600, crc32: 0xaebb7a7b, sha256: hex32("baa402d87d0f688bf9e71150f5cba78b444e2372cd722048d3539e503feb8cb2") },
+    KnownRom { set: "sargon3", name: "Sargon III 1984", file: "SARGON3.MEM", size: 147456, crc32: 0xac0ef0ac, sha256: hex32("b448e8411a65dd6a56aae9231ff49066406383f46a79991fa4cc28803bf93410") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 588] = [
+pub(super) static FILES: [(&str, u16, u16); 589] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2588,6 +2591,7 @@ pub(super) static FILES: [(&str, u16, u16); 588] = [
     ("sapphire", 762, 764),
     ("sapphire2", 764, 766),
     ("sargon25", 27, 29),
+    ("sargon3", 1479, 1481),
     ("sargon35", 29, 32),
     ("sargon4", 1469, 1479),
     ("sargon5", 1395, 1402),

@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 39 PC programs supported by FemtoChess. Copy the original
+contains 40 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -38,6 +38,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
 | `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
 | `cm2100.zip` | The Fidelity Chessmaster 2100 | 5 s |
+| `sargon3.zip` | Sargon III | Level 1, background search off |
 | `sargon4.zip` | Sargon 4 | 5 s |
 | `sargon5.zip` | Sargon V | Default |
 | `socrates95.zip` | Socrates Aegon 95 | Alt-M to end a long search |
@@ -62,9 +63,11 @@ for independent checks of the drivers.
 
 ## What runs on the P4
 
-The [PC](../../crates/retro-cpu/src/i86/pc.rs) relocates an MZ executable in
-640 KiB of conventional memory. Seven programs run on the V20 interpreter.
-The other 30 use the [386 core](../../crates/retro-cpu/src/i86/pc/wide.rs).
+The [PC](../../crates/retro-cpu/src/i86/pc.rs) relocates MZ executables in
+640 KiB of conventional memory. Sargon III uses a flat COM image loaded
+at offset 100h in the program segment. Its clock callback relies on the
+BIOS timer interrupt to save AX and DS. Seven programs run on the V20
+interpreter. The others use the [386 core](../../crates/retro-cpu/src/i86/pc/wide.rs).
 RexChess selects a CGA adapter to match its two graphics files.
 On the CoreP4X, its [RV32 translator](rv32/i386.md) compiles frequently
 executed code and the interpreter handles the rest.

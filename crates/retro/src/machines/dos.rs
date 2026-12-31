@@ -45,6 +45,7 @@ models! {
         MChess4 = "mcp4",
         MChess5 = "mcp5",
         Chessmaster = "cm2100",
+        Sargon3 = "sargon3",
         Sargon4 = "sargon4",
         Sargon5 = "sargon5",
         Rebel7 = "rebel7",
@@ -522,6 +523,7 @@ impl Hands for Machine {
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
+            Model::Sargon3 => self.wide()?.text(&[0x13]), // Ctrl-S
             Model::Sargon4 => self.wide()?.control_text(b'C', stop)?,
             Model::Sargon5 => self.wide()?.control_key(0x2e, stop)?,
             Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
@@ -580,10 +582,13 @@ impl Hands for Machine {
             | Model::Genius2
             | Model::Genius3
             | Model::Genius5
-            | Model::MChess4 => {
-                self.wide()?.text(keys.as_bytes());
-            }
-            Model::Socrates | Model::Zeus | Model::MChess | Model::MChess5 | Model::Sargon4 => {
+            | Model::MChess4 => self.wide()?.text(keys.as_bytes()),
+            Model::Socrates
+            | Model::Zeus
+            | Model::MChess
+            | Model::MChess5
+            | Model::Sargon3
+            | Model::Sargon4 => {
                 self.wide()?.text(keys.as_bytes());
                 self.wide()?.text(b"\r");
             }

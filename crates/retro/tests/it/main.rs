@@ -28,6 +28,7 @@ mod debut;
 mod delta1;
 mod desdis;
 mod diablo;
+mod diagnostics;
 mod dominator;
 mod dos;
 mod eag68k;

@@ -2,6 +2,9 @@ use super::super::tests::image;
 use super::{File, Halt, Wide};
 use std::sync::Arc;
 
+mod instructions;
+mod services;
+
 pub(super) fn files(bytes: Vec<u8>) -> Arc<[File]> {
     Arc::from([File {
         name: "TEST.EXE",

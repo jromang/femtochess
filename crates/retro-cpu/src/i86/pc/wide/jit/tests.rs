@@ -29,6 +29,11 @@ fn compare(body: &[u8], rounds: usize) {
 const COUNT_AND_STORE: &[u8] = &[0x40, 0xa3, 0, 3, 0xeb, 0xfa]; // INC AX, store, repeat
 
 #[test]
+fn single_step_interrupts_a_warming_page() {
+    compare(super::super::tests::SINGLE_STEP, 12);
+}
+
+#[test]
 fn cold_steps_stop_on_the_requested_instruction_or_clock_boundary() {
     host::install();
     let exe = mz(COUNT_AND_STORE);

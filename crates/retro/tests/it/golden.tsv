@@ -307,6 +307,7 @@ mchess	a2a3 d7d5 e2e4 d5e4 f2f4 g8f6 b1c3 c8g4 c3e2 b8c6 e2g3 e4e3	e2e4 b8c6 d2d
 mchess171	a2a3 d7d5 e2e4 d5e4 f2f4 g8f6 b1c3 b8c6 c3b1 e7e5 f4f5 c8f5	e2e4 b8c6 d2d4 f7f6 f1c4 c6a5 d1h5 g7g6 h5a5
 mcp4	a2a3 g7g6 e2e4 d7d6 f2f3 e7e5 c2c4 f7f5 f1e2 f5e4 d1a4 c8d7	e2e4 b8c6 d2d4 f7f6 f1c4 c6a5 d1h5 g7g6 h5a5
 mcp5	a2a3 g7g6 e2e4 d7d6 f2f3 f8g7 c2c3 g8f6 f1a6 b8a6 d1b3 a6c5	e2e4 b8c6 d2d4 f7f6 f1b5 c6b4 c1d2 e8f7 d2b4
+mcp8	a2a3 g7g6 e2e4 d7d6 f2f3 d6d5 b2b4 f8g7 f1a6 g7a1 g2g3 b8a6	d2d4 b8c6 e2e4 f7f6 f1c4 c6a5 d1h5 g7g6 h5a5
 mega4	a2a3 d7d5 e2e4 d5e4 f2f4 g8f6 b1c3 e7e6 c3b1 f8c5 g2g3 e8g8	c2c4 b8c6 d2d4 f7f6 d4d5 c6a5 e2e4 g8h6 c1h6
 mega4a	a2a3 d7d5 e2e4 d5e4 f2f4 g8f6 b1c3 e7e6 c3b1 f8c5 g2g3 e8g8	c2c4 b8c6 d2d4 f7f6 d4d5 c6a5 e2e4 g8h6 c1h6
 mentor16	a2a3 g7g6 e2e4 g8f6 f2f3 b8c6 c2c3 f8g7 f1a6 b7a6 d1b3 a8b8	e2e4 b8c6 d2d4 f7f6 d4d5 c6a5 b2b4 g8h6 c1h6

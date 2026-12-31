@@ -240,7 +240,7 @@ impl Wide {
         let flags = self.flags;
         let origin = match self.mode {
             Mode::Flat(_) => CODE,
-            Mode::Real | Mode::Resident => super::addr(super::LOAD, 0),
+            Mode::Real(_) | Mode::Resident => super::addr(super::LOAD, 0),
         };
         let resume = self.code().checked_sub(origin).ok_or(Halt::Crashed)?;
         self.push(u32::from(seg[super::CS]), self.width())?;

@@ -41,8 +41,8 @@ zarkov304,e2e4,3,observed,e7e5,12511211,13039,2016593,4220415,response_ms,observ
 zarkov304,b1a3,3,observed,d7d5,12512344,13039,7402527,16791520,response_ms,observed,e7e5,12320,observed,e7e5,20120,observed,e7e5,12000
 zeus31,e2e4,3,observed,e7e5,5502817,188,985941,7085801,response_ms,observed,e7e5,2960,observed,c7c5,1740,observed,g8f6,980
 zeus31,b1a3,3,observed,g7g6,5502503,188,982094,7027678,response_ms,observed,d7d5,2960,observed,d7d5,1740,observed,g7g6,980
-mcp8,e2e4,0,missing,,,,,,response_ms,unresolved,,,unresolved,,,unresolved,,
-mcp8,b1a3,0,missing,,,,,,response_ms,unresolved,,,unresolved,,,unresolved,,
+mcp8,e2e4,3,observed,e7e6,1385313,184,479504,3033589,response_ms,observed,e7e5,600,observed,c7c6,420,observed,e7e6,280
+mcp8,b1a3,3,observed,d7d5,1385237,184,392502,2641332,response_ms,observed,d7d5,640,observed,d7d5,420,observed,d7d5,380
 genius3,e2e4,3,observed,e7e5,366287,184,271466,4029776,response_ms,observed,c7c6,2140,observed,e7e5,1460,observed,e7e5,1000
 genius3,b1a3,3,observed,e7e5,366421,183,344329,5317736,response_ms,observed,d7d5,2360,observed,e7e5,1500,observed,e7e5,1020
 genius5,e2e4,3,observed,e7e5,457320,179,919064,14753639,response_ms,observed,e7e5,3020,observed,e7e5,1920,observed,e7e5,1260

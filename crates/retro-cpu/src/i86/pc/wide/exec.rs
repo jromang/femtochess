@@ -1,6 +1,6 @@
 use super::{
     AX, BP, BX, Bus, Byte, CARRY, CS, CX, DI, DIRECTION, DS, DX, ES, Halt, INTERRUPT, Long, Mem,
-    Operand, Reg, SI, SP, Size, Wide, Word, ZERO,
+    Operand, Reg, SI, SP, SS, Size, Wide, Word, ZERO,
 };
 
 impl Wide {
@@ -94,6 +94,29 @@ impl Wide {
 
     pub(super) fn step(&mut self, code_base: u32) -> Result<(), Halt> {
         let op = self.prefixes(code_base)?;
+        self.instruction(op)
+    }
+
+    // TF is sampled before the instruction. A POPF or IRET setting it
+    // first traps after the following instruction, even across run calls.
+    pub(super) fn single_step(&mut self) -> Result<(), Halt> {
+        let op = self.prefixes(self.linear(CS, 0))?;
+        // Stack segment loads defer the trap past the stack pointer update.
+        // Software interrupts enter their handler with TF cleared.
+        let inhibit = match op {
+            0x17 | 0xcc | 0xcd => true,
+            0x8e => self.read(self.code(), Byte)? >> 3 & 7 == SS as u32,
+            0x0f => self.read(self.code(), Byte)? == 0xb2,
+            _ => false,
+        };
+        self.instruction(op)?;
+        if !inhibit {
+            self.interrupt(1)?;
+        }
+        Ok(())
+    }
+
+    fn instruction(&mut self, op: u8) -> Result<(), Halt> {
         let d = self.p.data;
         let s = if op & 1 == 0 { Byte } else { d };
         let i = usize::from(op & 7);

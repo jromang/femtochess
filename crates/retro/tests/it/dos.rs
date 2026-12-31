@@ -64,6 +64,7 @@ promotion_games! {
     promotion_hiarcs3: Hiarcs3,
     promotion_hiarcs6: Hiarcs6,
     promotion_mcp5: MChess5,
+    promotion_mcp8: MChess8,
     promotion_cstal: Tal,
     promotion_tascbase: TascBase,
     promotion_rebel7: Rebel7,
@@ -103,6 +104,7 @@ games! {
     fritz3: Fritz3,
     gideon: Gideon,
     mcp5: MChess5,
+    mcp8: MChess8,
     cstal: Tal,
     tascbase: TascBase,
     genius: Genius,
@@ -142,6 +144,28 @@ games! {
     wchess: WChess,
     zarkov: Zarkov,
     zeus: Zeus,
+}
+
+#[test]
+#[ignore = "needs mcp8.zip"]
+fn mcp8_reports_mate_without_waiting_for_another_turn() {
+    let rom = roms::load(Model::MChess8.set());
+    let mut engine = machines::engine(&rom).expect("catalogued DOS opponent");
+    let (position, _) = play::replay(engine.as_mut(), false, "f2f3 d7d5 g2g4 e7e5 a2a3 d8h4");
+    assert!(position.is_checkmate());
+}
+
+#[test]
+#[ignore = "needs mcp8.zip"]
+fn mcp8_fixed_depth_replies_match_the_dos_reference() {
+    let rom = roms::load(Model::MChess8.set());
+    for depth in ["2", "4"] {
+        for (opening, reply) in [("e2e4", "d7d5"), ("b1a3", "e7e5")] {
+            let mut engine = play::engine_at(&rom, depth);
+            let found = play::last_move(engine.as_mut(), false, opening);
+            assert_eq!(keyed::uci(found), reply, "{depth} plies after {opening}");
+        }
+    }
 }
 
 #[test]

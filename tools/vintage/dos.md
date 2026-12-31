@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 47 PC programs supported by FemtoChess. Copy the original
+contains 48 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -29,6 +29,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `mchess171.zip` | MChess 1.71 | Level 1 |
 | `mcp4.zip` | MChess Pro 4 | Default, M to end a long search |
 | `mcp5.zip` | MChess Pro 5 | Default, M to end a long search |
+| `mcp8.zip` | MChess Pro 8 | Installed edition, 5 s/move or fixed depth |
 | `nero53.zip` | Nero 5.3 | Default |
 | `nimzo35.zip` | Nimzo 3.5 | Default |
 | `psion213.zip` | Psion Chess 2.13 | Default |
@@ -58,10 +59,16 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 All programs can play either colour. Underpromotion by the player is
 unsupported. The electronic chessboard and FemtoChess screen handle play.
 There is no DOS desktop or PC video display.
-RexChess exposes a choice of depths. The other drivers each use a single
+RexChess and MChess Pro 8 offer a choice of depths. The other drivers each use a single
 startup setting. For programs without an explicit time control, the menu
 uses a nominal ten seconds per move, or one second for HIARCS Instant.
 The guest still controls its search time.
+
+MChess Pro 8 uses the installed DOS files in the original ZIP, including
+the opening book and six three-piece endgame files. No CD image is needed
+for this edition. The driver reproduces the launcher's calendar inside the
+guest. The default level keeps the supplied opening book. Selecting two
+or four plies switches off the program and user books through the DOS menus.
 
 The [DOS reference PCs](pcbench/README.md) run the same two openings on
 three emulated Intel processors. See the [86Box results](pcbench/results.csv)
@@ -94,8 +101,12 @@ display loops return to the keyboard prompt.
 Psion loads its own overlays using byte reads through DOS file
 control blocks. Centaur keeps independent handles for its overlays and book.
 
-MChess starts the resident helper from its archive before loading the main
-program into a second DOS memory block. Tiger uses DOS EXEC to relocate its
+MChess 1.71 starts the resident helper from its archive before loading the main
+program into a second DOS memory block. MChess Pro 8 inspects DOS memory
+allocation headers and uses the processor's single-step interrupt during
+start-up. Its driver reads the display board at a keyboard poll because the
+engine continues to explore variations during the player's turn.
+Tiger uses DOS EXEC to relocate its
 overlays. Comet, Nimzo, Socrates, TascBase, WChess and Zeus use a loader for
 two-object LE images. Chess System Tal uses four LE objects, including
 a 16-bit data segment. Its driver clicks the board via the DOS mouse

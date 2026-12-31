@@ -132,6 +132,7 @@ games! {
     i386_genius2: "genius2", First;
     i386_mcp4: "mcp4", First;
     i386_mcp5: "mcp5", First;
+    i386_mcp8: "mcp8", First;
     i386_cstal: "cstal", First;
     i386_tascbase: "tascbase", First;
     i386_wchess: "wchess105", First;

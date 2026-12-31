@@ -35,6 +35,13 @@ sixty_in_five = [{ option = "default", moves = [60, 5] }]
 
 factory_20s = [{ option = "default", move = 20 }]
 
+# The installed game starts with its book. Fixed depths use the search alone.
+mcp8 = [
+    { option = "default", move = 5 },
+    { option = "2", depth = 2 },
+    { option = "4", depth = 4 },
+]
+
 factory_30s = [
     { option = "default", move = 30 },
 ]

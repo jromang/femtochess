@@ -6059,6 +6059,15 @@ author = "Marty Hirsch"
 keys = ["sides"]
 
 [[machine]]
+set = "mcp8"
+name = "MChess Pro 8"
+levels = "mcp8"
+year = 1998
+maker = "PC DOS"
+author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
 set = "genius2"
 name = "Chess Genius 2"
 levels = "factory_10s"

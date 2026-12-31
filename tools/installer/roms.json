@@ -12045,6 +12045,312 @@
       "sha256": "185dbd67c5788710d4e766176cc1887c12cd7c0d9d707b6ebbbbd7de61af77f0"
     },
     {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "MCP8.EXE",
+      "size": 284544,
+      "crc32": "1f97e0d0",
+      "sha1": "7be43defbbfb8f3fc8067c03e30cd7b5302dfc2c",
+      "sha256": "a1f9da0169922374f75f74c40cdd5966ca8e801d832fc17d1d0c96d41a5dcb1f"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M_CHESS8.PRO",
+      "size": 24,
+      "crc32": "25556278",
+      "sha1": "10ca5858a232c44a8debf59a1fca88abb7cfa484",
+      "sha256": "e64b1057bfa7d2f540bb293c743f34b20525f1b9491c307020f3a2acb9327fcd"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "LANGUAGE.M80",
+      "size": 7,
+      "crc32": "13c6fc1a",
+      "sha1": "4a2b354b77f946e12e0e5b81b3239cc8efcbe278",
+      "sha256": "ee56c51f554915fbc0dca59e8cea774b91e932d8bb6995c6e0e10073f9d83d34"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "FONVGA.M80",
+      "size": 5360,
+      "crc32": "efaf0180",
+      "sha1": "76d18128bcfd1d24a17ccf11806d2242dc85b3a3",
+      "sha256": "57402d1e89dc0d8368cde612d720ab4a6a813bfe5e243e9da2775013e06f2b0f"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "SETTINGS.M80",
+      "size": 112,
+      "crc32": "efea93c1",
+      "sha1": "b017b1309a0c41a427a4860e8352f75ae3ff9d0d",
+      "sha256": "eec318744ca5ba570e523156d9548f045af4480bb3814b760f06a52186697ac9"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "UBOOKS.M80",
+      "size": 8,
+      "crc32": "477071f7",
+      "sha1": "fc31cfa3b88473d68465ab42cc9a0c607509a356",
+      "sha256": "b36fdc603b092448e253f9e8c1f2bc9c41a671fb30772a6a441a532d059abcf1"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "VGADTA.M80",
+      "size": 35723,
+      "crc32": "0ceb4249",
+      "sha1": "8618e49a6583dcbd9667c123adffbdabfe03c340",
+      "sha256": "2baebdb1648d482dce2504e18a9979f82eb74a98e8cf0766c4ba3650a9734ca4"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "ENGLISH.T80",
+      "size": 9195,
+      "crc32": "5313c8ab",
+      "sha1": "91065ba3e13b44c672f44318dc44688038220c8c",
+      "sha256": "bd4e452837e2ca0e740995ed03ddf5b6da753a809fd722d411ea0f2842d3a42d"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "NAMES.T80",
+      "size": 7007,
+      "crc32": "9a4e588e",
+      "sha1": "02c52fa687c0cdac5e24527480b41d2bc501d585",
+      "sha256": "361f262fb33c952c228ea48662d7655814ca6289b63897173dd30c27f306b92f"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "YNAME000.M80",
+      "size": 21,
+      "crc32": "dbd68946",
+      "sha1": "43f4eb7b18f838152de7652713bc80354fbbf0e9",
+      "sha256": "0f0f2205964e2850beb96778a2e93384afe9096250a92643f13b9ced0971b0a0"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "COLORS00.M80",
+      "size": 182,
+      "crc32": "cf46e3be",
+      "sha1": "8251d9b2e224f2cb56252c58e324e4b2d6b41188",
+      "sha256": "7ba1324c47acf24ef05ca57c7817313cc61080dc65f3df0d696e660cd3367d2d"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "PRBOOK.M80",
+      "size": 833518,
+      "crc32": "8ec53280",
+      "sha1": "db3f7af28f08c8383e96f1f8f2c6175573d02931",
+      "sha256": "4e82ab9cbe25471f04564708b7882e9efd11dde180a9bc1cb15fe7b5e27d868f"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.000",
+      "size": 198528,
+      "crc32": "b1a9a009",
+      "sha1": "4fa7ad42313ae50358e90bc5ae753a62b0706750",
+      "sha256": "b6dbdf8d20feef28143063c18e6c748801b348793619967914e32b66a307e711"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.001",
+      "size": 192960,
+      "crc32": "79346ea2",
+      "sha1": "b81396068831e84d74d99aa989056c57fc292177",
+      "sha256": "189b85d8efa81ee95ce5baed6e7864ea5121979330b3a2541866ddefe44de13b"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.002",
+      "size": 200264,
+      "crc32": "48e2ee7e",
+      "sha1": "f96b3a9a386f5ed6be6d73a87bb7eac6ceaf5e17",
+      "sha256": "27e999008ed0301eb53773ce84d483c9bdd161a72d74fb3f8d9f2e572ffce38f"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.003",
+      "size": 192872,
+      "crc32": "7c2040cc",
+      "sha1": "3405caf78a6203af04c0fa597668481916e28495",
+      "sha256": "c26840e3d49a9876510e7c3702fdecfa3f1bd627591b9cbbeef2769875c2f6a0"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.004",
+      "size": 197304,
+      "crc32": "8483a4c5",
+      "sha1": "515e647e852cc36d984d820236081f7a2ff6c206",
+      "sha256": "f0a2a47c38999736ccd703d8b8ea5222059ac8155804298d97caed1eba90220c"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.005",
+      "size": 192416,
+      "crc32": "2d5b4648",
+      "sha1": "58a27a1ffd45a7f7bd1d0053980b3449379e8fbd",
+      "sha256": "7a6b5e42134e48d627df93609c38b13ce2e950e681edb663d86dabb57d0ac1f1"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.006",
+      "size": 196704,
+      "crc32": "75e255f0",
+      "sha1": "565e86661f9d6f6af5de9add5063d72f97847271",
+      "sha256": "823b625f5453479013f9d1b87c17b77e2fa0342adb7883a9ab11e3dbf9fabc07"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.007",
+      "size": 192936,
+      "crc32": "fd61b5ac",
+      "sha1": "7e62e65a80beeeeae658c0097fffb5cd318e9c02",
+      "sha256": "9c884756389d8fca842d890ac4d7a5be8718dcf2c46efa0f4cfb1c66b4b1b9ed"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.008",
+      "size": 196624,
+      "crc32": "9ccc6772",
+      "sha1": "ef28034c3a1d31d0933ec913df1f7f2db16ee6a4",
+      "sha256": "f2b9129a20cebb4c462b23dd41b1f8227400dfa321d55e54235702dfd4962420"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.009",
+      "size": 192176,
+      "crc32": "91ed6520",
+      "sha1": "d15c2569aa825ec628172b61e6529814a8a72263",
+      "sha256": "f33d970db13ae9e95814cf902c839364f9a481043962bfce4252643ba56f93ff"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.00A",
+      "size": 198320,
+      "crc32": "294eedbb",
+      "sha1": "32c557828c51b4f27d17c49b28ad81bd8a914221",
+      "sha256": "450be094b864fa4e0d4660a129511e6582a4ccc6a23e386e65c8751d49da3ad3"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.00B",
+      "size": 191312,
+      "crc32": "d9687550",
+      "sha1": "99ba777d9cb8b7773ee54da3d2656d65956e547b",
+      "sha256": "9cfcbda3c691e735bd98292b1ec2e7b796ce17905abf438566359a24eba8b2c5"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.00C",
+      "size": 196832,
+      "crc32": "adb5b18f",
+      "sha1": "3d3dde871672b09b2b61cf3c19b939d1596577ea",
+      "sha256": "bf4ba0cfa5dac865d2a323a0766fc561cd9e0081db5057e8c5010f47b81db8b6"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.00D",
+      "size": 192152,
+      "crc32": "2e9a98f6",
+      "sha1": "b38ec7b21a32509cba62e9fd5c8dabdbcbb52cfd",
+      "sha256": "48fdc881ab332ea7f748f870a5f6ad55dc9131393a1aa04b7b2ed792fe17f083"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.00E",
+      "size": 197384,
+      "crc32": "23833089",
+      "sha1": "052a625544eebd3b8158a798e52afc833a7f25c0",
+      "sha256": "8fcdbbc1581d274d0550d2a3f2c3acab327a2c560348fdf4dfd349137d209415"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "M80KEY.00F",
+      "size": 193608,
+      "crc32": "97b02415",
+      "sha1": "57b78b13013fec0d187b0bfab20a4c3db60fc55f",
+      "sha256": "d2057492be0158f1c872797af48f57577274cd8622d0d480c76e5936e3935be4"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "KPK.TBB",
+      "size": 131072,
+      "crc32": "5d9a8394",
+      "sha1": "973f15518fcee6f49221e6909711573c917d6cfb",
+      "sha256": "57e218abc725aa0d1ec269d037d7ba73a07feb22f47843931421e499e18817c0"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "KPK.TBW",
+      "size": 131072,
+      "crc32": "d87b0844",
+      "sha1": "debcfa5696ea38916735d6aa97e2257856e1f6c1",
+      "sha256": "401ef69b10d6317604caa7ff856a6bcf1fb643cdb69153e0f57737e4605ce155"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "KQK.TBB",
+      "size": 40960,
+      "crc32": "65807675",
+      "sha1": "ae77ca8ecc5afde8233b467f59e17bb571d210c2",
+      "sha256": "3bca4cb9cc9d33476593d78707bae4bdec3d826053ba816af485fca7d11528f3"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "KQK.TBW",
+      "size": 40960,
+      "crc32": "93d68ff2",
+      "sha1": "87b2cd11c7a5d1b4a3c76f81cc80945936463f1d",
+      "sha256": "e18dea9ed2364f010087e411a6d5d524467b4365b152aa1c3fee727e0c0536e2"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "KRK.TBB",
+      "size": 40960,
+      "crc32": "effcd51e",
+      "sha1": "5f2410a4532358cdbf8e19b5c70508a03ada438c",
+      "sha256": "605214dd3b5a04368331c7a726ca5351a0e4aafef80e6309cb0ddbf50ecc8056"
+    },
+    {
+      "set": "mcp8",
+      "name": "MChess Pro 8 1998",
+      "file": "KRK.TBW",
+      "size": 40960,
+      "crc32": "c94aba3d",
+      "sha1": "c37139eeffeb44e2b5fe3e19c005ccc721194e79",
+      "sha256": "77be55427217e3b08386e75cc112d068e2ac5aee4caf3aaac440182a9b8d18d7"
+    },
+    {
       "set": "tascbase",
       "name": "TascBase · The King 2.55 1995",
       "file": "TASCBASE.EXE",

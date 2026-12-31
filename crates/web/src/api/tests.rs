@@ -32,6 +32,10 @@ fn a_profile_with_book_choices_fits_the_command_depth_limit() {
         panic!("a save command")
     };
     assert_eq!(new.book_play.book_minimum.percent(), 20);
+    for options in [old.book_play, new.book_play] {
+        let play = femtochess_core::books::BookPlay::from(options);
+        assert_eq!(BookOptions::from(play), options);
+    }
     assert_eq!(
         new.book_play.book_moves.map(std::num::NonZeroU8::get),
         Some(6)

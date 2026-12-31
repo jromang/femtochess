@@ -75,6 +75,26 @@ fn unrecognised_chips_and_damaged_nested_archives_leave_no_files() {
 }
 
 #[test]
+fn nested_collections_stop_at_the_depth_limit_and_clean_up_on_cancellation() {
+    let temp = tempfile::tempdir().expect("a temporary card");
+    let card = FolderFiles::new(temp.path().into());
+    let stop = AtomicBool::new(false);
+    let mut archive = rom::set_zip(&[(&rom::KNOWN[0], &[1, 2, 3])]);
+    for _ in 0..rom::DEPTH {
+        archive = nested_archive(&archive);
+    }
+    let result = import(archive.as_slice(), &card, &stop, |_| {});
+    assert!(matches!(result, Err(WebError::FileTooLarge)));
+    let result = import(archive.as_slice(), &card, &stop, |event| {
+        if matches!(event, Event::Progress(RomImport::Scanning { .. })) {
+            stop.store(true, Ordering::Release);
+        }
+    });
+    assert!(matches!(result, Err(WebError::TransferFailed)));
+    assert!(names(&card.folder("engines").expect("staging directory")).is_empty());
+}
+
+#[test]
 fn a_transfer_cancelled_mid_stream_never_reaches_the_scanner() {
     let temp = tempfile::tempdir().expect("a temporary card");
     let card = FolderFiles::new(temp.path().into());

@@ -473,6 +473,7 @@ fn club_origin(origin: &str) -> bool {
 #[cfg(test)]
 mod tests {
     mod direct;
+    mod downloads;
     mod invitation;
     mod readers;
 

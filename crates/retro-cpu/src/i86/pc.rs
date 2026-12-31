@@ -15,6 +15,7 @@ pub mod wide;
 const PSP: u16 = 0x1000;
 const LOAD: u16 = PSP + 16;
 const BIOS: u16 = 0xf000;
+const SHIFT_FLAGS: u32 = 0x417;
 const TOP: u16 = 0xa000;
 /// A virtual clock for the DOS timer and the opponent's time budget.
 pub const HZ: u64 = 8_000_000;
@@ -560,6 +561,7 @@ impl Pc {
             0x11 => c.regs[AX] = 0x21,
             0x12 => c.regs[AX] = TOP / 64,
             0x16 => match ah {
+                2 => c.regs[AX] = u16::from(self.mem.read(SHIFT_FLAGS)),
                 0 | 1 | 0x10 | 0x11 => {
                     if let Some(&key) = self.keys.front() {
                         c.regs[AX] = key;

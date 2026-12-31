@@ -19,6 +19,20 @@ pub(super) fn mz(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn keyboard_reports_control_during_the_read_and_releases_it_afterwards() {
+    let exe = mz(&[
+        0xb4, 0, 0xcd, 0x16, 0xa2, 0, 3, // read key and save AL
+        0xb4, 2, 0xcd, 0x16, 0xa2, 1, 3, // flags at the time of the read
+        0xb4, 2, 0xcd, 0x16, 0xa2, 2, 3, 0xeb, 0xf7, // keep polling the flags
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a valid keyboard poller");
+    assert_eq!(pc.control_text(b'C', &|| false), Ok(()));
+    assert_eq!(&pc.ram()[0x10300..0x10303], &[3, 4, 4]);
+    assert_eq!(pc.run(1000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10303], &[3, 4, 0]);
+}
+
+#[test]
 fn resuming_an_earlier_ply_rebuilds_ram_from_its_own_snapshot() {
     let exe = mz(&[0xff, 0x06, 0, 3, 0xeb, 0xfa]); // INC word [0300h], JMP back
     let mut pc = Wide::load(files(exe)).expect("an executable with a counter");

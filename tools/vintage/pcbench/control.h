@@ -21,7 +21,9 @@
                 remaining = a;
                 break;
             }
-            if (sscanf(line, "key %u %u", &a, &b) == 2 && a < 2 && b < 512) {
+            if (!strcmp(line, "comet\n")) {
+                fprintf(out, "%llu %llu %llu %llu\n", comet_begin, comet_end, comet_first, comet_second);
+            } else if (sscanf(line, "key %u %u", &a, &b) == 2 && a < 2 && b < 512) {
                 keyboard_input(a, b);
             } else if (sscanf(line, "board %u %u %u %u", &a, &b, &w, &h) == 4
                        && a < 800 && b < 600 && w && h && w <= 800-a && h <= 600-b) {

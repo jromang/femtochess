@@ -5,7 +5,7 @@ import io
 from pathlib import Path
 
 import pytest
-from vintage.pcbench import corep4x, detect, pc, profiles, report
+from vintage.pcbench import bench, corep4x, detect, pc, profiles, report
 
 
 def physical_run(wall: int, guest: int = 800) -> str:
@@ -62,6 +62,44 @@ def board(*names: str) -> bytes:
         for index in detect.INDICES[square]:
             data[4 * index] = 255
     return bytes(data)
+
+
+def test_comet_control_cannot_contaminate_the_main_comparison() -> None:
+    search = "BOARDTEST PHASE search"
+    log = physical_run(700).replace(search, "COMET LABEL 3200 605\n" + search)
+    samples = list(corep4x.runs(log.splitlines()))
+    with pytest.raises(ValueError):
+        corep4x.summarise(samples)
+    output = io.StringIO()
+    corep4x.comet_trials(samples, output)
+    output.seek(0)
+    assert next(csv.DictReader(output))["label_us"] == "605"
+    with pytest.raises(ValueError):
+        list(corep4x.runs(log.replace("605", "701").splitlines()))
+    with pytest.raises(ValueError):
+        corep4x.comet_trials(corep4x.runs(physical_run(700).splitlines()), output)
+
+
+def test_comet_label_clock() -> None:
+    line = b"1000 33334333 93 71\n"
+    assert bench.CometSearch.parse(line, "386") == bench.CometSearch(1_000_000, 93, 71)
+    assert bench.CometSearch.parse(line, "dx2").label_us == 500_000
+    for bad in [b"0 1 2 3", b"2 1 2 3", b"1 2 0 3", b"1 2 3 0", b"1 2 3", b""]:
+        with pytest.raises(ValueError):
+            bench.CometSearch.parse(bad, "386")
+
+
+def test_fixed_depth_controls() -> None:
+    control = bench.Control.COMET_RESTART
+    with pytest.raises(ValueError):
+        control.startup("rex230")
+    with pytest.raises(ValueError):
+        bench.Control.REX_CGA.startup("comet")
+    keys = list(profiles.codes(control.startup("comet")))
+    default = list(profiles.codes(bench.Control.STANDARD.startup("comet")))
+    assert keys == default[:2] + list(profiles.codes("an enter 4000 hash enter 3000")) + default[2:]
+    assert control.adapter is pc.Adapter.VGA
+    assert bench.Control.REX_CGA.adapter is pc.Adapter.CGA
 
 
 def test_cga_equipment_preserves_disk_settings() -> None:

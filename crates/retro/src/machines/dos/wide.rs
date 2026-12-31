@@ -1,3 +1,5 @@
+#[cfg(feature = "board-bench")]
+mod comet_bench;
 #[cfg(feature = "i386-jit")]
 mod comet_profile;
 #[cfg(feature = "i386-jit")]
@@ -88,6 +90,8 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
         Model::Rex => REX_KEY,
+        Model::Chessmaster => 0x24f,
+        Model::Sargon4 => 0xf4bb,
         Model::Sargon5 => 0x84b1,
         _ => rebel(model)?.poll,
     })
@@ -417,6 +421,10 @@ pub(super) fn boot(
             }
             pc.key(0x19, 0, stop)?; // Alt-P disables pondering.
             pc.run(HZ * 9 / 2, None, stop)?;
+            #[cfg(feature = "board-bench")]
+            if comet_bench::enabled() {
+                comet_bench::restart(&mut pc, stop)?;
+            }
             command(&mut pc, b"depth\r2\r", stop)?;
             pc.run(HZ * 17 / 2, None, stop)?;
             reach(&mut pc, COMET_KEY, stop)?;
@@ -439,6 +447,19 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::Sargon4 => {
+            reach(pc, poll, stop)?;
+            pc.text(b"\r");
+            pc.run(HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+        }
+        Model::Chessmaster => {
+            // The welcome box discards keys sent during EGA initialisation.
+            pc.run(12 * HZ, None, stop)?;
+            pc.key(0x1c, 13, stop)?;
+            pc.run(5 * HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+        }
         Model::Fritz | Model::Fritz3 => {
             pc.command_tail(b" /X")?;
             let delay = if model == Model::Fritz3 { 6 } else { 3 };
@@ -692,6 +713,8 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
             | Model::Hiarcs7
             | Model::Socrates
             | Model::Tiger
+            | Model::Chessmaster
+            | Model::Sargon4
             | Model::Sargon5
             | Model::Rebel7
             | Model::Rebel8
@@ -811,6 +834,8 @@ pub(super) fn reply(
 ) -> Result<Move, FollowError> {
     let end = pc.cycles().saturating_add(budget.min(HZ * 120));
     match model {
+        #[cfg(feature = "board-bench")]
+        Model::Comet if comet_bench::enabled() => comet_bench::measure(pc, end, stop)?,
         Model::Tal => return tal_reply(pc, position, end, stop),
         Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 => {
             return rebel_reply(pc, model, position, end, stop);
@@ -822,17 +847,10 @@ pub(super) fn reply(
     }
     let goal = goal(model).ok_or(Halt::Refused)?;
     let mut forced = false;
+    let slice = if model == Model::Fritz { 20 } else { 5 } * HZ;
     while pc.cycles() < end {
         let left = end.saturating_sub(pc.cycles());
-        if !pc.run(
-            left.min(if model == Model::Fritz {
-                20 * HZ
-            } else {
-                5 * HZ
-            }),
-            Some(goal),
-            stop,
-        )? {
+        if !pc.run(left.min(slice), Some(goal), stop)? {
             if (matches!(model, Model::Kallisto | Model::Sargon5)
                 || model == Model::MChess && !pc.input_pending())
                 && let Ok(m) = board_reply(position, |sq| piece(pc, model, sq))
@@ -859,6 +877,7 @@ pub(super) fn reply(
         if rebel(model)
             .is_some_and(|profile| pc.input_pending() || pc.stack_pointer() != profile.stack)
             || (model == Model::Isi && pc.stack_pointer() != 0x2ece)
+            || (model == Model::Sargon4 && pc.stack_pointer() != 0xc594)
         {
             continue;
         }
@@ -882,15 +901,15 @@ pub(super) fn reply(
             }
             continue;
         }
-        if matches!(model, Model::WChess | Model::Nimzo | Model::Zeus) && pc.input_pending() {
-            continue;
-        }
         if model == Model::Comet && (pc.input_pending() || pc.stack_pointer() != 0x4b80) {
             continue;
         }
         if matches!(
             model,
             Model::Genius
+                | Model::WChess
+                | Model::Nimzo
+                | Model::Zeus
                 | Model::Genius3
                 | Model::Genius5
                 | Model::Socrates

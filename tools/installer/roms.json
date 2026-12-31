@@ -13141,6 +13141,177 @@
       "crc32": "8b2b803e",
       "sha1": "373e90ab2e7177535df1de88ad564ce43fc459c1",
       "sha256": "c9a64c6b758039a1a6558c9eedaa506efadcc149e37252b4ab72fb97dd8f35bc"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "CM2100.EXE",
+      "size": 362768,
+      "crc32": "02ef215d",
+      "sha1": "e57d5224edb9c6923a5f8e7f540858a99b609781",
+      "sha256": "e3b730a76fea70657c2741eec7c6b518cd6038d9867477e2dadef83bdb5a91e9"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "VOICE.DAT",
+      "size": 11100,
+      "crc32": "ed0e1c26",
+      "sha1": "dd37e839dae6d973c5ebb7afc44f092ce3c41dbf",
+      "sha256": "f7de4c00a81fbec5d22df6d739afa2fb45ede3bd9196346fb0fd3b1fcda5e9c5"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "HELP.DAT",
+      "size": 42588,
+      "crc32": "20e71a55",
+      "sha1": "7cdc12303699c5a3b8ee193b0d971c13107ebee1",
+      "sha256": "750da2b5881dcaad724626e74db4f375c7cce06638df6c6f4140c6a9e9d27314"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "BOOK.DAT",
+      "size": 8386,
+      "crc32": "b0b67ee1",
+      "sha1": "b864113a8b146b54bf11f57a0f2e20ebaa205fdf",
+      "sha256": "805ecb2e3d8819f523ef47802a86dca19c8ba6050c1dd2fa87a8f47daed2e605"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "EGA.LBM",
+      "size": 30942,
+      "crc32": "21f9b480",
+      "sha1": "9e63500b1cac4e2cfacf3a86f99b295152a2ebcc",
+      "sha256": "47ddc06c9dd42001436e9d757fabbd5e5b7c9bec9b0c1908768362c0d915fec3"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "SETTINGS.DAT",
+      "size": 165,
+      "crc32": "784ec9d8",
+      "sha1": "5e07116d115b79ad278854dabbb86c4ccbd9392d",
+      "sha256": "1ea2caaab79b6e26936f2a5d6b6a1c737469a319b08b89db68e5d8a495320931"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "SYSTEM08.FNT",
+      "size": 2108,
+      "crc32": "bbf96fa0",
+      "sha1": "b925072d8102768b1b7f0b6dcad7d6310d566f97",
+      "sha256": "8ade6e69a85634c259806bd55990a2ec209f525bed93ce38314d03ebabeda8f1"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "TITLEEGA.LBM",
+      "size": 38816,
+      "crc32": "084e1286",
+      "sha1": "927c52b1ef10f5c4be8b5c9110cadf78ef4c3083",
+      "sha256": "a3be4f7c69db811d8d5dc1aa1c73650b9dc5743c68874f47c2036e03c3b487ff"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "TWRXEGA.LBM",
+      "size": 27288,
+      "crc32": "b819870e",
+      "sha1": "f7e365689b4866a27f8dd2cb493d0384ae5dc043",
+      "sha256": "d68b9c3cccd3635bfa12914f059e8aa8c9729c0905e5a85cf758f1af218602a3"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "SARGON4.EXE",
+      "size": 218160,
+      "crc32": "1a162a88",
+      "sha1": "14854f93ba606d1cd1f3e6edf92b99f985e6f754",
+      "sha256": "ac7ac35da5839ea1b19715a8ed3822003a72fb5522047e7f4893864f60361dd5"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "SARGON4.DEF",
+      "size": 379,
+      "crc32": "3c725480",
+      "sha1": "076d0eb15869059282d47099223a60cbc9e92dcb",
+      "sha256": "3b8eb4caa9eb0dae3c859e758e1cd9bc9ed125a75779980f3e1e666fcf2ce1e0"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "VTITLE.PAK",
+      "size": 29433,
+      "crc32": "51b1448b",
+      "sha1": "37e859caf33bb9c08f7f7f37c9bba71ef239fe94",
+      "sha256": "bb51fbba0355bed6d55b265c17decf31f89a92aee960fd03193a33c3d7ebde7f"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "DEFAULT.MOO",
+      "size": 292,
+      "crc32": "d25acf2a",
+      "sha1": "3772bbcf4151ec0c5c2e71dfa581864dab70d810",
+      "sha256": "0449a1738a58af77e3666e927f383d3569a219f7e5531c1909bb0857994e3452"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "DEFALT.SGN",
+      "size": 512,
+      "crc32": "c31d6f08",
+      "sha1": "a354cd3480418ee36e73e38bbe93d84e104e873f",
+      "sha256": "91f15ca9078f89d7dfbbaee419dd4057e750e1ff7718517875708fe2b31629b9"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "B000.BOK",
+      "size": 76800,
+      "crc32": "f90c963b",
+      "sha1": "3e002c656c4ede3ef9b62433e7d4725026c35a2e",
+      "sha256": "67580e3174a7ec30f41383f89cac2647e94d0ea1469230acc8ca71bbca5cc3ba"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "2DCORNRS.DAT",
+      "size": 1920,
+      "crc32": "c88a9c5d",
+      "sha1": "df69bb342c9ebb5f5832ccdb082ebd50b63afaa2",
+      "sha256": "d7990fc7c2c41442be82d37a28c59ae517fc7545e53cb14a589f866fa12f2fd3"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "2DVGA.PAK",
+      "size": 3901,
+      "crc32": "900e7e7d",
+      "sha1": "de91244e212f676a6d20b579a2521230f1a68e44",
+      "sha256": "ddc2ddacefce67e45951a034e478c45ba7ddf7b7b072b37af75c6f909cc7cb1a"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "2DVGAPC.DAT",
+      "size": 7374,
+      "crc32": "7b745773",
+      "sha1": "044d25465b2250bbd45e3760c8344ccada27b0ef",
+      "sha256": "3fd4feca5622f2c7de59ceea3a2e353403e1b64b4eb6626cebb21153813f5e1c"
+    },
+    {
+      "set": "sargon4",
+      "name": "Sargon 4 1989",
+      "file": "SARGON4.HLP",
+      "size": 38328,
+      "crc32": "c1c5e6f4",
+      "sha1": "7b96be860e10926292951aa5650edf56078a604a",
+      "sha256": "9775636343c2403e1fdab7d267fa8fce3c430bc1215cea2d54d4c7d417fb0822"
     }
   ]
 }

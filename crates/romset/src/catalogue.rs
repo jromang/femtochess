@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 582] = [
+pub static MACHINES: [KnownMachine; 585] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -266,6 +266,7 @@ pub static MACHINES: [KnownMachine; 582] = [
     KnownMachine { set: "gen32l", archive: "gen32l", name: "Genius 68030 (London) 1996", cartridges: &[] },
     KnownMachine { set: "gen32l_oc", archive: "gen32l", name: "Genius 68030 (London, 66 MHz) 1996", cartridges: &[] },
     KnownMachine { set: "genius1", archive: "genius1", name: "Chess Genius 1 1992", cartridges: &[] },
+    KnownMachine { set: "genius2", archive: "genius2", name: "Chess Genius 2 1993", cartridges: &[] },
     KnownMachine { set: "genius3", archive: "genius3", name: "Chess Genius 3 1994", cartridges: &[] },
     KnownMachine { set: "genius5", archive: "genius5", name: "Chess Genius 5 1996", cartridges: &[] },
     KnownMachine { set: "gideon", archive: "gideon", name: "Gideon 1.0 1993", cartridges: &[] },
@@ -319,6 +320,7 @@ pub static MACHINES: [KnownMachine; 582] = [
     KnownMachine { set: "master", archive: "master", name: "Chess King Master 1983", cartridges: &[] },
     KnownMachine { set: "mchess", archive: "mchess", name: "Computer Chess 1980", cartridges: &[] },
     KnownMachine { set: "mchess171", archive: "mchess171", name: "MChess 1.71 1992", cartridges: &[] },
+    KnownMachine { set: "mcp4", archive: "mcp4", name: "MChess Pro 4 1993", cartridges: &[] },
     KnownMachine { set: "mcp5", archive: "mcp5", name: "MChess Pro 5 1995", cartridges: &[] },
     KnownMachine { set: "mega4", archive: "mega4", name: "Mega IV 1988", cartridges: &[] },
     KnownMachine { set: "mega4a", archive: "mega4a", name: "Mega IV (set 2) 1988", cartridges: &[] },
@@ -445,6 +447,7 @@ pub static MACHINES: [KnownMachine; 582] = [
     KnownMachine { set: "rebel5", archive: "rebel5", name: "Rebel 5.0 1986", cartridges: &[] },
     KnownMachine { set: "rebel5a", archive: "rebel5a", name: "Rebel 5.0 (set 2) 1986", cartridges: &[] },
     KnownMachine { set: "rebel5b", archive: "rebel5b", name: "Rebel 5.0 (set 3) 1986", cartridges: &[] },
+    KnownMachine { set: "rebel7", archive: "rebel7", name: "Rebel 7.00 1995", cartridges: &[] },
     KnownMachine { set: "rebel8", archive: "rebel8", name: "Rebel 8.00 1996", cartridges: &[] },
     KnownMachine { set: "rebel9", archive: "rebel9", name: "Rebel 9.0 1997", cartridges: &[] },
     KnownMachine { set: "regence", archive: "regence", name: "La Régence 1982", cartridges: &[] },
@@ -630,7 +633,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1418] = [
+pub static KNOWN: [KnownRom; 1460] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2049,10 +2052,52 @@ pub static KNOWN: [KnownRom; 1418] = [
     KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENG2D.LST", size: 143, crc32: 0x924717e3, sha256: hex32("0f4145c6fc1c62301d4c4b4cf6d5f9990b652ad86d5e2274ee618d96c00d09c2") },
     KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "ENG3D.LST", size: 146, crc32: 0x60260173, sha256: hex32("5d6d46f5d61160e8667f67ec350bcc6685624d684990b232e36ecd1400238159") },
     KnownRom { set: "cstal", name: "Chess System Tal 1997", file: "STAUNT.3DS", size: 375581, crc32: 0xa7703c39, sha256: hex32("4dbb4834b958c8fd645526ea0f76a1295fe1b7390a22ba968132c0846096f9d0") },
+    KnownRom { set: "genius2", name: "Chess Genius 2 1993", file: "CG2.EXE", size: 65240, crc32: 0x97c2dc35, sha256: hex32("190f7a4e3761a6a64f42138520fef905d6b6a7a4a96afef02b768484d21e7453") },
+    KnownRom { set: "genius2", name: "Chess Genius 2 1993", file: "CG2TEXT.CGS", size: 13595, crc32: 0x9aa3197e, sha256: hex32("c41480056276b149c091a7f4af4366a087145b4a7bc2dafd98560e5022ad240e") },
+    KnownRom { set: "genius2", name: "Chess Genius 2 1993", file: "MAINBOOK.CG2", size: 85684, crc32: 0xe05149d3, sha256: hex32("fb72c0ef1fdd2c2470e69b107d38ca9305532d739452fc9f0e29f6f85efd418e") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "MCP4.EXE", size: 404499, crc32: 0xa3d810ea, sha256: hex32("aec5082d4d560e217ecf0593e941643670994a7285c1f0a36863970f50595d83") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "LANGUAGE.M40", size: 7, crc32: 0x13c6fc1a, sha256: hex32("ee56c51f554915fbc0dca59e8cea774b91e932d8bb6995c6e0e10073f9d83d34") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40VGA.FON", size: 5360, crc32: 0xefaf0180, sha256: hex32("57402d1e89dc0d8368cde612d720ab4a6a813bfe5e243e9da2775013e06f2b0f") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "SETTINGS.M40", size: 82, crc32: 0xef34f5d7, sha256: hex32("ffee04f82afa00f686773bcc309bed72117ad911f8be0b188ad7bd71d055be94") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "UBOOKS.M40", size: 8, crc32: 0x477071f7, sha256: hex32("b36fdc603b092448e253f9e8c1f2bc9c41a671fb30772a6a441a532d059abcf1") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "VGADTA.M40", size: 35723, crc32: 0x0ceb4249, sha256: hex32("2baebdb1648d482dce2504e18a9979f82eb74a98e8cf0766c4ba3650a9734ca4") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "ENGLISH.T40", size: 7610, crc32: 0x196c3038, sha256: hex32("83b51d723cf6f4462f6a3ef365962a60686e9c5de85042aa6c27b8e164cd7a83") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "NAMES.T40", size: 3732, crc32: 0x7edfae1d, sha256: hex32("3935c3885a03f920715efaa8d9a7ed0ce9438775f0b837598a748fd2d5a2cb70") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "PRBOOK.M40", size: 507260, crc32: 0x8055e7f2, sha256: hex32("af88efd97024e4b9e9547414698cce5282997cdaf44582bf53d5e1482ee4b091") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.000", size: 119440, crc32: 0x7a81863a, sha256: hex32("d63b02e9509745d1ecd9650ce5d772b105b7b5fef098fbd666e816c35e06afad") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.001", size: 118376, crc32: 0xa0166ccf, sha256: hex32("37932e9ac0c31568380c1f3bf4af89308d9d5f0cef4f09c2173da500cb73e218") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.002", size: 120280, crc32: 0x6112909c, sha256: hex32("05b87239e2318a93cb0fdad30b530c839d97cec3a2e0fde908cfa5c0f9f0c9b7") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.003", size: 117912, crc32: 0x730b4b92, sha256: hex32("4d05dfc7ef5e0e11784b3648f9846cb14a87b3a320a71f7bed19c80856c2db20") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.004", size: 118664, crc32: 0x5d5269f4, sha256: hex32("6269811128631413a37e26621e8eeffe526d000d3474ca068fb196153a42882f") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.005", size: 116624, crc32: 0xb21adc04, sha256: hex32("6acb611f5512e25387ef8cd896e77d9c2a35bdc29244ed85f3b40261b227dc3a") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.006", size: 117384, crc32: 0x2466e096, sha256: hex32("7078b81dfa803a090e25c0e2b6c0b0e6bd928188e6877602d39a826e0cefdb71") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.007", size: 117536, crc32: 0xee67c96a, sha256: hex32("b162b10c269c3f787033f1de807aa6a045093e8e747f7dc60e4c312b673b809a") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.008", size: 118320, crc32: 0xaa021e4f, sha256: hex32("c9f2f983dd272ca3c933279465d9342d3a90f1b3978442a21af1895822bef442") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.009", size: 117480, crc32: 0x678887a6, sha256: hex32("db21ec56729555fdd9d084178b1eda232e7e2f587917c23a112fd1e58105b997") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.00A", size: 119192, crc32: 0xda533ea7, sha256: hex32("e8fb4e4cf521c2200af24de739c7c365bdac533882346cb9fa1fd5e7f4819950") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.00B", size: 115808, crc32: 0xc3db8972, sha256: hex32("b531f851c1a69761b29e7e771bf5bcaa98be28cb701fe7c0eb9e58c11a0d6b67") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.00C", size: 117408, crc32: 0x5bcb3443, sha256: hex32("9517d347e5aeda2eda1d96719168f5d53cff39b40bbb9e31f5c534e693f06106") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.00D", size: 118408, crc32: 0xbbd5785f, sha256: hex32("4d91a1cbb3600820b499b49c038c52329a3ca49aebe6ef208639d1608501a75e") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.00E", size: 118432, crc32: 0xa3677a17, sha256: hex32("8924f26d53fa4a633deb322332a6fe50de8fbeed65faae7de90c27c60fc1135e") },
+    KnownRom { set: "mcp4", name: "MChess Pro 4 1993", file: "M40KEY.00F", size: 118288, crc32: 0x048bb0f5, sha256: hex32("4f0e6c91bbbdfcfacc61c2d2aa3e958977ecbc6f81c615eaba795a8b4087cb69") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL7.EXE", size: 466773, crc32: 0x1184931f, sha256: hex32("1cb13527f44872cffb8b3fa851c55036ea82673944e175b8bfd52482be737510") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.EXE", size: 29370, crc32: 0x0fdf014a, sha256: hex32("5e4ddbff8b963c3ef30b4c021e6f77e5d3fa513b40d078ad30a25c186bc50ada") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.CHS", size: 466773, crc32: 0x87580b8e, sha256: hex32("51548c7c89c372962a17fad84f8814111518b49f28aab994c2565a6e3ad3d47c") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "FRAGILE", size: 1048, crc32: 0xf88fe38c, sha256: hex32("54fb0022238156fe489ce629911ee498440e2c5f2b27f16d7353c996e646d848") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.PCS", size: 4900, crc32: 0x68035970, sha256: hex32("62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.GIF", size: 9377, crc32: 0x37f53bd6, sha256: hex32("f90766f0270157fb54e146e65debaf8c619fb10d2d31f555cdf5967ccb94603a") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "BOOK.TRX", size: 4647, crc32: 0x09a21675, sha256: hex32("ea57cac0b403f2557275e24606bc1daf0b6f3a25be900083fc0766bdc3cc9970") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "BOOK.TRL", size: 45645, crc32: 0x0d166792, sha256: hex32("2758f4a2d4ab431db81695e2acde46bb0474575eb81aa851468f27c7b588ed39") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.TRL", size: 47223, crc32: 0x6a90ac9f, sha256: hex32("dabd9a0d36378470e5200fa99f59efb63ed676eb406dc93279119a79085ec32e") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.ECO", size: 49450, crc32: 0xbba40507, sha256: hex32("c6c84a4dff74f303ec399637a567c64b5da8add008099ac0dd1e47bd931498f4") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "GAMEBASE.DAT", size: 145786, crc32: 0xe1fbeb3b, sha256: hex32("b0d93e929fcd881bb297a54b8ed182210e338b00e87c242bd32df08b3361615e") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "GAMEBASE.IX1", size: 37896, crc32: 0xf5134675, sha256: hex32("a4b2783777a0075b64e77f63598ff6b2336626a3802b7a7b5b115ba2d56f72a5") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "GAMEBASE.IX2", size: 30728, crc32: 0xa7c0943c, sha256: hex32("828a7e1e40e3c17afffd2738fff58a7db2e405990e569c5961eac50229dc7076") },
+    KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.MVS", size: 183467, crc32: 0x8b2b803e, sha256: hex32("c9a64c6b758039a1a6558c9eedaa506efadcc149e37252b4ab72fb97dd8f35bc") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 583] = [
+pub(super) static FILES: [(&str, u16, u16); 586] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2315,6 +2360,7 @@ pub(super) static FILES: [(&str, u16, u16); 583] = [
     ("gen32a", 404, 405),
     ("gen32l", 405, 406),
     ("genius1", 1058, 1061),
+    ("genius2", 1418, 1421),
     ("genius3", 1288, 1291),
     ("genius5", 1291, 1295),
     ("gideon", 1295, 1301),
@@ -2378,6 +2424,7 @@ pub(super) static FILES: [(&str, u16, u16); 583] = [
     ("master", 727, 728),
     ("mchess", 435, 436),
     ("mchess171", 1247, 1255),
+    ("mcp4", 1421, 1446),
     ("mcp5", 1313, 1338),
     ("mega4", 436, 437),
     ("mega4a", 437, 438),
@@ -2499,6 +2546,7 @@ pub(super) static FILES: [(&str, u16, u16); 583] = [
     ("rebel5", 0, 1),
     ("rebel5a", 553, 554),
     ("rebel5b", 554, 555),
+    ("rebel7", 1446, 1460),
     ("rebel8", 1355, 1369),
     ("rebel9", 1369, 1381),
     ("regence", 555, 558),

@@ -23,6 +23,7 @@ models! {
         Fritz = "fritz2",
         Fritz3 = "fritz3",
         Genius = "genius1",
+        Genius2 = "genius2",
         Genius3 = "genius3",
         Genius5 = "genius5",
         Gideon = "gideon",
@@ -41,8 +42,10 @@ models! {
         Tal = "cstal",
         TascBase = "tascbase",
         MChess = "mchess171",
+        MChess4 = "mcp4",
         MChess5 = "mcp5",
         Sargon5 = "sargon5",
+        Rebel7 = "rebel7",
         Rebel8 = "rebel8",
         Rebel9 = "rebel9",
         Rebel10 = "rebel10",
@@ -54,11 +57,9 @@ models! {
 }
 
 // Code offsets relative to the relocated MZ image. Diogenes returns from making a
-// recorded move here, before starting its permanent brain. Rex returns to its main
-// command loop between keystrokes, including after playing its reply.
+// recorded move here, before starting its permanent brain.
 const DIOGENES_KEY: u32 = 0x2cd9;
 const DIOGENES_MOVE: u32 = 0x4408;
-const REX_KEY: u32 = 0x53ef;
 const NERO_KEY: u32 = 0x1b508;
 const PSION_KEY: u32 = 0xe56;
 const HIARCS_KEY: u32 = 0x245b8;
@@ -91,6 +92,12 @@ pub struct Machine {
 
 debug_by_time!(Machine);
 
+/// The 86Box controls omit the opening books after verifying the complete set.
+/// A normal firmware build always mounts the player's files.
+pub fn depth_control() -> bool {
+    cfg!(feature = "board-bench") && option_env!("FEMTOCHESS_BENCH_FIXED") == Some("1")
+}
+
 impl Machine {
     pub fn new(model: Model, set: &VerifiedSet) -> Option<Self> {
         if set.set() != model.set() {
@@ -106,7 +113,9 @@ impl Machine {
             });
             bytes = rest;
         }
-        if model == Model::Comet {
+        if depth_control() && matches!(model, Model::Comet | Model::Rex) {
+            files.retain(|file| !matches!(file.name, "REX.BOK" | "COMET.SBK" | "COMET.LBK"));
+        } else if model == Model::Comet {
             // Comet requires an empty companion to the opening book.
             files.push(File {
                 name: "COMET.HBK",
@@ -317,19 +326,6 @@ impl Machine {
                 };
                 Some(role.of(Color::from_white(white)))
             }
-            Model::Rex => {
-                let code = *ram.get(0x3e450 + 32 * (7 - rank) + 2 * file)?;
-                let role = match code & 0x0f {
-                    1 => Role::Pawn,
-                    2 => Role::Knight,
-                    3 => Role::King,
-                    4 => Role::Bishop,
-                    8 => Role::Rook,
-                    12 => Role::Queen,
-                    _ => return None,
-                };
-                Some(role.of(Color::from_white(code & 0x20 != 0)))
-            }
             Model::Zarkov | Model::Hiarcs | Model::Colossus | Model::Centaur => {
                 let (code, white) = if self.model == Model::Hiarcs {
                     let at = 0x37429 + 16 * usize::from(sq);
@@ -404,7 +400,6 @@ impl Program for Machine {
                 pc.enable_ega();
                 NERO_KEY
             }
-            Model::Rex => REX_KEY,
             Model::Zarkov => ZARKOV_KEY,
             _ => return Err(Halt::Refused),
         };
@@ -452,19 +447,7 @@ impl Program for Machine {
     fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.wake(stop)?;
         if self.model == Model::Rex {
-            // Alt-L, Set level, Special. The cursor starts at five plies.
-            let pc = self.pc()?;
-            pc.scan(0x26);
-            pc.type_keys(b"\r");
-            for _ in 0..4 {
-                pc.scan(0x50);
-            }
-            pc.type_keys(b"\r");
-            for _ in level..5 {
-                pc.scan(0x48);
-            }
-            pc.type_keys(b"\r");
-            self.reach(REX_KEY, stop)?;
+            wide::rex_level(self.wide()?, level, stop)?;
         }
         Ok(())
     }
@@ -511,18 +494,18 @@ impl Hands for Machine {
         }
         match self.model {
             Model::Diogenes => self.pc()?.type_keys(b"s\r"),
-            Model::Genius | Model::Genius3 | Model::Genius5 | Model::Socrates => {
+            Model::Genius | Model::Genius2 | Model::Genius3 | Model::Genius5 | Model::Socrates => {
                 self.wide()?.key(0x2e, 0, stop)?;
             }
             Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
             Model::WChess => self.wide()?.text(b"g\r"),
             Model::Tiger => self.wide()?.key(0x40, 0, stop)?,
-            Model::MChess | Model::MChess5 => self.wide()?.text(b"m"),
+            Model::MChess | Model::MChess4 | Model::MChess5 => self.wide()?.text(b"m"),
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
             Model::Sargon5 => self.wide()?.control_key(0x2e, stop)?,
-            Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
+            Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
                 self.wide()?.key(0x32, 0, stop)?;
             }
             Model::Nimzo => wide::nimzo_go(self.wide()?, stop)?,
@@ -551,8 +534,8 @@ impl Hands for Machine {
                     self.pc()?.keystroke(code, stop)?;
                 }
             }
-            Model::Nero => self.pc()?.scan(0x3c),   // F2
-            Model::Rex => self.pc()?.scan(0x19),    // Alt-P
+            Model::Nero => self.pc()?.scan(0x3c), // F2
+            Model::Rex => self.wide()?.key(0x19, 0, stop)?, // Alt-P
             Model::Zarkov => self.pc()?.scan(0x32), // Alt-M
         }
         if let State::Wide(pc) = &mut self.state {
@@ -573,7 +556,12 @@ impl Hands for Machine {
                 self.wide()?.run(HZ * 2, None, stop)?;
                 self.wide()?.text(keys.as_bytes());
             }
-            Model::WChess | Model::Genius | Model::Genius3 | Model::Genius5 => {
+            Model::WChess
+            | Model::Genius
+            | Model::Genius2
+            | Model::Genius3
+            | Model::Genius5
+            | Model::MChess4 => {
                 self.wide()?.text(keys.as_bytes());
             }
             Model::Socrates | Model::Zeus | Model::MChess | Model::MChess5 => {
@@ -583,7 +571,12 @@ impl Hands for Machine {
             Model::Sargon5 => {
                 wide::slow_keys(self.wide()?, &format!("{keys}\r"), Model::Sargon5, stop)?;
             }
-            Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel | Model::Gideon => {
+            Model::Rebel7
+            | Model::Rebel8
+            | Model::Rebel9
+            | Model::Rebel10
+            | Model::Rebel
+            | Model::Gideon => {
                 let model = self.model;
                 wide::slow_keys(self.wide()?, &keys, model, stop)?;
             }
@@ -634,13 +627,7 @@ impl Hands for Machine {
                     return Err(Halt::Refused);
                 }
             }
-            Model::Rex => {
-                for key in keys.bytes() {
-                    self.pc()?.type_keys(&[key]);
-                    self.reach(REX_KEY, stop)?;
-                }
-                self.pc()?.type_keys(b"\r");
-            }
+            Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
             Model::Zarkov => {
                 let input = match m.castling_side() {
                     Some(CastlingSide::KingSide) => "o-o",
@@ -680,7 +667,6 @@ impl Hands for Machine {
         } else {
             let reply = match self.model {
                 Model::Colossus => COLOSSUS_MOVE,
-                Model::Rex => REX_KEY,
                 Model::Nero => NERO_KEY,
                 Model::Hiarcs => HIARCS_KEY,
                 _ => DIOGENES_MOVE,

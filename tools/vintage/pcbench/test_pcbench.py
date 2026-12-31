@@ -5,7 +5,55 @@ import io
 from pathlib import Path
 
 import pytest
-from vintage.pcbench import detect, pc, profiles, report
+from vintage.pcbench import corep4x, detect, pc, profiles, report
+
+
+def physical_run(wall: int, guest: int = 800) -> str:
+    return f"""BOARDTEST BEGIN comet b1a3
+BOARDTEST PHASE boot 100 200
+BOARDTEST PHASE input 0 170
+BOARDTEST PHASE search {guest} {wall}
+BOARDTEST END comet b1a3 g8f6 {370 + wall}
+"""
+
+
+def test_board_report_separates_startup_and_retains_unmeasured_cases() -> None:
+    source = io.StringIO(
+        "game,move,cpu,status,reply,response_ms,indicator_to_reply_ms\n"
+        "comet,b1a3,386,observed,g8f6,500,250\n"
+        "mcp8,e2e4,386,unresolved,,,\n"
+    )
+    replay = "BOARDTEST LINE comet 1 a2a3\nBOARDTEST PHASE search 8 7\nBOARDTEST REPLY d7d5\n"
+    log = replay.join(physical_run(wall) for wall in (300, 500, 301))
+    out = io.StringIO()
+    corep4x.report(source, corep4x.runs(io.StringIO(log)), out)
+    measured, missing = csv.DictReader(out.getvalue().splitlines())
+    assert measured["search_us"] == "301" and measured["386_ms"] == "250"
+    assert measured["boot_us"] == "200" and measured["input_us"] == "170"
+    assert measured["trials"] == "3" and measured["dx2_status"] == "missing"
+    assert missing["status"] == "missing" and missing["386_status"] == "unresolved"
+    assert not missing["search_us"]
+
+
+def test_board_work_must_be_stable_even_with_the_same_reply() -> None:
+    log = physical_run(301) + physical_run(300, guest=790)
+    result = corep4x.summarise(list(corep4x.runs(io.StringIO(log))))
+    assert result["status"] == "varied" and "search_us" not in result
+
+
+def test_only_no_book_logs_supply_fixed_depth_references(tmp_path: Path) -> None:
+    path = tmp_path / "usb.log"
+    path.write_text(physical_run(99) + physical_run(291).replace("comet", "genius3"))
+    assert [r.search.wall for r in corep4x.read_logs([path], fixed=True)] == [99]
+    assert [r.search.wall for r in corep4x.read_logs([path], fixed=False)] == [291]
+
+
+@pytest.mark.parametrize(
+    "line", ["", "BOARDTEST PHASE boot 01 10", "BOARDTEST END comet e2e4 g8f6 44"]
+)
+def test_board_report_rejects_incomplete_or_mixed_runs(line: str) -> None:
+    with pytest.raises(ValueError):
+        list(corep4x.runs(["BOARDTEST BEGIN comet b1a3", "BOARDTEST PHASE boot 1 1", line]))
 
 
 def board(*names: str) -> bytes:

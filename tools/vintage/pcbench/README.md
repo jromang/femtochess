@@ -2,15 +2,73 @@
 
 [Results by game, opening and CPU](results.csv) for [#377](https://github.com/jromang/femtochess/issues/377).
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
-The [21 DOS programs supported at baseline](../dos.md) are controls. The 14 other
-versions cover the ten priorities in the issue. A successful PC run
+The [21 DOS programs supported at baseline](../dos.md) are controls. Another
+14 versions cover the ten priorities in the issue. The second group adds
+Chess Genius 2, MChess Pro 4 and Rebel 7. A successful PC run
 says nothing about whether a FemtoChess driver exists for that program.
 
-The run produced **198 observed replies in 210 cases**. All six cases
-completed for 20 of the 21 controls and 13 of the 14 candidate versions.
+The runs produced **216 observed replies in 228 cases**. All six cases
+completed for 20 of the 21 controls and 16 of the 17 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
+
+## Physical CoreP4X
+
+The [board results](corep4x.csv) pair each opening with its three
+86Box references, including missing cases. Board measurements use
+microseconds. The PC columns use emulated milliseconds. Read the
+`pc_interval` column before comparing them.
+
+* For RexChess and Comet the reference starts at the visible search
+  indicator. Both run without books, at four and two plies respectively.
+  The board starts timing when the driver has queued the move. It stops
+  when the program is ready and the driver has identified the legal reply.
+  The two intervals include different amounts of display work.
+* For other games the PC time includes the response to the last input.
+  The board reports start-up, move entry and search separately. Book moves,
+  timed levels, different settings and different replies all limit what
+  can be inferred from these timings. Rebel 10 uses the driver's book-off
+  setting. HIARCS 3, 6 and 7.1 use Instant.
+
+`guest_search_us` measures virtual time. The 386 core charges one
+microsecond per instruction or string iteration. The V20 uses a different
+cycle model. Neither counter gives the physical speed of an Intel CPU.
+
+To reproduce the table, build the CoreP4X benchmark with the `board-bench`
+feature and `FEMTOCHESS_BENCH_OPENINGS='e2e4 b1a3'`. Repeat three times
+from fresh games. Use one firmware revision per program. For the two
+depth controls, also set `FEMTOCHESS_BENCH_FIXED=1` at build time. This
+selects level 4 for RexChess and omits the books for RexChess and Comet
+after archive verification. Keep those runs in a separate log. Only
+the two controls are taken from that log. The report leaves times empty
+for trials with inconsistent replies or guest search times.
+
+```sh
+PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
+```
+
+### Interpreting the first 222 physical trials
+
+The diagnostic firmware runs on a CoreP4X with no user interface. Loading
+the player's files over USB and verifying them happens before the start-up
+timer. The 37 playable versions each have two positions and three trials.
+All three replies and guest search times agreed for each position.
+MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
+
+At four plies RexChess took 5,539 and 5,681 ms on the V20 interpreter
+after 1.e4 and 1.Na3. Using the 386 JIT reduced these to 1,412 and
+1,407 ms. A separate trace counted visits to the board update at
+`CS:IP = 0563:8e56` between move entry and return to the command loop.
+The CGA and EGA runs and all three reference CPUs gave 3,065 and 3,182
+visits respectively. The board uses CGA. The PC runs use EGA. Even
+with matching replies and counts, the two timing intervals differ.
+
+Comet also gave the same moves at fixed depth. Its search differed.
+Between displaying and clearing the search message, the 386DX reference
+visited the instruction at offset `1585fh` 762 and 499 times. The driver
+trace recorded 882 and 759 visits at the corresponding write. The
+board and reference times cannot establish a CPU rating for this run.
 
 ## Fixed-depth controls
 
@@ -47,7 +105,8 @@ host interpreter games with the default FemtoChess level. They include
 Two existing host builds in the DOS 386 and Renaissance worktrees agreed
 on all 63 replies. The 42 replies to 1.e4 and 1.Na3 also match the
 [firmware harness](../../esp-emu/harness/vintage.py).
-These are correctness checks only. The physical board was not timed.
+These host checks establish correctness. The separate physical timings
+are in [the board results](corep4x.csv).
 
 To reproduce a single reply, place the control archives under
 `~/.local/share/femtochess/sd/engines/retro/` and run the existing
@@ -128,10 +187,11 @@ on the temporary disk, level keys and screen coordinates.
 
 | Candidate | Game ID | DOS command |
 |---|---|---|
-| MChess Pro 8 and 5 | `mcp8`, `mcp5` | `mcp8`, `mcp5` |
-| Chess Genius 3 and 5 | `genius3`, `genius5` | `cg3`, `cg5` |
+| MChess Pro 4, 5 and 8 | `mcp4`, `mcp5`, `mcp8` | `mcp4`, `mcp5`, `mcp8` |
+| Chess Genius 2, 3 and 5 | `genius2`, `genius3`, `genius5` | `cg2`, `cg3`, `cg5` |
 | Fritz 3 | `fritz3` | `fritz3 /X` |
 | Chess System Tal | `cstal` | `chess` |
+| Rebel 7 | `rebel7` | `rebel7 W6` |
 | Rebel 8, 9 and 10 | `rebel8`, `rebel9`, `rebel10` | `rebel8`, `rebel`, `rebel` |
 | TascBase with The King 2.55 | `tascbase` | `tascbase` with King386 |
 | Gideon | `gideon` | `gideon` |

@@ -87,6 +87,9 @@ fn vintage(set: &str) {
             println!("BOARDTEST ERROR engine {set}");
             return;
         };
+        if retro::machines::dos::depth_control() && set == "rex230" {
+            engine.set_option("Level", "4");
+        }
         let started = Instant::now();
         let reply = engine.go(&pos, &history, &Limits::default());
         let wall = started.elapsed().as_micros();

@@ -50,6 +50,8 @@ BOARDS = {
     "hiarcs3": (40, 52, 320, 240),
     "hiarcs6": (40, 65, 320, 320),
 }
+for game, layout in (("genius2", "genius3"), ("mcp4", "mcp5"), ("rebel7", "rebel8")):
+    BOARDS[game] = BOARDS[layout]
 INSTANT = "alt right right right right right down enter"
 START = {
     "centaur3": "enter 1600 f4 l1 enter",
@@ -75,8 +77,14 @@ START = {
     "rebel9": "space 12000 space 16000",
     "rebel10": "space 12000 space 16000",
 }
+START["mcp4"] = START["mcp5"]
+START["genius2"] = "66000 enter"
+START["rebel7"] = START["rebel8"] + " f2 2400 down 2000 right 2000 enter 4200"
 MOUSE = {"fritz2", "fritz3", "cstal", "zeus31", "tascbase"}
 COMMAND = {
+    "genius2": "cg2",
+    "mcp4": "mcp4",
+    "rebel7": "rebel7 W6",
     "wchess105": "wchess -h1048576",
     "kallisto2": "k2 N",
     "hiarcs71": "hiarcs71 -s",
@@ -106,6 +114,7 @@ ENTER = {
     "socrates95",
     "centaur3",
     "mcp8",
+    "mcp4",
     "mcp5",
     "hiarcs3",
     "hiarcs6",

@@ -6203,6 +6203,15 @@ author = "The Software Toolworks"
 keys = ["sides"]
 
 [[machine]]
+set = "sargon4"
+name = "Sargon 4"
+levels = "move_5s"
+year = 1989
+maker = "PC DOS"
+author = "D. & K. Spracklen"
+keys = ["sides"]
+
+[[machine]]
 set = "sargon5"
 name = "Sargon V"
 levels = "factory_10s"

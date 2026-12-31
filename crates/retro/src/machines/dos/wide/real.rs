@@ -25,6 +25,25 @@ fn chessmaster(pc: &Wide, sq: Square) -> Option<i8> {
     }
 }
 
+// The board holds piece indices. Promotion changes the role in the piece table.
+fn sargon4(pc: &Wide, sq: Square) -> Option<i8> {
+    let offset = usize::from(sq.rank()) * 16 + usize::from(sq.file());
+    let index = *pc.ram().get(0x3d360 + offset)?;
+    if index >= 32 {
+        return None;
+    }
+    let role = match pc.ram().get(0x3d340 + usize::from(index))? & !2 {
+        0 => 1,
+        4 => 2,
+        20 => 3,
+        16 => 4,
+        12 => 5,
+        8 => 6,
+        _ => return None,
+    };
+    Some(if index < 16 { role } else { -role })
+}
+
 pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
         Model::Genius2 => return genius2(pc, sq),
@@ -44,6 +63,7 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
             if code & 0x20 != 0 { role } else { -role }
         }
         Model::Chessmaster => return chessmaster(pc, sq),
+        Model::Sargon4 => return sargon4(pc, sq),
         Model::Sargon5 => {
             let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;
             let role = [1, 4, 3, 2, 6, 5][usize::from(c % 6)];

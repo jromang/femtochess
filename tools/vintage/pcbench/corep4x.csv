@@ -65,6 +65,8 @@ gideon,e2e4,3,observed,c7c5,2928644,1375890,5746295,11483586,response_ms,observe
 gideon,b1a3,3,observed,d7d5,2928285,1375224,3635115,12558017,response_ms,observed,d7d5,2940,observed,d7d5,5260,observed,d7d5,2800
 cm2100,e2e4,3,observed,e7e5,2161615,422355,166781,1256235,response_ms,observed,e7e5,800,observed,c7c5,720,observed,c7c6,440
 cm2100,b1a3,3,observed,g8f6,2161551,366186,255057,2071549,response_ms,observed,g8f6,1400,observed,g8f6,1280,observed,g8f6,1200
+sargon4,e2e4,3,observed,e7e5,621646,194,1010351,4010134,response_ms,observed,e7e6,5120,observed,c7c6,4900,observed,c7c6,4920
+sargon4,b1a3,3,observed,b8c6,621549,194,1982723,13016972,response_ms,observed,e7e5,12760,observed,e7e5,12200,observed,e7e5,12240
 sargon5,e2e4,3,observed,c7c5,1867967,736870,8252135,85180716,response_ms,observed,e7e5,11140,observed,e7e5,11020,observed,c7c5,21000
 sargon5,b1a3,3,observed,e7e5,1868411,736783,7271559,60000000,response_ms,observed,e7e5,1840,observed,e7e5,1380,observed,e7e5,1180
 hiarcs3,e2e4,3,observed,e7e5,738077,16430,75389,367914,response_ms,observed,e7e5,340,observed,e7e5,260,observed,e7e5,260

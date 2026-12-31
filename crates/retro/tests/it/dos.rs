@@ -71,6 +71,7 @@ promotion_games! {
     promotion_rebel9: Rebel9,
     promotion_rebel10: Rebel10,
     promotion_cm2100: Chessmaster,
+    promotion_sargon4: Sargon4,
     promotion_sargon5: Sargon5,
 }
 
@@ -115,6 +116,7 @@ games! {
     tiger: Tiger,
     mchess: MChess,
     cm2100: Chessmaster,
+    sargon4: Sargon4,
     sargon5: Sargon5,
     rebel7: Rebel7,
     rebel8: Rebel8,

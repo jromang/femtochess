@@ -890,13 +890,27 @@ impl Wide {
         self.scan_codes(&[0x1d, sc, sc | 128, 0x9d], stop)
     }
 
+    // BIOS clients can poll the shift flags immediately after reading a key.
+    pub fn control_text(&mut self, letter: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.restore()?;
+        if !letter.is_ascii_alphabetic() || self.read(38, Word)? != u32::from(BIOS) {
+            return Err(Halt::Refused);
+        }
+        let flags = self.read(super::SHIFT_FLAGS, Byte)?;
+        self.write(super::SHIFT_FLAGS, Byte, flags | 4)?;
+        self.text(&[letter & 31]);
+        let result = self.run(80000, None, stop);
+        self.write(super::SHIFT_FLAGS, Byte, flags)?;
+        result.map(|_| ())
+    }
+
     fn scan_codes(&mut self, codes: &[u8], stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         for &code in codes {
             // Chessmaster reads the BIOS shift flags in its IRQ 1 handler.
             if code & 0x7f == 0x1d {
-                let flags = self.read(0x417, Byte)?;
+                let flags = self.read(super::SHIFT_FLAGS, Byte)?;
                 self.write(
-                    0x417,
+                    super::SHIFT_FLAGS,
                     Byte,
                     if code == 0x1d { flags | 4 } else { flags & !4 },
                 )?;

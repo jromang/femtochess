@@ -1699,6 +1699,7 @@ vintage-about-rex230 = The DOS program by Larry Kaufman and Don Dailey, from you
 vintage-about-zarkov304 = The DOS program by John Stanback, from your archive
 vintage-about-psion213 = The DOS program by Richard Lang, from your archive
 vintage-about-sargon5 = The DOS program by Dan and Kathe Spracklen, from your archive
+vintage-about-sargon4 = { vintage-about-sargon5 }
 vintage-about-genius2 = { vintage-about-genius3 }
 vintage-about-mcp4 = { vintage-about-mcp5 }
 vintage-about-rebel7 = { vintage-about-rebel12 }

@@ -68,12 +68,12 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "Novag",
-                    detail: "32 programs · 1 on the card",
+                    name: "PC DOS",
+                    detail: "33 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,
-                    missing: false,
+                    missing: true,
                     command: OpenVintageMaker(
                         3,
                     ),
@@ -81,12 +81,12 @@ Vintage(
             ),
             Row(
                 VintageRow {
-                    name: "PC DOS",
-                    detail: "29 programs · none on the card",
+                    name: "Novag",
+                    detail: "32 programs · 1 on the card",
                     elo: "",
                     side: More,
                     selected: false,
-                    missing: true,
+                    missing: false,
                     command: OpenVintageMaker(
                         4,
                     ),

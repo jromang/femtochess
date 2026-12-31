@@ -114,6 +114,10 @@ games! {
     i386_mchess: "mchess171", First;
     i386_tiger: "tiger10", First;
     i386_zeus: "zeus31", First;
+    i386_sargon5: "sargon5", First;
+    i386_rebel8: "rebel8", First;
+    i386_rebel9: "rebel9", First;
+    i386_rebel10: "rebel10", First;
     i386_rebel: "rebel12", First;
     h8: "gk2000", Both;
     h8s: "ssapphire", Both;

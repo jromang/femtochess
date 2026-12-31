@@ -220,6 +220,51 @@ fn x32_starts_after_a_short_null_call_trap() {
 }
 
 #[test]
+fn x32_reports_a_bad_read_handle_to_the_caller() {
+    let exe = x32_image(&[
+        0xbb, 6, 0, 0, 0, // unallocated handle
+        0xb9, 1, 0, 0, 0, 0xba, 0, 0x10, 0, 0, 0xb4, 0x3f, 0xcd, 0x21, 0x72, 1,
+        0xf4, // stop on unexpected success
+        0xa2, 0, 0x10, 0, 0, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load_x32(files(exe)).expect("an X-32VM DOS read");
+    assert_eq!(pc.run(1000, Some(40), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x101000], 6);
+}
+
+#[test]
+fn x32_learning_files_survive_interleaved_writes_and_close() {
+    let mut body = Vec::new();
+    for (offset, register) in [(0x100u16, 0xc6), (0x110, 0xc7)] {
+        body.push(0xba);
+        body.extend_from_slice(&u32::from(offset).to_le_bytes());
+        body.extend_from_slice(&[0xb4, 0x3c, 0xcd, 0x21, 0x89, register]); // save handle in ESI / EDI
+    }
+    for (offset, register) in [(0x100u16, 0xf3), (0x110, 0xfb)] {
+        body.extend_from_slice(&[0x89, register, 0xba]);
+        body.extend_from_slice(&u32::from(offset).to_le_bytes());
+        body.extend_from_slice(&[
+            0xb9, 1, 0, 0, 0, 0xb4, 0x40, 0xcd, 0x21, // write first byte of filename
+            0xb4, 0x3e, 0xcd, 0x21, // close
+        ]);
+    }
+    for (name, destination) in [(0x110u32, 0x1000u32), (0x100, 0x1001)] {
+        body.push(0xba);
+        body.extend_from_slice(&name.to_le_bytes());
+        body.extend_from_slice(&[0xb8, 0, 0x3d, 0, 0, 0xcd, 0x21, 0x89, 0xc3, 0xba]);
+        body.extend_from_slice(&destination.to_le_bytes());
+        body.extend_from_slice(&[0xb4, 0x3f, 0xcd, 0x21]); // CX still holds one byte
+    }
+    let end = 13 + body.len() as u32;
+    body.extend_from_slice(&[0xeb, 0xfe]);
+    body.resize(0x100 - 13, 0);
+    body.extend_from_slice(b"wbook.lrn      \0bbook.lrn      \0");
+    let mut pc = Wide::load_x32(files(x32_image(&body))).expect("a two-file DOS programme");
+    assert_eq!(pc.run(2000, Some(end), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x101000..0x101002], b"bw");
+}
+
+#[test]
 fn protected_mode_attributes_only_see_mounted_files() {
     let exe = x32_image(&[
         0xba, 39, 0, 0, 0, // EDX points to the name after the loop

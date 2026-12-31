@@ -14,14 +14,45 @@ const NIMZO_KEY: u32 = 0x809af;
 const ZEUS_KEY: u32 = 0x4bc6c;
 const TIGER_KEY: u32 = 0x3a3e8;
 const MCHESS_KEY: u32 = 0x36419;
-const REBEL_KEY: u32 = 0xb0646;
+struct Rebel {
+    poll: u32,
+    stack: u16,
+    board: usize,
+}
+
+// Each version also polls for keys while analysing a hypothetical move.
+// Only the stack frame in the command loop owns the committed position.
+fn rebel(model: Model) -> Option<Rebel> {
+    Some(match model {
+        Model::Rebel8 => Rebel {
+            poll: 0x5bb5e,
+            stack: 0xed58,
+            board: 0x17cd1a,
+        },
+        Model::Rebel9 => Rebel {
+            poll: 0x6f69e,
+            stack: 0xed40,
+            board: 0x192902,
+        },
+        Model::Rebel10 => Rebel {
+            poll: 0x88f52,
+            stack: 0xed34,
+            board: 0x1afd4e,
+        },
+        Model::Rebel => Rebel {
+            poll: 0xb0646,
+            stack: 0xed44,
+            board: 0x5f9c49,
+        },
+        _ => return None,
+    })
+}
 pub(super) fn goal(model: Model) -> Option<u32> {
     Some(match model {
         Model::MChess => MCHESS_KEY,
         Model::MChess5 => 0x4cfbb,
         Model::Gideon => 0x26a7e,
         Model::TascBase => 0x583c5,
-        Model::Rebel => REBEL_KEY,
         Model::Tiger => TIGER_KEY,
         Model::Nimzo => NIMZO_KEY,
         Model::Zeus => ZEUS_KEY,
@@ -38,7 +69,8 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius => 0xf808,
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
-        _ => return None,
+        Model::Sargon5 => 0x84b1,
+        _ => rebel(model)?.poll,
     })
 }
 pub(super) fn nimzo_go(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -106,7 +138,7 @@ pub(super) fn click(
         let y = 346 - 40 * u16::from(sq.rank());
         for down in [true, false] {
             pc.mouse_event(x as i16, y as i16, down, stop)?;
-            pc.run(HZ / 2, None, stop)?;
+            pc.run(2 * HZ, None, stop)?;
         }
         return Ok(());
     }
@@ -150,25 +182,80 @@ impl Machine {
         }
     }
 }
-fn rebel_boot(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+fn rebel_boot(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     pc.command_tail(b" W6")?;
-    pc.run(HZ * 40, None, stop)?;
+    let profile = rebel(model).ok_or(Halt::Refused)?;
+    if model == Model::Rebel {
+        pc.run(HZ * 40, None, stop)?;
+    } else {
+        // Older versions make a blocking BIOS read on the title screen.
+        reach(pc, profile.poll, stop)?;
+    }
     pc.key(0x39, 32, stop)?;
     pc.run(HZ * 12, None, stop)?;
     pc.key(0x39, 32, stop)?;
-    pc.run(HZ * 48, None, stop)?;
+    if model == Model::Rebel10 {
+        // The large MVS book is indexed before the level menu accepts input.
+        pc.run(140 * HZ, None, stop)?;
+        if !pc.run(100 * HZ, Some(profile.poll), stop)? {
+            return Err(Halt::Refused);
+        }
+    } else {
+        pc.run(HZ * if model == Model::Rebel { 48 } else { 42 }, None, stop)?;
+    }
     // F2 > fixed time > two seconds per move.
     for (scan, ascii, seconds) in [(0x3c, 0, 5), (0x50, 0, 4), (0x4d, 0, 5), (0x1c, 13, 8)] {
         pc.key(scan, ascii, stop)?;
         pc.run(HZ * seconds, None, stop)?;
     }
+    if model != Model::Rebel {
+        reach(pc, profile.poll, stop)?;
+    }
+    if model == Model::Rebel10 {
+        // F5 > Book opening on/off. The MVS file must still be present on start-up.
+        for (scan, ascii, seconds) in [(0x3f, 0, 4), (0x50, 0, 2), (0x1c, 13, 5), (1, 27, 4)] {
+            pc.key(scan, ascii, stop)?;
+            pc.run(HZ * seconds, None, stop)?;
+        }
+        reach(pc, profile.poll, stop)?;
+    }
     Ok(())
 }
-pub(super) fn rebel_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+pub(super) fn tiger_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pc.run(8 * HZ, None, stop)?;
+    command(pc, keys.as_bytes(), stop)?;
+    pc.run(HZ * 3, None, stop)?;
+    pc.key(0x1c, 13, stop)
+}
+pub(super) fn slow_keys(
+    pc: &mut Wide,
+    keys: &str,
+    model: Model,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
     // Rebel flushes the type-ahead buffer after each character.
     for key in keys.bytes() {
         command(pc, &[key], stop)?;
-        pc.run(HZ / 2, None, stop)?;
+        if matches!(model, Model::Rebel8 | Model::Rebel9 | Model::Rebel10) {
+            for _ in 0..120 {
+                if !pc.input_pending() {
+                    break;
+                }
+                pc.run(HZ / 10, None, stop)?;
+            }
+            if pc.input_pending() {
+                return Err(Halt::Refused);
+            }
+        }
+        pc.run(
+            if model == Model::Rebel8 {
+                2 * HZ
+            } else {
+                HZ / 2
+            },
+            None,
+            stop,
+        )?;
     }
     Ok(())
 }
@@ -185,11 +272,20 @@ pub(super) fn boot(
         | Model::Zeus
         | Model::TascBase => Wide::load_le(files)?,
         Model::MChess => Wide::load_resident(files)?,
-        Model::Rebel | Model::Gideon => Wide::load_x32(files)?,
+        Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel | Model::Gideon => {
+            Wide::load_x32(files)?
+        }
         _ => Wide::load(files)?,
     });
     match model {
-        Model::Rebel => rebel_boot(&mut pc, stop)?,
+        Model::Sargon5 => {
+            if !pc.run(40 * HZ, goal(model), stop)? {
+                return Err(Halt::Refused);
+            }
+        }
+        Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
+            rebel_boot(&mut pc, model, stop)?;
+        }
         Model::TascBase => {
             pc.run(32 * HZ, None, stop)?;
         }
@@ -314,8 +410,7 @@ fn file_major_piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
     let base = match model {
         Model::TascBase => 0x1cf5a5,
         Model::Gideon => 0x14098e,
-        Model::Rebel => 0x5f9c49,
-        _ => return None,
+        _ => rebel(model)?.board,
     };
     let c = *pc
         .ram()
@@ -332,7 +427,12 @@ fn file_major_piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
 
 fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
     let code = match model {
-        Model::Gideon | Model::Rebel | Model::TascBase => return file_major_piece(pc, model, sq),
+        Model::Gideon
+        | Model::Rebel8
+        | Model::Rebel9
+        | Model::Rebel10
+        | Model::Rebel
+        | Model::TascBase => return file_major_piece(pc, model, sq),
         Model::MChess | Model::MChess5 => {
             let i = usize::from(sq);
             let base = if model == Model::MChess5 {
@@ -415,6 +515,15 @@ fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
 
 fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
+        Model::Sargon5 => {
+            let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;
+            let role = [1, 4, 3, 2, 6, 5][usize::from(c % 6)];
+            match c {
+                0..=5 => role,
+                6..=11 => -role,
+                _ => return None,
+            }
+        }
         Model::Kallisto => {
             let c = *pc.ram().get(0x44460 + 2 * usize::from(sq))? as i8;
             match c {
@@ -536,7 +645,15 @@ fn pondering_reply(
                 pc.cancel_key(0x3c, 0);
             }
             // Let the display update finish before the next input.
-            pc.run(if gideon { 6 * HZ } else { 3 * HZ }, None, stop)?;
+            pc.run(
+                if gideon || model == Model::Fritz3 {
+                    6 * HZ
+                } else {
+                    3 * HZ
+                },
+                None,
+                stop,
+            )?;
             return Ok(m);
         }
         // Space in the display routine would start a move for the other side.
@@ -544,12 +661,12 @@ fn pondering_reply(
             && pc.cycles() >= force_at
             && pc.cycles() < end
             && !pc.input_pending()
-            && (model != Model::Fritz3 || !reached)
+            && model != Model::Fritz3
         {
-            match model {
-                Model::Gideon => pc.key(0x3c, 0, stop)?,
-                Model::MChess5 => pc.text(b"m"),
-                _ => pc.key(0x39, 32, stop)?,
+            if gideon {
+                pc.key(0x3c, 0, stop)?;
+            } else {
+                pc.text(b"m");
             }
             forced = true;
         }
@@ -561,7 +678,15 @@ fn pondering_reply(
 fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
     if !matches!(
         model,
-        Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Socrates | Model::Tiger
+        Model::Hiarcs3
+            | Model::Hiarcs6
+            | Model::Hiarcs7
+            | Model::Socrates
+            | Model::Tiger
+            | Model::Sargon5
+            | Model::Rebel8
+            | Model::Rebel9
+            | Model::Rebel10
     ) {
         return None;
     }
@@ -579,6 +704,51 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
     after.is_game_over().then_some(m)
 }
 
+// The command loop handles book moves. With permanent brain enabled the
+// other exit is the call that plays the anticipated human move on the board.
+fn rebel_reply(
+    pc: &mut Wide,
+    model: Model,
+    position: &Chess,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<Move, FollowError> {
+    let predict = match model {
+        Model::Rebel8 => 0x573a4,
+        Model::Rebel9 => 0x69f2d,
+        Model::Rebel10 => 0x83884,
+        _ => return Err(Halt::Refused.into()),
+    };
+    let profile = rebel(model).ok_or(Halt::Refused)?;
+    while pc.cycles() < end {
+        let hit = pc.run((end - pc.cycles()).min(8 * HZ), Some(predict), stop)?;
+        if pc.input_pending() || board_reply(position, |sq| piece(pc, model, sq)).is_err() {
+            continue;
+        }
+        let ready = hit
+            || (pc.stack_pointer().abs_diff(profile.stack) < 0x40
+                && pc.run(
+                    (end.saturating_sub(pc.cycles())).min(HZ / 8),
+                    Some(profile.poll),
+                    stop,
+                )?
+                && pc.stack_pointer() == profile.stack);
+        if ready
+            && !pc.input_pending()
+            && let Ok(m) = board_reply(position, |sq| piece(pc, model, sq))
+        {
+            if hit {
+                pc.run(5 * HZ, None, stop)?;
+            }
+            return Ok(m);
+        }
+        if let Some(m) = terminal_reply(pc, model, position) {
+            return Ok(m);
+        }
+    }
+    Err(FollowError::Silent)
+}
+
 pub(super) fn reply(
     pc: &mut Wide,
     model: Model,
@@ -587,6 +757,9 @@ pub(super) fn reply(
     stop: &dyn Fn() -> bool,
 ) -> Result<Move, FollowError> {
     let end = pc.cycles().saturating_add(budget.min(HZ * 120));
+    if matches!(model, Model::Rebel8 | Model::Rebel9 | Model::Rebel10) {
+        return rebel_reply(pc, model, position, end, stop);
+    }
     if matches!(model, Model::Gideon | Model::MChess5 | Model::Fritz3) {
         return pondering_reply(pc, model, position, end, stop);
     }
@@ -603,9 +776,14 @@ pub(super) fn reply(
             Some(goal),
             stop,
         )? {
-            if (model == Model::Kallisto || model == Model::MChess && !pc.input_pending())
+            if (matches!(model, Model::Kallisto | Model::Sargon5)
+                || model == Model::MChess && !pc.input_pending())
                 && let Ok(m) = board_reply(position, |sq| piece(pc, model, sq))
             {
+                if model == Model::Sargon5 {
+                    // The display copy is final while the analysis window is active.
+                    pc.run(50 * HZ, Some(goal), stop)?;
+                }
                 return Ok(m);
             }
             if let Some(m) = terminal_reply(pc, model, position) {
@@ -621,7 +799,8 @@ pub(super) fn reply(
             }
             continue;
         }
-        if (model == Model::Rebel && (pc.input_pending() || pc.stack_pointer() != 0xed44))
+        if rebel(model)
+            .is_some_and(|profile| pc.input_pending() || pc.stack_pointer() != profile.stack)
             || (model == Model::Isi && pc.stack_pointer() != 0x2ece)
         {
             continue;

@@ -138,8 +138,13 @@ impl File {
             let Some((stem, ext)) = self.name.split_once('.') else {
                 return false;
             };
+            // DOS truncates both parts of an 8.3 name. Rebel 8 appends
+            // a fourth character when reopening its CHS and EXE files.
+            let suffix = &name[dot + 1..];
             stem.as_bytes().eq_ignore_ascii_case(&name[..dot.min(8)])
-                && ext.as_bytes().eq_ignore_ascii_case(&name[dot + 1..])
+                && ext
+                    .as_bytes()
+                    .eq_ignore_ascii_case(&suffix[..suffix.len().min(3)])
         } else {
             self.name.as_bytes().eq_ignore_ascii_case(name)
         }

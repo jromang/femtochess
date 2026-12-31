@@ -1,7 +1,9 @@
 //! X-32VM profile for Rebel. The two DOS loaders precede an uncompressed
 //! flat image. Conventional memory is also addressable through a zero-base
 //! selector and through negative DGROUP offsets.
-use super::super::word;
+use std::sync::Arc;
+
+use super::super::{Reader, word};
 use super::{AX, BP, BX, Byte, CARRY, CX, DS, DX, Halt, Long, Mode, PSP, SP, Wide, Word, le};
 
 pub(super) const CODE: u32 = 0x100000;
@@ -12,6 +14,15 @@ const ENV_SEL: u16 = 0x48;
 const HEAP: usize = 0x933000;
 const STACK_TOP: u32 = 0xaff000;
 const STACK_LIMIT: u32 = STACK_TOP - 0x1f000;
+
+// Rebel keeps independent learning files for the two colours. Both may be
+// open at the same time. Keep closed files in the snapshot, off the SD card.
+const LEARNING_NAMES: [&[u8]; 2] = [b"WBOOK.LRN", b"BBOOK.LRN"];
+// Pc reserves handles 5..=20 for mounted files and discarded output.
+const FIRST_LEARNING: u16 = 21;
+const MAX_LEARNING: usize = 16 * 1024;
+#[derive(Clone, Debug, Default)]
+pub(super) struct Learning([Option<Arc<[u8]>>; LEARNING_NAMES.len()]);
 
 // All other selectors address the flat image, except for negative
 // offsets into DGROUP. The translator uses the same fixed mappings.
@@ -68,6 +79,9 @@ impl Wide {
 
     pub(super) fn x32_service(&mut self) -> Result<bool, Halt> {
         self.mark(CARRY, false);
+        if self.learning_file()? {
+            return Ok(true);
+        }
         match self.r[AX] as u16 {
             // Lock pages and set selector limits. The guest has a fixed, resident arena.
             0x252b => self.r[AX] = 0,
@@ -97,6 +111,90 @@ impl Wide {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    fn learning_file(&mut self) -> Result<bool, Halt> {
+        let op = (self.r[AX] >> 8) as u8;
+        if matches!(op, 0x3c | 0x3d) {
+            let at = self.linear(DS, self.r[DX]) as usize;
+            let tail = self.ram().get(at..).ok_or(Halt::Crashed)?;
+            let len = tail
+                .iter()
+                .take(128)
+                .position(|&b| b == 0)
+                .ok_or(Halt::Crashed)?;
+            let path = tail[..len].trim_ascii_end();
+            let Some(index) = LEARNING_NAMES
+                .iter()
+                .position(|name| name.eq_ignore_ascii_case(path))
+            else {
+                return Ok(false);
+            };
+            let handle = FIRST_LEARNING + index as u16;
+            if self.pc.readers.contains_key(&handle) {
+                self.mark(CARRY, true);
+                self.r[AX] = 5;
+                return Ok(true);
+            }
+            let Mode::Flat(ext) = &mut self.mode else {
+                return Err(Halt::Refused);
+            };
+            let data = if op == 0x3c {
+                Arc::from([])
+            } else if let Some(data) = ext.learning.0[index].take() {
+                data
+            } else {
+                return Ok(false);
+            };
+            self.pc.readers.insert(handle, Reader { data, offset: 0 });
+            self.r[AX] = handle.into();
+            return Ok(true);
+        }
+        let handle = self.r[BX] as u16;
+        let Some(index) = handle.checked_sub(FIRST_LEARNING).map(usize::from) else {
+            return Ok(false);
+        };
+        let Mode::Flat(ext) = &mut self.mode else {
+            return Err(Halt::Refused);
+        };
+        let Some(slot) = ext.learning.0.get_mut(index) else {
+            return Ok(false);
+        };
+        match op {
+            0x3e => {
+                let file = self.pc.readers.remove(&handle).ok_or(Halt::Crashed)?;
+                *slot = Some(file.data);
+            }
+            0x40 => self.learning_write(handle)?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn learning_write(&mut self, handle: u16) -> Result<(), Halt> {
+        let start = self.linear(DS, self.r[DX]) as usize;
+        let count = self.r[CX] as usize;
+        let end = start.checked_add(count).ok_or(Halt::Crashed)?;
+        let bytes = self.pc.mem.ram.get(start..end).ok_or(Halt::Crashed)?;
+        let file = self.pc.readers.get_mut(&handle).ok_or(Halt::Crashed)?;
+        let limit = file
+            .offset
+            .checked_add(count)
+            .filter(|&n| n <= MAX_LEARNING)
+            .ok_or(Halt::Refused)?;
+        if count == 0 {
+            file.data = Arc::from(&file.data[..file.offset]);
+        } else if limit > file.data.len() {
+            let mut data = Vec::with_capacity(limit);
+            data.extend_from_slice(&file.data[..file.offset]);
+            data.extend_from_slice(bytes);
+            file.data = data.into();
+        } else {
+            Arc::make_mut(&mut file.data)[file.offset..limit].copy_from_slice(bytes);
+        }
+        file.offset = limit;
+        self.r[AX] = self.r[CX];
+        Ok(())
     }
 
     // The real-mode interrupt block carries EAX and EDX, while EBX and ECX

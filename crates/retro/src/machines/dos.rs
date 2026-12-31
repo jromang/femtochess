@@ -41,6 +41,10 @@ models! {
         TascBase = "tascbase",
         MChess = "mchess171",
         MChess5 = "mcp5",
+        Sargon5 = "sargon5",
+        Rebel8 = "rebel8",
+        Rebel9 = "rebel9",
+        Rebel10 = "rebel10",
         Rebel = "rebel12",
         WChess = "wchess105",
         Zarkov = "zarkov304",
@@ -279,23 +283,6 @@ impl Machine {
         let rank = usize::from(sq.rank());
         let ram = pc.ram();
         match self.model {
-            Model::Rebel | Model::Gideon | Model::MChess5 | Model::Fritz3 | Model::TascBase => None,
-            Model::Comet
-            | Model::Fritz
-            | Model::Genius
-            | Model::Genius3
-            | Model::Genius5
-            | Model::Hiarcs3
-            | Model::Hiarcs6
-            | Model::Hiarcs7
-            | Model::Isi
-            | Model::Kallisto
-            | Model::Socrates
-            | Model::WChess
-            | Model::Nimzo
-            | Model::Zeus
-            | Model::Tiger
-            | Model::MChess => None,
             Model::Psion => {
                 // Psion keeps a display copy independent of the search board.
                 let code = *ram.get(0x1ea73 + 8 * (7 - rank) + file)?;
@@ -367,6 +354,8 @@ impl Machine {
                 };
                 Some(role.of(Color::from_white(white)))
             }
+            // The other profiles read their position from the 386.
+            _ => None,
         }
     }
 }
@@ -405,25 +394,6 @@ impl Program for Machine {
             }
             Model::Colossus => COLOSSUS_KEY,
             Model::Diogenes => DIOGENES_KEY,
-            Model::Rebel | Model::Gideon | Model::MChess5 | Model::Fritz3 | Model::TascBase => {
-                return Err(Halt::Refused);
-            }
-            Model::Comet
-            | Model::Fritz
-            | Model::Genius
-            | Model::Genius3
-            | Model::Genius5
-            | Model::Hiarcs3
-            | Model::Hiarcs6
-            | Model::Hiarcs7
-            | Model::Isi
-            | Model::Kallisto
-            | Model::Socrates
-            | Model::WChess
-            | Model::Nimzo
-            | Model::Zeus
-            | Model::Tiger
-            | Model::MChess => return Err(Halt::Refused),
             Model::Hiarcs => {
                 pc.command_tail(b" -s")?;
                 pc.enable_ega();
@@ -435,6 +405,7 @@ impl Program for Machine {
             }
             Model::Rex => REX_KEY,
             Model::Zarkov => ZARKOV_KEY,
+            _ => return Err(Halt::Refused),
         };
         if !pc.run_until(HZ * 40, Some(start), stop)? {
             return Err(Halt::Refused);
@@ -548,7 +519,10 @@ impl Hands for Machine {
             Model::MChess | Model::MChess5 => self.wide()?.text(b"m"),
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
-            Model::Rebel => self.wide()?.key(0x32, 0, stop)?,
+            Model::Sargon5 => self.wide()?.control_key(0x2e, stop)?,
+            Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
+                self.wide()?.key(0x32, 0, stop)?;
+            }
             Model::Nimzo => wide::nimzo_go(self.wide()?, stop)?,
             Model::Zeus => {
                 let pc = self.wide()?;
@@ -604,14 +578,14 @@ impl Hands for Machine {
                 self.wide()?.text(keys.as_bytes());
                 self.wide()?.text(b"\r");
             }
-            Model::Rebel | Model::Gideon => wide::rebel_move(self.wide()?, &keys, stop)?,
-            Model::Tiger => {
-                let pc = self.wide()?;
-                pc.run(8 * HZ, None, stop)?;
-                wide::command(pc, keys.as_bytes(), stop)?;
-                pc.run(HZ * 3, None, stop)?;
-                pc.key(0x1c, 13, stop)?;
+            Model::Sargon5 => {
+                wide::slow_keys(self.wide()?, &format!("{keys}\r"), Model::Sargon5, stop)?;
             }
+            Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel | Model::Gideon => {
+                let model = self.model;
+                wide::slow_keys(self.wide()?, &keys, model, stop)?;
+            }
+            Model::Tiger => wide::tiger_move(self.wide()?, &keys, stop)?,
             Model::Nimzo => wide::command(self.wide()?, format!("{keys}\r").as_bytes(), stop)?,
             Model::TascBase => {
                 wide::tasc_drag(self.wide()?, position.turn(), from, to, stop)?;

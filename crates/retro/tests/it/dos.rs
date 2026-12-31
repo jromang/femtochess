@@ -34,6 +34,34 @@ fn long_games(model: Model) {
     }
 }
 
+macro_rules! promotion_games {
+    ($($test:ident: $model:ident),* $(,)?) => {$(
+        #[test]
+        #[ignore = "needs the DOS archives"]
+        fn $test() {
+            let set = Model::$model.set();
+            let mut engine = machines::engine(&roms::load(set)).expect("catalogued DOS opponent");
+            let (promoted, moves) = keyed::promotion(&mut |p, h| engine.find_soon(p, h), 160);
+            assert!(promoted.is_some(), "{set} {moves:?}");
+        }
+    )*};
+}
+
+promotion_games! {
+    promotion_fritz3: Fritz3,
+    promotion_genius3: Genius3,
+    promotion_genius5: Genius5,
+    promotion_gideon: Gideon,
+    promotion_hiarcs3: Hiarcs3,
+    promotion_hiarcs6: Hiarcs6,
+    promotion_mcp5: MChess5,
+    promotion_tascbase: TascBase,
+    promotion_rebel8: Rebel8,
+    promotion_rebel9: Rebel9,
+    promotion_rebel10: Rebel10,
+    promotion_sargon5: Sargon5,
+}
+
 // Keep the slow games independent so a failure in one driver doesn't hide another.
 macro_rules! games {
     ($($test:ident: $model:ident),* $(,)?) => {$(
@@ -71,6 +99,10 @@ games! {
     socrates: Socrates,
     tiger: Tiger,
     mchess: MChess,
+    sargon5: Sargon5,
+    rebel8: Rebel8,
+    rebel9: Rebel9,
+    rebel10: Rebel10,
     rebel: Rebel,
     wchess: WChess,
     zarkov: Zarkov,

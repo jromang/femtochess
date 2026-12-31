@@ -4250,3 +4250,70 @@ files = [
     { file = "DUTCH.DAT", size = 28996, crc32 = "5d6b4aee", sha1 = "63c680f733b859e583fc2149c9f4f66d3ccc3f12", sha256 = "84ac6ab5fbe0e2a207d8d8f2e69d84f1ff545548efe429debc9850affe59226a" },
     { file = "DUTCH.HLP", size = 58000, crc32 = "e28f3c14", sha1 = "d5fb48201a32ac86ab9b34d63548efff2ab78561", sha256 = "7ba0ae41ae0eaece1905e93ba3745691d2de0313bb022976043f5758690f6e54" },
 ]
+
+[[rom]]
+set = "rebel8"
+files = [
+    { file = "REBEL8.EXE", size = 529153, crc32 = "cdb48190", sha1 = "39ca18310b4e55f2b7ea762dc0f949f1c45b3d57", sha256 = "f5a77fcadb1b3cef95b17e5188d32575a5006230d404043b55e051f1a887e68b" },
+    { file = "REBEL.EXE", size = 29370, crc32 = "a3bfc7f8", sha1 = "fdca8d202f858c7f5d998614ee8bd8a6eea5952e", sha256 = "fe64c9885711dbfe6cdc464d95b0974d929a1447348cdb7e343ffdd4f205cbb9" },
+    { file = "REBEL.CHS", size = 529153, crc32 = "2d1f6e53", sha1 = "b67eaf64d624d130bd6d1c8bc4ccfe8a7f00cd5b", sha256 = "0b9d6a81d33ca43a5fb046cde4b9b0e0fa1550da03b3d8a90d056410ea8515f3" },
+    { file = "FRAGILE", size = 1048, crc32 = "f88fe38c", sha1 = "52bdd85761530cd47b0070c86ae3ff6d298f664f", sha256 = "54fb0022238156fe489ce629911ee498440e2c5f2b27f16d7353c996e646d848" },
+    { file = "REBEL.PCS", size = 4900, crc32 = "68035970", sha1 = "df7ee775f147a802d3c47ce2606438776b79ab78", sha256 = "62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43" },
+    { file = "REBEL.GIF", size = 32639, crc32 = "d4480618", sha1 = "b670b6190119b7e51b110ee2fc390f57008469e4", sha256 = "93a409af0fd05d7b65b080a6fc71f7cb8b52b23db1e55dbfc4ee9bbfe6d9627d" },
+    { file = "BOOK.TRX", size = 4647, crc32 = "09a21675", sha1 = "9b958c150e32aba37a04ae03d2bb29625e6b338c", sha256 = "ea57cac0b403f2557275e24606bc1daf0b6f3a25be900083fc0766bdc3cc9970" },
+    { file = "BOOK.TRL", size = 45645, crc32 = "0d166792", sha1 = "2027bf1bde8caf9fed255479dd6e709d3a28c230", sha256 = "2758f4a2d4ab431db81695e2acde46bb0474575eb81aa851468f27c7b588ed39" },
+    { file = "REBEL.TRL", size = 57212, crc32 = "38888bd4", sha1 = "e2e40e864cc2039a85fb63e4584863f759de2658", sha256 = "5e09d00551ae3909b925ff5ae9f2abc323b9f6821c54ac72b30fb02b062dc48c" },
+    { file = "REBEL.ECO", size = 49450, crc32 = "bba40507", sha1 = "33f0af7d63d1c6f190563c091b6cc0c491b82098", sha256 = "c6c84a4dff74f303ec399637a567c64b5da8add008099ac0dd1e47bd931498f4" },
+    { file = "REBEL.CLR", size = 60, crc32 = "6ee49e57", sha1 = "68b72e7bf513a38f1e30ef462acec1a83b8eb703", sha256 = "b973fda3e5af571fbf4004e859eaa5aa4752b68932a860dfc84e3b6db6223095" },
+    { file = "GAMEBASE.DAT", size = 149703, crc32 = "30d1e70c", sha1 = "43fda0cb76377e7f08e11081221e8d327f7b7e2c", sha256 = "f97d697667f36f43ed0b6326c124f0feff257446a3806a4cd4d3cefc6a34ee63" },
+    { file = "GAMEBASE.IX1", size = 37896, crc32 = "677e6d5a", sha1 = "c9d9a47314d4895984baac5d532d391dac651128", sha256 = "acc3aead5a59933c9e909b8a8755ba8c21c54d98ad843c2b2e5fd59019de36d5" },
+    { file = "GAMEBASE.IX2", size = 28680, crc32 = "6bc37b54", sha1 = "72caf9bde6b22921e48b81d760df65f83e9bfb1a", sha256 = "0406017acac4d9a16fd09db6ab9f0d6e31b530f3b7ec5c107596bc2144c76c50" },
+]
+
+[[rom]]
+set = "rebel9"
+files = [
+    { file = "REBEL.EXE", size = 618217, crc32 = "a0a3c35a", sha1 = "a7201158ff1b735346af0f7374b59288750099ce", sha256 = "d19b097a74f181fb6c7aacab1d585d7b65f2bdb40aaa0ab6a03ba32f2e6baf5b" },
+    { file = "FRAGILE", size = 1048, crc32 = "f88fe38c", sha1 = "52bdd85761530cd47b0070c86ae3ff6d298f664f", sha256 = "54fb0022238156fe489ce629911ee498440e2c5f2b27f16d7353c996e646d848" },
+    { file = "REBEL.PCS", size = 4900, crc32 = "68035970", sha1 = "df7ee775f147a802d3c47ce2606438776b79ab78", sha256 = "62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43" },
+    { file = "REBEL.GIF", size = 33073, crc32 = "26f6c38e", sha1 = "47fa05b74b27da8e1165adf429f015f23d0210f3", sha256 = "56db7ad5f8b300a11a551f9134da3d54670e8d6b635003c81206aea0d8010776" },
+    { file = "BOOK.TRX", size = 4647, crc32 = "09a21675", sha1 = "9b958c150e32aba37a04ae03d2bb29625e6b338c", sha256 = "ea57cac0b403f2557275e24606bc1daf0b6f3a25be900083fc0766bdc3cc9970" },
+    { file = "BOOK.TRL", size = 63330, crc32 = "f922475d", sha1 = "47b5f83973a96992e9e38411b7b0ea80e108b495", sha256 = "bccfc1b0dea0abe3ef19a73c1104e311072585e35c177ca1614d64b0933eb40d" },
+    { file = "REBEL.TRL", size = 86810, crc32 = "a0cac5e7", sha1 = "475809ed30f9779fee26d722a50619156b7817c3", sha256 = "d56fb3926d8e17215b8de718fbfc1dd94a86ab6fafa4aeca5d32cce547b401f7" },
+    { file = "REBEL.ECO", size = 49450, crc32 = "bba40507", sha1 = "33f0af7d63d1c6f190563c091b6cc0c491b82098", sha256 = "c6c84a4dff74f303ec399637a567c64b5da8add008099ac0dd1e47bd931498f4" },
+    { file = "USERINFO.CFG", size = 12, crc32 = "49366a39", sha1 = "5033966312d803a43e2dcf042cc4a96a1950ddb1", sha256 = "5502b9d4c99f45373565898a5fe81d2cda59b3e93a0940e53d9a67946a1d8860" },
+    { file = "GAMEBASE.DAT", size = 149703, crc32 = "30d1e70c", sha1 = "43fda0cb76377e7f08e11081221e8d327f7b7e2c", sha256 = "f97d697667f36f43ed0b6326c124f0feff257446a3806a4cd4d3cefc6a34ee63" },
+    { file = "GAMEBASE.IX1", size = 37896, crc32 = "677e6d5a", sha1 = "c9d9a47314d4895984baac5d532d391dac651128", sha256 = "acc3aead5a59933c9e909b8a8755ba8c21c54d98ad843c2b2e5fd59019de36d5" },
+    { file = "GAMEBASE.IX2", size = 28680, crc32 = "6bc37b54", sha1 = "72caf9bde6b22921e48b81d760df65f83e9bfb1a", sha256 = "0406017acac4d9a16fd09db6ab9f0d6e31b530f3b7ec5c107596bc2144c76c50" },
+]
+
+[[rom]]
+set = "rebel10"
+files = [
+    { file = "REBEL.EXE", size = 736205, crc32 = "340200e9", sha1 = "db13e43b4fd16c1bf18b8bf55c8fce6457b9e12e", sha256 = "8eb043b39c80c8da2b31d81168ab0f4ffe1d35748476cc3c21d88b22be2d67c5" },
+    { file = "REBEL.PCS", size = 4900, crc32 = "68035970", sha1 = "df7ee775f147a802d3c47ce2606438776b79ab78", sha256 = "62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43" },
+    { file = "REBEL.GIF", size = 44034, crc32 = "ffd5c97b", sha1 = "6c0f588612bb1c3db0bae7abcabc07ccd9718fb8", sha256 = "c9c06b7dabe562e31a3b64c5217cba382d21168c33b2f4cc6681f74e59780297" },
+    { file = "BOOK.TRX", size = 4647, crc32 = "09a21675", sha1 = "9b958c150e32aba37a04ae03d2bb29625e6b338c", sha256 = "ea57cac0b403f2557275e24606bc1daf0b6f3a25be900083fc0766bdc3cc9970" },
+    { file = "BOOK.TRL", size = 63333, crc32 = "55144e53", sha1 = "0dffbb8c30d77310d93cb64d5fe078d03d6a2505", sha256 = "10b1a9f889e82d454582b33aa4315d11acc489490b8eaa4de3dd7fecdcf38848" },
+    { file = "REBEL.TRL", size = 88356, crc32 = "c6004aec", sha1 = "4aa794e52b565be444ad51d15d94296c45d28c4d", sha256 = "3767eb0590646eb6c68208ac76dd00bccd719668bdbae4035f5090e10158c44c" },
+    { file = "REBEL.ECO", size = 49450, crc32 = "bba40507", sha1 = "33f0af7d63d1c6f190563c091b6cc0c491b82098", sha256 = "c6c84a4dff74f303ec399637a567c64b5da8add008099ac0dd1e47bd931498f4" },
+    { file = "GAMEBASE.DAT", size = 137020, crc32 = "5f4c01e8", sha1 = "4835cefaeea10936d9f218bb778e692b12f96a38", sha256 = "abe7efa690de66f8b1d4ad7fb086d91ee40c871a5dec5af48241812163249752" },
+    { file = "GAMEBASE.IX1", size = 37896, crc32 = "bc58ada1", sha1 = "382f4c348b3a4514244a136739ad6d7db580e599", sha256 = "78a55d4084550a8b8fe234bb3b0512d0600af4eca025dab6ea658422a67666ff" },
+    { file = "GAMEBASE.IX2", size = 30728, crc32 = "8ce923d5", sha1 = "2c7d2974aaedafffa8f169fe63894598fa2e3cc6", sha256 = "e408e00a0707a34d89af77a0f99afefffbaf1312b695dfaffc238aab8f53e9f4" },
+    { file = "ECOSHORT.TXT", size = 10216, crc32 = "ca948fdd", sha1 = "d6db63c2bfec1c3471a88db824765008602db174", sha256 = "f7487e1c63f85b98948c0555c0894bf6d42aec0e78e0175a541f0b6dbd3e1f77" },
+    { file = "ECOLONG.TXT", size = 19273, crc32 = "05133db1", sha1 = "7be931a7335ffaf67e90fa8b9a6ea11034ac462c", sha256 = "860769005651589e790ebe06c6c60e2bf7ef4ba0de0e369b4be617c6e6b2c2d9" },
+    { file = "ECO.TXT", size = 31232, crc32 = "3a91631b", sha1 = "592808b59a9895f05d0f14f1b7e9e58aa5a241d1", sha256 = "90e2a0a49feb3cb90991637a75cdaf83727e29735410c3dc9df9d9c40767439e" },
+    { file = "REBEL.MVS", size = 504185, crc32 = "ab3685b0", sha1 = "b5084b91af05e827e8795189c60ef2dbfe61f22b", sha256 = "d47935efc5a342c2756356cf9b950875f132ed216cfbbdb75ed200264aa1db3a" },
+]
+
+[[rom]]
+set = "sargon5"
+files = [
+    { file = "SARGON5.EXE", size = 129000, crc32 = "a40f235c", sha1 = "a85a3502d70243c6ef4c7e34d9dc88e7dc320e9a", sha256 = "60f6b5566b267bbe8b8394d5aea52080cac9b997767f828aa32f53142b38bbae" },
+    { file = "WAZZOO.DRV", size = 11980, crc32 = "ed43e663", sha1 = "d643009b001f5f8f6997d256b7959e2d18bd3541", sha256 = "fdbb1e217c4e33fc1d62cf99d0cc03c4780138bbe13c3adea31ba8909e443b79" },
+    { file = "WAZZOO.SET", size = 183, crc32 = "eb5e4e5c", sha1 = "9ed1c144763fa8eba61c3eea52c3d2b670ed14f0", sha256 = "f3787fb240e6aaf7423dd7f5ec56013fc83a11e2ab23f5ef130f553bee32dc73" },
+    { file = "SCREENE.HUH", size = 156606, crc32 = "e8486154", sha1 = "81835d1e1b60d8c5aeedb7c621e0726a1e56086b", sha256 = "3d3069a355495b5bf70da6d69513887d6b4f5f9c29033511692de9b60c6dcaff" },
+    { file = "SMORE.HUH", size = 18584, crc32 = "65a33bfb", sha1 = "405b53616f9869e8085cef46f53a90c4b23bc94e", sha256 = "b48da3dc14c8d798b849f8c7854fc1fa1c1adfda368282dd5c4ed9cc3912475c" },
+    { file = "OPENE.BOK", size = 79181, crc32 = "8015fdf9", sha1 = "1de12e9d2a711ad3d1de25599bb7020d5d581753", sha256 = "1038bb9fb84ef3210acd5defebcffaa8538299674153692575e47c8e16e7ea79" },
+    { file = "FONTS.FNT", size = 10292, crc32 = "9c57963e", sha1 = "d2a811a375a5e6c1b33f17eb040484b317730bff", sha256 = "345e4ae8847af862f442846cb826b44c19e49ee07a8aa4c572d4f60b1e72fe1e" },
+]

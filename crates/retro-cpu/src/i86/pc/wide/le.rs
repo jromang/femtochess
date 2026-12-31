@@ -18,6 +18,7 @@ pub(super) struct Extender {
     format: Format,
     pub(super) fpu: Fpu,
     pub(super) heap: usize,
+    pub(super) learning: super::x32::Learning,
     timer: Option<u32>,
 }
 #[derive(Debug, Clone, Default)]
@@ -452,8 +453,13 @@ impl Wide {
                 self.pc.readers.remove(&handle);
             }
             0x3f => {
+                let Some(r) = self.pc.readers.get_mut(&handle) else {
+                    // DOS returns error 6 when a program reuses a closed handle.
+                    self.mark(CARRY, true);
+                    self.r[AX] = 6;
+                    return Ok(());
+                };
                 let b = self.pc.mem.edit(buf, self.r[CX] as usize)?;
-                let r = self.pc.readers.get_mut(&handle).ok_or(Halt::Crashed)?;
                 self.r[AX] = r.read(b) as u32;
             }
             0x42 => {

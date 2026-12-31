@@ -46,6 +46,7 @@ BOARDS = {
     "tascbase": (26, 39, 320, 320),
     "mcp5": (23, 29, 376, 376),
     "gideon": (29, 29, 352, 352),
+    "ccs": (220, 36, 424, 424),
     "cm2100": (28, 14, 480, 368),
     "sargon3": (279, 7, 432, 384),
     "sargon4": (23, 56, 400, 336),
@@ -111,6 +112,7 @@ SARGON_INSTALL = "\r\n".join(
 COMMAND = {
     "sargon3": "sargon3 -g",
     "sargon4": SARGON_INSTALL,
+    "ccs": "chess",
     "cm2100": "cm2100",
     "genius2": "cg2",
     "mcp4": "mcp4",
@@ -156,6 +158,8 @@ ENTER = {
 
 
 def move_keys(game: str, move: str) -> str:
+    if game == "ccs":
+        return "shift+n a3 enter" if move == "b1a3" else "e4 enter"
     if game in {"psion213", "nero53"}:
         x = y = 0
         keys = ["left", "down"] * 7
@@ -189,6 +193,7 @@ def codes(script: str) -> Iterator[int | list[int]]:
         "ins": 0x152,
         "alt": 56,
         "ctrl": 29,
+        "shift": 42,
         "space": 57,
         "f2": 60,
         "f4": 62,

@@ -886,11 +886,19 @@ impl Wide {
     // A replacement IRQ1 handler sees make and break codes independently.
     // Sargon needs Control to remain pressed until the C key is released.
     pub fn control_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.chord(0x1d, sc, stop)
+    }
+
+    pub fn alt_key(&mut self, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.chord(0x38, sc, stop)
+    }
+
+    fn chord(&mut self, modifier: u8, sc: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.restore()?;
         if matches!(self.mode, Mode::Flat(_)) || self.read(38, Word)? == u32::from(BIOS) {
             return Err(Halt::Refused);
         }
-        self.scan_codes(&[0x1d, sc, sc | 128, 0x9d], stop)
+        self.scan_codes(&[modifier, sc, sc | 128, modifier | 128], stop)
     }
 
     // BIOS clients can poll the shift flags immediately after reading a key.
@@ -932,13 +940,8 @@ impl Wide {
         } else if self.read(38, Word)? != u32::from(BIOS) {
             self.scan_codes(&[sc, sc | 128], stop)?;
         } else {
-            let tail = self.read(0x41c, Word)?;
-            if !(30..=60).contains(&tail) {
-                return Err(Halt::Crashed);
-            }
             let key = u16::from_le_bytes([ascii, sc]);
-            self.write(0x400 + tail, Word, u32::from(key))?;
-            self.write(0x41c, Word, if tail == 60 { 30 } else { tail + 2 })?;
+            self.pc.buffer_key(key)?;
             self.pc.keys.push_back(key);
         }
         Ok(())

@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 588] = [
+pub static MACHINES: [KnownMachine; 589] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -63,6 +63,7 @@ pub static MACHINES: [KnownMachine; 588] = [
     KnownMachine { set: "ccmk1", archive: "ccmk1", name: "MK I 1978", cartridges: &[] },
     KnownMachine { set: "ccmk5", archive: "ccmk5", name: "Mark V 1981", cartridges: &[] },
     KnownMachine { set: "ccmk6", archive: "ccmk6", name: "Mark VI/Philidor 1982", cartridges: &[] },
+    KnownMachine { set: "ccs", archive: "ccs", name: "Complete Chess System 1993", cartridges: &[] },
     KnownMachine { set: "centaur3", archive: "centaur3", name: "Centaur 3.0 2003", cartridges: &[] },
     KnownMachine { set: "centurion", archive: "centurion", name: "Saitek Kasparov Centurion", cartridges: &[] },
     KnownMachine { set: "cexpert", archive: "cexpert", name: "Constellation Expert 1985", cartridges: &[] },
@@ -636,7 +637,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1481] = [
+pub static KNOWN: [KnownRom; 1494] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2118,10 +2119,23 @@ pub static KNOWN: [KnownRom; 1481] = [
     KnownRom { set: "sargon4", name: "Sargon 4 1989", file: "SARGON4.HLP", size: 38328, crc32: 0xc1c5e6f4, sha256: hex32("9775636343c2403e1fdab7d267fa8fce3c430bc1215cea2d54d4c7d417fb0822") },
     KnownRom { set: "sargon3", name: "Sargon III 1984", file: "SARGON3.COM", size: 59600, crc32: 0xaebb7a7b, sha256: hex32("baa402d87d0f688bf9e71150f5cba78b444e2372cd722048d3539e503feb8cb2") },
     KnownRom { set: "sargon3", name: "Sargon III 1984", file: "SARGON3.MEM", size: 147456, crc32: 0xac0ef0ac, sha256: hex32("b448e8411a65dd6a56aae9231ff49066406383f46a79991fa4cc28803bf93410") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "CHESS.EXE", size: 460560, crc32: 0x402bf383, sha256: hex32("2ea06c74d4bf91989f59bb3cc494edb8f7b7ee5605d221c5ed3cfb75ca62430a") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "CHESS.HUF", size: 2048, crc32: 0x8675b0a9, sha256: hex32("5a859fe11506d204c32846e69a4172cf320b8298af4176b076e8e65b3edca0d9") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "EGAVGA.BGI", size: 5779, crc32: 0x91950a90, sha256: hex32("185b8729ff96a229414ee1c1db12881bc07f82a77aae09476c6bb077bb39d3de") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "CHESS.RSC", size: 23323, crc32: 0x1c0abe38, sha256: hex32("41d19180484a1f29c5ab8c2df4cf9d41239ac6318f8b69426a4f717aa8e4c0fc") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "CHESS.MNU", size: 1166, crc32: 0xbe874b31, sha256: hex32("4cb07cb9e6a3e7a31523d86d62129ebb9b60ccae56241ce410538c8d796c6e9c") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "CHESS.INF", size: 59, crc32: 0xa5f71b3d, sha256: hex32("660b5fd38b19a51038fe3fd55123fe050ed38dfb59224b6319fa9c915a5ba79b") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "VGAPIECE.SET", size: 44722, crc32: 0xc4ffabcb, sha256: hex32("b17937c1179337acfe0cda490eede22be741c0e1784d7d96ddd4d1bf09c0d27b") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "CHESS16.FON", size: 672, crc32: 0xead7a343, sha256: hex32("ebaa956f5128145a05d4385b8c6038fd130b572ee9dd9cf506c2a4b3bd152855") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "TESTGAME.POS", size: 11129, crc32: 0x9a5feb69, sha256: hex32("21809fb9c63dd7b98eafb7fecf9c6186084873d34afff1d0939682deb0ed24f2") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "CHESS.PRO", size: 14, crc32: 0x7971a723, sha256: hex32("8a293a3b9019fb65f4af5eb5d09840aeac790ddba7210fd39a978e61ffa375fa") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "OPENINGS.BOK", size: 5596, crc32: 0x18b74f29, sha256: hex32("dcde1490fa818936b4a5290d918a65f51ce31a3a6fd428714ff1c74979a7f1cd") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "USERBOOK.TXT", size: 202, crc32: 0x11826296, sha256: hex32("5e4e698700628054955b6992fb2dd2490dac5b9ad4fe16363d31356920366f31") },
+    KnownRom { set: "ccs", name: "Complete Chess System 1993", file: "BOOK.BOK", size: 150958, crc32: 0x2ffc9fbd, sha256: hex32("e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 589] = [
+pub(super) static FILES: [(&str, u16, u16); 590] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2187,6 +2201,7 @@ pub(super) static FILES: [(&str, u16, u16); 589] = [
     ("ccmk1", 115, 116),
     ("ccmk5", 116, 120),
     ("ccmk6", 120, 125),
+    ("ccs", 1481, 1494),
     ("centaur3", 1034, 1040),
     ("centurion", 755, 756),
     ("cexpert", 125, 127),

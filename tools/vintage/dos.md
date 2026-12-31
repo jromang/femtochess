@@ -1,12 +1,13 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 40 PC programs supported by FemtoChess. Copy the original
+contains 41 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
 | Archive | Program | Level |
 |---|---|---|
+| `ccs.zip` | Complete Chess System | Default |
 | `centaur3.zip` | Centaur 3.0 | Level 1 |
 | `colossus.zip` | Colossus X | EGA version, background search off |
 | `comet.zip` | Comet B62 | Depth 2, pondering off |
@@ -78,7 +79,10 @@ The PC supplies just the BIOS and DOS services
 these versions use, with read access limited to files of the verified set.
 Logs are discarded. No external computer or DOS installation is required.
 Programs that hook the keyboard interrupt receive key presses and releases
-on port 60h. Psion loads its own overlays using byte reads through DOS file
+on port 60h. Complete Chess System uses Alt-S to switch sides and reads
+algebraic moves. Its driver follows the figurine notation in the live
+score and waits for the opening book window to release the keyboard.
+Psion loads its own overlays using byte reads through DOS file
 control blocks. Centaur keeps independent handles for its overlays and book.
 
 MChess starts the resident helper from its archive before loading the main

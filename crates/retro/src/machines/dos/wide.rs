@@ -2,6 +2,7 @@
 mod comet_bench;
 #[cfg(feature = "i386-jit")]
 mod comet_profile;
+pub(super) mod complete;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
 mod real;
@@ -90,6 +91,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
         Model::Rex => REX_KEY,
+        Model::Complete => complete::POLL,
         Model::Chessmaster => 0x24f,
         Model::Sargon3 => 0x6d0e,
         Model::Sargon4 => 0xf4bb,
@@ -449,6 +451,11 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::Complete => {
+            // The top left corner opens the menus as soon as the mouse is polled.
+            pc.pointer(320, 240, false);
+            reach(pc, poll, stop)?;
+        }
         Model::Sargon3 => {
             pc.command_tail(b" -g")?;
             reach(pc, poll, stop)?;
@@ -846,6 +853,7 @@ pub(super) fn reply(
     match model {
         #[cfg(feature = "board-bench")]
         Model::Comet if comet_bench::enabled() => comet_bench::measure(pc, end, stop)?,
+        Model::Complete => return complete::reply(pc, position, end, stop),
         Model::Tal => return tal_reply(pc, position, end, stop),
         Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 => {
             return rebel_reply(pc, model, position, end, stop);

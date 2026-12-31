@@ -207,6 +207,21 @@ pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn alt_key_chained_to_the_bios_reaches_the_ring_once() {
+    let exe = mz(&[
+        0x0e, 0x1f, // DS = CS
+        0xba, 12, 0, 0xb8, 9, 0x25, 0xcd, 0x21, // hook IRQ 1
+        0xeb, 0xfe, 0x9c, 0x9a, 9, 0, 0, 0xf0, 0xcf, // PUSHF, call BIOS, IRET
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a chained keyboard handler");
+    assert_eq!(pc.run(1000, Some(10), &|| false), Ok(true));
+    assert_eq!(pc.alt_key(0x1f, &|| false), Ok(()));
+    assert_eq!(pc.ram()[0x417] & 8, 0);
+    assert_eq!(&pc.ram()[0x41c..0x420], &[32, 0, 0, 0x1f]);
+    assert!(!pc.input_pending());
+}
+
+#[test]
 fn timer_callback_can_use_ax_and_ds_as_scratch_registers() {
     let mut body = vec![
         0x0e, 0x1f, // DS = CS

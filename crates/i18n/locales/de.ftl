@@ -1575,6 +1575,7 @@ vintage-about-rex230 = DOS-Programm von Larry Kaufman und Don Dailey aus Ihrem A
 vintage-about-zarkov304 = DOS-Programm von John Stanback aus Ihrem Archiv
 vintage-about-psion213 = DOS-Programm von Richard Lang aus Ihrem Archiv
 vintage-about-sargon5 = DOS-Programm von Dan und Kathe Spracklen aus Ihrem Archiv
+vintage-about-ccs = { vintage-about-cstal }
 vintage-about-sargon4 = { vintage-about-sargon5 }
 vintage-about-sargon3 = { vintage-about-sargon5 }
 vintage-about-genius2 = { vintage-about-genius3 }

@@ -3,6 +3,19 @@ use super::{AX, Arc, BIOS, Bus, CS, DS, File, Halt, Mode, PSP, Pc, SP, Wide, Wor
 // BIOS service offsets 00h..ffh belong to the initial interrupt vectors.
 pub(super) const TIMER_RETURN: u32 = 0x100;
 
+impl Pc {
+    pub(in crate::i86::pc) fn buffer_key(&mut self, key: u16) -> Result<(), Halt> {
+        let tail = self.mem.read_word(0x41c);
+        if !(30..=60).contains(&tail) || !tail.is_multiple_of(2) {
+            return Err(Halt::Crashed);
+        }
+        self.mem.write_word(0x400 + u32::from(tail), key);
+        self.mem
+            .write_word(0x41c, if tail == 60 { 30 } else { tail + 2 });
+        Ok(())
+    }
+}
+
 impl Wide {
     /// A COM file shares its segment with the PSP and the initial stack.
     pub fn load_com(files: Arc<[File]>) -> Result<Self, Halt> {

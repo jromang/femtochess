@@ -13330,6 +13330,123 @@
       "crc32": "ac0ef0ac",
       "sha1": "21d29f223ebec90acca18b9473cc45b938173a9a",
       "sha256": "b448e8411a65dd6a56aae9231ff49066406383f46a79991fa4cc28803bf93410"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "CHESS.EXE",
+      "size": 460560,
+      "crc32": "402bf383",
+      "sha1": "8c4f5747b37feacd805783fb309d0f6e61a045bc",
+      "sha256": "2ea06c74d4bf91989f59bb3cc494edb8f7b7ee5605d221c5ed3cfb75ca62430a"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "CHESS.HUF",
+      "size": 2048,
+      "crc32": "8675b0a9",
+      "sha1": "fbaf3528770cecc1e812b67eaa779ef57c4d88b7",
+      "sha256": "5a859fe11506d204c32846e69a4172cf320b8298af4176b076e8e65b3edca0d9"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "EGAVGA.BGI",
+      "size": 5779,
+      "crc32": "91950a90",
+      "sha1": "f05e45ed7279a7d9b7f25242f7913fa678763570",
+      "sha256": "185b8729ff96a229414ee1c1db12881bc07f82a77aae09476c6bb077bb39d3de"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "CHESS.RSC",
+      "size": 23323,
+      "crc32": "1c0abe38",
+      "sha1": "87391381020c2c429c8bc5d0f2affccd5607c1f1",
+      "sha256": "41d19180484a1f29c5ab8c2df4cf9d41239ac6318f8b69426a4f717aa8e4c0fc"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "CHESS.MNU",
+      "size": 1166,
+      "crc32": "be874b31",
+      "sha1": "607476754c80a605fc51346165923da5e6b2ef8b",
+      "sha256": "4cb07cb9e6a3e7a31523d86d62129ebb9b60ccae56241ce410538c8d796c6e9c"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "CHESS.INF",
+      "size": 59,
+      "crc32": "a5f71b3d",
+      "sha1": "cadccc12267f598af0fd27cee5731ebb40defd5a",
+      "sha256": "660b5fd38b19a51038fe3fd55123fe050ed38dfb59224b6319fa9c915a5ba79b"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "VGAPIECE.SET",
+      "size": 44722,
+      "crc32": "c4ffabcb",
+      "sha1": "129a4d270785e8cfd955329900606005dfa83832",
+      "sha256": "b17937c1179337acfe0cda490eede22be741c0e1784d7d96ddd4d1bf09c0d27b"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "CHESS16.FON",
+      "size": 672,
+      "crc32": "ead7a343",
+      "sha1": "cd3758d24995c54573dc49e28385a60a9722f8e5",
+      "sha256": "ebaa956f5128145a05d4385b8c6038fd130b572ee9dd9cf506c2a4b3bd152855"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "TESTGAME.POS",
+      "size": 11129,
+      "crc32": "9a5feb69",
+      "sha1": "ac82c947dafd677393225cc343a5086184ef110c",
+      "sha256": "21809fb9c63dd7b98eafb7fecf9c6186084873d34afff1d0939682deb0ed24f2"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "CHESS.PRO",
+      "size": 14,
+      "crc32": "7971a723",
+      "sha1": "ab510c499678f1caa93fd6fb54bca9fb47e0b4ef",
+      "sha256": "8a293a3b9019fb65f4af5eb5d09840aeac790ddba7210fd39a978e61ffa375fa"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "OPENINGS.BOK",
+      "size": 5596,
+      "crc32": "18b74f29",
+      "sha1": "2bc11b5f22374a278f591a2882d0e44a36016d59",
+      "sha256": "dcde1490fa818936b4a5290d918a65f51ce31a3a6fd428714ff1c74979a7f1cd"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "USERBOOK.TXT",
+      "size": 202,
+      "crc32": "11826296",
+      "sha1": "7134811f1933c86971b4ae7c1d46addb8f2b7fc7",
+      "sha256": "5e4e698700628054955b6992fb2dd2490dac5b9ad4fe16363d31356920366f31"
+    },
+    {
+      "set": "ccs",
+      "name": "Complete Chess System 1993",
+      "file": "BOOK.BOK",
+      "size": 150958,
+      "crc32": "2ffc9fbd",
+      "sha1": "ad03e3aa8135c53b901a04cf4dc983ad6ca25370",
+      "sha256": "e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581"
     }
   ]
 }

@@ -119,3 +119,24 @@ msxchess
 segachss
 comchess
 videochs
+nero53
+hiarcs1 hiarcs3 hiarcs6 hiarcs71
+colossus
+centaur3
+psion213 genius1 genius2 genius3 genius5
+diogenes501 kallisto2
+rex230 socrates95
+zarkov304
+isichess25
+fritz2 fritz3
+cp2150 cc2175 ccs cstal
+tascbase gideon
+mchess171 mcp4 mcp5
+comet
+wchess105
+zeus31 nimzo35
+tiger10 gmchess
+battle
+cm2000 cm2100 cm3000
+sargon3 sargon4 sargon5
+rebel7 rebel8 rebel9 rebel10 rebel12

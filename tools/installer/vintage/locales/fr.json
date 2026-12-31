@@ -201,6 +201,27 @@
     "im01": "Les machines de Svetlana utilisaient un processeur soviétique qui reprenait le jeu d’instructions du PDP-11 sur une seule puce.",
     "debutm": "Vladimir Rybinkin a adapté Mirage, écrit à l’origine pour MS-DOS, au processeur compatible 8086 du Debut-M.",
     "chesskng": "Cette console de poche taïwanaise intégrait le jeu d’échecs dans sa mémoire d’origine et affichait la position sur un écran de 160 × 160 pixels.",
-    "avrmax": "Les projets d’Elektor ont permis aux amateurs d’électronique de faire tourner le moteur compact micro-Max de H. G. Muller sur des microcontrôleurs AVR."
+    "avrmax": "Les projets d’Elektor ont permis aux amateurs d’électronique de faire tourner le moteur compact micro-Max de H. G. Muller sur des microcontrôleurs AVR.",
+    "nero53": "Lors de nos essais, Nero a développé le même cavalier en c6 face à 1.Ca3 et à 1.g4.",
+    "hiarcs1": "Au niveau Instant, HIARCS 1 et 3 ont répondu à 1.e4 par e5 lors de nos essais. Les versions 6 et 7.1 ont choisi la Sicilienne.",
+    "colossus": "L’édition EGA pouvait réfléchir sur le temps de l’adversaire. Ici, elle commence à chercher dès qu’elle reçoit le coup.",
+    "centaur3": "Centaur gardait sa bibliothèque d’ouvertures ouverte tout en chargeant à la demande des parties du programme depuis le disque.",
+    "psion213": "Les programmes PC de Richard Lang couvrent ici près de dix ans, de Psion Chess en 1987 à Chess Genius 5 en 1996.",
+    "diogenes501": "Sortis à un an d’intervalle, Kallisto II et Diogenes 5.01 ont tous deux choisi la défense française contre 1.e4 lors de nos essais.",
+    "rex230": "Cinq ans séparent deux collaborations de Larry Kaufman et Don Dailey, RexChess 2.30 et Socrates Aegon 95.",
+    "zarkov304": "Zarkov lit ses réglages de jeu dans ZARKOV.CFG, conservé ici avec l’exécutable DOS.",
+    "isichess25": "Sans sa bibliothèque d’ouvertures facultative, IsiChess a choisi la défense scandinave face à 1.e4 lors de notre essai.",
+    "fritz2": "Lors de nos essais, les deux éditions DOS successives ont répondu différemment à 1.e4. Fritz 2 a joué e6 et Fritz 3 a joué d6.",
+    "cp2150": "La série DOS de Chris Whittington va de Chess Player 2150 à Chess System Tal. Ce dernier acceptait les coups à la souris, tandis que Complete Chess System lisait la notation algébrique.",
+    "tascbase": "Gideon et The King tournaient aussi sur le processeur ARM de la carte ChessMachine de Tasc. Ces éditions DOS utilisent le processeur du PC.",
+    "mchess171": "MChess 1.71 chargeait un petit programme qui restait en mémoire. Dans les éditions Pro, la touche M permettait d’interrompre une longue recherche.",
+    "comet": "Ici, Comet calcule deux demi-coups à l’avance, son coup et la réponse de l’adversaire.",
+    "wchess105": "Un mébioctet de mémoire permet à WChess de réutiliser son analyse quand plusieurs ordres de coups mènent à la même position.",
+    "zeus31": "Nimzo et Zeus utilisaient une extension de DOS pour exécuter du code 32 bits au-delà des 640 Kio de mémoire conventionnelle du PC.",
+    "tiger10": "Ici, le temps est fixé pour toute la partie. Chaque joueur dispose de quinze minutes dans Grandmaster Chess et de cinq dans Chess Tiger.",
+    "battle": "Le jeu de 1988 permettait de jouer au clavier sur un échiquier en deux dimensions. C’est ainsi que FemtoChess saisit vos coups.",
+    "cm2000": "Face à 1.e4, le Chessmaster de 1986 a choisi la défense Nimzowitsch lors de nos essais. Les éditions 2100 et 3000 ont joué e5.",
+    "sargon3": "Après Sargon II sur cartouche pour le VIC-20, les Spracklen ont porté la série sous DOS. Sargon III tenait dans un seul exécutable COM.",
+    "rebel7": "Rebel 7 avait besoin de sa bibliothèque d’ouvertures MVS. Les éditions DOS ultérieures présentées ici peuvent s’en passer et jouent à deux secondes par coup."
   }
 }

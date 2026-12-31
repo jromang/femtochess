@@ -201,6 +201,27 @@
     "im01": "De computers van Svetlana gebruikten een Sovjetprocessor die de instructieset van de PDP-11 op één chip onderbracht.",
     "debutm": "Vladimir Rybinkin paste Mirage, oorspronkelijk geschreven voor MS-DOS, aan voor de 8086-compatibele processor van de Debut-M.",
     "chesskng": "Deze Taiwanese spelcomputer had het schaakspel in het ingebouwde geheugen en toonde de stelling op een scherm van 160 × 160 pixels.",
-    "avrmax": "Dankzij projecten van Elektor konden elektronicahobbyisten het compacte schaakprogramma micro-Max van H. G. Muller op AVR-microcontrollers laten draaien."
+    "avrmax": "Dankzij projecten van Elektor konden elektronicahobbyisten het compacte schaakprogramma micro-Max van H. G. Muller op AVR-microcontrollers laten draaien.",
+    "nero53": "In onze openingstests speelde Nero zowel na 1.Pa3 als na 1.g4 hetzelfde paard naar c6.",
+    "hiarcs1": "Op het niveau Instant antwoordden HIARCS 1 en 3 in onze tests op 1.e4 met e5. Versies 6 en 7.1 kozen voor het Siciliaans.",
+    "colossus": "De EGA-versie kon in de tijd van de tegenstander denken. Hier begint het zoeken zodra de zet binnenkomt.",
+    "centaur3": "Centaur hield zijn openingsboek open terwijl het zo nodig delen van het programma van schijf laadde.",
+    "psion213": "De pc-programma’s van Richard Lang bestrijken hier bijna tien jaar, van Psion Chess in 1987 tot Chess Genius 5 in 1996.",
+    "diogenes501": "Kallisto II en Diogenes 5.01 verschenen een jaar na elkaar. In onze tests kozen beide tegen 1.e4 voor het Frans.",
+    "rex230": "Er zit vijf jaar tussen RexChess 2.30 en Socrates Aegon 95. Aan beide programma’s werkten Larry Kaufman en Don Dailey samen.",
+    "zarkov304": "Zarkov leest de spelinstellingen uit ZARKOV.CFG, dat hier samen met het DOS-programma is bewaard.",
+    "isichess25": "Zonder het optionele openingsboek koos IsiChess in onze test tegen 1.e4 voor het Scandinavisch.",
+    "fritz2": "De twee opeenvolgende DOS-versies reageerden in onze tests verschillend op 1.e4. Fritz 2 speelde e6 en Fritz 3 speelde d6.",
+    "cp2150": "De DOS-reeks van Chris Whittington liep van Chess Player 2150 tot Chess System Tal. Bij dat laatste voerde je zetten met de muis in, bij Complete Chess System in algebraïsche notatie.",
+    "tascbase": "Gideon en The King draaiden ook op de ARM-processor van de ChessMachine-kaart van Tasc. Deze DOS-versies gebruiken de processor van de pc zelf.",
+    "mchess171": "MChess 1.71 laadde een klein hulpprogramma dat in het geheugen bleef. In de Pro-versies kon je met de M-toets een lange zoekopdracht beëindigen.",
+    "comet": "Comet rekent hier twee halve zetten vooruit, de eigen zet en het antwoord van de tegenstander.",
+    "wchess105": "Met één mebibyte geheugen kan WChess zijn analyse hergebruiken als verschillende zetvolgordes tot dezelfde stelling leiden.",
+    "zeus31": "Nimzo en Zeus gebruikten een DOS-extender om 32-bits code uit te voeren buiten de 640 KiB conventioneel geheugen van de pc.",
+    "tiger10": "De bedenktijd geldt hier voor de hele partij. Elke speler krijgt vijftien minuten in Grandmaster Chess en vijf in Chess Tiger.",
+    "battle": "In het spel uit 1988 kon je op een tweedimensionaal bord met het toetsenbord spelen. Zo voert FemtoChess je zetten in.",
+    "cm2000": "Tegen 1.e4 koos de Chessmaster uit 1986 in onze tests voor de Nimzowitsch-verdediging. De edities 2100 en 3000 speelden beide e5.",
+    "sargon3": "Na Sargon II op een cartridge voor de VIC-20 brachten de Spracklens de reeks naar DOS. Sargon III paste in één COM-bestand.",
+    "rebel7": "Rebel 7 had het MVS-openingsboek nodig. De latere DOS-versies spelen hier zonder dat boek met twee seconden per zet."
   }
 }

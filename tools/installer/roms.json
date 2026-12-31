@@ -13546,6 +13546,240 @@
       "crc32": "67e07b74",
       "sha1": "0c40a3ca09c3e2eb897f54f7da11b202ccc9f331",
       "sha256": "580385d7f8eeb94ab2f70d7f9691b7dd842f08fa6e22eafd1a9ee69011814567"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "GMCHESS.EXE",
+      "size": 298169,
+      "crc32": "cd3ca6e2",
+      "sha1": "d6e06f712a12be1de0b4ecde969d1f2fe38d1353",
+      "sha256": "8701a9827423759dc33357e8ad9cb0f5d9226fe444e59d594d5d8a895d5141c5"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "CHESS.CNF",
+      "size": 152,
+      "crc32": "0ff33493",
+      "sha1": "7514faac1cbd70fd033fb480b1efe66e36445bd3",
+      "sha256": "2fe327926f4513e6c619034ee7f819cc9c448d89b0c4c4cfed5b371e44fc1906"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "SOUNDRV.COM",
+      "size": 2256,
+      "crc32": "cdc13117",
+      "sha1": "3386757751de4929b2c41099522738b6d726c478",
+      "sha256": "4a0261811034959f728cfd1309fc38d6ac2ccefb6f45c92a42cfb055eb353999"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "STANDARD.BK",
+      "size": 55655,
+      "crc32": "9fef7c18",
+      "sha1": "adda3120cb76a0c3481485597c48f703213e67a8",
+      "sha256": "a5774442329ba38da8e669ce8f058dcecd542f946c23eea0c57836160a7f6580"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "STAN2.SGA",
+      "size": 23484,
+      "crc32": "b0d7d425",
+      "sha1": "75730d54abb84627d9c5d8c437e98771467e02d5",
+      "sha256": "03db20456c07cdc4775b0feb2072f14a3161e025668ddcdecb486db2213004e3"
+    },
+    {
+      "set": "gmchess",
+      "name": "Grandmaster Chess 1992",
+      "file": "STAN2.SN",
+      "size": 6694,
+      "crc32": "be50daf5",
+      "sha1": "4f81a7fbe2a83fd3f0974d0fd91781b745269bae",
+      "sha256": "4d1b1324309412c7d8980e426dee773516d9a5e64addf5f666843f805bb276d2"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "CHESS106.EXE",
+      "size": 112801,
+      "crc32": "1d36cb3c",
+      "sha1": "2bc31526d6e52ca032ba162964e1d552801d2b55",
+      "sha256": "5d43971e48a8d80cd79f5685d7f0da5c690b428f1d6d41d1cd4f50c73c03e835"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "VGA256.BGI",
+      "size": 3289,
+      "crc32": "eb8c7290",
+      "sha1": "1fe7204c25bf93901aa2678875aa27307319824a",
+      "sha256": "53d1cb0ede35df1cb333c231373537f6f0067d7cba61d755f45fcb96ed91d3cb"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "CHESS.RSC",
+      "size": 14740,
+      "crc32": "d21d25f8",
+      "sha1": "d90ee0fcdd365dc1f6b8a3e8785543916c3baaac",
+      "sha256": "96dd062b75bf6196734597a9a9bfacd7cc9e93272047470ebd54febf6f80cfba"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "CHESS.MNU",
+      "size": 878,
+      "crc32": "68a7bb83",
+      "sha1": "6a5e5c58aad58ed7f11dfafb4e4bae82890dee06",
+      "sha256": "aed1a891f9bb59e8973aee4749ff75fa77694b05c882801a7760382e66b56c48"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "VGAPIECE.SET",
+      "size": 19008,
+      "crc32": "e82d1cc5",
+      "sha1": "af4089d3f2b58f697d94fa5d031cc3f17c6ec581",
+      "sha256": "13d39fb9f64a0249dbe6425e86d14389964fa7eae6331bd71c722d745d596f21"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "BOOK.BOK",
+      "size": 150958,
+      "crc32": "2ffc9fbd",
+      "sha1": "ad03e3aa8135c53b901a04cf4dc983ad6ca25370",
+      "sha256": "e0d13c6dfe57c2714c65199ae3d2fbafe4bcceb9333315e8bd6ac708f5fdb581"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "OPENINGS.BOK",
+      "size": 5596,
+      "crc32": "18b74f29",
+      "sha1": "2bc11b5f22374a278f591a2882d0e44a36016d59",
+      "sha256": "dcde1490fa818936b4a5290d918a65f51ce31a3a6fd428714ff1c74979a7f1cd"
+    },
+    {
+      "set": "cc2175",
+      "name": "Chess Champion 2175 1992",
+      "file": "USERBOOK.TXT",
+      "size": 202,
+      "crc32": "11826296",
+      "sha1": "7134811f1933c86971b4ae7c1d46addb8f2b7fc7",
+      "sha256": "5e4e698700628054955b6992fb2dd2490dac5b9ad4fe16363d31356920366f31"
+    },
+    {
+      "set": "cm2000",
+      "name": "The Chessmaster 2000 1986",
+      "file": "CM.EXE",
+      "size": 123161,
+      "crc32": "96bf8f76",
+      "sha1": "e9bcfd6c3600011026558148689badd12706df9b",
+      "sha256": "89f3b9ec1e8ff762a3e7129a27a706f78cc55d660f87a0964b92c46714b1cbf1"
+    },
+    {
+      "set": "cm2000",
+      "name": "The Chessmaster 2000 1986",
+      "file": "CM.DAT",
+      "size": 40646,
+      "crc32": "6ec3245e",
+      "sha1": "0f27079d88392cdd634174ac983976b64ffb8904",
+      "sha256": "76c3fdf529abf137b5227e52454a856610e98e119b73d623358bc166ce3bf3f3"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "CM.EXE",
+      "size": 589216,
+      "crc32": "7f80b893",
+      "sha1": "14cf055da33b76e472ae8e914a46c76b2bbb8b4a",
+      "sha256": "baf539e2f37ec02dddd921eeea7ae30ef1ff8706363690938ae419916a066557"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "CM.LST",
+      "size": 920,
+      "crc32": "b729fb7c",
+      "sha1": "5b2982b0dccb5ed153b812431c90028faf164422",
+      "sha256": "596b7fa46cf420edab08ffc23b87504ebe1ba0f60191d68b3a2f34c6282335d9"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "BOOK.DAT",
+      "size": 11879,
+      "crc32": "86e12104",
+      "sha1": "650a82f71d50e165ccb4865af850fa4d81d3b438",
+      "sha256": "1ed094516d6e935eb39f36eb6bfb2596741f00fe4a7b53ea0987014c2e21526e"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "CMDATA.RES",
+      "size": 117456,
+      "crc32": "0a323141",
+      "sha1": "9bcf1c548fdfe2e33cddd1a666e859cdb8243f87",
+      "sha256": "3c788ce05ffc42709a8f219199f3bb1d8e30d157fe82087cc1451318df0332b1"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "PIECES.VGA",
+      "size": 9708,
+      "crc32": "d2e0fd2b",
+      "sha1": "47252af6389e3afc228e2aece6091e43f8decc89",
+      "sha256": "f3ab0d333b4abdea0a24345428ae9bb2fb19f4d4f5d019ba20ec47bf5eaf8153"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "BOARDS.VGA",
+      "size": 1716,
+      "crc32": "92ad3aa0",
+      "sha1": "c6f9482bb640b1c25d9afff19e695a605a448c72",
+      "sha256": "6f07964dcc1b4b47e7e38ddd610e5d27d053dc9ad208db5e832f5054a5a8c873"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "STRING.RES",
+      "size": 1924,
+      "crc32": "c839c76d",
+      "sha1": "e3e5085eb1d4d287c7a637eb84312ca37849aa5f",
+      "sha256": "a3ee632d91fc043e1411b4fc5ae86e6453609e7d27ffe9783a7c505f9c6167ff"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "TGI.VGA",
+      "size": 1580,
+      "crc32": "f9706451",
+      "sha1": "86a260ae242c31058520c88dc30af46efe057181",
+      "sha256": "3b95744227610e01200dc3cdc20a4ae1d7acf398093b8fd3f90742a6c036d3c5"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "CONFIG.CM",
+      "size": 82,
+      "crc32": "0cd4a6a6",
+      "sha1": "8dbcdd2c407c84010b045cdea9c39a396465ae39",
+      "sha256": "4b2cba646ab52a7ac2ca045ad0bd6580a687e00fd9b36aacc8f7b0f244f760b2"
+    },
+    {
+      "set": "cm3000",
+      "name": "The Chessmaster 3000 1992",
+      "file": "MISC.VGA",
+      "size": 661,
+      "crc32": "d5038add",
+      "sha1": "74cb4a2925691b12eaf19f4d1cf0d684267e60dc",
+      "sha256": "0605879083c1334319f378042cf12e536fbdfdca5855456e928f6a94f48ee7c9"
     }
   ]
 }

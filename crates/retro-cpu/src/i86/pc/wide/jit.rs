@@ -51,6 +51,13 @@ const _: () = check_bases(&super::le::BASES);
 const _: () = check_bases(&x32::BASES);
 const _: () = check_bases(&[(0, x32::CODE)]);
 
+// LE applications normally keep the data and stack selectors flat. Check
+// both bases at dispatch and leave selector changes to the interpreter so
+// a chain of native pages can use the offsets directly.
+fn flat_data(pc: &Wide) -> bool {
+    matches!(&pc.mode, super::Mode::Flat(ext) if !ext.is_x32())
+}
+
 fn load_segments(pc: &Wide, frame: &mut [u32; 23]) {
     for (dst, seg) in frame[frame::SEGMENTS..]
         .iter_mut()
@@ -360,6 +367,10 @@ impl Cache {
                 })
             });
         }
+        // No more builds are possible, so batch misses until a native entry.
+        if slot.builds == MAX_BUILDS {
+            return Lookup::Warming(slot);
+        }
         // A DOS allocation can put a formerly unreachable operand in RAM.
         // Existing hits can use the smaller bank until repeated misses
         // trigger recompilation with the larger bounds.
@@ -376,9 +387,7 @@ impl Cache {
         if slot.heat < slot.threshold() {
             return Lookup::Warming(slot);
         }
-        if slot.builds < MAX_BUILDS {
-            slot.compile(pc, base, ip, index, way, &mut self.links);
-        }
+        slot.compile(pc, base, ip, index, way, &mut self.links);
         Lookup::Interpret
     }
 }
@@ -412,16 +421,26 @@ impl Slot {
         let page = pc.ip & !MASK;
         let stop_ip = goal.map(|at| at.wrapping_sub(cs));
         let last = (self.threshold() - 1).min(self.heat + LOOP_STEPS - 1);
+        let exhausted = self.builds == MAX_BUILDS;
         loop {
             pc.warm_step(cs)?;
             pc.pc.cycles = pc.cycles().saturating_add(TICKS);
             let offset = (pc.ip & MASK) as usize;
             if pc.cycles() >= until
+                || pc.activity == super::Activity::WaitingForInterrupt
                 || pc.seg[CS] != segment
                 || pc.ip & !MASK != page
                 || stop_ip == Some(pc.ip)
-                || self.tried.has(offset)
             {
+                return Ok(true);
+            }
+            if exhausted {
+                if self.image.as_ref().is_some_and(|p| p.entries.has(offset)) {
+                    return Ok(true);
+                }
+                continue;
+            }
+            if self.tried.has(offset) {
                 return Ok(true);
             }
             if self.heat == last {
@@ -548,6 +567,9 @@ impl Cache {
         goal: Option<u32>,
         clock: &mut Clock,
     ) -> Result<bool, Halt> {
+        if flat_data(pc) && (pc.linear(super::DS, 0) != 0 || pc.linear(super::SS, 0) != 0) {
+            return Ok(false);
+        }
         let mut cs = pc.linear(CS, 0);
         let mut ready = match self.lookup(pc, cs, goal) {
             Lookup::Warming(slot) => return slot.warm(pc, cs, until, goal),

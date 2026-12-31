@@ -495,6 +495,25 @@ fn an_empty_keyboard_poll_yields_when_a_key_arrives() {
 }
 
 #[test]
+fn a_flat_loop_can_temporarily_switch_to_a_nonzero_data_base() {
+    host::install();
+    let mut pc = flat_loop(&[
+        0x1e, 0x6a, 0x31, 0x1f, // preserve DS and select the DOS area
+        0xff, 5, 0, 4, 0, 0,    // INC dword [0400h]
+        0x1f, // restore flat DS
+        0xa1, 0, 4, 2, 0, // read back the counter through the flat selector
+        0xa3, 0x10, 0x10, 0x11, 0, // copy into the data object
+        0xeb, 0xe9,
+    ]);
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 80_001, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    for at in [0x20400, 0x111010] {
+        assert_eq!(&pc.ram()[at..at + 4], &10_000_u32.to_le_bytes());
+    }
+}
+
+#[test]
 fn a_flat_copy_uses_the_selected_segment_and_restores_the_selector() {
     host::install();
     let mut pc = flat_loop(&[
@@ -621,6 +640,25 @@ fn a_store_to_the_next_page_changes_a_translated_loop_displacement() {
     assert_eq!(pc.run(8 * 5100, None, &|| false), Ok(false));
     assert!(host::entries().first > before);
     assert_eq!(&pc.ram()[0x10300..0x10302], &9u16.to_le_bytes());
+}
+
+#[test]
+fn a_rewritten_loop_still_stops_at_the_requested_instruction() {
+    host::install();
+    let exe = mz(&[
+        0x31, 0xc0, 0xb9, 0xff, 0xff, // AX = 0, CX = 65535
+        0x40, // INC AX or DEC AX
+        0x2e, 0x80, 0x36, 5, 0, 8, // toggle the opcode at CS:5
+        0xe2, 0xf7, // LOOP to offset 5
+        0xa3, 0, 3, 0xeb, 0xfe, // save AX and spin
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a self-modifying real-mode loop");
+    let before = host::entries().first;
+    assert_eq!(pc.run(8 * 150_000, None, &|| false), Ok(false));
+    assert!(host::entries().first > before);
+    assert_eq!(pc.run(8 * 4, Some(5), &|| false), Ok(true));
+    assert_eq!(pc.run(8 * 50_000, Some(17), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10302], &1u16.to_le_bytes());
 }
 
 #[test]

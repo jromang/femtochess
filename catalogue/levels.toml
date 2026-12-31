@@ -24,11 +24,16 @@ instant = [{ option = "default", move = 1 }]
 move_2s = [{ option = "default", move = 2 }]
 move_5s = [{ option = "default", move = 5 }]
 game_5m = [{ option = "default", game = 5 }]
+game_15m = [{ option = "default", game = 15 }]
 depth_2 = [{ option = "default", depth = 2 }]
 
 factory_10s = [
     { option = "default", move = 10 },
 ]
+
+sixty_in_five = [{ option = "default", moves = [60, 5] }]
+
+factory_20s = [{ option = "default", move = 20 }]
 
 factory_30s = [
     { option = "default", move = 30 },

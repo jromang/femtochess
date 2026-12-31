@@ -247,6 +247,9 @@ impl RomCache {
     }
 }
 
+/// The 386 publishes individual pages as the guest runs.
+pub const I386: &str = "386";
+
 /// A translation for the platform to publish and run.
 ///
 /// **What the platform may rely on.** [`Compiled::image`] alone makes one, in this crate, out of

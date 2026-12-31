@@ -177,6 +177,10 @@ impl Wide {
         let end = start.checked_add(count).ok_or(Halt::Crashed)?;
         let bytes = self.pc.mem.ram.get(start..end).ok_or(Halt::Crashed)?;
         let file = self.pc.readers.get_mut(&handle).ok_or(Halt::Crashed)?;
+        // The in-memory learning file supports contiguous writes only.
+        if file.offset > file.data.len() {
+            return Err(Halt::Refused);
+        }
         let limit = file
             .offset
             .checked_add(count)

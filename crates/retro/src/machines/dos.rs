@@ -44,8 +44,12 @@ models! {
         MChess = "mchess171",
         MChess4 = "mcp4",
         MChess5 = "mcp5",
+        Champion = "cc2175",
+        Grandmaster = "gmchess",
         ChessPlayer = "cp2150",
         Complete = "ccs",
+        Chessmaster3000 = "cm3000",
+        Chessmaster2000 = "cm2000",
         Chessmaster = "cm2100",
         Sargon3 = "sargon3",
         Sargon4 = "sargon4",
@@ -524,8 +528,11 @@ impl Hands for Machine {
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
+            Model::Grandmaster => self.wide()?.text(&[0, 0x22]), // DOS extended Alt-G.
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
-            Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
+            Model::Champion | Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
+            Model::Chessmaster3000 => self.wide()?.alt_key(0x22, stop)?,
+            Model::Chessmaster2000 => wide::chessmaster_sides(self.wide()?, stop)?,
             Model::Chessmaster => self.wide()?.control_key(0x22, stop)?,
             Model::Sargon3 => self.wide()?.text(&[0x13]), // Ctrl-S
             Model::Sargon4 => self.wide()?.control_text(b'C', stop)?,
@@ -589,6 +596,8 @@ impl Hands for Machine {
             | Model::Genius5
             | Model::MChess4 => self.wide()?.text(keys.as_bytes()),
             Model::Socrates
+            | Model::Chessmaster2000
+            | Model::Champion
             | Model::Zeus
             | Model::MChess
             | Model::MChess5
@@ -598,7 +607,7 @@ impl Hands for Machine {
                 self.wide()?.text(b"\r");
             }
             Model::Complete => wide::complete::play(self.wide()?, position, m),
-            Model::Chessmaster | Model::Sargon5 => {
+            Model::Chessmaster | Model::Chessmaster3000 | Model::Grandmaster | Model::Sargon5 => {
                 let model = self.model;
                 wide::slow_keys(self.wide()?, &format!("{keys}\r"), model, stop)?;
             }

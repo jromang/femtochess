@@ -275,6 +275,9 @@ impl Wide {
                     self.pc.mem.output(port, self.r[AX] as u8);
                 }
             }
+            0xf4 if self.flag(INTERRUPT) && !matches!(self.mode, super::Mode::Flat(_)) => {
+                self.activity = super::Activity::WaitingForInterrupt;
+            }
             0xf5 => self.flags ^= CARRY,
             0xf6 | 0xf7 => self.unary(s)?,
             0xf8..=0xfd => self.mark(

@@ -207,6 +207,79 @@ pub(super) fn x32_image(body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn wrapped_mz_segment_must_still_enter_the_loaded_image() {
+    let mut exe = mz(&[0x0e, 0x58, 0xa3, 0, 3, 0xeb, 0xfe]); // save CS
+    exe[22..24].copy_from_slice(&0xfff0_u16.to_le_bytes());
+    for ip in [0xff_u16, 0x107] {
+        exe[20..22].copy_from_slice(&ip.to_le_bytes());
+        assert!(matches!(Wide::load(files(exe.clone())), Err(Halt::Crashed)));
+    }
+    exe[20..22].copy_from_slice(&0x100_u16.to_le_bytes());
+    let mut pc = Wide::load(files(exe)).expect("PSP:0100 aliases the first code byte");
+    assert_eq!(pc.run(1000, Some(5), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10302], &0x1000_u16.to_le_bytes());
+}
+
+#[test]
+fn a_seek_beyond_eof_is_reversible_and_reads_no_data() {
+    let mut exe = mz(&[
+        0xba, 0x40, 1, 0xb8, 0, 0x3d, 0xcd, 0x21, // open at DS:0140
+        0x93, 0x31, 0xc9, 0xba, 2, 0, 0xb8, 2, 0x42, 0xcd, 0x21, // end + 2
+        0xb9, 1, 0, 0xba, 0, 3, 0xb4, 0x3f, 0xcd, 0x21, 0xa3, 2, 3, 0xb9, 0xff, 0xff, 0xba, 0xfd,
+        0xff, 0xb8, 1, 0x42, 0xcd, 0x21, // current - 3
+        0xb9, 1, 0, 0xba, 1, 3, 0xb4, 0x3f, 0xcd, 0x21, 0xeb, 0xfe,
+    ]);
+    exe.resize(32 + 64, 0);
+    exe.extend_from_slice(b"A.BIN\0");
+    exe[2] = exe.len() as u8;
+    let mut set = files(exe).to_vec();
+    set.push(File {
+        name: "A.BIN",
+        data: Arc::from([1, 2, 3]),
+    });
+    let mut pc = Wide::load(set.into()).expect("a real-mode file reader");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10304], &[0, 3, 0, 0]);
+}
+
+#[test]
+fn dos_enumerates_only_mounted_files_with_the_requested_extension() {
+    let exe = mz(&[
+        0xc7, 6, 0, 3, b'*', b'.', 0xc7, 6, 2, 3, b'b', b'k', 0xba, 0, 3, 0xb4, 0x4e, 0xcd,
+        0x21, // FindFirst *.bk
+        0xa0, 0x9e, 0, 0xa2, 0, 4, // first letter from the PSP's DTA
+        0xb4, 0x4f, 0xcd, 0x21, // FindNext
+        0xa0, 0x9e, 0, 0xa2, 1, 4, 0xb4, 0x4f, 0xcd, 0x21, 0xa3, 2, 4, 0xeb, 0xfe,
+    ]);
+    let mut set = files(exe).to_vec();
+    for name in ["A.BK", "B.BIN", "C.BK"] {
+        set.push(File {
+            name,
+            data: Arc::from([0]),
+        });
+    }
+    let mut pc = Wide::load(set.into()).expect("a real-mode directory search");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10400..0x10404], &[b'A', b'C', 18, 0]);
+    assert_eq!(&pc.ram()[0x1009e..0x100a3], b"C.BK\0");
+}
+
+#[test]
+fn real_mode_vesa_reports_its_mode_and_rejects_an_unknown_mode() {
+    let exe = mz(&[
+        0xbf, 0, 3, 0xb8, 0, 0x4f, 0xcd, 0x10, // VBE information at ES:0300
+        0xa3, 0, 4, 0xbb, 1, 1, 0xb8, 2, 0x4f, 0xcd, 0x10, 0xa3, 2, 4, 0xbb, 2, 1, 0xb8, 2, 0x4f,
+        0xcd, 0x10, 0xa3, 4, 4, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode VESA client");
+    pc.enable_vbe().expect("a real-mode video adapter");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10304], b"VESA");
+    assert_eq!(&pc.ram()[0xc0000..0xc0004], &[1, 1, 0xff, 0xff]);
+    assert_eq!(&pc.ram()[0x10400..0x10406], &[0x4f, 0, 0x4f, 0, 0x4f, 1]);
+}
+
+#[test]
 fn real_mode_coprocessor_probe_leaves_the_test_word_untouched() {
     let exe = mz(&[
         0xc7, 6, 0, 3, 0x55, 0xaa, // MOV word [0300h], AA55h
@@ -232,6 +305,30 @@ fn alt_key_chained_to_the_bios_reaches_the_ring_once() {
     assert_eq!(pc.ram()[0x417] & 8, 0);
     assert_eq!(&pc.ram()[0x41c..0x420], &[32, 0, 0, 0x1f]);
     assert!(!pc.input_pending());
+}
+
+#[test]
+fn halt_waits_for_a_timer_interrupt_across_a_snapshot() {
+    let exe = mz(&[
+        0x0e, 0x1f, // DS = CS
+        0xba, 0x14, 0, 0xb8, 0x1c, 0x25, 0xcd, 0x21, // hook INT 1Ch
+        0xfb, 0xf4, // STI, HLT
+        0x26, 0xfe, 0x06, 0, 3, // increment ES:300h after the callback
+        0xeb, 0xfe, 0x90, 0x26, 0xc6, 6, 0, 3, 41, 0xcf, // callback sets ES:300h and returns
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode clock wait");
+    assert_eq!(pc.run(8192, Some(17), &|| false), Ok(false));
+    pc.compact();
+    assert_eq!(pc.run(super::TICK - 8192, Some(17), &|| false), Ok(false));
+    assert_eq!(pc.ram()[0x10300], 0);
+    assert_eq!(pc.run(8192, Some(17), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x10300], 42);
+}
+
+#[test]
+fn halt_with_interrupts_masked_cannot_resume_on_a_timer_tick() {
+    let mut pc = Wide::load(files(mz(&[0xfa, 0xf4, 0xeb, 0xfe]))).expect("a masked HLT");
+    assert_eq!(pc.run(super::TICK * 2, None, &|| false), Err(Halt::Refused));
 }
 
 #[test]

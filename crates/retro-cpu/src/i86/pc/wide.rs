@@ -143,8 +143,15 @@ impl Prefix {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Activity {
+    Running,
+    WaitingForInterrupt,
+}
+
 #[derive(Debug, Clone)]
 pub struct Wide {
+    activity: Activity,
     pc: Pc,
     psp: u16,
     r: [u32; 8],
@@ -153,6 +160,7 @@ pub struct Wide {
     flags: u16,
     cr0: u32,
     mode: Mode,
+    video: le::Adapter,
     mouse: Mouse,
     // The BIOS programs timer 0 for alternating low and high byte reads.
     timer_high: Option<u8>,
@@ -233,8 +241,10 @@ impl Wide {
             flags: INTERRUPT | 2,
             cr0: 0x10,
             mode,
+            video: le::Adapter::default(),
             mouse: Mouse::default(),
             timer_high: None,
+            activity: Activity::Running,
             callback: None,
             p: Prefix::new(addr(cs, 0), Word),
             start: ip,
@@ -528,6 +538,7 @@ impl Wide {
 
 impl Wide {
     fn interrupt(&mut self, vector: u8) -> Result<(), Halt> {
+        self.activity = Activity::Running;
         if let Mode::Flat(_) = self.mode {
             return self.protected(vector);
         }
@@ -545,6 +556,10 @@ impl Wide {
             let ax = self.pop(Word)?;
             self.set(AX, Word, ax);
             self.seg[DS] = self.pop(Word)? as u16;
+            return self.return_from_bios();
+        }
+        if self.ip == u32::from(VIDEO) && (self.r[AX] >> 8) as u8 == 0x4f && self.has_vbe() {
+            self.real_vbe()?;
             return self.return_from_bios();
         }
         // Cursor positioning and character output have no side effects
@@ -850,7 +865,7 @@ impl Wide {
             }
             let tick = self.cycles() / TICK;
             let until = self.cycles().saturating_add(8192).min(end);
-            while self.cycles() < until {
+            while self.cycles() < until && self.activity == Activity::Running {
                 if self.seg[CS] == BIOS && !matches!(self.mode, Mode::Flat(_)) {
                     self.service()?;
                 } else {
@@ -870,8 +885,15 @@ impl Wide {
                     return Ok(true);
                 }
             }
+            // STI / HLT waits for IRQ 0 even across separate calls to run.
+            // Stop at the next timer boundary so its handler runs before
+            // the instruction following HLT.
+            if self.activity == Activity::WaitingForInterrupt && self.cycles() / TICK == tick {
+                self.pc.cycles = end.min((tick + 1).saturating_mul(TICK));
+            }
             let t = self.cycles() / TICK;
             if tick != t {
+                self.activity = Activity::Running;
                 self.write(0x46c, Long, t as u32)?;
                 if self.flag(INTERRUPT) {
                     self.timer()?;

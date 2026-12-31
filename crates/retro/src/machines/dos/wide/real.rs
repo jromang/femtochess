@@ -1,4 +1,66 @@
-use super::{Model, Square, Wide};
+use super::{HZ, Halt, Model, Square, Wide};
+
+pub(super) const GRANDMASTER_POLL: u32 = 0x19e22;
+
+pub(super) fn start_cm3000(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    // CM.EXE loads its own overlays. Its keyboard handler is installed
+    // during the VGA initialisation, before the first game is ready.
+    pc.run(14 * HZ, None, stop)?;
+    pc.key(0x1c, 13, stop)?;
+    pc.run(5 * HZ, None, stop)?;
+    Ok(())
+}
+
+pub(super) fn grandmaster_prompt(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    // A modal prompt can follow the score redraw. Its keyboard loop
+    // consumes the player's coordinates unless acknowledged separately.
+    pc.run(HZ / 3, None, stop)?;
+    if pc.run(HZ / 10, Some(GRANDMASTER_POLL), stop)? && pc.stack_pointer() == 0x94a0 {
+        pc.text(b"\r");
+        pc.run(2 * HZ, None, stop)?;
+    }
+    Ok(())
+}
+
+pub(super) fn champion_busy(
+    pc: &mut Wide,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<bool, Halt> {
+    // The opening banner polls so frequently that stopping on every poll
+    // starves the BIOS timer. Pondering uses a different stack frame.
+    if pc.input_pending() || pc.stack_pointer() == 0xd2a8 {
+        pc.run((HZ / 10).min(end.saturating_sub(pc.cycles())), None, stop)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn champion(pc: &Wide, sq: Square) -> Option<i8> {
+    let code = *pc.ram().get(0x40a40 + usize::from(sq.flip_vertical()))?;
+    // The piece codes follow the four occupied ranks, from Black's
+    // back rank to White's. Both pawn ranks lie in the middle.
+    let role = match code {
+        0 | 24 => 4,
+        1 | 25 => 2,
+        2 | 26 => 3,
+        3 | 27 => 5,
+        4 | 28 => 6,
+        8 | 16 => 1,
+        _ => return None,
+    };
+    Some(if code < 16 { -role } else { role })
+}
+
+fn grandmaster(pc: &Wide, sq: Square) -> Option<i8> {
+    let offset = 32 * usize::from(sq.rank()) + 2 * usize::from(sq.file());
+    let code = *pc.ram().get(0x4dea6 + offset)? as i8;
+    match code {
+        0x11..=0x16 => Some(code - 16),
+        9..=14 => Some(8 - code),
+        _ => None,
+    }
+}
 
 fn genius2(pc: &Wide, sq: Square) -> Option<i8> {
     let code = *pc.ram().get(0x12868 + usize::from(sq.flip_vertical()))?;
@@ -31,9 +93,15 @@ fn chess_player(pc: &Wide, sq: Square) -> Option<i8> {
     Some(if code & 128 == 0 { role } else { -role })
 }
 
-fn chessmaster(pc: &Wide, sq: Square) -> Option<i8> {
+fn chessmaster(pc: &Wide, sq: Square, model: Model) -> Option<i8> {
+    let base = match model {
+        Model::Chessmaster3000 => 0x5c5a4,
+        Model::Chessmaster2000 => 0x2baee,
+        Model::Chessmaster => 0x5b7d2,
+        _ => return None,
+    };
     let offset = 16 * (7 - usize::from(sq.rank())) + usize::from(sq.file());
-    let code = *pc.ram().get(0x5b7d2 + offset)?;
+    let code = *pc.ram().get(base + offset)?;
     match code {
         0x10..=0x15 => Some(0x16 - code as i8),
         0x20..=0x25 => Some(code as i8 - 0x26),
@@ -65,26 +133,32 @@ fn sargon(pc: &Wide, sq: Square, model: Model) -> Option<i8> {
     Some(if index < 16 { role } else { -role })
 }
 
+fn rex(pc: &Wide, sq: Square) -> Option<i8> {
+    let code = *pc
+        .ram()
+        .get(0x3e450 + 32 * (7 - usize::from(sq.rank())) + 2 * usize::from(sq.file()))?;
+    let role = match code & 0x0f {
+        1 => 1,
+        2 => 2,
+        3 => 6,
+        4 => 3,
+        8 => 4,
+        12 => 5,
+        _ => return None,
+    };
+    Some(if code & 0x20 != 0 { role } else { -role })
+}
+
 pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
         Model::Genius2 => return genius2(pc, sq),
-        Model::Rex => {
-            let code = *pc
-                .ram()
-                .get(0x3e450 + 32 * (7 - usize::from(sq.rank())) + 2 * usize::from(sq.file()))?;
-            let role = match code & 0x0f {
-                1 => 1,
-                2 => 2,
-                3 => 6,
-                4 => 3,
-                8 => 4,
-                12 => 5,
-                _ => return None,
-            };
-            if code & 0x20 != 0 { role } else { -role }
-        }
+        Model::Rex => return rex(pc, sq),
+        Model::Champion => return champion(pc, sq),
+        Model::Grandmaster => return grandmaster(pc, sq),
         Model::ChessPlayer => return chess_player(pc, sq),
-        Model::Chessmaster => return chessmaster(pc, sq),
+        Model::Chessmaster | Model::Chessmaster2000 | Model::Chessmaster3000 => {
+            return chessmaster(pc, sq, model);
+        }
         Model::Sargon3 | Model::Sargon4 => return sargon(pc, sq, model),
         Model::Sargon5 => {
             let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;

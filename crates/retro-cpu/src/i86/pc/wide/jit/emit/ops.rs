@@ -259,7 +259,7 @@ impl Builder {
             self.write(operand, Word, A);
         } else {
             self.read(A, operand, Word);
-            self.write_segment(pc, slot);
+            self.write_segment(pc, slot)?;
         }
         Ok(())
     }

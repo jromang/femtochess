@@ -4,12 +4,13 @@
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
 The [21 DOS programs supported at baseline](../dos.md) are controls. Another
 14 versions cover the ten priorities in the issue. The second group adds
-Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2100, Sargon III,
-Sargon 4, Complete Chess System and Chess Player 2150. A successful PC run
-says nothing about whether a FemtoChess driver exists for that program.
+Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2000, 2100 and 3000,
+Sargon III, Sargon 4, Complete Chess System, Chess Player 2150,
+Grandmaster Chess and Chess Champion 2175. The issue tracks driver
+support separately.
 
-The runs produced **246 observed replies in 258 cases**. All six cases
-completed for 20 of the 21 controls and 21 of the 22 candidate versions.
+The runs produced **270 observed replies in 282 cases**. All six cases
+completed for 20 of the 21 controls and 25 of the 26 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -49,11 +50,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 252 physical trials
+### Interpreting the first 276 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 42 playable versions each have two positions and three trials.
+timer. The 46 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -95,6 +96,10 @@ the visible search. It beats the Bronze time in both positions, with
 matching replies and work. These are two RexChess results. The clocks
 and display events do not establish a general CPU equivalence.
 
+With the dispatch changes below, three further trials per move gave
+961,955 and 970,394 µs on the board. The guest step counts still match
+the profiled runs in the CSV (8,151,526 and 8,348,134 respectively).
+
 ## Comet with a fresh game after start-up
 
 Comet B62 changes its piece list during its initial search. Even with
@@ -125,9 +130,36 @@ interpreter trace at the relocated addresses `11385fh` and `11487ch`.
 | e4 | Nf6 | 382,936 | 587,721 | 296,394 | 150,962 | 1,802 / 312 |
 | Na3 | Nf6 | 233,446 | 374,320 | 194,503 | 100,048 | 838 / 184 |
 
-Both searches meet Bronze. To reach Silver the board would need to save
-another 86,542 and 38,943 µs. The full driver intervals, including
-input processing and board updates, were 610,854 and 466,325 µs.
+Both searches meet Bronze. The full driver intervals, including input
+processing and board updates, were 610,854 and 466,325 µs.
+
+### Cost of guest addresses and dispatch
+
+After the [two-core trials](../rv32/i386-ahead.md), a single diagnostic
+image selected one of four configurations before creating each guest.
+Only the first translation logged at info level. Each cell below is the
+median of three fresh starts on the physical board, in microseconds.
+All 24 games replied Nf6 and took exactly 3,841,583 guest instructions
+after e4 or 2,400,330 after Na3 between the same two markers.
+
+| Configuration | Boot e4 | Boot Na3 | Matched e4 | Matched Na3 | Full e4 | Full Na3 |
+|---|---:|---:|---:|---:|---:|---:|
+| Control | 6,992,030 | 6,991,921 | 378,376 | 234,007 | 602,633 | 462,528 |
+| Batch interpretation | 6,819,602 | 6,819,300 | 375,388 | 230,870 | 588,345 | 447,821 |
+| Flat addresses | 6,676,558 | 6,676,787 | 353,748 | 221,064 | 573,086 | 444,869 |
+| Both | 6,470,200 | 6,469,077 | 350,021 | 217,411 | 555,927 | 427,249 |
+
+Batching avoids repeated cache lookups after a page has used its build
+budget. The flat path checks the data and stack bases at dispatch, saving
+three native instructions per ordinary LE memory operand. Together they
+reduce the matched intervals by 7.5% and 7.1%. Reaching Silver still
+requires savings of 53,627 and 22,908 µs. Compare rows within this run,
+as firmware layout and diagnostics affect the timing.
+
+Repeating the six measurements without the configuration switch gave
+347,373 and 217,967 µs between the markers. The full driver intervals
+were 553,597 and 428,232 µs. The replies and instruction counts matched
+the four-way comparison in every trial.
 
 ## Fixed-depth controls
 
@@ -251,6 +283,8 @@ on the temporary disk, level keys and screen coordinates.
 | Fritz 3 | `fritz3` | `fritz3 /X` |
 | Chess System Tal | `cstal` | `chess` |
 | Complete Chess System | `ccs` | `chess` with the original DATAFILE and PIECESET folders |
+| Chess Champion 2175 | `cc2175` | `chess106`, Alt-D for 2D, Tournament with thinking time 00:20 |
+| Grandmaster Chess | `gmchess` | `gmchess`, Enter, 15 minutes per game, standard book |
 | Chess Player 2150 | `cp2150` | `cp2150`, F1 for English, Alt-D then Up and Enter for 2D EGA, Alt-E and Alt-F to disable pondering and sliding pieces |
 | The Fidelity Chessmaster 2100 | `cm2100` | `cm2100` |
 | Rebel 7 | `rebel7` | `rebel7 W6` |
@@ -267,6 +301,27 @@ For the Complete Chess System reference disk omit the two unused
 The normal VGA pieces and book stay enabled. Use algebraic input with
 an uppercase N for Na3. After 1.e4 the reference chooses e5 and the
 FemtoChess emulator chooses c6, so those times measure different replies.
+
+The Chessmaster 3000 (1.0.5) loads the VGA data and the overlays in
+`CM.EXE` directly. Play → Response Controls defaults to five seconds
+per move. The PCs played e5, c6 and d6 respectively after 1.e4 with
+the book mounted. The driver reads the completed display copy.
+
+The Chessmaster 2000 runs directly from `CM.EXE` with `CM.DAT`.
+Level 1 allows 60 moves in five minutes. After e4 the reference PCs
+played Nf6, d6 and e5 respectively. The board replied Nc6. The driver
+can also observe the reply while the guest is already pondering, so
+these response times include some work after the move.
+
+Chess Champion 2175 displays the opening name over the board. The
+driver lets its timer run until that window closes. The PCs played
+d5 after Na3 in 2.56, 2.14 and 1.82 seconds respectively. All used
+the default book. After e4 the 386 played Nf6 and both 486s played c6.
+
+Grandmaster Chess uses its 640 × 480 VESA board. After Na3 the three
+PCs chose e5 in 35.14, 20.50 and 18.08 seconds respectively. The
+CoreP4X chose d5 in 4.19 seconds. The different replies and the game
+clock preclude a speed rating. Replies to e4 varied even among the PCs.
 
 Chess Player 2150 uses the Average level with its book. All machines
 replied Nf6 to Na3. The board took 906 ms and the reference 386 took

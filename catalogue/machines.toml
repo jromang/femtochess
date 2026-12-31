@@ -6194,6 +6194,24 @@ author = "Marty Hirsch"
 keys = ["sides"]
 
 [[machine]]
+set = "cc2175"
+name = "Chess Champion 2175"
+levels = "factory_20s"
+year = 1992
+maker = "PC DOS"
+author = "Chris Whittington"
+keys = ["sides"]
+
+[[machine]]
+set = "gmchess"
+name = "Grandmaster Chess"
+levels = "game_15m"
+year = 1992
+maker = "PC DOS"
+author = "Capstone Software"
+keys = ["sides"]
+
+[[machine]]
 set = "cp2150"
 name = "Chess Player 2150"
 levels = "factory_10s"
@@ -6209,6 +6227,24 @@ levels = "factory_10s"
 year = 1993
 maker = "PC DOS"
 author = "Chris Whittington"
+keys = ["sides"]
+
+[[machine]]
+set = "cm3000"
+name = "The Chessmaster 3000"
+levels = "move_5s"
+year = 1992
+maker = "PC DOS"
+author = "The Software Toolworks"
+keys = ["sides"]
+
+[[machine]]
+set = "cm2000"
+name = "The Chessmaster 2000"
+levels = "sixty_in_five"
+year = 1986
+maker = "PC DOS"
+author = "The Software Toolworks"
 keys = ["sides"]
 
 [[machine]]

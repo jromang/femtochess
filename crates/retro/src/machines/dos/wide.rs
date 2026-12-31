@@ -5,6 +5,7 @@ mod comet_profile;
 pub(super) mod complete;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
+mod input;
 mod real;
 #[cfg(feature = "i386-jit")]
 mod rex_profile;
@@ -12,6 +13,7 @@ use super::{
     Arc, Chess, Color, File, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role,
     Square, State, Wide, board_reply,
 };
+pub(super) use input::{chessmaster_sides, rex_move, slow_keys, tiger_move};
 use real::real_piece_code;
 // Rex returns to its main command loop after every keystroke and after its reply.
 const REX_KEY: u32 = 0x53ef;
@@ -91,8 +93,12 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
         Model::Rex => REX_KEY,
+        Model::Champion => 0x2540d,
+        Model::Grandmaster => real::GRANDMASTER_POLL,
         Model::ChessPlayer => 0x124db,
         Model::Complete => complete::POLL,
+        Model::Chessmaster3000 => 0x65a0, // completion of the 128-byte board copy
+        Model::Chessmaster2000 => 0x4825,
         Model::Chessmaster => 0x24f,
         Model::Sargon3 => 0x6d0e,
         Model::Sargon4 => 0xf4bb,
@@ -275,57 +281,6 @@ pub(super) fn rex_level(pc: &mut Wide, level: u8, stop: &dyn Fn() -> bool) -> Re
     reach(pc, REX_KEY, stop)
 }
 
-pub(super) fn rex_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-    for key in keys.bytes() {
-        pc.text(&[key]);
-        reach(pc, REX_KEY, stop)?;
-    }
-    pc.text(b"\r");
-    Ok(())
-}
-
-pub(super) fn tiger_move(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-    pc.run(8 * HZ, None, stop)?;
-    command(pc, keys.as_bytes(), stop)?;
-    pc.run(HZ * 3, None, stop)?;
-    pc.key(0x1c, 13, stop)
-}
-pub(super) fn slow_keys(
-    pc: &mut Wide,
-    keys: &str,
-    model: Model,
-    stop: &dyn Fn() -> bool,
-) -> Result<(), Halt> {
-    // Rebel flushes the type-ahead buffer after each character.
-    for key in keys.bytes() {
-        command(pc, &[key], stop)?;
-        if matches!(
-            model,
-            Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10
-        ) {
-            for _ in 0..120 {
-                if !pc.input_pending() {
-                    break;
-                }
-                pc.run(HZ / 10, None, stop)?;
-            }
-            if pc.input_pending() {
-                return Err(Halt::Refused);
-            }
-        }
-        pc.run(
-            if matches!(model, Model::Rebel7 | Model::Rebel8) {
-                2 * HZ
-            } else {
-                HZ / 2
-            },
-            None,
-            stop,
-        )?;
-    }
-    Ok(())
-}
-
 fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
     Ok(Box::new(match model {
         Model::Socrates
@@ -452,6 +407,28 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::Chessmaster3000 => real::start_cm3000(pc, stop)?,
+        Model::Chessmaster2000 => {
+            reach(pc, 0x4793, stop)?;
+            pc.text(b"\r");
+            reach(pc, poll, stop)?;
+        }
+        Model::Champion => {
+            // Avoid opening the menu under the mouse, then select the 2D board.
+            pc.pointer(320, 100, false);
+            reach(pc, poll, stop)?;
+            pc.alt_key(0x20, stop)?;
+            pc.run(4 * HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+        }
+        Model::Grandmaster => {
+            pc.enable_vbe()?;
+            pc.pointer(320, 240, false);
+            reach(pc, poll, stop)?;
+            pc.text(b"\r");
+            pc.run(3 * HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+        }
         Model::ChessPlayer => {
             reach(pc, 0x118e1, stop)?;
             pc.key(0x3b, 0, stop)?; // F1 selects the English resources.
@@ -753,7 +730,11 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
             | Model::Socrates
             | Model::Tiger
             | Model::Chessmaster
+            | Model::Chessmaster3000
+            | Model::Chessmaster2000
             | Model::ChessPlayer
+            | Model::Champion
+            | Model::Grandmaster
             | Model::Sargon3
             | Model::Sargon4
             | Model::Sargon5
@@ -894,7 +875,7 @@ pub(super) fn reply(
         let left = end.saturating_sub(pc.cycles());
         if !pc.run(left.min(slice), Some(goal), stop)? {
             if (matches!(model, Model::Kallisto | Model::Sargon5)
-                || model == Model::MChess && !pc.input_pending())
+                || matches!(model, Model::MChess | Model::Chessmaster2000) && !pc.input_pending())
                 && let Ok(m) = board_reply(position, |sq| piece(pc, model, sq))
             {
                 if model == Model::Sargon5 {
@@ -919,6 +900,9 @@ pub(super) fn reply(
         if rebel(model)
             .is_some_and(|profile| pc.input_pending() || pc.stack_pointer() != profile.stack)
             || (model == Model::Isi && pc.stack_pointer() != 0x2ece)
+            || (model == Model::Chessmaster2000 && pc.input_pending())
+            || (model == Model::Champion && real::champion_busy(pc, end, stop)?)
+            || (model == Model::Grandmaster && (pc.input_pending() || pc.stack_pointer() != 0x9600))
             || (model == Model::ChessPlayer && (pc.input_pending() || pc.stack_pointer() != 0x7ac4))
             || (model == Model::Sargon3 && (pc.input_pending() || pc.stack_pointer() != 0xc55f))
             || (model == Model::Sargon4 && pc.stack_pointer() != 0xc594)

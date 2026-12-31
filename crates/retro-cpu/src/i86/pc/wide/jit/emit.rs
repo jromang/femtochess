@@ -398,7 +398,7 @@ pub(super) fn compile(
         bank,
         rom_bytes: Links::BYTES,
         window_bytes: super::marks(bank),
-        cpu: "386",
+        cpu: crate::rv32::I386,
     });
     Ok(Some(Translation {
         image,

@@ -122,8 +122,9 @@ pub(crate) mod region {
         ARENA, femto_publish_code_both_cores, femto_regions,
         pool::{self, Lease},
     };
-    use femtochess_retro::rv32::{Call, Entry, Image, Native};
+    use femtochess_retro::rv32::{Call, Entry, I386, Image, Native};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     #[derive(Debug)]
     struct Mapping {
@@ -189,7 +190,15 @@ pub(crate) mod region {
                 image.cpu()
             );
         } else {
-            log::info!("{} JIT: linked {bytes} bytes in PSRAM", image.cpu());
+            // A DOS boot can publish hundreds of pages. Keep the first
+            // confirmation for diagnostics without serialising every link.
+            static REPORTED_PAGE: AtomicBool = AtomicBool::new(false);
+            let level = if image.cpu() == I386 && REPORTED_PAGE.swap(true, Ordering::Relaxed) {
+                log::Level::Debug
+            } else {
+                log::Level::Info
+            };
+            log::log!(level, "{} JIT: linked {bytes} bytes in PSRAM", image.cpu());
         }
         Some(Arc::new(mapping))
     }

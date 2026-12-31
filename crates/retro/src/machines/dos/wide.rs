@@ -1,3 +1,4 @@
+pub(super) mod battle;
 #[cfg(feature = "board-bench")]
 mod comet_bench;
 #[cfg(feature = "i386-jit")]
@@ -97,6 +98,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Grandmaster => real::GRANDMASTER_POLL,
         Model::ChessPlayer => 0x124db,
         Model::Complete => complete::POLL,
+        Model::Battle => battle::POLL,
         Model::Chessmaster3000 => 0x65a0, // completion of the 128-byte board copy
         Model::Chessmaster2000 => 0x4825,
         Model::Chessmaster => 0x24f,
@@ -398,6 +400,7 @@ pub(super) fn boot(
             pc.run(6 * HZ, None, stop)?;
             reach(&mut pc, SOCRATES_KEY, stop)?;
         }
+        Model::Battle => battle::start(&mut pc, stop)?,
         _ => start_interface(&mut pc, model, stop)?,
     }
     pc.compact();
@@ -858,6 +861,7 @@ pub(super) fn reply(
     match model {
         #[cfg(feature = "board-bench")]
         Model::Comet if comet_bench::enabled() => comet_bench::measure(pc, end, stop)?,
+        Model::Battle => return battle::reply(pc, position, end, stop),
         Model::Complete => return complete::reply(pc, position, end, stop),
         Model::Tal => return tal_reply(pc, position, end, stop),
         Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 => {
@@ -868,6 +872,16 @@ pub(super) fn reply(
         }
         _ => {}
     }
+    poll_reply(pc, model, position, end, stop)
+}
+
+fn poll_reply(
+    pc: &mut Wide,
+    model: Model,
+    position: &Chess,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<Move, FollowError> {
     let goal = goal(model).ok_or(Halt::Refused)?;
     let mut forced = false;
     let slice = if model == Model::Fritz { 20 } else { 5 } * HZ;

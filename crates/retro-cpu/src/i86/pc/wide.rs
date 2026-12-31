@@ -162,6 +162,7 @@ pub struct Wide {
     mode: Mode,
     video: le::Adapter,
     mouse: Mouse,
+    mouse_driver: real::MouseDriver,
     // The BIOS programs timer 0 for alternating low and high byte reads.
     timer_high: Option<u8>,
     callback: Option<le::Callback>,
@@ -243,6 +244,7 @@ impl Wide {
             mode,
             video: le::Adapter::default(),
             mouse: Mouse::default(),
+            mouse_driver: real::MouseDriver::Installed,
             timer_high: None,
             activity: Activity::Running,
             callback: None,
@@ -616,6 +618,7 @@ impl Wide {
                 c.regs[DX] = 24;
             }
             (0x33, _) => match c.regs[AX] {
+                0 if self.mouse_driver == real::MouseDriver::Absent => c.regs[BX] = 0,
                 0 => {
                     c.regs[AX] = 0xffff;
                     c.regs[BX] = 2;
@@ -758,6 +761,8 @@ impl Wide {
                 c.regs[AX] = 6;
                 pc.mem.write_word(at, f | CARRY);
             }
+            // COM1 is disconnected. Both transmit registers are empty.
+            (0x14, 0 | 3) if c.regs[DX] == 0 => c.regs[AX] = 0x6000,
             (0x13 | 0x15, _) => {
                 c.regs[AX] = 0;
                 pc.mem.write_word(at, f | CARRY);

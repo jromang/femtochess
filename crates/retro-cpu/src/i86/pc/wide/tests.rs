@@ -308,6 +308,24 @@ fn alt_key_chained_to_the_bios_reaches_the_ring_once() {
 }
 
 #[test]
+fn a_dos_game_can_probe_com1_and_choose_keyboard_input() {
+    let exe = mz(&[
+        0x31, 0xd2, 0xb8, 0x43, 0, 0xcd, 0x14, // initialise COM1
+        0xa3, 0, 3, 0x31, 0xc0, 0xcd, 0x33, // reset the mouse
+        0xa3, 2, 3, 0x89, 0x1e, 4, 3, 0xeb, 0xfe,
+    ]);
+    let mut standard = Wide::load(files(exe)).expect("a DOS device probe");
+    let mut keyboard = standard.clone();
+    keyboard.omit_mouse_driver();
+    for pc in [&mut standard, &mut keyboard] {
+        assert_eq!(pc.run(1024, Some(21), &|| false), Ok(true));
+        assert_eq!(&pc.ram()[0x10300..0x10302], &0x6000u16.to_le_bytes());
+    }
+    assert_eq!(&standard.ram()[0x10302..0x10306], &[255, 255, 2, 0]);
+    assert_eq!(&keyboard.ram()[0x10302..0x10306], &[0; 4]);
+}
+
+#[test]
 fn halt_waits_for_a_timer_interrupt_across_a_snapshot() {
     let exe = mz(&[
         0x0e, 0x1f, // DS = CS

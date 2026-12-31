@@ -6,11 +6,11 @@ The [21 DOS programs supported at baseline](../dos.md) are controls. Another
 14 versions cover the ten priorities in the issue. The second group adds
 Chess Genius 2, MChess Pro 4, Rebel 7, Chessmaster 2000, 2100 and 3000,
 Sargon III, Sargon 4, Complete Chess System, Chess Player 2150,
-Grandmaster Chess and Chess Champion 2175. The issue tracks driver
+Grandmaster Chess, Chess Champion 2175 and Battle Chess. The issue tracks driver
 support separately.
 
-The runs produced **270 observed replies in 282 cases**. All six cases
-completed for 20 of the 21 controls and 25 of the 26 candidate versions.
+The runs produced **276 observed replies in 288 cases**. All six cases
+completed for 20 of the 21 controls and 26 of the 27 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -50,11 +50,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 276 physical trials
+### Interpreting the first 282 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 46 playable versions each have two positions and three trials.
+timer. The 47 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -160,6 +160,22 @@ Repeating the six measurements without the configuration switch gave
 347,373 and 217,967 µs between the markers. The full driver intervals
 were 553,597 and 428,232 µs. The replies and instruction counts matched
 the four-way comparison in every trial.
+
+### Indirect jumps and unaligned operands
+
+Another 24 trials used the same markers, counts and replies. The larger
+jump cache used an extra 28 KiB. Checking alignment sent unaligned
+operands to the interpreter. All cells are medians of three trials in µs.
+
+| Configuration | Boot e4 | Boot Na3 | Matched e4 | Matched Na3 |
+|---|---:|---:|---:|---:|
+| Control | 6,429,667 | 6,427,334 | 345,844 | 216,058 |
+| 2,048 jump slots instead of 256 | 6,469,340 | 6,468,436 | 347,802 | 217,214 |
+| Alignment check | 10,544,423 | 10,545,022 | 383,834 | 264,501 |
+| Both | 10,555,757 | 10,556,459 | 381,356 | 262,672 |
+
+Neither change improved either position. The release keeps the smaller
+cache and handles unaligned operands inside the translated code.
 
 ## Fixed-depth controls
 
@@ -286,6 +302,7 @@ on the temporary disk, level keys and screen coordinates.
 | Chess Champion 2175 | `cc2175` | `chess106`, Alt-D for 2D, Tournament with thinking time 00:20 |
 | Grandmaster Chess | `gmchess` | `gmchess`, Enter, 15 minutes per game, standard book |
 | Chess Player 2150 | `cp2150` | `cp2150`, F1 for English, Alt-D then Up and Enter for 2D EGA, Alt-E and Alt-F to disable pondering and sliding pieces |
+| Battle Chess | `battle` | `chess` with `ALLCANM1` and `ALLCANM2`, keyboard and 2D board, level 1 |
 | The Fidelity Chessmaster 2100 | `cm2100` | `cm2100` |
 | Rebel 7 | `rebel7` | `rebel7 W6` |
 | Rebel 8, 9 and 10 | `rebel8`, `rebel9`, `rebel10` | `rebel8`, `rebel`, `rebel` |

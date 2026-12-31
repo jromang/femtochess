@@ -4511,3 +4511,11 @@ files = [
     { file = "CONFIG.CM", size = 82, crc32 = "0cd4a6a6", sha1 = "8dbcdd2c407c84010b045cdea9c39a396465ae39", sha256 = "4b2cba646ab52a7ac2ca045ad0bd6580a687e00fd9b36aacc8f7b0f244f760b2" },
     { file = "MISC.VGA", size = 661, crc32 = "d5038add", sha1 = "74cb4a2925691b12eaf19f4d1cf0d684267e60dc", sha256 = "0605879083c1334319f378042cf12e536fbdfdca5855456e928f6a94f48ee7c9" },
 ]
+
+[[rom]]
+set = "battle"
+files = [
+    { file = "CHESS.EXE", size = 83415, crc32 = "7cd6d48a", sha1 = "3d0c8201cd7ee5ae3f8740396874ea43253e8978", sha256 = "3c6b0eea79e4f44f924c4cdd27cc3869a2684ba9febfecd3a88eadcc1e2a2eae" },
+    { file = "ALLCANM1", size = 185726, crc32 = "80ba0192", sha1 = "aa39b2f92bcab36fa7f9f21acb63259a2c809894", sha256 = "aa50ef9fb55e5271526e25ccc6e60b2908f00440c3f33380d13d27ecd4cbc564" },
+    { file = "ALLCANM2", size = 339592, crc32 = "074d879d", sha1 = "eeb3cf0865ef65dfb36ff383314052a6a5bc23c0", sha256 = "114a46f323f6766396eba42bd741768e415ded55685ee0778f127a48377c084d" },
+]

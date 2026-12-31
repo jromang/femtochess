@@ -1,5 +1,11 @@
 use super::{AX, Arc, BIOS, Bus, CS, DS, File, Halt, Mode, PSP, Pc, SP, Wide, Word, addr};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MouseDriver {
+    Installed,
+    Absent,
+}
+
 // BIOS service offsets 00h..ffh belong to the initial interrupt vectors.
 pub(super) const TIMER_RETURN: u32 = 0x100;
 
@@ -17,6 +23,12 @@ impl Pc {
 }
 
 impl Wide {
+    /// Leave the real-mode mouse driver unloaded for software that
+    /// selects its input method by probing INT 33h on start-up.
+    pub fn omit_mouse_driver(&mut self) {
+        self.mouse_driver = MouseDriver::Absent;
+    }
+
     /// A COM file shares its segment with the PSP and the initial stack.
     pub fn load_com(files: Arc<[File]>) -> Result<Self, Halt> {
         const ENTRY: u16 = 0x100;

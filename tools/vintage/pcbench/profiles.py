@@ -51,6 +51,7 @@ BOARDS = {
     "cc2175": (264, 31, 384, 352),
     "cm2000": (16, 7, 480, 384),
     "cm3000": (28, 29, 448, 352),
+    "battle": (106, 15, 448, 384),
     "cp2150": (20, 7, 392, 352),
     "cm2100": (28, 14, 480, 368),
     "sargon3": (279, 7, 432, 384),
@@ -87,6 +88,7 @@ START = {
     "cc2175": "alt+d 4600",
     "cm2000": "enter",
     "cm3000": "enter",
+    "battle": "enter 5500 f1 1400 right right 600 down down down enter 3000",
     "cp2150": "f1 6600 alt+d 900 up 400 enter 2600 alt+e 800 alt+f",
     "cm2100": "enter",
     "mcp8": "enter",
@@ -127,6 +129,7 @@ COMMAND = {
     "cc2175": "chess106",
     "cm2000": "cm",
     "cm3000": "cm",
+    "battle": "chess",
     "cp2150": "cp2150",
     "cm2100": "cm2100",
     "genius2": "cg2",
@@ -189,7 +192,7 @@ def move_keys(game: str, move: str) -> str:
             keys.append("enter")
             x, y = i, j
         return " ".join(keys)
-    if game == "colossus":
+    if game in {"battle", "colossus"}:
         return move[:2] + " enter " + move[2:] + " enter"
     if game == "rebel9":
         # Enter activates the board cursor at e2. Move it before selecting a piece.

@@ -87,7 +87,7 @@ impl Builder {
     // Arithmetic computes the flags before writing back D. Even when
     // both operands alias, a full register stays live through the last use.
     fn source(&mut self, scratch: Reg, loc: Location, size: Size) -> Reg {
-        if size == Long
+        if self.whole_register(size)
             && let Register(i) = loc
         {
             GPR[i]
@@ -498,6 +498,26 @@ impl Builder {
         Ok(())
     }
 
+    // SETcc tests the same lazy flags as Jcc without changing any of them.
+    fn set_condition(&mut self, pc: &mut Wide, op: u8) -> Result<(), Halt> {
+        let m = pc.byte()?;
+        let dst = self.operand(pc, m, Byte, true)?;
+        let (test, value) = self.condition(op);
+        match test {
+            Test::Eq => self.seqz(A, value),
+            Test::Ne => self.snez(A, value),
+            Test::Lt => self.srli(A, value, 31),
+            Test::Ge => {
+                self.srli(A, value, 31);
+                self.xori(A, A, 1);
+            }
+            Test::Ltu => self.mov(A, Z),
+            Test::Geu => self.li(A, 1),
+        }
+        self.write_narrowed(dst, Byte, A);
+        Ok(())
+    }
+
     fn extended(&mut self, pc: &mut Wide) -> Result<Flow, Halt> {
         let op = pc.byte()?;
         let d = pc.p.data;
@@ -507,6 +527,7 @@ impl Builder {
                 self.branch(pc, op, off);
                 return Ok(FallThrough);
             }
+            0x90..=0x9f => self.set_condition(pc, op)?,
             0xaf => self.multiply(pc, op)?,
             0xa4 | 0xa5 | 0xac | 0xad => self.double_shift(pc, op)?,
             0xa3 | 0xab | 0xb3 | 0xba | 0xbb => self.bit_test(pc, op)?,
@@ -793,7 +814,7 @@ impl Builder {
             0xcd if pc.width() == Long => self.flat_interrupt(pc.byte()?)?,
             0xcd if pc.byte()? == super::super::super::VIDEO => self.video_interrupt(pc),
             0xd7 => self.table_byte(pc),
-            0xe2 | 0xe3 | 0xe8 | 0xe9 | 0xeb => return self.jump(pc, op),
+            0xe0..=0xe3 | 0xe8 | 0xe9 | 0xeb => return self.jump(pc, op),
             0xf8 | 0xf9 => self.li(CF, u32::from(op & 1)),
             0xfc | 0xfd => {
                 self.li(T, if op == 0xfc { 1 } else { u32::MAX });
@@ -899,12 +920,22 @@ impl Builder {
         self.addi(LEFT, LEFT, -1);
         if op <= 0xe3 {
             self.read(A, Register(CX), pc.p.address);
-            if op == 0xe2 {
+            if op != 0xe3 {
                 self.addi(A, A, -1);
                 self.narrow(A, A, pc.p.address);
-                self.write(Register(CX), pc.p.address, A);
+                self.write_narrowed(Register(CX), pc.p.address, A);
             }
-            self.conditional(Test::Eq.when(op == 0xe2), A, target);
+            // LOOP(E/NE) consumes the count even when ZF prevents the jump.
+            if op < 0xe2 {
+                self.snez(A, A);
+                if op == 0xe0 {
+                    self.snez(T, NZ);
+                } else {
+                    self.seqz(T, NZ);
+                }
+                self.and(A, A, T);
+            }
+            self.conditional(Test::Eq.when(op != 0xe3), A, target);
             return Ok(FallThrough);
         }
         self.edge(target);

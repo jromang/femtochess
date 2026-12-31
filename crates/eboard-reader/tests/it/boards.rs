@@ -300,7 +300,7 @@ impl Computer {
                 self.history.clear();
                 vec![part("               New Game\r\n")]
             }
-            "BOARD ON" | "BOARD OFF" | "ANALYSIS" | "PLAY" => Vec::new(),
+            "BOARD ON" | "BOARD OFF" | "ANALYSIS" | "PLAY" | "-" => Vec::new(),
             other => match other.strip_prefix("MOVE ") {
                 Some(mv) => vec![self.plays(&mv.to_lowercase())],
                 // The Renaissance's trace at 9600 baud, through an FT232R.

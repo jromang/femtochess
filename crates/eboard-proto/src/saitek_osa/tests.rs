@@ -61,7 +61,7 @@ fn only_a_committed_move_sends_move_and_rejection_restores_the_board() {
     let now = Duration::ZERO;
     let before = [PieceCode::Empty; 64];
     let mut osa = Osa {
-        identified: true,
+        firmware: Firmware::Other,
         position: Some(before),
         ..Osa::default()
     };
@@ -106,7 +106,7 @@ fn only_a_committed_move_sends_move_and_rejection_restores_the_board() {
 
 fn idle_board() -> Osa {
     Osa {
-        identified: true,
+        firmware: Firmware::Other,
         position: Some([PieceCode::Empty; 64]),
         poll_at: Some(IDLE_POLL),
         ..Osa::default()
@@ -125,18 +125,266 @@ const START: &[u8] = b"r n b q k b n r\r\np p p p p p p p\r\n\
     P P P P P P P P\r\nR N B Q K B N R\r\n>\x17";
 
 fn board_in_play() -> Osa {
+    connected_board(RENAISSANCE, diagram('r').as_bytes())
+}
+
+fn connected_board(greeting: &[u8], pieces: &[u8]) -> Osa {
     let mut osa = Osa::default();
     let now = Duration::ZERO;
     osa.start(now);
     assert_eq!(osa.outgoing(now), [OPEN]);
-    osa.receive(b"- Saitek OSA (9600 baud), Version 1.5 -\r\n>\x17", now);
+    osa.receive(greeting, now);
     for cmd in ["BOARD ON\r", "ANALYSIS\r"] {
         assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
         osa.receive(b">\x17", now);
     }
     assert_eq!(osa.outgoing(now), [POSITION]);
-    osa.receive(diagram('r').as_bytes(), now);
+    osa.receive(pieces, now);
     osa
+}
+
+const RENAISSANCE: &[u8] = b"- Saitek OSA (9600 baud), Version 1.5 -\r\n>\x17";
+const E4: &[u8] = b"r n b q k b n r\r\np p p p p p p p\r\n\
+    - - - - - - - -\r\n- - - - - - - -\r\n- - - - P - - -\r\n- - - - - - - -\r\n\
+    P P P P - P P P\r\nR N B Q K B N R\r\n>\x17";
+
+fn after_e4() -> Pieces {
+    let mut before = crate::certabo::start_position();
+    before.swap(52, 36);
+    before
+}
+
+fn after_e5() -> Pieces {
+    let mut black = after_e4();
+    black.swap(12, 28);
+    black
+}
+
+fn after_d4() -> Reading {
+    let mut white = after_e5();
+    white.swap(51, 35);
+    Reading::Pieces(white)
+}
+
+fn black_reply(greeting: &[u8], echo: &[u8]) -> Osa {
+    let mut osa = connected_board(greeting, E4);
+    let now = Duration::ZERO;
+    osa.engine_move("e7e5", &after_e4(), false);
+    assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
+    assert!(osa.receive(b">\x17", now).is_empty());
+    assert_eq!(osa.outgoing(now), [b"MOVE E7-E5\r"]);
+    assert!(osa.receive(echo, now).is_empty());
+    assert!(osa.receive(b">\x17", now).is_empty());
+    osa
+}
+
+#[test]
+fn stray_byte_instead_of_board_on_prompt_retries_only_the_sensors_once() {
+    let mut osa = black_reply(RENAISSANCE, b" e7-e5  00:01\r\n");
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+    assert!(osa.receive(b"\x87", Duration::from_millis(16)).is_empty());
+    assert!(osa.outgoing(Duration::from_millis(50)).is_empty());
+    let now = BOARD_ON_GRACE;
+    assert_eq!(osa.failure(now), None);
+    assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+    assert!(osa.receive(b">\x17", now).is_empty());
+    assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
+    assert_eq!(osa.receive(b">\x17", now), [Reading::Pieces(after_e5())]);
+    assert_eq!(osa.outgoing(now + SOURCE_LIGHT), [b"-\r"]);
+}
+
+#[test]
+fn a_prompt_after_noise_does_not_repeat_board_on() {
+    let mut osa = black_reply(RENAISSANCE, b" e7-e5\r\n");
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+    osa.receive(b"\x87", Duration::ZERO);
+    assert!(osa.outgoing(BOARD_ON_GRACE / 2).is_empty());
+    osa.receive(b"\r\n>\x17", BOARD_ON_GRACE / 2);
+    assert_eq!(osa.outgoing(BOARD_ON_GRACE), [b"ANALYSIS\r"]);
+}
+
+#[test]
+fn a_second_damaged_reply_or_a_lost_move_still_times_out() {
+    let mut osa = black_reply(RENAISSANCE, b" e7-e5\r\n");
+    for now in [Duration::ZERO, TIMEOUT] {
+        assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+        osa.receive(b"\x87", now);
+    }
+    assert!(osa.failure(TIMEOUT * 2).is_some());
+    assert!(osa.outgoing(TIMEOUT * 2).is_empty());
+
+    let mut osa = connected_board(RENAISSANCE, E4);
+    osa.engine_move("e7e5", &after_e4(), false);
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD OFF\r"]);
+    osa.receive(b">\x17", Duration::ZERO);
+    assert_eq!(osa.outgoing(Duration::ZERO), [b"MOVE E7-E5\r"]);
+    osa.receive(b"\x87", Duration::ZERO);
+    assert!(osa.failure(TIMEOUT).is_some());
+    assert!(osa.outgoing(TIMEOUT).is_empty());
+}
+
+fn confirmed_move() -> Osa {
+    let mut osa = black_reply(RENAISSANCE, b" e7-e5  00:01\r\n");
+    let now = Duration::ZERO;
+    assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+    assert!(osa.receive(b">\x17", now).is_empty());
+    assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
+    assert_eq!(osa.receive(b">\x17", now), [Reading::Pieces(after_e5())]);
+    assert!(osa.outgoing(now).is_empty());
+    osa
+}
+
+fn guiding() -> Osa {
+    let mut osa = confirmed_move();
+    assert_eq!(osa.outgoing(SOURCE_LIGHT), [b"-\r"]);
+    assert!(osa.receive(b">\x17", SOURCE_LIGHT).is_empty());
+    osa
+}
+
+#[test]
+fn the_display_returns_to_sensor_guidance_without_undoing_the_engine_move() {
+    let mut osa = guiding();
+    let end = SOURCE_LIGHT + SHOW_MOVE;
+    let before = end.saturating_sub(Duration::from_millis(1));
+    assert!(osa.outgoing(before).is_empty());
+    assert_eq!(osa.outgoing(end), [b"ANALYSIS\r"]);
+    assert!(osa.receive(b">\x17", end).is_empty());
+    assert!(osa.receive(b" e7-e5  00:02\r\n", end).is_empty());
+    assert_eq!(osa.receive(b" 2. d2-d4  00:01  \x17", end), [after_d4()]);
+    assert!(osa.outgoing(end).is_empty());
+}
+
+#[test]
+fn two_moves_between_the_diagram_and_prompt_are_both_reported() {
+    let mut osa = connected_board(RENAISSANCE, E4);
+    assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+    let rows = E4.strip_suffix(b">\x17").expect("diagram ends in a prompt");
+    assert!(osa.receive(rows, IDLE_POLL).is_empty());
+    assert_eq!(
+        osa.receive(b" e7-e5\r\n e7-e5\r\n 2. d2-d4\x17>\x17", IDLE_POLL),
+        [Reading::Pieces(after_e5()), after_d4()]
+    );
+    assert!(osa.outgoing(IDLE_POLL).is_empty());
+}
+
+#[test]
+fn a_fast_reply_cancels_the_key_or_its_delayed_clear() {
+    for mut osa in [confirmed_move(), guiding()] {
+        assert_eq!(osa.receive(b" 2. d2-d4\x17", SOURCE_LIGHT), [after_d4()]);
+        assert!(osa.outgoing(SOURCE_LIGHT + SHOW_MOVE).is_empty());
+    }
+}
+
+#[test]
+fn losing_the_link_during_guidance_forgets_the_move_on_reopen() {
+    let mut osa = guiding();
+    let end = SOURCE_LIGHT + SHOW_MOVE;
+    assert_eq!(osa.outgoing(end), [b"ANALYSIS\r"]);
+    let now = end + TIMEOUT;
+    assert!(osa.failure(now).is_some());
+    osa.start(now);
+    assert_eq!(osa.outgoing(now), [OPEN]);
+    osa.receive(RENAISSANCE, now);
+    for cmd in ["BOARD ON\r", "ANALYSIS\r"] {
+        assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+        osa.receive(b">\x17", now);
+    }
+    assert_eq!(osa.outgoing(now), [POSITION]);
+    assert_eq!(osa.receive(E4, now), [Reading::Pieces(after_e4())]);
+    assert!(osa.outgoing(now).is_empty());
+}
+
+#[test]
+fn a_refused_key_checks_the_diagram_without_repeating_the_move() {
+    let mut osa = confirmed_move();
+    let now = SOURCE_LIGHT;
+    assert_eq!(osa.outgoing(now), [b"-\r"]);
+    assert!(matches!(
+        osa.receive(b"???\r\n>\x17", now).as_slice(),
+        [Reading::Note(_)]
+    ));
+    assert_eq!(osa.outgoing(now), [POSITION]);
+    assert_eq!(osa.receive(E4, now), [Reading::Pieces(after_e4())]);
+    assert_eq!(osa.failure(now), None);
+    assert_eq!(
+        osa.receive(b" e7-e5\r\n", now),
+        [Reading::Pieces(after_e5())]
+    );
+    assert!(osa.outgoing(now).is_empty());
+}
+
+#[test]
+fn new_game_interrupts_guidance_and_a_real_takeback_still_resynchronises() {
+    for event in [b"New Game\r\n".as_slice(), b"Takeback\r\n"] {
+        let mut osa = guiding();
+        assert!(osa.receive(event, SOURCE_LIGHT).is_empty());
+        let now = SOURCE_LIGHT + NEW_GAME_SETTLE;
+        let commands = if event.starts_with(b"New") {
+            ["ANALYSIS\r", "BOARD ON\r"]
+        } else {
+            ["BOARD ON\r", "ANALYSIS\r"]
+        };
+        for cmd in commands {
+            assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+            osa.receive(b">\x17", now);
+        }
+        assert_eq!(osa.outgoing(now), [POSITION]);
+        assert!(matches!(
+            osa.receive(E4, now).as_slice(),
+            [Reading::Pieces(_)]
+        ));
+        assert!(osa.outgoing(now).is_empty());
+    }
+}
+
+#[test]
+fn only_a_confirmed_renaissance_move_gets_the_display_key() {
+    for echo in [b"".as_slice(), b" c7-c5\r\n", b" Ne7-e5\r\n"] {
+        let mut osa = black_reply(RENAISSANCE, echo);
+        assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert_eq!(osa.outgoing(Duration::ZERO), [b"ANALYSIS\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert_eq!(osa.outgoing(SOURCE_LIGHT), [POSITION]);
+    }
+    for greeting in [
+        b"- Saitek OSA (1200 baud), Version 1.4 -\r\n>\x17".as_slice(),
+        RENAISSANCE,
+    ] {
+        let echo: &[u8] = if greeting == RENAISSANCE {
+            b" e7-e5\r\n .5-.5\r\n"
+        } else {
+            b" e7-e5\r\n"
+        };
+        let mut osa = black_reply(greeting, echo);
+        assert_eq!(osa.outgoing(Duration::ZERO), [b"BOARD ON\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert_eq!(osa.outgoing(Duration::ZERO), [b"ANALYSIS\r"]);
+        osa.receive(b">\x17", Duration::ZERO);
+        assert!(osa.outgoing(SOURCE_LIGHT).is_empty());
+    }
+}
+
+#[test]
+fn a_late_result_or_a_different_move_suppresses_guidance() {
+    let now = Duration::ZERO;
+    for late in [b" .5-.5\r\n".as_slice(), b" 2. d2-d4\x17"] {
+        let mut osa = black_reply(RENAISSANCE, b" e7-e5\r\n");
+        assert!(osa.receive(late, now).is_empty());
+        assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+        osa.receive(b">\x17", now);
+        assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
+        let result = osa.receive(b">\x17", now);
+        if late.starts_with(b" .") {
+            assert!(matches!(
+                result.as_slice(),
+                [Reading::Pieces(_), Reading::Draw]
+            ));
+        } else {
+            assert!(result.is_empty());
+            assert_eq!(osa.outgoing(now), [POSITION]);
+        }
+    }
 }
 
 #[test]

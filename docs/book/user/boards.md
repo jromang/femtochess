@@ -13,7 +13,12 @@ For the **Saitek Renaissance**, set up the starting position, start a new game o
 the Saitek and plug the OSA Link cable into the CoreP4X USB-A port. The standard
 firmware checks for a DGT on FT232 adapters, tries ChessLink and Certabo, then
 listens for the Saitek greeting at 1200, 9600, 4800 and 2400 baud. Allow about
-15 seconds for discovery. Play White
-for the first test. Move the black pieces on the board as FemtoChess replies.
-The position comes from the Saitek computer, so FemtoChess cannot check that you
-have physically moved each piece into place.
+15 seconds for discovery. Play White for the first test.
+
+On a Renaissance with OSA 1.5, the lights alternate between the two squares
+of the engine's move for about four seconds, including on captures. Either
+square can light first. You can copy the move straight away. If you wait
+longer, the board guides you one square at a time. Make the engine's move
+on the board before playing your reply.
+The position comes from the Saitek computer, which cannot identify the
+individual pieces on its sensors.

@@ -13141,6 +13141,87 @@
       "crc32": "8b2b803e",
       "sha1": "373e90ab2e7177535df1de88ad564ce43fc459c1",
       "sha256": "c9a64c6b758039a1a6558c9eedaa506efadcc149e37252b4ab72fb97dd8f35bc"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "CM2100.EXE",
+      "size": 362768,
+      "crc32": "02ef215d",
+      "sha1": "e57d5224edb9c6923a5f8e7f540858a99b609781",
+      "sha256": "e3b730a76fea70657c2741eec7c6b518cd6038d9867477e2dadef83bdb5a91e9"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "VOICE.DAT",
+      "size": 11100,
+      "crc32": "ed0e1c26",
+      "sha1": "dd37e839dae6d973c5ebb7afc44f092ce3c41dbf",
+      "sha256": "f7de4c00a81fbec5d22df6d739afa2fb45ede3bd9196346fb0fd3b1fcda5e9c5"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "HELP.DAT",
+      "size": 42588,
+      "crc32": "20e71a55",
+      "sha1": "7cdc12303699c5a3b8ee193b0d971c13107ebee1",
+      "sha256": "750da2b5881dcaad724626e74db4f375c7cce06638df6c6f4140c6a9e9d27314"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "BOOK.DAT",
+      "size": 8386,
+      "crc32": "b0b67ee1",
+      "sha1": "b864113a8b146b54bf11f57a0f2e20ebaa205fdf",
+      "sha256": "805ecb2e3d8819f523ef47802a86dca19c8ba6050c1dd2fa87a8f47daed2e605"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "EGA.LBM",
+      "size": 30942,
+      "crc32": "21f9b480",
+      "sha1": "9e63500b1cac4e2cfacf3a86f99b295152a2ebcc",
+      "sha256": "47ddc06c9dd42001436e9d757fabbd5e5b7c9bec9b0c1908768362c0d915fec3"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "SETTINGS.DAT",
+      "size": 165,
+      "crc32": "784ec9d8",
+      "sha1": "5e07116d115b79ad278854dabbb86c4ccbd9392d",
+      "sha256": "1ea2caaab79b6e26936f2a5d6b6a1c737469a319b08b89db68e5d8a495320931"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "SYSTEM08.FNT",
+      "size": 2108,
+      "crc32": "bbf96fa0",
+      "sha1": "b925072d8102768b1b7f0b6dcad7d6310d566f97",
+      "sha256": "8ade6e69a85634c259806bd55990a2ec209f525bed93ce38314d03ebabeda8f1"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "TITLEEGA.LBM",
+      "size": 38816,
+      "crc32": "084e1286",
+      "sha1": "927c52b1ef10f5c4be8b5c9110cadf78ef4c3083",
+      "sha256": "a3be4f7c69db811d8d5dc1aa1c73650b9dc5743c68874f47c2036e03c3b487ff"
+    },
+    {
+      "set": "cm2100",
+      "name": "The Fidelity Chessmaster 2100 1989",
+      "file": "TWRXEGA.LBM",
+      "size": 27288,
+      "crc32": "b819870e",
+      "sha1": "f7e365689b4866a27f8dd2cb493d0384ae5dc043",
+      "sha256": "d68b9c3cccd3635bfa12914f059e8aa8c9729c0905e5a85cf758f1af218602a3"
     }
   ]
 }

@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 37 PC programs supported by FemtoChess. Copy the original
+contains 38 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -37,6 +37,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `rebel10.zip` | Rebel 10 | Two seconds per move, MVS book switched off in the Books menu |
 | `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
 | `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
+| `cm2100.zip` | The Fidelity Chessmaster 2100 | 5 s |
 | `sargon5.zip` | Sargon V | Default |
 | `socrates95.zip` | Socrates Aegon 95 | Alt-M to end a long search |
 | `tascbase.zip` | TascBase with The King 2.55 | Default |

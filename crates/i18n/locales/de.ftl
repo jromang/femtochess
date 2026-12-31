@@ -1586,6 +1586,7 @@ vintage-about-cstal = DOS-Programm von Chris Whittington aus Ihrem Archiv
 vintage-about-tascbase = DOS-Programm von Johan de Koning aus Ihrem Archiv
 vintage-about-gideon = DOS-Programm von Ed Schröder aus Ihrem Archiv
 vintage-about-mchess171 = DOS-Programm von Marty Hirsch aus Ihrem Archiv
+vintage-about-cm2100 = DOS-Programm von The Software Toolworks aus Ihrem Archiv
 vintage-about-mcp5 = DOS-Programm von Marty Hirsch aus Ihrem Archiv
 vintage-about-tiger10 = DOS-Programm von Christophe Théron aus Ihrem Archiv
 vintage-about-nimzo35 = DOS-Programm von Chrilly Donninger aus Ihrem Archiv

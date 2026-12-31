@@ -15,6 +15,16 @@ fn genius2(pc: &Wide, sq: Square) -> Option<i8> {
     Some(if code & 64 == 0 { role } else { -role })
 }
 
+fn chessmaster(pc: &Wide, sq: Square) -> Option<i8> {
+    let offset = 16 * (7 - usize::from(sq.rank())) + usize::from(sq.file());
+    let code = *pc.ram().get(0x5b7d2 + offset)?;
+    match code {
+        0x10..=0x15 => Some(0x16 - code as i8),
+        0x20..=0x25 => Some(code as i8 - 0x26),
+        _ => None,
+    }
+}
+
 pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8> {
     Some(match model {
         Model::Genius2 => return genius2(pc, sq),
@@ -33,6 +43,7 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
             };
             if code & 0x20 != 0 { role } else { -role }
         }
+        Model::Chessmaster => return chessmaster(pc, sq),
         Model::Sargon5 => {
             let c = *pc.ram().get(0x24506 + usize::from(sq.flip_vertical()))?;
             let role = [1, 4, 3, 2, 6, 5][usize::from(c % 6)];

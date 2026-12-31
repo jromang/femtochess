@@ -258,6 +258,11 @@ impl Wide {
     pub fn cycles(&self) -> u64 {
         self.pc.cycles()
     }
+    #[cfg(feature = "board-bench")]
+    pub fn source_index(&self) -> u32 {
+        self.r[SI]
+    }
+
     pub fn stack_pointer(&self) -> u16 {
         self.r[SP] as u16
     }
@@ -887,6 +892,15 @@ impl Wide {
 
     fn scan_codes(&mut self, codes: &[u8], stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         for &code in codes {
+            // Chessmaster reads the BIOS shift flags in its IRQ 1 handler.
+            if code & 0x7f == 0x1d {
+                let flags = self.read(0x417, Byte)?;
+                self.write(
+                    0x417,
+                    Byte,
+                    if code == 0x1d { flags | 4 } else { flags & !4 },
+                )?;
+            }
             self.pc.mem.keyboard = code;
             self.interrupt(9)?;
             self.run(80000, None, stop)?;

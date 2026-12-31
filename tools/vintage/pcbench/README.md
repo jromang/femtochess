@@ -4,11 +4,11 @@
 Each game starts from the initial position as Black after 1.e4 or 1.Na3.
 The [21 DOS programs supported at baseline](../dos.md) are controls. Another
 14 versions cover the ten priorities in the issue. The second group adds
-Chess Genius 2, MChess Pro 4 and Rebel 7. A successful PC run
+Chess Genius 2, MChess Pro 4, Rebel 7 and Chessmaster 2100. A successful PC run
 says nothing about whether a FemtoChess driver exists for that program.
 
-The runs produced **216 observed replies in 228 cases**. All six cases
-completed for 20 of the 21 controls and 16 of the 17 candidate versions.
+The runs produced **222 observed replies in 234 cases**. All six cases
+completed for 20 of the 21 controls and 17 of the 18 candidate versions.
 Rebel 12 stops with interrupt 06h under FreeDOS on these PCs. MChess Pro 8
 requests its CD-ROM. Both remain in the table with no timings. Rebel 12
 plays normally through the FemtoChess driver.
@@ -48,11 +48,11 @@ for trials with inconsistent replies or guest search times.
 PYTHONPATH=tools python3 -m vintage.pcbench.corep4x --fixed fixed.log board.log
 ```
 
-### Interpreting the first 222 physical trials
+### Interpreting the first 228 physical trials
 
 The diagnostic firmware runs on a CoreP4X with no user interface. Loading
 the player's files over USB and verifying them happens before the start-up
-timer. The 37 playable versions each have two positions and three trials.
+timer. The 38 playable versions each have two positions and three trials.
 All three replies and guest search times agreed for each position.
 MChess Pro 8 is missing from the board runs because it requests a CD-ROM.
 
@@ -93,6 +93,40 @@ submitting the move to recognising the reply, including work outside
 the visible search. It beats the Bronze time in both positions, with
 matching replies and work. These are two RexChess results. The clocks
 and display events do not establish a general CPU equivalence.
+
+## Comet with a fresh game after start-up
+
+Comet B62 changes its piece list during its initial search. Even with
+identical pieces on each square this affects move ordering. Send Alt-P
+to stop pondering, `an` to start a new game and `hash` to disable the
+memory-dependent transposition table. Then set depth two. Keep the
+book files out as in the main comparison.
+
+Rebuild 86Box with [build.sh](build.sh) for the instruction markers.
+Build the physical diagnostic with both `FEMTOCHESS_BENCH_FIXED=1` and
+`FEMTOCHESS_COMET_CONTROL=1`. Its first move must be one of the two
+controls. Report these logs separately from the original table.
+
+```sh
+python3 -m tools.vintage.pcbench.bench --game comet --comet-restart --jobs 6 --repeat 3 > "$lab/comet.csv"
+python3 -m tools.vintage.pcbench.corep4x --comet-restart --fixed "$lab/comet.log"
+```
+
+Median microseconds between the guest starting to draw and erase the
+search label, over three clean games on each platform. The two visits
+are distinguished by the stack and string pointer. The PC uses the
+emulated cycle counter and the board uses elapsed wall time. The
+counts at PC offsets `1585fh` and `1687ch` also matched an independent
+interpreter trace at the relocated addresses `11385fh` and `11487ch`.
+
+| White | Black | CoreP4X | 386DX-33 | 486DX-33 | 486DX2-66 | Visits |
+|---|---|---:|---:|---:|---:|---:|
+| e4 | Nf6 | 382,936 | 587,721 | 296,394 | 150,962 | 1,802 / 312 |
+| Na3 | Nf6 | 233,446 | 374,320 | 194,503 | 100,048 | 838 / 184 |
+
+Both searches meet Bronze. To reach Silver the board would need to save
+another 86,542 and 38,943 µs. The full driver intervals, including
+input processing and board updates, were 610,854 and 466,325 µs.
 
 ## Fixed-depth controls
 

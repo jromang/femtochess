@@ -3,7 +3,7 @@
 use super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};
 
 /// The machines whose programs are on ROMs, in the order of their sets.
-pub static MACHINES: [KnownMachine; 585] = [
+pub static MACHINES: [KnownMachine; 586] = [
     KnownMachine { set: "a8chess", archive: "a8chess", name: "Atari 800 Chess 1983", cartridges: &[] },
     KnownMachine { set: "a8comp", archive: "a8comp", name: "Atari 800 Computer Chess 1979", cartridges: &[] },
     KnownMachine { set: "academy", archive: "academy", name: "Academy 1989", cartridges: &[] },
@@ -87,6 +87,7 @@ pub static MACHINES: [KnownMachine; 585] = [
     KnownMachine { set: "chmate", archive: "chmate", name: "Chessmate 1978", cartridges: &[] },
     KnownMachine { set: "classic", archive: "classic", name: "Classic 1986", cartridges: &[] },
     KnownMachine { set: "classica", archive: "classica", name: "Classic CC8 1985", cartridges: &[] },
+    KnownMachine { set: "cm2100", archive: "cm2100", name: "The Fidelity Chessmaster 2100 1989", cartridges: &[] },
     KnownMachine { set: "cmgide21n", archive: "cmgide21n", name: "ChessMachine DR Gideon 2.1+ (1 MiB) 1992", cartridges: &[] },
     KnownMachine { set: "cmgideon17", archive: "cmgideon17", name: "ChessMachine DR Gideon 1.7 1991", cartridges: &[] },
     KnownMachine { set: "cmgideon21", archive: "cmgideon21", name: "ChessMachine DR Gideon 2.1 1991", cartridges: &[] },
@@ -633,7 +634,7 @@ pub static CARTRIDGES: [KnownCartridge; 30] = [
 ];
 
 /// The ROM files FemtoChess knows, a set's one after the other.
-pub static KNOWN: [KnownRom; 1460] = [
+pub static KNOWN: [KnownRom; 1469] = [
     KnownRom { set: "rebel5", name: "Rebel 5.0 1986", file: "rebel5.bin", size: 32768, crc32: 0x17232752, sha256: hex32("89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e") },
     KnownRom { set: "mm4", name: "MM IV 1987", file: "710", size: 32768, crc32: 0xf68a4124, sha256: hex32("5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54") },
     KnownRom { set: "mm5", name: "MM V 1990", file: "mm5.bin", size: 32768, crc32: 0x89c3d9d2, sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34") },
@@ -2094,10 +2095,19 @@ pub static KNOWN: [KnownRom; 1460] = [
     KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "GAMEBASE.IX1", size: 37896, crc32: 0xf5134675, sha256: hex32("a4b2783777a0075b64e77f63598ff6b2336626a3802b7a7b5b115ba2d56f72a5") },
     KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "GAMEBASE.IX2", size: 30728, crc32: 0xa7c0943c, sha256: hex32("828a7e1e40e3c17afffd2738fff58a7db2e405990e569c5961eac50229dc7076") },
     KnownRom { set: "rebel7", name: "Rebel 7.00 1995", file: "REBEL.MVS", size: 183467, crc32: 0x8b2b803e, sha256: hex32("c9a64c6b758039a1a6558c9eedaa506efadcc149e37252b4ab72fb97dd8f35bc") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "CM2100.EXE", size: 362768, crc32: 0x02ef215d, sha256: hex32("e3b730a76fea70657c2741eec7c6b518cd6038d9867477e2dadef83bdb5a91e9") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "VOICE.DAT", size: 11100, crc32: 0xed0e1c26, sha256: hex32("f7de4c00a81fbec5d22df6d739afa2fb45ede3bd9196346fb0fd3b1fcda5e9c5") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "HELP.DAT", size: 42588, crc32: 0x20e71a55, sha256: hex32("750da2b5881dcaad724626e74db4f375c7cce06638df6c6f4140c6a9e9d27314") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "BOOK.DAT", size: 8386, crc32: 0xb0b67ee1, sha256: hex32("805ecb2e3d8819f523ef47802a86dca19c8ba6050c1dd2fa87a8f47daed2e605") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "EGA.LBM", size: 30942, crc32: 0x21f9b480, sha256: hex32("47ddc06c9dd42001436e9d757fabbd5e5b7c9bec9b0c1908768362c0d915fec3") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "SETTINGS.DAT", size: 165, crc32: 0x784ec9d8, sha256: hex32("1ea2caaab79b6e26936f2a5d6b6a1c737469a319b08b89db68e5d8a495320931") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "SYSTEM08.FNT", size: 2108, crc32: 0xbbf96fa0, sha256: hex32("8ade6e69a85634c259806bd55990a2ec209f525bed93ce38314d03ebabeda8f1") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "TITLEEGA.LBM", size: 38816, crc32: 0x084e1286, sha256: hex32("a3be4f7c69db811d8d5dc1aa1c73650b9dc5743c68874f47c2036e03c3b487ff") },
+    KnownRom { set: "cm2100", name: "The Fidelity Chessmaster 2100 1989", file: "TWRXEGA.LBM", size: 27288, crc32: 0xb819870e, sha256: hex32("d68b9c3cccd3635bfa12914f059e8aa8c9729c0905e5a85cf758f1af218602a3") },
 ];
 
 /// Where each set's files are in [`KNOWN`], in the order of the sets.
-pub(super) static FILES: [(&str, u16, u16); 586] = [
+pub(super) static FILES: [(&str, u16, u16); 587] = [
     ("a8chess", 992, 993),
     ("a8comp", 993, 994),
     ("academy", 55, 57),
@@ -2187,6 +2197,7 @@ pub(super) static FILES: [(&str, u16, u16); 586] = [
     ("chmate", 165, 167),
     ("classic", 167, 168),
     ("classica", 168, 169),
+    ("cm2100", 1460, 1469),
     ("cmgide21n", 973, 975),
     ("cmgideon17", 969, 971),
     ("cmgideon21", 971, 973),

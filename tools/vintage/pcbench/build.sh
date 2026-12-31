@@ -24,6 +24,16 @@ fi
 grep -Fq '#include "control.h"' "$src/src/86box.c"
 grep -Fq 'if (!dopause) {' "$src/src/qt/qt_main.cpp"
 cp "$here/control.h" "$src/src/"
+cp "$here/comet.h" "$src/src/cpu/"
+for file in "$src"/src/cpu/386{,_dynarec}.c; do
+    if ! grep -Fq '#include "comet.h"' "$file"; then
+        sed -i '/opcode = fetchdat \& 0xFF;/i\                #include "comet.h"' "$file"
+    fi
+    grep -Fq '#include "comet.h"' "$file"
+done
+if ! grep -Fq 'unsigned long long comet_begin' "$src/src/86box.c"; then
+    sed -i '1iunsigned long long comet_begin, comet_end, comet_first, comet_second;' "$src/src/86box.c"
+fi
 cmake -S "$src" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_QT6=ON \
     -DDYNAREC=OFF -DRTMIDI=OFF -DFLUIDSYNTH=OFF -DMUNT=OFF -DSOUNDCANVAS=OFF \
     -DDISCORD=OFF -DRELEASE=ON

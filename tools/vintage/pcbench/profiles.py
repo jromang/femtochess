@@ -46,6 +46,7 @@ BOARDS = {
     "tascbase": (26, 39, 320, 320),
     "mcp5": (23, 29, 376, 376),
     "gideon": (29, 29, 352, 352),
+    "cm2100": (28, 14, 480, 368),
     "sargon5": (23, 30, 432, 336),
     "hiarcs3": (40, 52, 320, 240),
     "hiarcs6": (40, 65, 320, 320),
@@ -53,6 +54,9 @@ BOARDS = {
 for game, layout in (("genius2", "genius3"), ("mcp4", "mcp5"), ("rebel7", "rebel8")):
     BOARDS[game] = BOARDS[layout]
 INSTANT = "alt right right right right right down enter"
+COMET_START = "alt+p 500 "
+COMET_DEPTH = "depth enter 2 enter"
+COMET_RESTART = COMET_START + "an enter 4000 hash enter 3000 " + COMET_DEPTH
 START = {
     "centaur3": "enter 1600 f4 l1 enter",
     "colossus": "ctrl+q 1500 ins 1500 ins",
@@ -62,13 +66,14 @@ START = {
     "hiarcs71": INSTANT,
     "hiarcs3": INSTANT,
     "hiarcs6": INSTANT,
-    "comet": "alt+p 500 depth enter 2 enter",
+    "comet": COMET_START + COMET_DEPTH,
     "wchess105": "enter",
     "zeus31": "enter",
     "mchess171": "1",
     "tiger10": "enter",
     "kallisto2": "enter 2500",
     "rebel12": "space 6000 space 1500 f2 down right enter",
+    "cm2100": "enter",
     "mcp8": "enter",
     "mcp5": "enter 6000 enter 5000",
     "genius3": "enter",
@@ -82,6 +87,7 @@ START["genius2"] = "66000 enter"
 START["rebel7"] = START["rebel8"] + " f2 2400 down 2000 right 2000 enter 4200"
 MOUSE = {"fritz2", "fritz3", "cstal", "zeus31", "tascbase"}
 COMMAND = {
+    "cm2100": "cm2100",
     "genius2": "cg2",
     "mcp4": "mcp4",
     "rebel7": "rebel7 W6",
@@ -118,6 +124,7 @@ ENTER = {
     "mcp5",
     "hiarcs3",
     "hiarcs6",
+    "cm2100",
     "sargon5",
 }
 

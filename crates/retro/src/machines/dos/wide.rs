@@ -1,3 +1,5 @@
+#[cfg(feature = "board-bench")]
+mod comet_bench;
 #[cfg(feature = "i386-jit")]
 mod comet_profile;
 #[cfg(feature = "i386-jit")]
@@ -88,6 +90,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
         Model::Rex => REX_KEY,
+        Model::Chessmaster => 0x24f,
         Model::Sargon5 => 0x84b1,
         _ => rebel(model)?.poll,
     })
@@ -417,6 +420,10 @@ pub(super) fn boot(
             }
             pc.key(0x19, 0, stop)?; // Alt-P disables pondering.
             pc.run(HZ * 9 / 2, None, stop)?;
+            #[cfg(feature = "board-bench")]
+            if comet_bench::enabled() {
+                comet_bench::restart(&mut pc, stop)?;
+            }
             command(&mut pc, b"depth\r2\r", stop)?;
             pc.run(HZ * 17 / 2, None, stop)?;
             reach(&mut pc, COMET_KEY, stop)?;
@@ -439,6 +446,13 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::Chessmaster => {
+            // The welcome box discards keys sent during EGA initialisation.
+            pc.run(12 * HZ, None, stop)?;
+            pc.key(0x1c, 13, stop)?;
+            pc.run(5 * HZ, None, stop)?;
+            reach(pc, poll, stop)?;
+        }
         Model::Fritz | Model::Fritz3 => {
             pc.command_tail(b" /X")?;
             let delay = if model == Model::Fritz3 { 6 } else { 3 };
@@ -692,6 +706,7 @@ fn terminal_reply(pc: &Wide, model: Model, position: &Chess) -> Option<Move> {
             | Model::Hiarcs7
             | Model::Socrates
             | Model::Tiger
+            | Model::Chessmaster
             | Model::Sargon5
             | Model::Rebel7
             | Model::Rebel8
@@ -811,6 +826,8 @@ pub(super) fn reply(
 ) -> Result<Move, FollowError> {
     let end = pc.cycles().saturating_add(budget.min(HZ * 120));
     match model {
+        #[cfg(feature = "board-bench")]
+        Model::Comet if comet_bench::enabled() => comet_bench::measure(pc, end, stop)?,
         Model::Tal => return tal_reply(pc, position, end, stop),
         Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 => {
             return rebel_reply(pc, model, position, end, stop);

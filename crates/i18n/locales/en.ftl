@@ -1710,6 +1710,7 @@ vintage-about-cstal = The DOS program by Chris Whittington, from your archive
 vintage-about-tascbase = The DOS program by Johan de Koning, from your archive
 vintage-about-gideon = The DOS program by Ed Schröder, from your archive
 vintage-about-mchess171 = The DOS program by Marty Hirsch, from your archive
+vintage-about-cm2100 = The DOS program by The Software Toolworks, from your archive
 vintage-about-mcp5 = The DOS program by Marty Hirsch, from your archive
 vintage-about-tiger10 = The DOS program by Christophe Théron, from your archive
 vintage-about-nimzo35 = The DOS program by Chrilly Donninger, from your archive

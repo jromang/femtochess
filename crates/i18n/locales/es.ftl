@@ -1592,6 +1592,7 @@ vintage-about-cstal = Programa de DOS de Chris Whittington, desde su archivo
 vintage-about-tascbase = Programa de DOS de Johan de Koning, desde su archivo
 vintage-about-gideon = Programa de DOS de Ed Schröder, desde su archivo
 vintage-about-mchess171 = Programa de DOS de Marty Hirsch, desde su archivo
+vintage-about-cm2100 = Programa de DOS de The Software Toolworks, desde su archivo
 vintage-about-mcp5 = Programa de DOS de Marty Hirsch, desde su archivo
 vintage-about-tiger10 = Programa de DOS de Christophe Théron, desde su archivo
 vintage-about-nimzo35 = Programa de DOS de Chrilly Donninger, desde su archivo

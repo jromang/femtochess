@@ -6194,6 +6194,15 @@ author = "Marty Hirsch"
 keys = ["sides"]
 
 [[machine]]
+set = "cm2100"
+name = "The Fidelity Chessmaster 2100"
+levels = "move_5s"
+year = 1989
+maker = "PC DOS"
+author = "The Software Toolworks"
+keys = ["sides"]
+
+[[machine]]
 set = "sargon5"
 name = "Sargon V"
 levels = "factory_10s"

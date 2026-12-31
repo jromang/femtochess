@@ -32,6 +32,7 @@ class Run:
     boot: Phase
     entry: Phase
     search: Phase
+    label: Phase | None = None
 
 
 def runs(lines: Iterable[str]) -> Iterator[Run]:
@@ -39,6 +40,12 @@ def runs(lines: Iterable[str]) -> Iterator[Run]:
     case = None
     phases: dict[str, Phase] = {}
     for line in lines:
+        if line.startswith("COMET LABEL "):
+            if not case or case.game != "comet" or phases.keys() != {"boot", "input"}:
+                raise ValueError("Unexpected Comet label")
+            _, _, cycles, wall = line.split()
+            phases["label"] = Phase(int(cycles), int(wall))
+            continue
         if not line.startswith("BOARDTEST "):
             continue
         match line.split()[1:]:
@@ -48,6 +55,7 @@ def runs(lines: Iterable[str]) -> Iterator[Run]:
             case ["PHASE", name, guest, wall] if case and name not in phases:
                 phases[name] = Phase(int(guest), int(wall))
             case ["END", game, move, reply, _] if case and Case(game, move) == case:
+                label = phases.pop("label", None)
                 if phases.keys() != {"boot", "input", "search"} or reply not in detect.REPLIES:
                     raise ValueError(f"Incomplete or invalid trial for {case}")
                 if (
@@ -55,7 +63,9 @@ def runs(lines: Iterable[str]) -> Iterator[Run]:
                     or not phases["search"].wall
                 ):
                     raise ValueError(f"Invalid phase time for {case}")
-                yield Run(case, reply, phases["boot"], phases["input"], phases["search"])
+                if label and not (label.guest > 0 and 0 < label.wall <= phases["search"].wall):
+                    raise ValueError("Invalid Comet label interval")
+                yield Run(case, reply, phases["boot"], phases["input"], phases["search"], label)
                 case = None
             case ["PHASE", *_] if case is None:
                 # The separate multi-move replay also reports its phases.
@@ -67,6 +77,8 @@ def runs(lines: Iterable[str]) -> Iterator[Run]:
 
 
 def summarise(samples: list[Run]) -> dict[str, object]:
+    if any(s.label for s in samples):
+        raise ValueError("Use --comet-restart for the separate control")
     if not samples:
         return {"trials": 0, "status": "missing"}
     replies = sorted({s.reply for s in samples})
@@ -137,13 +149,40 @@ def read_logs(paths: list[Path], fixed: bool) -> Iterator[Run]:
                     yield sample
 
 
+def comet_trials(samples: Iterable[Run], output: TextIO) -> None:
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["move", "reply", "driver_us", "label_cycles", "label_us"])
+    for sample in samples:
+        if sample.case.game != "comet":
+            continue
+        if not sample.label:
+            raise ValueError("Missing Comet label interval")
+        writer.writerow(
+            [
+                sample.case.move,
+                sample.reply,
+                sample.search.wall,
+                sample.label.guest,
+                sample.label.wall,
+            ]
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--comet-restart", action="store_true", help="Extract Comet label times from --fixed logs"
+    )
     parser.add_argument(
         "--fixed", type=Path, action="append", default=[], help="No-book fixed-depth log"
     )
     parser.add_argument("logs", type=Path, nargs="*", help="Normal driver logs")
     args = parser.parse_args()
+    if args.comet_restart:
+        if not args.fixed or args.logs:
+            parser.error("Provide only --fixed logs for the Comet control")
+        comet_trials(read_logs(args.fixed, True), sys.stdout)
+        return
     samples = [*read_logs(args.fixed, True), *read_logs(args.logs, False)]
     with Path(__file__).with_name("results.csv").open(newline="") as reference:
         report(reference, samples, sys.stdout)

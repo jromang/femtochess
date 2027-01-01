@@ -159,6 +159,38 @@ QEMU games with `BEF1.COM` and `BEF2.COM` present lasted 33, 24 and
 32 and 12 plies. Quest promoted to a rook on f8 on the host and a
 bishop on f1 in the first QEMU run.
 
+## Warlord 1.0 beta
+
+Under FreeDOS, press Space to leave the instructions, then D, Enter,
+2, Enter to change the search depth from six to two plies. Type e2e4
+and Enter. The display confirms depth two and the reply c7c5.
+
+On the host, Space reaches the guest IRQ 1 handler and the program
+switches to VGA mode 12h. After the first BIOS character write and
+cursor update the runtime reports error number 7 internally and walks
+a frame chain that never reaches the expected frame. With the EXE
+loaded at 10100h, stop at image offset 9860h to see the error before
+the loop at physical addresses 195DBh to 195E3h. Feeding the BIOS
+keyboard buffer directly reproduces the same loop. Compare the graphics
+and runtime state before attempting move entry.
+
+## Philidor B1360, B1420 and B1502
+
+Run CHESS.COM with B1DAT.ROM, all the .OLY overlays and the .BN book
+files in the same directory. The supplied B1.DOC prohibits redistribution.
+In FreeDOS, press Ctrl-A to show the information screen. In menu 2,
+F3 switches thinking on the opponent’s time off and F4 silences the
+speaker. In menu 1, F7 selects blitz. Choose menu 5, F3, 1, Enter to
+set one second per move. Use menu 1, F4 for the computer to play White.
+
+Type a move such as e2e4 and press Enter. With the book in use, the three
+editions replied to 1.e4 with 1...e6 in one run and 1...c6 in another.
+In the second run, 2.Nf3 d5 also matched on screen and in guest RAM.
+Sample the position at PSP:1108h plus 16 times the file plus the rank,
+both starting at zero. Bit 7 means empty. The low bit denotes Black.
+The low nibble with bit 0 cleared uses 0, 2, 4, 6, 8 and 10 for pawn,
+knight, king, queen, rook and bishop. A moved piece can lose bit 4.
+
 ## Other launchers
 
 Both Kaissa versions displayed boards. London needs a key before the
@@ -186,5 +218,5 @@ input. Reaching the limit can mean that the game is still at a menu.
 Sixteen of the 43 that reached the limit still had input queued.
 Try the original launcher options and verify the position on screen
 before adding profiles. In particular, Philidor's three COM files
-all stopped at INT 21h function 27h. Check FCB reads before working
-on their board display.
+all stopped at INT 21h function 27h when the file control block
+requested 16-byte records for an overlay. Psion uses one-byte records.

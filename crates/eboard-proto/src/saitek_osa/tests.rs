@@ -146,6 +146,7 @@ fn connected_board(greeting: &[u8], pieces: &[u8]) -> Osa {
 }
 
 const RENAISSANCE: &[u8] = b"- Saitek OSA (9600 baud), Version 1.5 -\r\n>\x17";
+const OSA_14: &[u8] = b"- Saitek OSA (1200 baud), Version 1.4 -\r\n>\x17";
 const E4: &[u8] = b"r n b q k b n r\r\np p p p p p p p\r\n\
     - - - - - - - -\r\n- - - - - - - -\r\n- - - - P - - -\r\n- - - - - - - -\r\n\
     P P P P - P P P\r\nR N B Q K B N R\r\n>\x17";
@@ -349,10 +350,7 @@ fn only_a_confirmed_renaissance_move_gets_the_display_key() {
         osa.receive(b">\x17", Duration::ZERO);
         assert_eq!(osa.outgoing(SOURCE_LIGHT), [POSITION]);
     }
-    for greeting in [
-        b"- Saitek OSA (1200 baud), Version 1.4 -\r\n>\x17".as_slice(),
-        RENAISSANCE,
-    ] {
+    for greeting in [OSA_14, RENAISSANCE] {
         let echo: &[u8] = if greeting == RENAISSANCE {
             b" e7-e5\r\n .5-.5\r\n"
         } else {
@@ -626,68 +624,44 @@ fn announce_castle(osa: &mut Osa) -> Pieces {
         panic!("the opening should produce a position");
     };
     osa.engine_move("O-O", &codes, false);
-    assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
-    osa.receive(b">\x17", now);
-    assert_eq!(osa.outgoing(now), [b"MOVE O-O\r"]);
-    osa.receive(b" O-O 00:01\r\n>\x17", now);
-    assert!(osa.outgoing(now).is_empty());
-    assert!(
-        osa.outgoing(CASTLE_SETTLE.saturating_sub(Duration::from_millis(1)))
-            .is_empty()
-    );
-    assert_eq!(osa.outgoing(CASTLE_SETTLE), [b"-\r"]);
     codes
 }
 
-fn guiding_castle() -> Osa {
+#[test]
+fn the_renaissance_reads_the_castle_and_a_quick_reply_from_the_sensors() {
     let mut osa = connected_board(RENAISSANCE, E4);
     let mut codes = announce_castle(&mut osa);
-    assert!(osa.receive(b">\x17", CASTLE_SETTLE).is_empty());
-    assert_eq!(osa.outgoing(CASTLE_SETTLE), [b"BOARD ON\r"]);
+    assert!(osa.outgoing(Duration::ZERO).is_empty());
+    let now = Duration::from_secs(10);
+    assert!(osa.outgoing(now).is_empty());
     codes.swap(4, 6);
     codes.swap(7, 5);
+    let mut reply = codes;
+    reply.swap(48, 40);
     assert_eq!(
-        osa.receive(b">\x17", CASTLE_SETTLE),
-        [Reading::Pieces(codes)]
+        osa.receive(b" O-O 00:01\r\n5. a2-a3\x17", now),
+        [Reading::Pieces(codes), Reading::Pieces(reply)]
     );
-    osa
+    assert!(osa.outgoing(now).is_empty());
+    assert_eq!(osa.failure(now + TIMEOUT), None);
 }
 
 #[test]
-fn an_interrupted_castle_display_still_enables_the_sensors() {
-    for response in [
-        b"???\r\n>\x17".as_slice(),
-        b"",
-        b"Takeback\x17",
-        b"noise\r\n>\x17",
-    ] {
-        let mut osa = connected_board(RENAISSANCE, E4);
-        announce_castle(&mut osa);
-        osa.receive(response, CASTLE_SETTLE);
-        let now = CASTLE_SETTLE + TIMEOUT;
-        assert_eq!(osa.failure(now), None);
-        assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
-        assert!(osa.receive(b">\x17", now).is_empty());
-        assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
-        osa.receive(b">\x17", now);
-        assert_eq!(osa.outgoing(now), [POSITION]);
-    }
+fn older_saiteks_still_receive_castling_commands() {
+    let mut osa = connected_board(OSA_14, E4);
+    announce_castle(&mut osa);
+    let now = Duration::ZERO;
+    assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
+    osa.receive(b">\x17", now);
+    assert_eq!(osa.outgoing(now), [b"MOVE O-O\r"]);
 }
 
 #[test]
-fn castling_pairs_the_display_keys_without_restoring_rook_guidance() {
-    let mut osa = guiding_castle();
-    let end = CASTLE_SETTLE + SHOW_MOVE;
-    assert_eq!(osa.outgoing(end), [b"+\r"]);
-    assert!(osa.receive(b">\x17", end).is_empty());
-    assert!(osa.outgoing(end).is_empty());
-}
-
-#[test]
-fn a_takeback_during_castling_cancels_the_plus_key() {
-    let mut osa = guiding_castle();
-    osa.receive(b" Takeback\x17", CASTLE_SETTLE);
-    assert_eq!(osa.outgoing(CASTLE_SETTLE + SHOW_MOVE), [b"BOARD ON\r"]);
+fn a_takeback_instead_of_castling_resynchronises_the_renaissance() {
+    let mut osa = connected_board(RENAISSANCE, E4);
+    announce_castle(&mut osa);
+    osa.receive(b" Takeback\x17", Duration::ZERO);
+    assert_eq!(osa.outgoing(BOARD_SETTLE), [b"BOARD ON\r"]);
 }
 
 #[test]

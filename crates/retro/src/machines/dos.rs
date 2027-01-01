@@ -680,6 +680,19 @@ impl Machine {
         Ok(())
     }
 
+    fn click_move(
+        &mut self,
+        from: Square,
+        to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let model = self.model;
+        for sq in [from, to] {
+            wide::click(self.wide()?, model, sq, stop)?;
+        }
+        Ok(())
+    }
+
     fn input(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
@@ -735,11 +748,7 @@ impl Machine {
             Model::TascBase => {
                 wide::tasc_drag(self.wide()?, position.turn(), from, to, stop)?;
             }
-            Model::Fritz | Model::Fritz3 | Model::Tal => {
-                for sq in [from, to] {
-                    wide::click(self.wide()?, model, sq, stop)?;
-                }
-            }
+            Model::Fritz | Model::Fritz3 | Model::Tal => self.click_move(from, to, stop)?,
             Model::Comet | Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Isi => {
                 self.scan_move(from, to, stop)?;
             }

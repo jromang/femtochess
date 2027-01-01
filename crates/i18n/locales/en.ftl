@@ -1733,6 +1733,7 @@ vintage-about-kallisto2 = The DOS program by Bart Weststrate, from your archive
 vintage-about-socrates95 = The DOS program by Don Dailey & Larry Kaufman, from your archive
 vintage-about-fritz2 = The DOS program by Frans Morsch, from your archive
 vintage-about-fritz3 = The DOS program by Frans Morsch, from your archive
+vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = The DOS program by Mark Uniacke, from your archive
 vintage-about-hiarcs6 = The DOS program by Mark Uniacke, from your archive
 vintage-about-hiarcs3 = The DOS program by Mark Uniacke, from your archive

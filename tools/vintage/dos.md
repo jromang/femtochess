@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 50 PC programs supported by FemtoChess. Copy the original
+contains 51 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -38,6 +38,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `rebel9.zip` | Rebel 9 | Two seconds per move, without the optional MVS book |
 | `rebel10.zip` | Rebel 10 | Two seconds per move, MVS book switched off in the Books menu |
 | `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
+| `quest31.zip` | Quest 3.1 | One second on average, pondering and opening book off |
 | `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
 | `battle.zip` | Battle Chess | Level 1, 2D board |
 | `battle4000.zip` | Battle Chess 4000 | Strong, 5 seconds on average, pondering off |

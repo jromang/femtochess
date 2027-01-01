@@ -9480,6 +9480,15 @@
       "sha256": "187771a52b122ff994949d1714d7944f5ab3f8aa48df103c91d3ba5d4a87b422"
     },
     {
+      "set": "quest31",
+      "name": "Quest 3.1 1995",
+      "file": "QUEST3.EXE",
+      "size": 92705,
+      "crc32": "9f367b85",
+      "sha1": "d2648a256a8ba797c1a5b4deb31c6dfab444e204",
+      "sha256": "5009546e29f8985650ae03ed95fa62d263ff174ea93f18ebeb648adacb2ecc6b"
+    },
+    {
       "set": "rex230",
       "name": "RexChess 2.30 1990",
       "file": "REX.EXE",

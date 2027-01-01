@@ -212,6 +212,7 @@
     "zarkov304": "Zarkov liest seine Spieleinstellungen aus der Datei ZARKOV.CFG, die hier dem DOS-Programm beiliegt.",
     "isichess25": "Ohne sein optionales Eröffnungsbuch wählte IsiChess im Test gegen 1.e4 die Skandinavische Verteidigung.",
     "fritz2": "Auf 1.e4 antworteten die beiden aufeinanderfolgenden DOS-Ausgaben im Test unterschiedlich. Fritz 2 spielte e6 und Fritz 3 spielte d6.",
+    "quest31": "Quest 3.1 bezeichnet sich als experimentelle Version von Fritz. FemtoChess stellt eine durchschnittliche Bedenkzeit von einer Sekunde pro Zug ein und liest das Brett aus, da das Partieformular auch erwartete Züge anzeigt.",
     "cp2150": "Chris Whittingtons DOS-Reihe reichte von Chess Player 2150 bis Chess System Tal. Letzteres nahm Züge per Maus entgegen, Complete Chess System las algebraische Notation.",
     "tascbase": "Gideon und The King liefen auch auf dem ARM-Prozessor der ChessMachine-Karte von Tasc. Diese DOS-Ausgaben laufen auf dem Prozessor des PCs.",
     "mchess171": "MChess 1.71 lud ein kleines Hilfsprogramm, das im Speicher blieb. In den Pro-Ausgaben konnte man eine lange Suche mit der Taste M beenden.",

@@ -1522,6 +1522,7 @@ vintage-about-kallisto2 = Het DOS-programma van Bart Weststrate uit uw archief
 vintage-about-socrates95 = Het DOS-programma van Don Dailey & Larry Kaufman uit uw archief
 vintage-about-fritz2 = Het DOS-programma van Frans Morsch uit uw archief
 vintage-about-fritz3 = Het DOS-programma van Frans Morsch uit uw archief
+vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = Het DOS-programma van Mark Uniacke uit uw archief
 vintage-about-hiarcs6 = Het DOS-programma van Mark Uniacke uit uw archief
 vintage-about-hiarcs3 = Het DOS-programma van Mark Uniacke uit uw archief

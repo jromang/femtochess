@@ -212,6 +212,7 @@
     "zarkov304": "Zarkov leest de spelinstellingen uit ZARKOV.CFG, dat hier samen met het DOS-programma is bewaard.",
     "isichess25": "Zonder het optionele openingsboek koos IsiChess in onze test tegen 1.e4 voor het Scandinavisch.",
     "fritz2": "De twee opeenvolgende DOS-versies reageerden in onze tests verschillend op 1.e4. Fritz 2 speelde e6 en Fritz 3 speelde d6.",
+    "quest31": "Quest 3.1 noemt zichzelf een experimentele versie van Fritz. FemtoChess stelt de gemiddelde bedenktijd in op één seconde per zet en leest het bord uit omdat het notatieformulier ook voorspelde zetten toont.",
     "cp2150": "De DOS-reeks van Chris Whittington liep van Chess Player 2150 tot Chess System Tal. Bij dat laatste voerde je zetten met de muis in, bij Complete Chess System in algebraïsche notatie.",
     "tascbase": "Gideon en The King draaiden ook op de ARM-processor van de ChessMachine-kaart van Tasc. Deze DOS-versies gebruiken de processor van de pc zelf.",
     "mchess171": "MChess 1.71 laadde een klein hulpprogramma dat in het geheugen bleef. In de Pro-versies kon je met de M-toets een lange zoekopdracht beëindigen.",

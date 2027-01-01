@@ -162,6 +162,9 @@ games! {
     i386_siberian201: "siberian201", First;
     i386_siberian215: "siberian215", First;
     i386_wappler: "wappler", First;
+    i386_edchess202: "edchess202", First;
+    i386_edchess230: "edchess230", First;
+    i386_edchess3: "edchess3", First;
     i386_phil1360: "phil1360", First;
     i386_phil1420: "phil1420", First;
     i386_phil1502: "phil1502", First;

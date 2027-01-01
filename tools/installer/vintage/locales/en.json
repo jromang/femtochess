@@ -222,6 +222,7 @@
     "chessfiz14": "Andreas Herrmann wrote ChessFiz in Turbo Pascal. It searches two plies without an opening book.",
     "now100": "Mark Lefler’s DOS shareware program plays at a depth of two plies without an opening book.",
     "nova100": "Thomas Starke’s Nova Chess uses the mouse for moves and menus. FemtoChess selects a search depth of two plies.",
+    "edchess202": "EdChess uses its opening book and averages five seconds per move. It does not think on the opponent’s time.",
     "phil1360": "David Broughton’s Philidor runs in blitz mode at one second per move. Thinking on the opponent’s time is off.",
     "wcc87": "Softcorp Software’s World Class Chess appeared in 1987. It turns the board so the player always sits at the bottom.",
     "quest31": "Quest 3.1 identifies itself as an experimental version of Fritz. FemtoChess sets an average of one second per move and reads the board because the score sheet also shows predicted moves.",

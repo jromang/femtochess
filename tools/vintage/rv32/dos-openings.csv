@@ -188,6 +188,15 @@ nova111,e2e4,e7e5
 nova112,b1a3,e7e5
 nova112,g2g4,g8f6
 nova112,e2e4,e7e5
+edchess202,b1a3,e7e5
+edchess202,g2g4,e7e5
+edchess202,e2e4,e7e6
+edchess230,b1a3,b8c6
+edchess230,g2g4,d7d5
+edchess230,e2e4,c7c5
+edchess3,b1a3,e7e5
+edchess3,g2g4,e7e5
+edchess3,e2e4,g8f6
 phil1360,b1a3,g8f6
 phil1360,g2g4,g8f6
 phil1360,e2e4,g8f6

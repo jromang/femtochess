@@ -174,6 +174,22 @@ the loop at physical addresses 195DBh to 195E3h. Feeding the BIOS
 keyboard buffer directly reproduces the same loop. Compare the graphics
 and runtime state before attempting move entry.
 
+## EdChess 2.02, 2.30 and 3.XX
+
+Press Enter at the title, then C, D, 5 and Enter for five seconds
+per move on average. T turns Think Ahead off. Leave the library on.
+Q returns to the main menu. P opens Play. Press P again for the
+computer to open. Select M once before the first human move, then
+enter coordinates and Return for each move. Castle with O-O or O-O-O.
+
+In FreeDOS all three editions answered 1.e4 with c5. After 2.Nf3
+the replies were a6, Nc6 and d6 respectively. Book choices depend on
+the guest clock. Compare the live board against every legal reply.
+The three editions use the same twelve-file layout at different
+addresses. In 2.30 stop at the DOS keyboard read before consuming
+each character. In 3.XX the menus and Move use separate keyboard
+interrupt sites but share the same polling loop.
+
 ## Philidor B1360, B1420 and B1502
 
 Run CHESS.COM with B1DAT.ROM, all the .OLY overlays and the .BN book

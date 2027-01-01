@@ -9858,6 +9858,87 @@
       "sha256": "b7de7aa5f2f26470192089056a05209d17a25ab1b1931011e6f22ba07304021a"
     },
     {
+      "set": "edchess202",
+      "name": "EdChess 2.02 1990",
+      "file": "EDCHESS.EXE",
+      "size": 51720,
+      "crc32": "d7ab18cf",
+      "sha1": "6eec834e968bde1b71dc77c9a20d789fce7e403b",
+      "sha256": "ab61e52b53872926156edb06321c61af99e1415011f0b17efefc303f21fa6ae9"
+    },
+    {
+      "set": "edchess202",
+      "name": "EdChess 2.02 1990",
+      "file": "EDCHESS.LIB",
+      "size": 45300,
+      "crc32": "df34628a",
+      "sha1": "78bf4940e3c9ce0a92affa6d949bb7516f15acf9",
+      "sha256": "720811eaba0f1d3b6e0a8e910d78e1fa0116af8903c29109a18296bfbf172ebb"
+    },
+    {
+      "set": "edchess202",
+      "name": "EdChess 2.02 1990",
+      "file": "EDCHESS.DOC",
+      "size": 30129,
+      "crc32": "70523880",
+      "sha1": "1d668efb8ac569a0c99cffe8b51e25ae211d4752",
+      "sha256": "eecd6017b05a4753694f20feef5bf8916fe4e63a21367dd8c111618e8245ee3e"
+    },
+    {
+      "set": "edchess230",
+      "name": "EdChess 2.30 1992",
+      "file": "EDCHESS.EXE",
+      "size": 56146,
+      "crc32": "e9f42fcd",
+      "sha1": "759bf7e7bac30c4a9db8d6652ee6bfa96967bd6a",
+      "sha256": "8e921a3be8681f93b6d4051ade93beb5e249d417adc789aa2fa32a1c67d26ec2"
+    },
+    {
+      "set": "edchess230",
+      "name": "EdChess 2.30 1992",
+      "file": "EDCHESS.LIB",
+      "size": 44818,
+      "crc32": "1cb5ee7b",
+      "sha1": "0b7f2fff74a7025f9b063be275813be691580366",
+      "sha256": "61e15cb3092230d60c7aaca344f4c4c395901d74188e59d68896daab0eaebcf0"
+    },
+    {
+      "set": "edchess230",
+      "name": "EdChess 2.30 1992",
+      "file": "EDCHESS.DOC",
+      "size": 30338,
+      "crc32": "2cdc8870",
+      "sha1": "e19236c447c560c5b2c49766be609b0eceec304c",
+      "sha256": "60af6644b719af5787c159d5dad171f3d45410cb95d6d1dccace4c32e736b202"
+    },
+    {
+      "set": "edchess3",
+      "name": "EdChess 3.XX 1994",
+      "file": "EDCHESS.EXE",
+      "size": 129296,
+      "crc32": "9e941fd9",
+      "sha1": "aee32185aa65144480ea922c0a1fce316542b08f",
+      "sha256": "455df3e2e47c344ecf7a9f4199185e0d63b417c63515e935c860873d27ff4f9f"
+    },
+    {
+      "set": "edchess3",
+      "name": "EdChess 3.XX 1994",
+      "file": "EDCHESS.LIB",
+      "size": 44818,
+      "crc32": "1cb5ee7b",
+      "sha1": "0b7f2fff74a7025f9b063be275813be691580366",
+      "sha256": "61e15cb3092230d60c7aaca344f4c4c395901d74188e59d68896daab0eaebcf0"
+    },
+    {
+      "set": "edchess3",
+      "name": "EdChess 3.XX 1994",
+      "file": "PIECE.BGI",
+      "size": 24808,
+      "crc32": "62d77b2d",
+      "sha1": "5d1949befdc0adcef8806edb9572b88fca3f6668",
+      "sha256": "ee7f47efa5c90131402761a49eac1b56a6b3c5e2c1143f73270fbf20d60f008d"
+    },
+    {
       "set": "phil1360",
       "name": "Philidor B1360 1983",
       "file": "CHESS.COM",

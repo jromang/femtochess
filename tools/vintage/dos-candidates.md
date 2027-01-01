@@ -183,6 +183,11 @@ F3 switches thinking on the opponent’s time off and F4 silences the
 speaker. In menu 1, F7 selects blitz. Choose menu 5, F3, 1, Enter to
 set one second per move. Use menu 1, F4 for the computer to play White.
 
+The three editions poll the BIOS keyboard at image offset 3303h with
+SP at 05FCh when ready for the next command. Wait for this stack depth
+and an empty input queue after each menu selection. This also separates
+the player’s turn from keyboard checks during analysis.
+
 Type a move such as e2e4 and press Enter. With the book in use, the three
 editions replied to 1.e4 with 1...e6 in one run and 1...c6 in another.
 In the second run, 2.Nf3 d5 also matched on screen and in guest RAM.
@@ -218,5 +223,6 @@ input. Reaching the limit can mean that the game is still at a menu.
 Sixteen of the 43 that reached the limit still had input queued.
 Try the original launcher options and verify the position on screen
 before adding profiles. In particular, Philidor's three COM files
-all stopped at INT 21h function 27h when the file control block
-requested 16-byte records for an overlay. Psion uses one-byte records.
+need INT 21h function 27h with 16-byte overlay records. A short final
+record counts as one and is padded with zeros. Psion uses one-byte
+records.

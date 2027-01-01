@@ -33,15 +33,18 @@ impl Pc {
             *flags |= CARRY;
             return Ok(());
         };
-        write_entry(self.mem.edit(self.transfer_area, ENTRY_SIZE)?, file)?;
-        self.mem.written(self.transfer_area, ENTRY_SIZE);
+        write_entry(
+            self.mem.edit(self.transfer_area.address(), ENTRY_SIZE)?,
+            file,
+        )?;
+        self.mem.written(self.transfer_area.address(), ENTRY_SIZE);
         self.cpu.regs[AX] = 0;
         Ok(())
     }
 
     pub(super) fn find_next(&mut self, flags: &mut u16) -> Result<(), Halt> {
         // DOS keeps a cursor in the reserved bytes so callers can switch DTAs.
-        let entry = self.mem.edit(self.transfer_area, ENTRY_SIZE)?;
+        let entry = self.mem.edit(self.transfer_area.address(), ENTRY_SIZE)?;
         let index = u16::from_le_bytes([entry[0], entry[1]]);
         let ext = [entry[2], entry[3], entry[4]];
         self.find_extension(usize::from(index), ext, flags)
@@ -61,11 +64,11 @@ impl Pc {
             return Ok(());
         };
         let cursor = u16::try_from(index + 1).map_err(|_| Halt::Crashed)?;
-        let entry = self.mem.edit(self.transfer_area, ENTRY_SIZE)?;
+        let entry = self.mem.edit(self.transfer_area.address(), ENTRY_SIZE)?;
         write_entry(entry, file)?;
         entry[..2].copy_from_slice(&cursor.to_le_bytes());
         entry[2..5].copy_from_slice(&ext);
-        self.mem.written(self.transfer_area, ENTRY_SIZE);
+        self.mem.written(self.transfer_area.address(), ENTRY_SIZE);
         self.cpu.regs[AX] = 0;
         Ok(())
     }

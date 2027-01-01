@@ -114,7 +114,7 @@ fn find_first(pc: &mut Pc, a: u32) -> Result<(), Halt> {
         return Ok(());
     };
     let size = file.data.len() as u32;
-    let b = buffer(pc, pc.transfer_area as u32, 40)?;
+    let b = buffer(pc, pc.transfer_area.address() as u32, 40)?;
     b.fill(0);
     b[..19].copy_from_slice(&fcb);
     b[7] = 3;

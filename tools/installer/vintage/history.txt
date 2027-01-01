@@ -139,6 +139,7 @@ nova100 nova111 nova112
 now100
 power53 power60
 ychess108 ychess109 ychess110
+phil1360 phil1420 phil1502
 wcc87
 quest31
 cp2150 cc2175 ccs cstal

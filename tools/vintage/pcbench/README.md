@@ -409,6 +409,42 @@ grew by 1,440 bytes to 14,845,728 bytes. Both diagnostic builds had
 at least 151 KiB of DMA-capable internal memory and 12,872 KiB of PSRAM
 free during the games with the tutor off.
 
+### Philidor start-up and the 76-edition catalogue
+
+The three COM editions load overlays between menu selections. Waiting
+for their keyboard poll at the player’s stack depth lets the driver
+submit the next key as soon as the menu is ready. The baseline used
+fixed waits totalling 5.5 seconds of guest time before the final poll.
+
+The CoreP4X ran three fresh games for each of e4, Na3 and g4 on both
+builds. All 54 openings elicited Nf6. These medians after e4 are in µs.
+
+| Edition | Start, fixed waits | Start, poll | First call, fixed waits | First call, poll |
+|---|---:|---:|---:|---:|
+| B1360 | 978,170 | 279,812 | 1,230,657 | 563,986 |
+| B1420 | 958,082 | 279,338 | 1,211,157 | 574,630 |
+| B1502 | 952,763 | 267,237 | 1,256,186 | 584,380 |
+
+Across all nine positions, the first call saved 52.6–54.2%. The search
+itself took 12–47 ms longer. Philidor plays timed blitz and sees a
+different clock at the start of the search. Its search counts differed,
+as did some later moves in the games as White. Use these results for
+start-up latency only.
+
+The regular image is 14,857,424 bytes, up 11,696 bytes from the
+73-edition build. The diagnostic ran the same fixed-depth controls
+as that build. Comet’s matched interval after e4 ranged from 293,866
+to 294,008 µs. Its median beats the 486DX-33 median by 2,435 µs.
+RexChess still takes 250,136 and 255,877 µs longer than the 486DX-33
+on the two CGA controls. The following medians in µs describe the
+whole build, including any effects of code and data placement.
+
+| Program | e4 | Na3 | g4 |
+|---|---:|---:|---:|
+| Comet B62, matched labels | 293,959 | 178,735 | 251,962 |
+| RexChess 2.30, driver search | 750,136 | 755,877 | 597,935 |
+| HIARCS 7.1, Instant | 60,472 | 52,055 | 49,870 |
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

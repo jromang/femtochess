@@ -9,6 +9,7 @@ pub(in super::super) mod chessfiz;
 pub(in super::super) mod kchess;
 pub(in super::super) mod nova;
 pub(in super::super) mod now;
+mod philidor;
 pub(in super::super) mod power;
 pub(in super::super) mod siberian;
 pub(in super::super) mod world;
@@ -19,10 +20,15 @@ pub(super) enum Game {
     KChess(kchess::Game),
     Nova(nova::Game),
     Now,
+    Philidor,
     Power(power::Game),
     Siberian(siberian::Game),
     World,
     YChess(ychess::Game),
+}
+
+pub(super) fn uses_com(model: Model) -> bool {
+    matches!(model, Model::Sargon3 | Model::MyChess) || philidor::supports(model)
 }
 
 pub(super) fn profile(model: Model) -> Option<Game> {
@@ -30,6 +36,7 @@ pub(super) fn profile(model: Model) -> Option<Game> {
         .map(Game::KChess)
         .or_else(|| nova::profile(model).map(Game::Nova))
         .or_else(|| (model == Model::Now).then_some(Game::Now))
+        .or_else(|| philidor::supports(model).then_some(Game::Philidor))
         .or_else(|| chessfiz::profile(model).map(Game::ChessFiz))
         .or_else(|| power::profile(model).map(Game::Power))
         .or_else(|| siberian::profile(model).map(Game::Siberian))
@@ -72,6 +79,7 @@ impl Game {
             Self::KChess(game) => game.poll,
             Self::Nova(game) => game.poll,
             Self::Now => now::POLL,
+            Self::Philidor => philidor::POLL,
             Self::Power(game) => game.poll,
             Self::Siberian(game) => game.poll,
             Self::World => world::POLL,
@@ -85,6 +93,7 @@ impl Game {
             Self::KChess(game) => game.start(pc, stop),
             Self::Nova(game) => game.start(pc, stop),
             Self::Now => now::start(pc, stop),
+            Self::Philidor => philidor::start(pc, stop),
             Self::Power(game) => game.start(pc, stop),
             Self::Siberian(game) => game.start(pc, stop),
             Self::World => world::start(pc, stop),
@@ -98,6 +107,7 @@ impl Game {
             Self::KChess(game) => game.piece(pc, sq),
             Self::Nova(game) => game.piece(pc, sq),
             Self::Now => now::piece(pc, sq),
+            Self::Philidor => philidor::piece(pc, sq),
             Self::Power(game) => game.piece(pc, sq),
             Self::Siberian(game) => game.piece(pc, sq),
             Self::World => world::piece(pc, sq, engine),
@@ -121,6 +131,7 @@ impl Game {
                 Self::KChess(_) => kchess::busy(pc),
                 Self::Nova(_) => pc.input_pending() || pc.stack_pointer() != 0x3fe8,
                 Self::Now => now::busy(pc),
+                Self::Philidor => philidor::busy(pc),
                 Self::Power(game) => game.busy(pc),
                 Self::Siberian(game) => game.busy(pc),
                 Self::World => world::busy(pc),

@@ -222,6 +222,7 @@
     "chessfiz14": "Andreas Herrmann ha scritto ChessFiz in Turbo Pascal. Calcola due semimosse senza libro di aperture.",
     "now100": "Il programma shareware per DOS di Mark Lefler calcola due semimosse senza libro di aperture.",
     "nova100": "In Nova Chess di Thomas Starke il mouse serve per muovere i pezzi e usare i menu. FemtoChess imposta la profondità di calcolo a due semimosse.",
+    "phil1360": "Philidor di David Broughton gioca in modalità blitz con un secondo per mossa. Non calcola durante il turno avversario.",
     "wcc87": "World Class Chess di Softcorp Software è uscito nel 1987. La scacchiera ruota per mostrare sempre in basso i pezzi del giocatore.",
     "quest31": "Quest 3.1 si presenta come una versione sperimentale di Fritz. FemtoChess imposta un tempo medio di un secondo per mossa e legge la scacchiera perché il formulario mostra anche le mosse previste.",
     "cp2150": "La serie DOS di Chris Whittington va da Chess Player 2150 a Chess System Tal. Quest’ultimo accettava le mosse con il mouse, mentre Complete Chess System leggeva la notazione algebrica.",

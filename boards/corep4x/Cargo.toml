@@ -146,7 +146,7 @@ femtochess-voice-commands = { path = "../../crates/voice-commands" }
 femtochess-voice-recorder = { path = "../../crates/voice-recorder" }
 # Improv Serial over the USB console, and the set-up page's port.
 femtochess-wifi = { path = "../../crates/wifi" }
-shakmaty = { version = "0.30", optional = true }
+shakmaty = { version = "0.31", optional = true }
 thiserror = "2"
 
 [build-dependencies]

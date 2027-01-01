@@ -17,10 +17,12 @@ pub(super) fn count(bank: usize) -> usize {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Marks {
     pub(super) tags: Vec<u8>,
+    compare_from: Option<usize>,
 }
 
 impl Marks {
     pub(super) fn restored(&mut self, len: usize) {
+        self.compare_from = None;
         self.tags.clear();
         self.ensure(len, CLEAN);
     }
@@ -50,7 +52,16 @@ impl Marks {
         }
     }
 
+    // Stores above translated text can skip the code tags. Keep the
+    // lowest such boundary until the snapshot compares those bytes.
+    pub(super) fn compare_from(&mut self, at: usize) {
+        self.compare_from = Some(self.compare_from.map_or(at, |old| old.min(at)));
+    }
+
     pub(super) fn unchanged(&self, range: Range<usize>) -> bool {
+        if self.compare_from.is_some_and(|at| range.end > at) {
+            return false;
+        }
         self.tags
             .get(range.start / PAGE + 1..range.end.div_ceil(PAGE) + 1)
             .is_some_and(|tags| tags.iter().all(|&tag| tag == CLEAN))

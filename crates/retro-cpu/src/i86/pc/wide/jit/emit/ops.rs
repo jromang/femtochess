@@ -14,7 +14,7 @@ impl Builder {
     // intact. Only JP/JNP, LAHF and the return to Rust need actual parity.
     fn flags(&mut self, size: Size, value: Reg) {
         self.signed(NZ, value, size);
-        self.mov(SIGN_PARITY, NZ);
+        self.mov(self.sign_parity(), NZ);
     }
 
     fn logical_flags(&mut self) {
@@ -27,7 +27,7 @@ impl Builder {
     // sign, zero and parity flags from its low bits.
     fn test_value(&mut self, src: Location, size: Size) {
         self.read(NZ, src, size);
-        self.signed(SIGN_PARITY, NZ, size);
+        self.signed(self.sign_parity(), NZ, size);
         self.logical_flags();
     }
 
@@ -134,7 +134,7 @@ impl Builder {
     }
 
     fn odd_parity(&mut self) {
-        self.andi(T, SIGN_PARITY, 255);
+        self.andi(T, self.sign_parity(), 255);
         for n in [4, 2, 1] {
             self.srli(U, T, n);
             self.xor(T, T, U);
@@ -152,17 +152,17 @@ impl Builder {
                 self.or(T, T, CF);
                 (Test::Ne, T)
             }
-            4 => (Test::Lt, SIGN_PARITY),
+            4 => (Test::Lt, self.sign_parity()),
             5 => {
                 self.odd_parity();
                 (Test::Eq, T)
             }
             6 => {
-                self.xor(T, SIGN_PARITY, OF);
+                self.xor(T, self.sign_parity(), OF);
                 (Test::Lt, T)
             }
             _ => {
-                self.xor(T, SIGN_PARITY, OF);
+                self.xor(T, self.sign_parity(), OF);
                 self.srai(T, T, 31);
                 // T < NZ only if SF equals OF and ZF is clear. A sign
                 // mismatch sets T to the largest unsigned value.
@@ -540,7 +540,7 @@ impl Builder {
             0xaf => self.multiply(pc, op)?,
             0xa4 | 0xa5 | 0xac | 0xad => self.double_shift(pc, op)?,
             0xa3 | 0xab | 0xb3 | 0xba | 0xbb => self.bit_test(pc, op)?,
-            0xbc | 0xbd => self.scan(pc, op)?,
+            0xbc | 0xbd if self.registers == super::Registers::Full => self.scan(pc, op)?,
             0xb6 | 0xb7 | 0xbe | 0xbf => {
                 let s = if op & 1 == 0 { Byte } else { Word };
                 let m = pc.byte()?;
@@ -573,7 +573,9 @@ impl Builder {
                     }
                     5..=7 => {
                         self.mov(NZ, Z);
-                        self.mov(SIGN_PARITY, Z);
+                        if self.registers == super::Registers::Full {
+                            self.mov(SIGN_PARITY, Z);
+                        }
                         self.logical_flags();
                         if k != 7 {
                             self.write_narrowed(reg, size, Z);
@@ -600,7 +602,7 @@ impl Builder {
         self.seqz(T, NZ);
         self.slli(T, T, 6);
         self.or(A, A, T);
-        self.srli(T, SIGN_PARITY, 31);
+        self.srli(T, self.sign_parity(), 31);
         self.slli(T, T, 7);
         self.or(A, A, T);
     }
@@ -788,7 +790,7 @@ impl Builder {
                 self.write(Register(DX), d, D);
             }
             0x9a | 0xca | 0xcb => return self.far_transfer(pc, op),
-            0x9e => self.flags_from_ah(),
+            0x9e if self.registers == super::Registers::Full => self.flags_from_ah(),
             0x9f => self.flags_to_ah(),
             0xa0..=0xa3 => self.absolute(pc, op, s)?,
             0xa4..=0xa7 | 0xaa..=0xaf => return self.string(pc, op, s),

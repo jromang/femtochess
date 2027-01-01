@@ -30,7 +30,12 @@ const CF: Reg = Reg::new(19);
 const OF: Reg = Reg::new(20);
 const AF: Reg = Reg::new(21);
 const SIGN_PARITY: Reg = Reg::new(22);
+// Word regions derive SF, ZF and PF from one result. Keep the data
+// segment here across near branches instead of reloading it per operand.
+const DATA_BASE: Reg = SIGN_PARITY;
 const LIMIT: Reg = Reg::new(23);
+// Word-only regions keep the end of all translated text here. Other
+// regions only need to exclude stores into the current page.
 const TEXT: Reg = Reg::new(24);
 const PACKED_LIMIT: Reg = Reg::new(25);
 const U: Reg = Reg::new(26);
@@ -108,26 +113,41 @@ impl Builder {
         size == Long || (self.registers == Registers::Words && size == Word)
     }
 
-    fn header(&mut self, pc: &Wide, base: u32, length: u32) {
+    fn sign_parity(&self) -> Reg {
+        if self.registers == Registers::Words {
+            NZ
+        } else {
+            SIGN_PARITY
+        }
+    }
+
+    fn header(&mut self, pc: &Wide, base: u32, length: u32, data_slot: u32) {
         self.addi(Reg::SP, Reg::SP, -STACK_BYTES);
         self.sw(BASE, Reg::SP, SAVED_BASE);
         // A chain can leave from any page. All prologues and exits
         // therefore share one complete register and stack layout.
-        self.sw(Reg::new(12), Reg::SP, SAVED_LINKS);
+        let links = Reg::new(12);
+        self.sw(links, Reg::SP, SAVED_LINKS);
         let saved = SAVE.into_iter().enumerate();
         for (i, r) in saved.clone() {
             self.sw(r, Reg::SP, i as u32 * 4);
         }
         self.mov(CHECKED, Reg::new(13));
+        if self.registers == Registers::Words {
+            self.lw(TEXT, links, 0);
+        } else {
+            self.li(TEXT, base);
+        }
         for (i, r) in GPR.into_iter().chain(FLAGS).enumerate() {
-            if self.registers == Registers::Words && i < GPR.len() {
+            if self.registers == Registers::Words && r == DATA_BASE {
+                self.lw(r, FRAME, data_slot);
+            } else if self.registers == Registers::Words && i < GPR.len() {
                 self.lhu(r, FRAME, frame::offset(i));
             } else {
                 self.lw(r, FRAME, frame::offset(i));
             }
         }
         self.li(LIMIT, length);
-        self.li(TEXT, base);
         self.li(IP_BASE, self.page);
         self.lw(LEFT, FRAME, frame::offset(frame::LEFT));
         self.addi(PACKED_LIMIT, LIMIT, 1 - self.packed_bytes() as i32);
@@ -147,7 +167,9 @@ impl Builder {
             self.code.set_entry(entry, Some(self.exit));
         }
         for (i, r) in GPR.into_iter().chain(FLAGS).enumerate() {
-            if self.registers == Registers::Words && i < GPR.len() {
+            if r == SIGN_PARITY {
+                self.sw(self.sign_parity(), FRAME, frame::offset(i));
+            } else if self.registers == Registers::Words && i < GPR.len() {
                 self.sh(r, FRAME, frame::offset(i));
             } else {
                 self.sw(r, FRAME, frame::offset(i));
@@ -185,21 +207,28 @@ impl Builder {
         self.slli(T, T, Links::STRIDE.trailing_zeros());
         self.lw(A, Reg::SP, SAVED_LINKS);
         self.add(A, A, T);
-        self.lw(U, A, 0);
+        const ROW: u32 = (Links::HEADER * Links::STRIDE) as u32;
+        self.lw(U, A, ROW);
         self.andi(T, NEXT, -(PAGE as i32));
         self.branch_to(Test::Ne, U, T, self.exit);
         self.lw(T, FRAME, frame::offset(frame::GOAL));
         self.andi(T, T, -(PAGE as i32));
         self.branch_to(Test::Eq, U, T, self.exit);
-        self.lw(D, A, 4);
-        self.sub(B, TEXT, IP_BASE);
+        self.lw(D, A, ROW + 4);
+        if self.registers == Registers::Words {
+            // Near transfers keep the real-mode selector saved on entry.
+            self.lhu(B, FRAME, frame::offset(frame::ENTRY));
+            self.slli(B, B, 4);
+        } else {
+            self.sub(B, TEXT, IP_BASE);
+        }
         self.add(B, B, U);
         self.branch_to(Test::Ne, D, B, self.exit);
 
         // The chain keeps the original LIMIT and validation window.
         // Even a page built after DOS grew RAM uses that LIMIT for all
         // data accesses. Reject empty rows before checking the tag.
-        self.lw(E, A, 8);
+        self.lw(E, A, ROW + 8);
         self.branch_to(Test::Eq, E, Z, self.exit);
         self.andi(T, E, -4);
         self.branch_to(Test::Ltu, LIMIT, T, self.exit);
@@ -211,9 +240,11 @@ impl Builder {
 
         // Only a published image supplies BASE. The guest selects a
         // bounded slot in its immutable table, including on a miss.
-        self.lw(BASE, A, 12);
+        self.lw(BASE, A, ROW + 12);
         self.mov(IP_BASE, U);
-        self.mov(TEXT, D);
+        if self.registers == Registers::Full {
+            self.mov(TEXT, D);
+        }
         self.sw(BASE, Reg::SP, SAVED_BASE);
         self.andi(T, NEXT, super::MASK);
         self.slli(T, T, super::ENTRY_BYTES.trailing_zeros());
@@ -368,7 +399,10 @@ pub(super) fn compile(
         guards: Vec::new(),
         packed: Vec::new(),
     };
-    b.header(pc, base, bank as u32);
+    let Some(data_slot) = address::segment_slot(DS) else {
+        return Ok(None);
+    };
+    b.header(pc, base, bank as u32, data_slot);
     let mut entries = Starts::default();
     let mut source: Vec<std::ops::Range<usize>> = Vec::new();
     let mut fall = None;

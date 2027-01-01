@@ -14,6 +14,7 @@ export struct ReplayData {
     tone: ReplayTone,
     title: string,
     status: string,
+    opening: string,
     board: BoardData,
     caption: string,
     headline: string,
@@ -102,6 +103,45 @@ component ReplayButton inherits Rectangle {
     }
 }
 
+// Only the name moves. A slow frame on the device must not change the reading speed.
+component OpeningName inherits Rectangle {
+    in property <string> name;
+    clip: true;
+    height: 32px;
+    property <length> travel: max(0px, label.preferred-width - self.width);
+    property <duration> start;
+    property <duration> pause: 1200ms;
+    property <float> pixels-per-second: 32;
+    property <length> offset;
+    function restart() {
+        root.start = animation-tick();
+        root.offset = 0px;
+    }
+    init => { root.restart(); }
+    changed name => { root.restart(); }
+    Timer {
+        running: root.travel > 0px;
+        interval: 1s / root.pixels-per-second;
+        triggered => {
+            let elapsed = animation-tick() - root.start - root.pause;
+            if elapsed >= 1s * (root.travel / 1px) / root.pixels-per-second + 1500ms {
+                root.restart();
+            } else {
+                root.offset = clamp(Math.floor(elapsed / 1s * root.pixels-per-second) * 1px, 0px, root.travel);
+            }
+        }
+    }
+    label := Text {
+        x: -root.offset;
+        width: self.preferred-width;
+        height: parent.height;
+        vertical-alignment: center;
+        font-size: TextSize.note;
+        color: Theme.soft;
+        text: root.name;
+    }
+}
+
 /// Mockups "A game step by step", "Replay on the board", "A position to set up before the replay".
 export component ReplayScreen inherits VerticalLayout {
     in property <ReplayData> replay;
@@ -118,21 +158,30 @@ export component ReplayScreen inherits VerticalLayout {
                     ReplayTouches.back();
                 }
             }
-            Text {
-                text: root.replay.title;
-                font-size: TextSize.body;
-                font-weight: 600;
-                color: root.ink;
-                vertical-alignment: center;
+            VerticalLayout {
                 horizontal-stretch: 1;
-                overflow: elide;
-            }
-            Text {
-                text: root.replay.status;
-                font-family: Theme.mono;
-                font-size: TextSize.body;
-                color: Theme.soft;
-                vertical-alignment: center;
+                HorizontalLayout {
+                    spacing: Space.close;
+                    Text {
+                        text: root.replay.title;
+                        font-size: TextSize.body;
+                        font-weight: 600;
+                        color: root.ink;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.replay.status;
+                        font-family: Theme.mono;
+                        font-size: TextSize.body;
+                        color: Theme.soft;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.replay.opening != "": OpeningName {
+                    name: root.replay.opening;
+                }
             }
         }
         Rule {

@@ -31,6 +31,7 @@ struct Table {
     at: u64,
     side: Orientation,
     changed: u32,
+    pgn: &'static str,
 }
 
 impl Table {
@@ -53,6 +54,7 @@ impl Table {
             at: 0,
             side,
             changed: 0,
+            pgn: ITALIAN,
         };
         table.show(&Board::new());
         table
@@ -73,7 +75,8 @@ impl Table {
                     let opened = match &source {
                         Source::File(name) if name.starts_with("bad") => Opened::Unreadable,
                         Source::File(_) => {
-                            let tree = Tree::read(ITALIAN.as_bytes()).expect("read");
+                            let tree =
+                                Tree::read(self.pgn.as_bytes()).expect("a valid test repertoire");
                             Opened::File(Arc::new(tree))
                         }
                         Source::Book(_) => Opened::Book,
@@ -168,6 +171,36 @@ fn commands(v: &ReplayView) -> Vec<Command> {
     v.actions.iter().map(|a| a.command).collect()
 }
 
+#[test]
+fn opening_names_follow_the_position_and_language_even_with_a_shared_code() {
+    let mut table = Table::new(Orientation::WhiteBottom);
+    table.pgn = "1. c4 g6 2. Nc3 *";
+    table.run(Command::SetLanguage(Language::Fr), &[]);
+    let family = "English Opening";
+    let custom = "Club: 1";
+    let data = format!("A10\t{family}\t1. c4\nA10\t{custom}\t1. c4 g6\n");
+    let (openings, problems) = Openings::from_tsv(&data);
+    assert!(problems.is_empty());
+    table.ui.found(Found::Openings(openings));
+    table.run(Command::OpenOpenings, &["A10.pgn"]);
+    table.run(Command::NextLine, &[]);
+    table.show(&Board::new());
+    table.play("c4");
+    let shown = table.shown();
+    assert_eq!(shown.status, "A10");
+    assert!(shown.opening.is_some());
+    assert_eq!(
+        shown.opening.as_deref(),
+        Language::Fr.opening_family(family)
+    );
+    assert_ne!(shown.opening.as_deref(), Some(family));
+    table.as_expected();
+    let shown = table.shown();
+    assert_eq!(shown.status, "A10");
+    assert_eq!(shown.opening.as_deref(), Some(custom));
+    assert!(shown.text.is_empty());
+}
+
 /// The file trained first, the side and how, the lists.
 #[test]
 fn what_to_train() {
@@ -218,10 +251,8 @@ fn what_to_train() {
     assert!(matches!(table.view(), View::Home(_)));
 }
 
-/// A line on the board, a mistake, the next line from where they part, then the first one
-/// again from the starting position.
-#[test]
-fn lines_on_the_board() {
+/// The first line ends with a missed move, hints and a comment from the repertoire.
+fn first_line() -> Table {
     let mut table = Table::new(Orientation::WhiteBottom);
     table.run(Command::OpenOpenings, &["Italian.pgn"]);
     table.run(Command::NextLine, &[]);
@@ -232,6 +263,7 @@ fn lines_on_the_board() {
         (Tone::Step, &text::opening_your_move(EN))
     );
     assert_eq!(commands(&v), [Command::OpeningHint, Command::OpeningMove]);
+    assert!(v.opening.is_none());
     assert_eq!(table.ui.opening_lights(), Some(Vec::new()));
     table.play("e4");
     let v = table.shown();
@@ -241,16 +273,23 @@ fn lines_on_the_board() {
     table.play("Nf3");
     table.as_expected();
     table.play("Bc4");
+    let family = EN.opening_family("Italian Game");
+    assert!(family.is_some());
+    assert_eq!(table.shown().opening.as_deref(), family);
     table.as_expected();
     let v = table.shown();
     assert_eq!(
         (v.status.as_str(), v.caption, v.headline.as_str()),
         ("C55", text::puzzle_black_played(EN), "♞f6")
     );
-    assert_eq!(v.text, "Italian Game: Two Knights Defense");
+    assert_eq!(v.opening.as_deref(), family);
+    let variation = v.text;
+    assert!(!variation.is_empty());
+    assert!(!variation.contains(':'));
 
     table.play("d3");
     let v = table.shown();
+    assert_eq!(v.opening.as_deref(), family);
     assert_eq!(
         (v.tone, v.title, v.fixes.len()),
         (Tone::Fix, text::opening_wrong(EN), 2)
@@ -258,13 +297,16 @@ fn lines_on_the_board() {
     assert_eq!(table.changed, 1, "missed at once");
     table.as_expected();
     table.run(Command::OpeningHint, &[]);
+    assert_eq!(table.shown().opening.as_deref(), family);
     assert_eq!(table.ui.opening_lights(), Some(vec![Square::F3]));
     table.run(Command::OpeningMove, &[]);
     let v = table.shown();
     assert_eq!((v.tone, v.from_to.as_str()), (Tone::Play, "f3 → g5"));
+    assert_eq!(v.opening.as_deref(), family);
     assert_eq!(v.text, "Attacks f7 a second time.");
     table.play("Ng5");
     let v = table.shown();
+    assert_eq!(v.opening.as_deref(), family);
     assert_eq!(
         (v.about.as_str(), v.text.as_str()),
         ("4.♘g5", "Attacks f7 a second time.")
@@ -284,14 +326,16 @@ fn lines_on_the_board() {
         (v.status.as_str(), &v.caption, v.headline.as_str()),
         ("5 / 6", &text::opening_missed(EN, 1), "6.♗b5+")
     );
-    assert_eq!(
-        v.text,
-        format!(
-            "{} Italian Game: Two Knights Defense",
-            text::opening_again(EN)
-        )
-    );
+    assert_eq!(v.opening.as_deref(), family);
+    assert_eq!(v.text, format!("{} {variation}", text::opening_again(EN)));
     assert_eq!(commands(&v), [Command::PlayOn, Command::NextLine]);
+    table
+}
+
+/// The next line from where the lines part, then the missed one from the starting position.
+#[test]
+fn lines_on_the_board() {
+    let mut table = first_line();
     let known = |ui: &Ui| ui.repertoires().of_file("Italian.pgn");
     assert_eq!(known(&table.ui), Some((Color::White, 0, 3)));
 

@@ -377,6 +377,10 @@ openings-repertoires
     RepertoireTab(Files): 24
 opening-line
     CloseOpenings: 9
+opening-named
+    CloseOpenings: 9
+    OpeningHint: 24
+    OpeningMove: 30
 more
     CloseMore: 100
     OpenSetup: 72

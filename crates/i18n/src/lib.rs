@@ -29,6 +29,7 @@ use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use fluent_syntax::ast;
 
 mod checked;
+mod openings;
 mod variables;
 
 pub use checked::check_message;
@@ -347,7 +348,7 @@ impl Language {
                 ast::Expression::Inline(_) => {}
             }
         }
-        let mut out = Vec::new();
+        let mut out = self.opening_names().to_vec();
         for message in self.messages() {
             if let Some(value) = &message.value {
                 walk(value, &mut out);

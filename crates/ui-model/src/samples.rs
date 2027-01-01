@@ -32,6 +32,7 @@ use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
 use crate::tutor::{Heard, Lines, News};
 mod clocks;
+mod openings;
 mod panels;
 mod spoken;
 mod web;
@@ -665,7 +666,7 @@ const PLAY: [Sample; 21] = [
     }),
 ];
 
-const STUDY: [Sample; 17] = [
+const STUDY: [Sample; 18] = [
     ("tutor-verdict", |l| {
         let mut t = Table::new(l);
         t.touch([Command::SetTutor(TutorLevel::Players)]);
@@ -757,17 +758,8 @@ const STUDY: [Sample; 17] = [
     ("openings-repertoires", |l| {
         at(l, [Command::OpenOpenings, Command::ChooseRepertoire])
     }),
-    ("opening-line", |l| {
-        at(
-            l,
-            [
-                Command::OpenOpenings,
-                Command::ChooseRepertoire,
-                Command::PickRepertoire(0),
-                Command::NextLine,
-            ],
-        )
-    }),
+    ("opening-line", openings::line),
+    ("opening-named", openings::named),
     ("more", |l| {
         let mut t = Table::set(l);
         t.moves(RUY_LOPEZ);

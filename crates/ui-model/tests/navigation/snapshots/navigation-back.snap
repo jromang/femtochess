@@ -48,6 +48,7 @@ puzzle: Replay · ClosePuzzles → Training · ClosePuzzles → Home
 openings: Training · CloseOpenings → Home
 openings-repertoires: Games · CloseOpenings → Training · CloseOpenings → Home
 opening-line: Replay · CloseOpenings → Training · CloseOpenings → Home
+opening-named: Replay · CloseOpenings → Training · CloseOpenings → Home
 more: Game · menu → 
 observe: Game → 
 lichess-sign-in: Lichess → Home

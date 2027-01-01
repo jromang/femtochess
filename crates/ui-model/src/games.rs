@@ -155,6 +155,8 @@ pub struct ReplayView {
     pub title: String,
     /// At the title's right: the result; on the board, where the game is ("10 / 61").
     pub status: String,
+    /// The family of the current position, below the instruction during opening practice.
+    pub opening: Option<String>,
     pub board: BoardView,
     /// Above the move: where the game is; who plays it.
     pub caption: String,
@@ -189,6 +191,7 @@ impl ReplayView {
             tone: Tone::Step,
             title: String::new(),
             status: String::new(),
+            opening: None,
             board: board_view(&board, Color::White, &[], &[], None),
             caption: String::new(),
             headline: String::new(),

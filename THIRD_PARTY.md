@@ -16,6 +16,20 @@ last commit on the day the work was committed here.
 
 ## In this repository
 
+### Opening practice
+
+The English keys in [the opening catalogues](crates/i18n/locales/openings) are the family names
+in [Lichess chess-openings, 48a8c0e7](https://github.com/lichess-org/chess-openings/tree/48a8c0e733facfdc9a3723fe882e51ec28014074)
+(CC0-1.0). The generic prefix `Formation` is omitted so that each of those positions keeps its full name.
+
+The other catalogues use names from [Lucas Chess, b3ab7678](https://github.com/lukasmonk/lucaschessR2/tree/b3ab7678077d6433e45d85f55acac2102e13e82e/Resources/Locale)
+(`lcopenings.mo`, GPL-2.0-or-later, used under GPL-3.0-or-later) and selected entries from
+[PyChess, c3efe1b9](https://github.com/pychess/pychess/tree/c3efe1b92c524175de4bb33754c8f9a156e58972/lang)
+(`eco.pgn`, GPL-3.0-or-later). Comments identify the PyChess entries and the Lucas Chess entries
+whose names differ beyond spelling or possessives. Where a translation includes a variation,
+alternative names or an explanation, the display can use just the relevant name, capitalised.
+Missing translations keep the English family name.
+
 ### The vintage machines
 
 | What | From, and revision | Licence and holders | Changes |

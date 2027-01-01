@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use fluent_syntax::ast;
 
@@ -56,5 +56,72 @@ fn main() -> Result<(), Box<dyn Error>> {
     out.push(']');
     let path = PathBuf::from(std::env::var_os("OUT_DIR").ok_or("no OUT_DIR")?);
     std::fs::write(path.join("messages.rs"), out)?;
+    opening_names(&path)
+}
+
+// These catalogues are plain names. Keeping them in flash avoids parsing another Fluent
+// bundle or loading English into the board's two-language cache on each fallback.
+fn opening_names(out: &Path) -> Result<(), Box<dyn Error>> {
+    let folder = Path::new("locales/openings");
+    println!("cargo:rerun-if-changed={}", folder.display());
+    let english = names(&folder.join("en.ftl"))?;
+    let mut families = BTreeMap::new();
+    for (id, name) in &english {
+        if families.insert(name, id).is_some() {
+            return Err(format!("duplicate opening name {name}").into());
+        }
+    }
+    let mut paths = std::fs::read_dir(folder)?
+        .map(|entry| entry.map(|file| file.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    paths.sort();
+    let mut data = String::from("// Generated from locales/openings/*.ftl by build.rs.\n&[\n");
+    for path in paths {
+        if path.extension().is_none_or(|ext| ext != "ftl") {
+            continue;
+        }
+        let code = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or("invalid locale")?;
+        let translated = names(&path)?;
+        if let Some(id) = translated.keys().find(|id| !english.contains_key(*id)) {
+            return Err(format!("{code}: unknown opening {id}").into());
+        }
+        writeln!(data, "Catalogue {{ code: {code:?}, names: &[")?;
+        for (name, id) in &families {
+            let local = translated.get(*id).unwrap_or(name);
+            writeln!(data, "{local:?},")?;
+        }
+        writeln!(data, "] }},")?;
+    }
+    data.push(']');
+    std::fs::write(out.join("openings.rs"), data)?;
     Ok(())
+}
+
+fn names(path: &Path) -> Result<BTreeMap<String, String>, Box<dyn Error>> {
+    let source = std::fs::read_to_string(path)?;
+    let resource = fluent_syntax::parser::parse_runtime(source.as_str())
+        .map_err(|(_, errors)| format!("{}: {errors:?}", path.display()))?;
+    let mut names = BTreeMap::new();
+    for entry in resource.body {
+        let ast::Entry::Message(message) = entry else {
+            return Err(format!("{}: expected an opening name", path.display()).into());
+        };
+        let id = message.id.name;
+        let Some([ast::PatternElement::TextElement { value }]) = message
+            .value
+            .as_ref()
+            .map(|pattern| pattern.elements.as_slice())
+        else {
+            return Err(format!("{}: {id} must be plain text", path.display()).into());
+        };
+        if !message.attributes.is_empty()
+            || names.insert(id.to_owned(), (*value).to_owned()).is_some()
+        {
+            return Err(format!("{}: expected one name for {id}", path.display()).into());
+        }
+    }
+    Ok(names)
 }

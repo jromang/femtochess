@@ -485,6 +485,20 @@ opening-line: Replay · CloseOpenings
   Wi-Fi lost for good: Replay · CloseOpenings → Training · CloseOpenings → Home
   the sound lost for good: Replay · CloseOpenings → Training · CloseOpenings → Home
   the game shown to a browser: Replay · CloseOpenings → Training · CloseOpenings → Home
+opening-named: Replay · CloseOpenings
+  the pieces at the start: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the board empty, then at the start: Replay · CloseOpenings → Training · CloseOpenings → Home
+  a move from the start: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the board lost: Replay · CloseOpenings → Training · CloseOpenings → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Game
+  an hour: Replay · CloseOpenings → Training · CloseOpenings → Home
+  an online game: FixBoard
+  signed out of Lichess: Replay · CloseOpenings → Training · CloseOpenings → Home
+  Lichess out of reach: Replay · CloseOpenings → Training · CloseOpenings → Home
+  Wi-Fi lost for good: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the sound lost for good: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the game shown to a browser: Replay · CloseOpenings → Training · CloseOpenings → Home
 more: Game · menu
   the pieces at the start: Game
   the board empty, then at the start: Game

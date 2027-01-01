@@ -77,6 +77,7 @@ impl From<&ReplayView> for ReplayData {
             },
             title: v.title.as_str().into(),
             status: v.status.as_str().into(),
+            opening: v.opening.as_deref().unwrap_or_default().into(),
             board: (&v.board).into(),
             caption: v.caption.as_str().into(),
             headline: v.headline.as_str().into(),

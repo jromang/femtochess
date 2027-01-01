@@ -3,7 +3,7 @@
 
 use super::{Halt, Memory, addr, word};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) enum TransferArea {
     Real { segment: u16, offset: u16 },
     Flat(usize),

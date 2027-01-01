@@ -18,27 +18,27 @@ const END: usize = BASE + WINDOWS * PAGE;
 const PAGES: u16 = 96;
 const HANDLES: usize = 16;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Handle(usize);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Page {
     handle: Handle,
     logical: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 struct Mapping {
     page: Page,
     dirty: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Allocation {
     pages: Vec<Option<Arc<Vec<u8>>>>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Manager {
     handles: [Option<Allocation>; HANDLES],
     windows: [Option<Mapping>; WINDOWS],

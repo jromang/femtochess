@@ -21,7 +21,7 @@ const LEARNING_NAMES: [&[u8]; 2] = [b"WBOOK.LRN", b"BBOOK.LRN"];
 // Pc reserves handles 5..=20 for mounted files and discarded output.
 const FIRST_LEARNING: u16 = 21;
 const MAX_LEARNING: usize = 16 * 1024;
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Learning([Option<Bytes>; LEARNING_NAMES.len()]);
 
 // All other selectors address the flat image, except for negative

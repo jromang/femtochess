@@ -529,7 +529,7 @@ fn vintage_engine(
         info!("{} with cartridge {set}", program.set());
         return Some(engine);
     }
-    machines::engine(program)
+    machines::engine_on_card(program, card.clone())
 }
 
 /// The book the engine plays from, which the player can change between moves.

@@ -10,6 +10,12 @@ MChess Pro 8 uses its opening book at the default level and switches it off
 at fixed depths. Other programs start with a fixed setting. A pawn can
 promote only to a queen when you enter a move.
 
+For the slower DOS programs, the first start saves a snapshot on the microSD
+card in `engines/retro/snapshots/`. Later starts load it just before the first
+move. Keep the original ZIP on the card. You can delete the snapshots to
+reclaim space. FemtoChess recreates them as needed, and the programs still
+work if the card is read-only.
+
 On the CoreP4X, some 32-bit programs use the memory normally available to the
 tutor. Opening statistics are still available. Configure a remote computer for
 hints and move evaluations during those games. See the

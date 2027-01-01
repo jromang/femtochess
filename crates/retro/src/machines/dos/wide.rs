@@ -247,6 +247,16 @@ fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
     }))
 }
 
+#[cfg(feature = "i386-jit")]
+pub(super) fn profile(pc: &Wide, model: Model) {
+    match model {
+        Model::Comet => pc.compilation_profile(comet_profile::PAGES),
+        Model::Hiarcs7 => pc.compilation_profile(hiarcs_profile::PAGES),
+        Model::Rex => pc.compilation_profile(rex_profile::PAGES),
+        _ => {}
+    }
+}
+
 pub(super) fn boot(
     files: Arc<[File]>,
     model: Model,
@@ -254,12 +264,7 @@ pub(super) fn boot(
 ) -> Result<Box<Wide>, Halt> {
     let mut pc = load(files, model)?;
     #[cfg(feature = "i386-jit")]
-    match model {
-        Model::Comet => pc.compilation_profile(comet_profile::PAGES),
-        Model::Hiarcs7 => pc.compilation_profile(hiarcs_profile::PAGES),
-        Model::Rex => pc.compilation_profile(rex_profile::PAGES),
-        _ => {}
-    }
+    profile(&pc, model);
     match model {
         Model::Rex => {
             pc.select_cga();

@@ -43,12 +43,17 @@ jit-check = [
 ]
 
 [dependencies]
+bincode = { version = "2", default-features = false, features = ["serde", "std"] }
 femtochess-engines.workspace = true
+femtochess-platform.workspace = true
 femtochess-retro-cpu.workspace = true
 femtochess-retro-devices.workspace = true
 femtochess-romset.workspace = true
+femtochess-sdpack.workspace = true
 log.workspace = true
+lz4_flex = { version = "1.0", default-features = false, features = ["std"] }
 m68k.workspace = true
+serde.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
 
@@ -56,6 +61,8 @@ thiserror.workspace = true
 workspace = true
 
 [dev-dependencies]
+femtochess-storage.workspace = true
+tempfile = "3"
 # Runs what the JITs emit.
 femtochess-retro-cpu = { workspace = true, features = ["test-platform"] }
 # Machines without their program, for the tests that need no ROM.

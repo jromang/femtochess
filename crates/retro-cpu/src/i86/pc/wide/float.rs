@@ -1,6 +1,6 @@
 //! x87 operations used by the Watcom runtime. Registers have binary64 precision.
 use super::{AX, Halt, Long, Mem, Mode, Reg, Wide, Word};
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Fpu {
     fp: [f64; 8],
     sw: u16,

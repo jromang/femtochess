@@ -29,7 +29,48 @@ pub struct Pages {
 }
 
 debug_of! { [impl std::fmt::Debug for Pages] "Pages" }
+
+struct Block<'a>(&'a [u8]);
+
+impl serde::Serialize for Block<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(self.0)
+    }
+}
+
 impl Pages {
+    // At power-on the DOS hash tables alone can span several MiB. The
+    // compact snapshot already shares consecutive identical pages.
+    pub(crate) fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::Serialize;
+        let runs = self
+            .saved
+            .chunk_by(Arc::ptr_eq)
+            .map(|run| (run.len(), Block(run[0].as_ref())))
+            .collect::<Vec<_>>();
+        runs.serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, D: serde::Deserializer<'de>>(
+        decoder: D,
+    ) -> Result<Self, D::Error> {
+        use serde::{Deserialize, de::Error};
+        const MAX_PAGES: usize = 12 * 1024;
+        let runs = Vec::<(usize, &[u8])>::deserialize(decoder)?;
+        let mut pages = Vec::new();
+        for (count, bytes) in runs {
+            if count == 0 || count > MAX_PAGES - pages.len() || bytes.len() != 1024 {
+                return Err(D::Error::custom("invalid DOS memory run"));
+            }
+            pages.resize(pages.len() + count, Arc::from(bytes));
+        }
+        let saved = Arc::new(pages);
+        Ok(Self {
+            last: Arc::new(Mutex::new(Arc::downgrade(&saved))),
+            saved,
+        })
+    }
+
     pub fn save(&mut self, ram: &mut Vec<u8>) {
         self.snapshot(ram, |_| false);
         *ram = Vec::new();

@@ -521,6 +521,9 @@ name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "calloop"
@@ -1814,12 +1817,17 @@ dependencies = [
 name = "femtochess-retro"
 version = "0.3.5"
 dependencies = [
+ "bincode",
  "femtochess-engines",
  "femtochess-m68k",
+ "femtochess-platform",
  "femtochess-retro-cpu",
  "femtochess-retro-devices",
  "femtochess-romset",
+ "femtochess-sdpack",
  "log",
+ "lz4_flex",
+ "serde",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -1833,6 +1841,7 @@ dependencies = [
  "femtochess-m68k",
  "femtochess-retro-devices",
  "femtochess-rv32",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -3639,6 +3648,12 @@ dependencies = [
  "lyon_geom",
  "num-traits",
 ]
+
+[[package]]
+name = "lz4_flex"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c3c60ef283d6bf3869b85affecc9245a1ea7ca0c428df9a4e201c2a8bf06d8c"
 
 [[package]]
 name = "matrixmultiply"

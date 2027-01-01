@@ -13,6 +13,8 @@ mod fcb;
 mod find;
 #[cfg(feature = "i386-jit")]
 mod marks;
+mod snapshot;
+pub use snapshot::OpenFiles;
 pub mod wide;
 
 const PSP: u16 = 0x1000;
@@ -45,15 +47,19 @@ fn addr(seg: u16, off: u16) -> u32 {
     (u32::from(seg) * 16 + u32::from(off)) & super::ADDRESS_MASK
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Memory {
+    #[serde(skip)]
     ram: Vec<u8>,
     ems: Option<Box<ems::Manager>>,
     #[cfg(feature = "i386-jit")]
+    #[serde(skip)]
     marks: marks::Marks,
+    #[serde(with = "Pages")]
     pages: Pages,
     // Keep one contiguous PSRAM allocation across all plies. A fresh
     // allocation after the first snapshot can fail due to fragmentation.
+    #[serde(skip)]
     spare: Arc<Mutex<Spare>>,
     retrace: u8,
     keyboard: u8,
@@ -161,7 +167,6 @@ struct Reader {
     data: bytes::Bytes,
     offset: usize,
 }
-
 impl Reader {
     fn seek(&mut self, origin: u8, distance: i32) -> Result<(), Halt> {
         let start = match origin {
@@ -190,13 +195,15 @@ impl Reader {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Pc {
     cpu: V20,
     mem: Memory,
     cycles: u64,
     keys: VecDeque<u16>,
+    #[serde(skip)]
     files: Arc<[File]>,
+    #[serde(skip)]
     readers: BTreeMap<u16, Reader>,
     transfer_area: fcb::TransferArea,
     ega_switches: Option<u16>,
@@ -205,9 +212,8 @@ pub struct Pc {
 
 /// DOS conventional memory in paragraphs, including space for a control block
 /// immediately before every allocation. The program initially owns all of it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Blocks(BTreeMap<u16, u16>);
-
 impl Blocks {
     fn service(&mut self, ah: u8, c: &mut V20, flags: &mut u16) {
         let segment = c.sregs[ES];

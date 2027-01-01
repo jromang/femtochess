@@ -921,12 +921,12 @@ impl Wide {
                 self.pc.cycles = end.min((tick + 1).saturating_mul(TICK));
             }
             let t = self.cycles() / TICK;
-            if tick != t {
+            // The BIOS clock is updated by IRQ 0. Guest code may use
+            // the tick field as scratch space while interrupts are off.
+            if tick != t && self.flag(INTERRUPT) {
                 self.activity = Activity::Running;
                 self.write(0x46c, Long, t as u32)?;
-                if self.flag(INTERRUPT) {
-                    self.timer()?;
-                }
+                self.timer()?;
                 if !matches!(self.mode, Mode::Flat(_)) && self.flag(INTERRUPT) {
                     self.real_timer()?;
                 }

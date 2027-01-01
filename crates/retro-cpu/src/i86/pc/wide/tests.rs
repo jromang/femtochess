@@ -6,6 +6,21 @@ mod ems;
 mod instructions;
 mod services;
 
+#[test]
+fn cli_defers_bios_clock_writes_until_interrupts_resume() {
+    let body = [
+        0xfa, 0x31, 0xc0, 0x8e, 0xd8, // CLI, DS = 0
+        0xc6, 6, 0x6c, 4, 0x55, // BIOS tick byte
+        0xb9, 0xff, 0xff, 0xe2, 0xfe, // loop across a timer boundary
+        0xfb, 0xeb, 0xfe, // STI and wait
+    ];
+    let mut pc = Wide::load(files(mz(&body))).expect("a real-mode clock client");
+    assert_eq!(pc.run(2 * super::TICK, Some(15), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x46c], 0x55);
+    assert_eq!(pc.run(2 * super::TICK, None, &|| false), Ok(false));
+    assert_eq!(pc.ram()[0x46c], 3);
+}
+
 pub(super) fn files(bytes: Vec<u8>) -> Arc<[File]> {
     Arc::from([File {
         name: "TEST.EXE",

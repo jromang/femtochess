@@ -62,6 +62,10 @@ impl Builder {
     // An X-32 negative DGROUP offset uses another base. The interpreter
     // handles those rare accesses, including any wrap into low memory.
     pub(super) fn linear(&mut self, pc: &Wide, seg: usize) {
+        if self.registers == super::Registers::Words && seg == super::DS {
+            self.add(E, E, super::DATA_BASE);
+            return;
+        }
         if matches!(seg, super::DS | SS) && super::super::flat_data(pc) {
             return;
         }
@@ -128,7 +132,11 @@ impl Builder {
     }
 
     fn host_address(&mut self, bytes: u32, write: bool, location: Location) {
-        if write {
+        if write && self.registers == super::Registers::Words {
+            // The cache lock prevents publication during a chain. A new
+            // translation above this boundary first validates its bytes.
+            self.require(Test::Geu, E, TEXT);
+        } else if write {
             // Include stores beginning before the first byte of this page.
             self.sub(T, E, TEXT);
             if bytes > 1 {
@@ -190,8 +198,12 @@ impl Builder {
         if pc.width() == Word
             && let Some(slot) = segment_slot(seg)
         {
-            self.lw(E, super::FRAME, slot);
-            self.plus(E, offset);
+            if self.registers == super::Registers::Words && seg == super::DS {
+                self.add_offset(E, super::DATA_BASE, offset);
+            } else {
+                self.lw(E, super::FRAME, slot);
+                self.plus(E, offset);
+            }
         } else {
             self.li(E, offset);
             self.linear(pc, seg);
@@ -221,8 +233,29 @@ impl Builder {
             let offset = addr.displacement & pc.p.address.mask();
             return Ok(self.direct(pc, addr.segment, offset, size, write));
         }
-        self.effective(pc, &addr);
-        self.linear(pc, addr.segment);
+        if self.registers == super::Registers::Words
+            && let Some(slot) = segment_slot(addr.segment)
+        {
+            // Start the segment load before computing the wrapped offset.
+            let segment = if addr.segment == super::DS {
+                super::DATA_BASE
+            } else {
+                self.lw(U, super::FRAME, slot);
+                U
+            };
+            if let Some(base) = addr.base
+                && addr.index.is_none()
+                && addr.displacement == 0
+            {
+                self.add(E, GPR[base], segment);
+            } else {
+                self.effective(pc, &addr);
+                self.add(E, E, segment);
+            }
+        } else {
+            self.effective(pc, &addr);
+            self.linear(pc, addr.segment);
+        }
         let loc = if size == Byte { Memory } else { Packed };
         self.checked_pointer(size, write, loc);
         Ok(loc)
@@ -361,9 +394,17 @@ impl Builder {
 
     // DOS programs can keep an odd SP for a whole call tree. A failed
     // alignment guard would disable each stack instruction on first use.
-    fn stack(&mut self, pc: &Wide, write: bool) -> Location {
+    fn stack(&mut self, pc: &Wide, offset: Reg, write: bool) -> Location {
         let location = if pc.width() == Word { Packed } else { Memory };
-        self.linear(pc, SS);
+        if self.registers == super::Registers::Words
+            && let Some(slot) = segment_slot(SS)
+        {
+            self.lw(T, super::FRAME, slot);
+            self.add(E, offset, T);
+        } else {
+            self.mov(E, offset);
+            self.linear(pc, SS);
+        }
         self.checked_pointer(pc.p.data, write, location);
         location
     }
@@ -372,8 +413,7 @@ impl Builder {
         let size = pc.p.data;
         self.addi(D, GPR[SP], -(size.bytes() as i32));
         self.narrow(D, D, pc.width());
-        self.mov(E, D);
-        let dst = self.stack(pc, true);
+        let dst = self.stack(pc, D, true);
         self.write(dst, size, value);
         self.write_narrowed(Register(SP), pc.width(), D);
     }
@@ -383,8 +423,13 @@ impl Builder {
     }
 
     pub(super) fn pop_from(&mut self, pc: &Wide, to: Reg, extra: u32, from: usize) {
-        self.read(E, Register(from), pc.width());
-        let src = self.stack(pc, false);
+        let offset = if self.whole_register(pc.width()) {
+            GPR[from]
+        } else {
+            self.read(E, Register(from), pc.width());
+            E
+        };
+        let src = self.stack(pc, offset, false);
         self.read(to, src, pc.p.data);
         self.add_offset(D, GPR[from], pc.p.data.bytes() + extra);
         self.write(Register(SP), pc.width(), D);

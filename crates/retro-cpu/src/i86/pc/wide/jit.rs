@@ -228,10 +228,21 @@ struct Links(Vec<[u32; 4]>);
 impl Links {
     const COUNT: usize = 256;
     const STRIDE: usize = size_of::<[u32; 4]>();
-    const BYTES: usize = Self::COUNT * Self::STRIDE;
+    // The first row carries a conservative end address for all translated
+    // text, including pages that have been displaced from the near table.
+    const HEADER: usize = 1;
+    const BYTES: usize = (Self::HEADER + Self::COUNT) * Self::STRIDE;
+
+    fn include_text(&mut self, base: u32) {
+        self.0[0][0] = self.0[0][0].max(base.saturating_add(TEXT_BYTES as u32));
+    }
+
+    fn text_end(&self) -> usize {
+        self.0[0][0] as usize
+    }
 
     fn row(&mut self, ip: u32) -> &mut [u32; 4] {
-        &mut self.0[ip as usize / PAGE % Self::COUNT]
+        &mut self.0[Self::HEADER + ip as usize / PAGE % Self::COUNT]
     }
 
     fn record(&mut self, page: &Page, base: u32) {
@@ -294,6 +305,9 @@ struct Ready<'a> {
 
 impl Ready<'_> {
     fn enter(&mut self, pc: &mut Wide, frame: &mut [u32; 23]) {
+        if pc.jit.registers == Registers::Words {
+            pc.pc.mem.marks.compare_from(self.links.text_end());
+        }
         self.page.code.linked.enter(
             frame,
             &mut pc.pc.mem.ram[..self.page.bank],
@@ -314,7 +328,7 @@ impl Cache {
     #[inline(never)]
     fn allocate(&mut self) {
         self.slots.resize_with(SLOTS, || None);
-        self.links.0.resize(Links::COUNT, [0; 4]);
+        self.links.0.resize(Links::HEADER + Links::COUNT, [0; 4]);
     }
 
     // Keep allocation and compilation off the path between native pages.
@@ -519,6 +533,9 @@ impl Slot {
             *mark = UNKNOWN;
         }
         self.image = Page::compile(pc, base, ip, &self.seen, way, self.stop);
+        if self.image.is_some() {
+            links.include_text(base);
+        }
     }
 }
 
@@ -594,6 +611,29 @@ impl Page {
     }
 }
 
+#[inline]
+fn load_flags(pc: &Wide, frame: &mut [u32; 23]) -> bool {
+    // Guest interrupt frames can disagree with the fixed bits emitted by LAHF.
+    if pc.flags & 0x2a != 2 {
+        return false;
+    }
+    frame[frame::RESULT] = u32::from(!pc.flag(ZERO));
+    frame[frame::CARRY] = u32::from(pc.flag(CARRY));
+    frame[frame::OVERFLOW] = u32::from(pc.flag(OVERFLOW)) << 31;
+    frame[frame::AUX] = u32::from(pc.flags & AUX);
+    frame[frame::SIGN_PARITY] = (u32::from(pc.flag(SIGN)) << 31) | u32::from(!pc.flag(PARITY));
+    if pc.jit.registers == Registers::Words {
+        // A zero result is non-negative and has even parity. SAHF,
+        // bit scans and interrupt frames can break that relationship.
+        if pc.flag(ZERO) && frame[frame::SIGN_PARITY] != 0 {
+            return false;
+        }
+        // Bit eight distinguishes non-zero with a zero parity byte.
+        frame[frame::RESULT] = frame[frame::SIGN_PARITY] | (frame[frame::RESULT] << 8);
+    }
+    true
+}
+
 impl Cache {
     // Neighbouring pages can share the frame until a guard fails, DOS
     // needs control or the instruction budget runs out.
@@ -614,17 +654,11 @@ impl Cache {
             Lookup::Interpret => return Ok(false),
             Lookup::Ready(ready) => ready,
         };
-        // Guest interrupt frames can disagree with the fixed bits emitted by LAHF.
-        if pc.flags & 0x2a != 2 {
+        let mut frame = [0; 23];
+        if !load_flags(pc, &mut frame) {
             return Ok(false);
         }
-        let mut frame = [0; 23];
         frame[..frame::RESULT].copy_from_slice(&pc.r);
-        frame[frame::RESULT] = u32::from(!pc.flag(ZERO));
-        frame[frame::CARRY] = u32::from(pc.flag(CARRY));
-        frame[frame::OVERFLOW] = u32::from(pc.flag(OVERFLOW)) << 31;
-        frame[frame::AUX] = u32::from(pc.flags & AUX);
-        frame[frame::SIGN_PARITY] = (u32::from(pc.flag(SIGN)) << 31) | u32::from(!pc.flag(PARITY));
         frame[frame::GOAL] = goal.map_or(u32::MAX, |g| g.wrapping_sub(cs));
         frame[frame::DIRECTION] = if pc.flag(DIRECTION) { u32::MAX } else { 1 };
         // A flat-mode INT 21h/2Ch can read the same value throughout

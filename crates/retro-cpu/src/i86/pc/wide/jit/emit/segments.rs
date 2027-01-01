@@ -49,6 +49,9 @@ impl Builder {
             self.slli(A, A, 4);
         }
         self.sw(A, FRAME, slot);
+        if self.registers == super::Registers::Words && Some(slot) == segment_slot(DS) {
+            self.mov(super::DATA_BASE, A);
+        }
         Ok(())
     }
 

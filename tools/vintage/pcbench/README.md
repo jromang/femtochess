@@ -610,6 +610,60 @@ normal interface and tutor. With the seven additions the standard
 0.3.4 application image measured 14,908,160 bytes, an increase of
 18,576 bytes over 7ab303cb with the same elf2image options.
 
+### RexChess word operations on the CoreP4X
+
+The host RV32 simulator counted 16,442,008 translated steps, 151,957
+warm-up steps and 39,115 interpreter fallbacks across the two RexChess
+controls at e7689654. Counting started just before the search. Nearly
+99% of steps already ran in translated code. Sampling that code showed
+frequent segment loads, checks for writes to executable memory and
+copies of the result for sign and parity.
+
+The CoreP4X ran three fresh games per opening and build. The table gives
+median microseconds for the driver search with the book off at four plies.
+Each column adds one change. The first experiment guarded stores above
+all translated code. The second kept the packed word limit in a register
+and started segment loads earlier. The final build derives sign, zero and
+parity from one result where possible and uses the spare register for DS.
+
+| White | Black | e7689654 | Stores | Addresses | Final | Time saved |
+|---|---|---:|---:|---:|---:|---:|
+| e4 | e5 | 751,361 | 741,009 | 715,900 | 699,453 | 6.9% |
+| Na3 | d5 | 760,275 | 746,131 | 717,651 | 701,998 | 7.7% |
+| g4 | d5 | 599,500 | 591,984 | 572,669 | 563,383 | 6.0% |
+
+RexChess still took 199 and 202 ms longer than the 486DX-33 CGA
+controls. The driver interval includes display work. There is no PC
+control for g4. Stores below the end of translated text return to the
+interpreter. Above it, the snapshot must compare RAM even when a page
+has a clean tag. This increased input time from 7.5 to 16.8 ms. The
+complete first reply after archive transfer still saved 87–108 ms.
+
+| White | Boot before | Boot after | Total before | Total after |
+|---|---:|---:|---:|---:|
+| e4 | 1,382,296 | 1,314,048 | 2,163,059 | 2,060,861 |
+| Na3 | 1,381,458 | 1,313,857 | 2,171,032 | 2,063,423 |
+| g4 | 1,382,416 | 1,313,584 | 2,011,330 | 1,924,537 |
+
+The two other controls used the full register layout. Comet B62 used
+the interval between labels at two plies with book and hash disabled.
+HIARCS 7.1 used the driver search on Instant. All 54 baseline and final
+games agreed on replies and guest step counts for boot, input, search
+and the Comet label interval. Times below are medians in microseconds.
+
+| Control | Build | e4 | Na3 | g4 |
+|---|---|---:|---:|---:|
+| Comet B62 | e7689654 | 299,017 | 181,083 | 257,382 |
+| Comet B62 | Final | 298,332 | 182,521 | 257,756 |
+| HIARCS 7.1 | e7689654 | 61,207 | 52,710 | 50,599 |
+| HIARCS 7.1 | Final | 61,182 | 52,852 | 50,490 |
+
+Minimum free memory in both diagnostic runs was 151 KiB of DMA-capable
+internal RAM and 12,267 KiB of PSRAM with the interface and tutor off.
+The standard 0.3.5 image grew from 15,007,664 to 15,009,392 bytes.
+Six games in esp-emu with the normal driver settings passed 44 checks
+each, including a takeback. Their settings differ from the timed runs.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

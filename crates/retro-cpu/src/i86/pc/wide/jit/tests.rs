@@ -4,6 +4,8 @@ use super::super::{
 };
 use crate::rv32::host;
 
+mod word_stores;
+
 fn compare(body: &[u8], rounds: usize) {
     host::install();
     let mut native = Wide::load(files(mz(body))).expect("a valid test executable");
@@ -911,11 +913,13 @@ fn a_native_store_can_replace_a_cached_callee_on_another_page() {
         0xa3, 0, 5, 0xb3, 0x48, // [500h] = AX, replace INC by DEC
         0xb9, 0xe8, 3, 0xeb, 0xec, // repeat 1000 times
     ]);
-    let mut pc = Wide::load(files(exe)).expect("a loop with a writable subroutine");
-    let before = host::entries().first;
-    assert_eq!(pc.run(8 * 30008, None, &|| false), Ok(false));
-    assert!(host::entries().first > before);
-    assert_eq!(&pc.ram()[0x10500..0x10502], &4000u16.to_le_bytes());
+    for load in [Wide::load, Wide::load_word_registers] {
+        let mut pc = load(files(exe.clone())).expect("a loop with a writable subroutine");
+        let before = host::entries().first;
+        assert_eq!(pc.run(8 * 30008, None, &|| false), Ok(false));
+        assert!(host::entries().first > before);
+        assert_eq!(&pc.ram()[0x10500..0x10502], &4000u16.to_le_bytes());
+    }
 }
 
 #[test]

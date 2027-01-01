@@ -725,7 +725,8 @@ impl Pc {
         *flags &= !CARRY;
         match ah {
             0x06 if c.regs[DX] as u8 != 0xff => c.set_al(c.regs[DX] as u8),
-            0x07 | 0x08 => {
+            // Console output is discarded, including the echo of function 01h.
+            0x01 | 0x07 | 0x08 => {
                 let key = self.console_byte()?;
                 self.cpu.set_al(key);
             }

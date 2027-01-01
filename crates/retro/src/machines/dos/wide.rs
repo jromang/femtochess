@@ -1,4 +1,5 @@
 pub(super) mod battle;
+pub(super) mod chess88;
 #[cfg(feature = "board-bench")]
 mod comet_bench;
 #[cfg(feature = "i386-jit")]
@@ -8,10 +9,13 @@ pub(super) mod expanded;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
 mod input;
+pub(super) mod keyboard;
+pub(super) mod mychess;
 pub(super) mod quest;
 mod real;
 #[cfg(feature = "i386-jit")]
 mod rex_profile;
+pub(super) mod wappler;
 use super::{
     Arc, Chess, Color, File, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role,
     Square, State, Wide, board_reply,
@@ -73,6 +77,8 @@ fn rebel(model: Model) -> Option<Rebel> {
 }
 pub(super) fn goal(model: Model) -> Option<u32> {
     Some(match model {
+        _ if let Some(game) = keyboard::profile(model) => game.poll(),
+        Model::MyChess => mychess::PROMPT,
         Model::MChess => MCHESS_KEY,
         Model::MChess4 => 0x4cccf,
         Model::MChess5 => 0x4cfbb,
@@ -102,6 +108,8 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Grandmaster => real::GRANDMASTER_POLL,
         Model::ChessPlayer => 0x124db,
         Model::Quest => quest::POLL,
+        Model::Wappler => wappler::POLL,
+        Model::Chess88 => chess88::COLOUR,
         Model::Complete => complete::POLL,
         Model::Battle => battle::POLL,
         Model::Battle4000 => expanded::BATTLE,
@@ -307,7 +315,7 @@ fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
         | Model::Rebel10
         | Model::Rebel
         | Model::Gideon => Wide::load_x32(files)?,
-        Model::Sargon3 => Wide::load_com(files)?,
+        Model::Sargon3 | Model::MyChess => Wide::load_com(files)?,
         #[cfg(feature = "i386-jit")]
         Model::Rex => Wide::load_word_registers(files)?,
         _ => Wide::load(files)?,
@@ -423,6 +431,8 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
+        Model::Wappler | Model::Chess88 | Model::MyChess => reach(pc, poll, stop)?,
+        _ if let Some(game) = keyboard::profile(model) => game.start(pc, stop)?,
         Model::Chessmaster3000 => real::start_cm3000(pc, stop)?,
         Model::Gambit => {
             pc.enable_vbe()?;
@@ -868,6 +878,12 @@ pub(super) fn reply(
         #[cfg(feature = "board-bench")]
         Model::Comet if comet_bench::enabled() => comet_bench::measure(pc, end, stop)?,
         Model::Battle => return battle::reply(pc, position, end, stop),
+        Model::Wappler => return wappler::reply(pc, position, end, stop),
+        Model::Chess88 => return chess88::reply(pc, position, end, stop),
+        Model::MyChess => return mychess::reply(pc, position, end, stop),
+        _ if let Some(game) = keyboard::profile(model) => {
+            return game.reply(pc, position, end, stop);
+        }
         Model::Battle4000 | Model::Gambit => {
             return expanded::reply(pc, model, position, end, stop);
         }

@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 51 PC programs supported by FemtoChess. Copy the original
+contains 61 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -9,6 +9,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 |---|---|---|
 | `ccs.zip` | Complete Chess System | Default |
 | `centaur3.zip` | Centaur 3.0 | Level 1 |
+| `chess88.zip` | Chess88 2.0 | Look-ahead level 1 |
 | `colossus.zip` | Colossus X | EGA version, background search off |
 | `comet.zip` | Comet B62 | Depth 2, pondering off |
 | `cstal.zip` | Chess System Tal | Standard CHESS.EXE, supplied settings |
@@ -26,10 +27,12 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `hiarcs71.zip` | HIARCS 7.1 | Instant |
 | `isichess25.zip` | IsiChess 2.5 | Default, without the optional OpenBook |
 | `kallisto2.zip` | Kallisto II | N startup option |
+| `kchess12.zip`, `kchess15.zip`, `kchess20.zip`, `kchess22.zip` | K-Chess 1.20, 1.50, 2.0 and 2.2 | One second per move, Think ahead off, no book |
 | `mchess171.zip` | MChess 1.71 | Level 1 |
 | `mcp4.zip` | MChess Pro 4 | Default, M to end a long search |
 | `mcp5.zip` | MChess Pro 5 | Default, M to end a long search |
 | `mcp8.zip` | MChess Pro 8 | Installed edition, 5 s/move or fixed depth |
+| `mychess.zip` | MyChess 1.2 | IBM PC high-resolution version, skill 1 |
 | `nero53.zip` | Nero 5.3 | Default |
 | `nimzo35.zip` | Nimzo 3.5 | Default |
 | `psion213.zip` | Psion Chess 2.13 | Default |
@@ -52,9 +55,11 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `sargon3.zip` | Sargon III | Level 1, background search off |
 | `sargon4.zip` | Sargon 4 | 5 s |
 | `sargon5.zip` | Sargon V | Default |
+| `siberian106.zip`, `siberian201.zip`, `siberian215.zip` | Siberian Chess 1.06, 2.01 and 2.15 | 60 moves in 5 minutes, Easy mode, random play off, Space after 5 s |
 | `socrates95.zip` | Socrates Aegon 95 | Alt-M to end a long search |
 | `tascbase.zip` | TascBase with The King 2.55 | Default |
 | `tiger10.zip` | Chess Tiger 10 | Five-minute game |
+| `wappler.zip` | Wappler 1.24a | German edition, Escape after 2 s |
 | `wchess105.zip` | WChess 1.05 | 1 MiB hash table |
 | `zarkov304.zip` | Zarkov 3.04 | As set in the supplied ZARKOV.CFG |
 | `zeus31.zip` | Zeus 3.1 | Default |

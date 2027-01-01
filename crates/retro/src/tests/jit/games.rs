@@ -154,6 +154,16 @@ games! {
     i386_cc2175: "cc2175", First;
     i386_gmchess: "gmchess", First;
     i386_cp2150: "cp2150", First;
+    i386_kchess12: "kchess12", First;
+    i386_kchess15: "kchess15", First;
+    i386_kchess20: "kchess20", First;
+    i386_kchess22: "kchess22", First;
+    i386_siberian106: "siberian106", First;
+    i386_siberian201: "siberian201", First;
+    i386_siberian215: "siberian215", First;
+    i386_wappler: "wappler", First;
+    i386_chess88: "chess88", First;
+    i386_mychess: "mychess", First;
     i386_quest31: "quest31", First;
     i386_ccs: "ccs", First;
     i386_cm2100: "cm2100", First;

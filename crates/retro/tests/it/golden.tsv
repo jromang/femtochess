@@ -72,6 +72,7 @@ ch2001	a2a3 d7d5 e2e4 d5e4 f2f4 b8c6 b1c3 g8f6 c3b1 e7e5 f4f5 c8f5	e2e4 b8c6 d2d
 ch3008	a2a3 e7e5 e2e4 b8c6 f2f4 e5f4 b1c3 d8h4 e1e2 h4h5 e2d3 c6e5	e2e4 b8c6 d2d4 f7f6 f1c4 c6a5 d1h5 g7g6 h5a5
 chess	a2a3 d7d5 e2e4 d5e4 f2f4 g8f6 b1c3 c8g4 c3e2 g4e2 d2d3 e2d1	d2d4 b8c6 b1c3 f7f6 e2e4 b7b6 f1c4 e7e6 c1f4
 chess2	a2a3 d7d5 e2e4 d5e4 f2f4 b8c6 b1c3 e7e5 c3a4 d8h4 e1e2 c8g4	g2g3 b8c6 d2d4 f7f6 d4d5 c6a5 e2e4 g8h6 b2b4
+chess88	a2a3 b8c6 e2e4 g8f6 f2f3 d7d5 b2b4 d5e4 f1d3 e4d3 g2g3 c8f5	d2d4 b8c6 b1c3 f7f6 c1e3 b7b6 g1f3 e7e5 d4d5
 chessac	a2a3 b8c6 e2e4 g8f6 f2f3 e7e6 c2c3 d7d5 e4d5 f6d5 a1a2 f8d6	c2c4 b8c6 b1c3 f7f6 e2e3 b7b6 d2d4 e7e5 f1d3
 chesskng	a2a3 h7h6 e2e4 a7a6 f2f3 a6a5 c2c3 a5a4 f1c4 f7f6 d2d4 d7d5	a2a3 b8c6 h2h3 f7f6 d2d3 b7b6 h3h4 e7e5 b1c3
 chessm31	a2a3 d7d5 e2e4 d5e4 f2f4 g8f6 b1c3 c8g4 c3e2 b8c6 e2g3 g4d1	d2d4 b8c6 e2e4 f7f6 g1f3 b7b6 f1c4 e7e6 e1g1
@@ -285,6 +286,10 @@ kblitzx	a2a3 e7e5 e2e4 f8c5 f2f4 e5f4 b2b3 d8h4 e1e2 h4f2 e2d3 f2d4	g1f3 b8c6 e2
 kblitzxa	a2a3 d7d5 e2e4 d5e4 f2f4 b8c6 b1c3 g8f6 c3b1 e7e5 f4f5 c8f5	e2e4 b8c6 g1f3 f7f6 d2d4 b7b6 d4d5 e8f7 d5c6
 kchal	a2a3 g8f6 e2e4 f6e4 f2f4 e7e6 b2b3 d8f6 e1e2 f6a1 e2e1 a1b1	e2e4 b8c6 d2d4 f7f6 d1h5 g7g6 h5d1 e7e6 g1f3
 kchala	a2a3 d7d5 e2e4 d5e4 f2f4 g8f6 b1c3 c8g4 c3e2 c7c5 e2g3 g4d1	e2e4 b8c6 d2d4 f7f6 f1c4 c6a5 d1h5 g7g6 h5a5
+kchess12	a2a3 g8f6 e2e4 f6e4 f2f4 b8c6 b2b3 c6d4 f1d3 f7f5 a1a2 d7d5	b1c3 b8c6 c3d5 g7g5 g1f3 b7b5 f3g5 e7e6 g5e6
+kchess15	a2a3 g8f6 e2e4 f6e4 f2f4 b8c6 b2b3 c6d4 f1d3 f7f5 a1a2 d7d5	b1c3 b8c6 c3d5 g7g5 g1f3 b7b5 f3g5 e7e6 g5e6
+kchess20	a2a3 g8f6 e2e4 f6e4 f2f4 b8c6 b2b3 c6d4 f1d3 f7f5 a1a2 d7d5	b1c3 b8c6 c3d5 g7g5 g1f3 b7b5 f3g5 e7e6 g5f7
+kchess22	a2a3 g8f6 e2e4 f6e4 f2f4 b8c6 b2b3 c6d4 f1d3 f7f5 a1a2 d7d5	b1c3 b8c6 c3d5 g7g5 g1f3 b7b5 f3g5 e7e6 g5e6
 kgambit	a2a3 g7g6 e2e4 g8f6 f2f3 d7d6 c2c3 f8g7 f1a6 b8a6 d1b3 a6c5	e2e4 b8c6 g1f3 f7f6 d2d4 b7b6 d4d5 e8f7 d5c6
 kishon	a2a3 g8f6 e2e4 f6e4 f2f4 d7d5 b2b3 b8c6 e1e2 d8d6 d2d3 c8g4	d2d4 b8c6 c2c4 f7f6 d4d5 c6a5 e2e4 g8h6 c1h6
 kishona	a2a3 g8f6 e2e4 f6e4 f2f4 d7d5 b2b3 b8c6 e1e2 d8d6 d2d3 c8g4	d2d4 b8c6 c2c4 f7f6 d4d5 c6a5 e2e4 g8h6 c1h6
@@ -371,6 +376,7 @@ mrisc	a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4f3	e2e4 b8c6 g1f3
 mrisc2	a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4f3	g1f3 b8c6 d2d4 f7f6 d4d5 c6a5 e2e4 g8h6 b2b4
 mrisca	a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4f3	e2e4 b8c6 g1f3 f7f6 d2d4 b7b6 d4d5 e8f7 d5c6
 msxchess	a2a3 e7e5 e2e4 g8f6 f2f4 b8c6 a3a4 f8c5 d1f3 d7d5 e1d1 d5e4	d2d4 b8c6 d4d5 g7g5 d5c6 b7c6 c1g5 h7h6 g5f4
+mychess	a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d8e7 c3b5 e7e4 f1e2 c7c6	e2e4 b8c6 g1f3 f7f6 f1c4 c6a5 c4b5 a5c4 b5c4
 nero53	a2a3 b8c6 e2e4 g8f6 f2f3 d7d5 b2b4 d5e4 f1d3 e4d3 g2g3 c8f5	d2d4 b8c6 e2e4 f7f6 f1c4 c6a5 b1a3 g8h6 d1h5
 nimzo35	a2a3 e7e5 e2e4 g8f6 f2f4 f6e4 b1c3 d8h4 e1e2 e4g3 e2e3 h4f4	e2e4 b8c6 d2d4 f7f6 d4d5 c6a5 b2b4 g8h6 c1h6
 nmicro	a2a3 d7d5 e2e4 d5e4 f2f4 e4f3 c2c3 f3g2 d2d4 g2h1q d1d2 h1g1	d2d4 b8c6 e2e4 f7f6 b1c3 b7b6 g1f3 e7e5 c3b5
@@ -487,6 +493,9 @@ sfortec1	a2a3 g7g6 e2e4 f8g7 f2f3 b8c6 c2c3 e7e5 f1c4 d8g5 e1e2 g5g2	c2c4 b8c6 e
 sgalaxy	a2a3 d7d5 e2e4 d5e4 f2f4 d8d6 b1c3 d6f4 c3d5 f4d6 d5c3 g8f6	e2e4 b8c6 d2d4 f7f6 g1f3 b7b6 f1c4 e7e6 c1f4
 sgalaxya	a2a3 d7d5 e2e4 d5e4 f2f4 d8d6 b1c3 d6f4 c3d5 f4e5 d5c3 g8f6	e2e4 b8c6 d2d4 f7f6 g1f3 b7b6 f1c4 e7e6 c1f4
 sgalaxyb	a2a3 e7e6 e2e4 d7d5 f1e2 d5e4 b2b4 a7a5 e2c4 a5b4 d1h5 d8d4	e2e4 b8c6 d2d4 f7f6 f1b5 c6b4 a2a3 e8f7 a3b4
+siberian106	a2a3 g7g6 e2e4 d7d5 f1e2 d5e4 b2b4 f8g7 e2f1 g7a1 g2g3 b8c6	e2e4 b8c6 d2d4 f7f6 d4d5 c6a5 b2b4 g8h6 c1h6
+siberian201	a2a3 g7g6 e2e4 g8f6 f2f3 d7d5 b2b4 d5e4 f1d3 e4d3 g2g3 d3c2	e2e4 b8c6 d2d4 f7f6 f1c4 c6a5 d1h5 g7g6 h5a5
+siberian215	a2a3 g7g6 e2e4 g8f6 f2f3 b8c6 c2c3 d7d5 e4d5 d8d5 a1a2 d5e6	e2e4 b8c6 d2d4 f7f6 d4d5 c6a5 b2b4 g8h6 c1h6
 simultano	a2a3 d7d5 e2e4 d5e4 f2f4 c8f5 b2b3 e7e6 e1e2 f5g4 e2f2 g4d1	g1f3 b8c6 d2d4 f7f6 d4d5 c6a5 e2e4 g8h6 c1h6
 simultanoa	a2a3 d7d5 e2e4 d5e4 f2f4 b8c6 b1c3 g8f6 c3b1 e7e5 f4f5 c8f5	d2d4 b8c6 g1f3 f7f6 e2e4 b7b6 f1b5 e8f7 c1f4
 sjunior	a2a3 d7d5 e2e4 d5e4 f2f4 b8c6 b1c3 c8f5 c3b5 e7e5 e1f2 e5f4	e2e4 b8c6 f1e2 f7f6 d2d4 b7b6 c1e3 e7e5 d4e5
@@ -551,6 +560,7 @@ videochs	a2a3 e7e5 e2e4 b8c6 f2f4 e5f4 b1c3 g8f6 c3b5 f6e4 f1e2 d7d5	e2e4 b8c6 g
 videochse	a2a3 e7e5 e2e4 b8c6 f2f4 e5f4 b1c3 g8f6 c3b5 f6e4 f1e2 d7d5	e2e4 b8c6 g1f3 f7f6 d2d4 b7b6 b1c3 e7e5 c1e3
 videochse1	a2a3 e7e5 e2e4 b8c6 f2f4 e5f4 b1c3 g8f6 c3b5 f6e4 f1e2 d7d5	e2e4 b8c6 g1f3 f7f6 d2d4 b7b6 b1c3 e7e5 c1e3
 vsc	a2a3 g8f6 e2e4 f6e4 f2f4 b8c6 b2b3 e7e6 e1e2 d8f6 d2d3 e4g3	d2d4 b8c6 g1f3 f7f6 b1c3 b7b6 c1f4 e7e5 d4e5
+wappler	a2a3 e7e5 e2e4 d7d5 f2f3 b8c6 c2c3 c8e6 f1a6 b7a6 d1b3 d5e4	e2e4 b8c6 d2d4 f7f6 b1c3 b7b6 g1f3 e7e5 f1c4
 wchess105	a2a3 g7g6 e2e4 b8c6 f2f3 f8g7 c2c3 g8f6 f1a6 b7a6 d1b3 a8b8	d2d4 b8c6 e2e4 f7f6 f1c4 c6a5 d1h5 g7g6 h5a5
 y301xl	a2a3 b8c6 e2e4 c6e5 f2f4 e5c6 a3a4 g8f6 d1e2 c6d4 e2g4 f6g4	c2c4 b8c6 b1c3 f7f6 g1f3 b7b6 c3d5 e8f7 d2d4
 y416xl	a2a3 g8f6 e2e4 f6e4 f2f4 d7d5 b2b3 c8f5 f1a6 b8a6 c2c4 e4c5	e2e4 b8c6 d2d4 f7f6 d4d5 c6a5 b2b4 g8h6 c1h6

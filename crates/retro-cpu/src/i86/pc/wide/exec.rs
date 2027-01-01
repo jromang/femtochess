@@ -252,11 +252,24 @@ impl Wide {
         match op {
             0xc8 => {
                 let n = self.fetch(Word)?;
-                if self.byte()? & 31 != 0 {
+                let depth = self.byte()? & 31;
+                if depth != 0 && d != self.width() {
                     return Err(Halt::Refused);
                 }
                 self.push(self.reg(BP, d), d)?;
-                self.set(BP, d, self.r[SP]);
+                let frame = self.r[SP];
+                if depth != 0 {
+                    // Copy the enclosing frames in push order. The source
+                    // can overlap the new frame when BP points at SP.
+                    let mut parent = self.reg(BP, d);
+                    for _ in 1..depth {
+                        parent = parent.wrapping_sub(d.bytes()) & d.mask();
+                        let pointer = self.read(self.linear(SS, parent), d)?;
+                        self.push(pointer, d)?;
+                    }
+                    self.push(frame, d)?;
+                }
+                self.set(BP, d, frame);
                 self.set(SP, self.width(), self.r[SP].wrapping_sub(n));
             }
             0xc9 => {

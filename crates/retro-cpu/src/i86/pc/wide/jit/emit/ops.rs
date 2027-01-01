@@ -12,8 +12,8 @@ impl Builder {
     // Bit scans and keyboard polls can change ZF without changing SF.
     // Sign extension puts SF in bit 31 while leaving the parity byte
     // intact. Only JP/JNP, LAHF and the return to Rust need actual parity.
-    fn flags(&mut self, size: Size) {
-        self.signed(NZ, D, size);
+    fn flags(&mut self, size: Size, value: Reg) {
+        self.signed(NZ, value, size);
         self.mov(SIGN_PARITY, NZ);
     }
 
@@ -31,45 +31,52 @@ impl Builder {
         self.logical_flags();
     }
 
-    fn arithmetic(&mut self, k: u8, size: Size) -> Result<(), Halt> {
+    fn arithmetic(&mut self, k: u8, size: Size) -> Result<Reg, Halt> {
         self.combine(k, size, A, B)
     }
 
-    fn combine(&mut self, k: u8, size: Size, left: Reg, right: Reg) -> Result<(), Halt> {
+    fn combine(&mut self, k: u8, size: Size, left: Reg, right: Reg) -> Result<Reg, Halt> {
+        // A dword result is already the full zero and sign test. Narrower
+        // results need a separate signed copy for the flags.
+        let out = if size == Long { NZ } else { D };
         let sub = matches!(k, 3 | 5 | 7);
         match k {
-            0 => self.add(D, left, right),
-            1 => self.or(D, left, right),
+            0 => self.add(out, left, right),
+            1 => self.or(out, left, right),
             2 => {
-                self.add(D, left, right);
-                self.add(D, D, CF);
+                self.add(out, left, right);
+                self.add(out, out, CF);
             }
             3 => {
-                self.sub(D, left, right);
-                self.sub(D, D, CF);
+                self.sub(out, left, right);
+                self.sub(out, out, CF);
             }
-            4 => self.and(D, left, right),
-            5 | 7 => self.sub(D, left, right),
-            6 => self.xor(D, left, right),
+            4 => self.and(out, left, right),
+            5 | 7 => self.sub(out, left, right),
+            6 => self.xor(out, left, right),
             _ => return Err(Halt::Refused),
         }
-        self.narrow(D, D, size);
-        self.flags(size);
+        // Logical operands are zero-extended. CMP discards its result
+        // and derives carry from the operands, so high bits do not matter.
+        if matches!(k, 0 | 2 | 3 | 5) {
+            self.narrow(out, out, size);
+        }
+        self.flags(size, out);
         if matches!(k, 1 | 4 | 6) {
             self.logical_flags();
         } else {
             self.xor(AF, left, right);
-            self.xor(T, left, D);
+            self.xor(T, left, out);
             if sub {
                 self.and(OF, T, AF);
             } else {
                 self.andn(OF, T, AF);
             }
-            self.xor(AF, AF, D);
+            self.xor(AF, AF, out);
             if size != Long {
                 self.slli(OF, OF, 32 - size.bytes() * 8);
             }
-            let (lhs, rhs) = if sub { (left, right) } else { (D, left) };
+            let (lhs, rhs) = if sub { (left, right) } else { (out, left) };
             if matches!(k, 2 | 3) {
                 // The incoming carry breaks ties for ADC and SBB.
                 self.xor(T, lhs, rhs);
@@ -81,10 +88,10 @@ impl Builder {
                 self.sltu(CF, lhs, rhs);
             }
         }
-        Ok(())
+        Ok(out)
     }
 
-    // Arithmetic computes the flags before writing back D. Even when
+    // Arithmetic computes the flags before writeback. Even when
     // both operands alias, a full register stays live through the last use.
     fn source(&mut self, scratch: Reg, loc: Location, size: Size) -> Reg {
         if self.whole_register(size)
@@ -99,30 +106,31 @@ impl Builder {
 
     fn binary(&mut self, k: u8, size: Size, dst: Location, right: Reg) -> Result<(), Halt> {
         let left = self.source(A, dst, size);
-        self.combine(k, size, left, right)?;
+        let out = self.combine(k, size, left, right)?;
         if k != 7 {
-            self.write_narrowed(dst, size, D);
+            self.write_narrowed(dst, size, out);
         }
         Ok(())
     }
 
     fn inc_dec(&mut self, dec: bool, size: Size, dst: Location) {
         let src = self.source(A, dst, size);
-        self.addi(D, src, if dec { -1 } else { 1 });
-        self.narrow(D, D, size);
-        self.flags(size);
+        let out = if size == Long { NZ } else { D };
+        self.addi(out, src, if dec { -1 } else { 1 });
+        self.narrow(out, out, size);
+        self.flags(size, out);
         // Adding or subtracting one leaves CF alone. OF is the sign
         // change in the direction opposite to the unit step.
-        self.xor(AF, src, D);
+        self.xor(AF, src, out);
         if dec {
-            self.andn(OF, src, D);
+            self.andn(OF, src, out);
         } else {
-            self.andn(OF, D, src);
+            self.andn(OF, out, src);
         }
         if size != Long {
             self.slli(OF, OF, 32 - size.bytes() * 8);
         }
-        self.write_narrowed(dst, size, D);
+        self.write_narrowed(dst, size, out);
     }
 
     fn odd_parity(&mut self) {
@@ -156,9 +164,10 @@ impl Builder {
             _ => {
                 self.xor(T, SIGN_PARITY, OF);
                 self.srai(T, T, 31);
-                self.seqz(U, NZ);
-                self.or(T, T, U);
-                (Test::Ne, T)
+                // T < NZ only if SF equals OF and ZF is clear. A sign
+                // mismatch sets T to the largest unsigned value.
+                self.sltu(T, T, NZ);
+                (Test::Eq, T)
             }
         };
         (test.when(cc & 1 == 0), r)
@@ -257,8 +266,8 @@ impl Builder {
             0xf6 | 0xf7 if k == 3 => {
                 self.read(B, rm, size);
                 self.mov(A, Z);
-                self.arithmetic(5, size)?;
-                self.write(rm, size, D);
+                let out = self.arithmetic(5, size)?;
+                self.write_narrowed(rm, size, out);
             }
             0xf6 | 0xf7 if k >= 6 => self.divide(size, rm, k == 7),
             0xf6 | 0xf7 => self.accumulator_product(size, rm, k == 5),
@@ -423,7 +432,7 @@ impl Builder {
         if size != Long {
             self.slli(OF, OF, 32 - bits);
         }
-        self.flags(size);
+        self.flags(size, D);
         self.write(rm, size, D);
         Ok(())
     }
@@ -455,7 +464,7 @@ impl Builder {
         if size != Long {
             self.slli(OF, OF, 32 - bits);
         }
-        self.flags(size);
+        self.flags(size, D);
         self.write(rm, size, D);
         self.code.branch_here(skip, Test::Eq, B, Z);
     }
@@ -492,7 +501,7 @@ impl Builder {
             self.sll(B, B, U);
         }
         self.or(D, D, B);
-        self.flags(size);
+        self.flags(size, D);
         self.write(dst, size, D);
         self.code.branch_here(skip, Test::Eq, T, Z);
         Ok(())
@@ -614,7 +623,8 @@ impl Builder {
             T,
             addr(BIOS, u16::from(VIDEO)).wrapping_sub(pc.linear(CS, 0)),
         );
-        self.require(Test::Ne, super::GOAL, T);
+        self.lw(U, FRAME, frame::offset(frame::GOAL));
+        self.require(Test::Ne, U, T);
         self.read(A, Register(4), Byte);
         self.xori(T, A, u32::from(SET_CURSOR));
         self.xori(U, A, u32::from(WRITE_CHARACTER));
@@ -739,7 +749,7 @@ impl Builder {
             0x50..=0x57 => self.push_value(pc, GPR[i]),
             0x58..=0x5f => {
                 self.pop_value(pc, A, 0);
-                self.write(Register(i), d, A);
+                self.write_narrowed(Register(i), d, A);
             }
             0x68 | 0x6a => {
                 let n = if op == 0x68 {
@@ -790,7 +800,7 @@ impl Builder {
             0xb0..=0xbf => {
                 let size = if op & 8 == 0 { Byte } else { d };
                 let value = pc.fetch(size)?;
-                if size == Long {
+                if self.whole_register(size) {
                     self.li(GPR[i], value);
                 } else {
                     self.li(A, value);

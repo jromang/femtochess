@@ -400,6 +400,21 @@ fn transfers_preserve_the_other_lanes_and_the_address_source() {
 }
 
 #[test]
+fn unaligned_string_operands_resume_at_their_own_continuations() {
+    compare(
+        &[
+            0xbe, 0x01, 4, // SI = 0401h
+            0xbf, 0x03, 6, // DI = 0603h
+            0x66, 0xff, 0x04, // INC DWORD PTR [SI]
+            0xb9, 17, 0, // CX = 17
+            0xf3, 0x66, 0xa5, // REP MOVSD
+            0xeb, 0xef, // repeat with a different value
+        ],
+        16,
+    );
+}
+
+#[test]
 fn aligned_and_unaligned_dwords_match_the_interpreter() {
     compare(
         &[

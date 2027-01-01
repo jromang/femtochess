@@ -6059,6 +6059,51 @@ author = "David Kittinger"
 keys = ["sides"]
 
 [[machine]]
+set = "power53"
+name = "PowerChess 5.3"
+levels = "instant"
+year = 1989
+maker = "PC DOS"
+author = "W. Wild, H. Heiss"
+keys = ["sides"]
+
+[[machine]]
+set = "power60"
+name = "PowerChess 6.0"
+levels = "instant"
+year = 1990
+maker = "PC DOS"
+author = "H. Heiss"
+keys = ["sides"]
+
+[[machine]]
+set = "ychess108"
+name = "YChess 1.08"
+levels = "instant"
+year = 1995
+maker = "PC DOS"
+author = "Roman Antonczyk"
+keys = ["sides"]
+
+[[machine]]
+set = "ychess109"
+name = "YChess 1.09"
+levels = "instant"
+year = 1995
+maker = "PC DOS"
+author = "Roman Antonczyk"
+keys = ["sides"]
+
+[[machine]]
+set = "ychess110"
+name = "YChess 1.10"
+levels = "instant"
+year = 1995
+maker = "PC DOS"
+author = "Roman Antonczyk"
+keys = ["sides"]
+
+[[machine]]
 set = "quest31"
 name = "Quest 3.1"
 levels = "instant"

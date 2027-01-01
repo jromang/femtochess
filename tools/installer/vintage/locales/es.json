@@ -217,6 +217,8 @@
     "wappler": "Thomas Mally escribió Wappler para DOS en Austria. FemtoChess usa la edición alemana y pide una jugada con la tecla Esc tras dos segundos de tiempo emulado.",
     "chess88": "En Chess88 de Don Berg, las flechas mueven el cursor desde el rey. Supr levanta una pieza e Insert la coloca. FemtoChess envía estas teclas en el nivel uno.",
     "mychess": "David Kittinger escribió MyChess. Roy Gillogly diseñó la pantalla de esta edición para IBM PC. FemtoChess usa la versión de alta resolución en el nivel uno.",
+    "power53": "PowerChess se distribuyó como shareware para DOS. La versión 5.3 usa las teclas de función para cambiar de bando y ajustar el tiempo por jugada. En la versión 6.0, estas opciones están en el menú Play.",
+    "ychess108": "En 1995, Roman Antonczyk invitaba a los jugadores de YChess para DOS a enviarle una postal. El programa permite introducir las coordenadas de las jugadas con el teclado o seleccionar las casillas con el cursor.",
     "quest31": "Quest 3.1 se presenta como una versión experimental de Fritz. FemtoChess fija un tiempo medio de un segundo por jugada y lee el tablero porque la planilla también muestra las jugadas previstas.",
     "cp2150": "La serie para DOS de Chris Whittington abarca desde Chess Player 2150 hasta Chess System Tal. Este último admitía jugadas con el ratón y Complete Chess System leía la notación algebraica.",
     "tascbase": "Gideon y The King también funcionaban en el procesador ARM de la tarjeta ChessMachine de Tasc. Estas ediciones para DOS usan el procesador del propio PC.",

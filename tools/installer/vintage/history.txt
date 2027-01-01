@@ -134,6 +134,8 @@ siberian106 siberian201 siberian215
 wappler
 chess88
 mychess
+power53 power60
+ychess108 ychess109 ychess110
 quest31
 cp2150 cc2175 ccs cstal
 tascbase gideon

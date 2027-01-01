@@ -43,6 +43,11 @@ models! {
         Wappler = "wappler",
         Chess88 = "chess88",
         MyChess = "mychess",
+        Power53 = "power53",
+        Power60 = "power60",
+        YChess108 = "ychess108",
+        YChess109 = "ychess109",
+        YChess110 = "ychess110",
         Nero = "nero53",
         Nimzo = "nimzo35",
         Psion = "psion213",
@@ -587,6 +592,13 @@ impl Hands for Machine {
             Model::Wappler => self.wide()?.text(b"w\r"),
             Model::Chess88 => wide::chess88::white(self.wide()?),
             Model::MyChess => wide::mychess::white(self.wide()?),
+            Model::YChess108 | Model::YChess109 | Model::YChess110 => {
+                self.wide()?.key(0x19, b'p', stop)?;
+            }
+            Model::Power53 | Model::Power60 => {
+                let game = wide::keyboard::power::profile(self.model).ok_or(Halt::Refused)?;
+                game.search(self.wide()?, stop)?;
+            }
             Model::KChess12 | Model::KChess15 | Model::KChess20 | Model::KChess22 => {
                 wide::keyboard::kchess::search(self.wide()?, stop)?;
             }
@@ -656,6 +668,9 @@ impl Hands for Machine {
                 self.wide()?.text(keys.as_bytes());
             }
             Model::WChess
+            | Model::YChess108
+            | Model::YChess109
+            | Model::YChess110
             | Model::Siberian106
             | Model::Siberian201
             | Model::Siberian215
@@ -721,6 +736,10 @@ impl Hands for Machine {
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
             Model::Wappler => wide::wappler::play(self.wide()?, &keys, m.is_promotion()),
             Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
+            Model::Power53 | Model::Power60 => {
+                let game = wide::keyboard::power::profile(model).ok_or(Halt::Refused)?;
+                game.play(self.wide()?, from, to, stop)?;
+            }
             Model::MyChess => {
                 let input = castle_or_coordinates(m, &format!("{from}-{to}")).to_ascii_uppercase();
                 wide::mychess::play(self.wide()?, position, &input, stop)?;

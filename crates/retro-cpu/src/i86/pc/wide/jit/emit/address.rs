@@ -5,6 +5,20 @@ use super::{
 };
 use Location::{Memory, Packed, Register};
 
+enum Access {
+    Load(Reg),
+    Store(Reg),
+}
+
+pub(super) struct Unaligned {
+    branch: femtochess_rv32::Hole,
+    resume: usize,
+    access: Access,
+}
+
+// One load, three load/shift/OR triples and a jump back. Stores are shorter.
+pub(super) const MAX_UNALIGNED: usize = 11;
+
 pub(super) fn segment_slot(seg: usize) -> Option<u32> {
     super::super::super::DATA_SEGMENTS
         .iter()
@@ -78,7 +92,9 @@ impl Builder {
     }
 
     pub(super) fn checked_bytes(&mut self, bytes: u32, write: bool, location: Location) {
-        if matches!(location, Packed) {
+        if matches!(location, Packed) && bytes == self.packed_bytes() {
+            self.require(Test::Ltu, E, super::PACKED_LIMIT);
+        } else if matches!(location, Packed) {
             self.addi(T, LIMIT, 1 - bytes as i32);
             self.require(Test::Ltu, E, T);
         } else {
@@ -91,7 +107,9 @@ impl Builder {
         if write {
             // Include stores beginning before the first byte of this page.
             self.sub(T, E, TEXT);
-            self.addi(T, T, bytes - 1);
+            if bytes > 1 {
+                self.addi(T, T, bytes - 1);
+            }
             self.sltiu(T, T, super::super::TEXT_BYTES as u32 + bytes - 1);
             self.require(Test::Eq, T, Z);
             // A packed field may cross one extra physical bucket.
@@ -124,7 +142,10 @@ impl Builder {
         } else {
             self.add_offset(E, base, addr.displacement);
         }
-        self.narrow(E, E, pc.p.address);
+        // A bare 16-bit base in a word-only region is already zero-extended.
+        if addr.index.is_some() || addr.displacement != 0 || !self.whole_register(pc.p.address) {
+            self.narrow(E, E, pc.p.address);
+        }
         Ok(addr.segment)
     }
 
@@ -145,22 +166,48 @@ impl Builder {
         Ok(loc)
     }
 
-    // checked_pointer covers the entire operand. For dwords the saved
-    // byte operations pay for an alignment check at the point of use.
-    fn aligned_long(
-        &mut self,
-        size: Size,
-        access: impl FnOnce(&mut Self),
-    ) -> Option<femtochess_rv32::Hole> {
-        if size != Long {
-            return None;
-        }
+    // Keep the aligned path contiguous. Both paths use the same checked
+    // address, so the byte accesses need no additional guards.
+    fn packed_long(&mut self, access: Access) {
         self.andi(T, E, 3);
-        let unaligned = self.code.hole();
-        access(self);
-        let done = self.code.hole();
-        self.code.branch_here(unaligned, Test::Ne, T, Z);
-        Some(done)
+        let branch = self.code.hole();
+        match access {
+            Access::Load(to) => self.lw(to, E, 0),
+            Access::Store(value) => self.sw(value, E, 0),
+        }
+        self.packed.push(Unaligned {
+            branch,
+            resume: self.code.len(),
+            access,
+        });
+    }
+
+    pub(super) fn unaligned_accesses(&mut self) {
+        while let Some(op) = self.packed.pop() {
+            self.code.branch_here(op.branch, Test::Ne, T, Z);
+            match op.access {
+                Access::Load(to) => self.load_bytes(to, Long),
+                Access::Store(value) => self.store_bytes(value, Long),
+            }
+            self.jump_to(op.resume);
+        }
+    }
+
+    fn load_bytes(&mut self, to: Reg, size: Size) {
+        self.lbu(to, E, 0);
+        for i in 1..size.bytes() {
+            self.lbu(T, E, i);
+            self.slli(T, T, 8 * i);
+            self.or(to, to, T);
+        }
+    }
+
+    fn store_bytes(&mut self, value: Reg, size: Size) {
+        self.sb(value, E, 0);
+        for i in 1..size.bytes() {
+            self.srli(T, value, 8 * i);
+            self.sb(T, E, i);
+        }
     }
 
     pub(super) fn read(&mut self, to: Reg, src: Location, size: Size) {
@@ -171,18 +218,8 @@ impl Builder {
             }
             Register(i) if self.whole_register(size) => self.mov(to, GPR[i]),
             Register(i) => self.narrow(to, GPR[i], size),
-            Packed => {
-                let done = self.aligned_long(size, |b| b.lw(to, E, 0));
-                self.lbu(to, E, 0);
-                for i in 1..size.bytes() {
-                    self.lbu(T, E, i);
-                    self.slli(T, T, 8 * i);
-                    self.or(to, to, T);
-                }
-                if let Some(done) = done {
-                    self.code.jump_here(done);
-                }
-            }
+            Packed if size == Long => self.packed_long(Access::Load(to)),
+            Packed => self.load_bytes(to, size),
             Memory => match size {
                 Byte => self.lbu(to, E, 0),
                 Word => self.lhu(to, E, 0),
@@ -207,7 +244,11 @@ impl Builder {
     }
 
     pub(super) fn write(&mut self, dst: Location, size: Size, value: Reg) {
-        if matches!(dst, Register(_)) && size != Long {
+        if let Register(i) = dst
+            && self.whole_register(size)
+        {
+            self.narrow(GPR[i], value, size);
+        } else if matches!(dst, Register(_)) {
             self.narrow(U, value, size);
             self.write_narrowed(dst, size, U);
         } else {
@@ -219,17 +260,8 @@ impl Builder {
     // clearing the destination also destroys any alias of that register.
     pub(super) fn write_narrowed(&mut self, dst: Location, size: Size, value: Reg) {
         match dst {
-            Packed => {
-                let done = self.aligned_long(size, |b| b.sw(value, E, 0));
-                self.sb(value, E, 0);
-                for i in 1..size.bytes() {
-                    self.srli(T, value, 8 * i);
-                    self.sb(T, E, i);
-                }
-                if let Some(done) = done {
-                    self.code.jump_here(done);
-                }
-            }
+            Packed if size == Long => self.packed_long(Access::Store(value)),
+            Packed => self.store_bytes(value, size),
             Memory => match size {
                 Byte => self.sb(value, E, 0),
                 Word => self.sh(value, E, 0),
@@ -269,10 +301,11 @@ impl Builder {
     pub(super) fn push_value(&mut self, pc: &Wide, value: Reg) {
         let size = pc.p.data;
         self.addi(D, GPR[SP], -(size.bytes() as i32));
-        self.narrow(E, D, pc.width());
+        self.narrow(D, D, pc.width());
+        self.mov(E, D);
         let dst = self.stack(pc, true);
         self.write(dst, size, value);
-        self.write(Register(SP), pc.width(), D);
+        self.write_narrowed(Register(SP), pc.width(), D);
     }
 
     pub(super) fn pop_value(&mut self, pc: &Wide, to: Reg, extra: u32) {
@@ -280,7 +313,7 @@ impl Builder {
     }
 
     pub(super) fn pop_from(&mut self, pc: &Wide, to: Reg, extra: u32, from: usize) {
-        self.narrow(E, GPR[from], pc.width());
+        self.read(E, Register(from), pc.width());
         let src = self.stack(pc, false);
         self.read(to, src, pc.p.data);
         self.add_offset(D, GPR[from], pc.p.data.bytes() + extra);

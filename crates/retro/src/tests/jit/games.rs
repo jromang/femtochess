@@ -164,6 +164,11 @@ games! {
     i386_wappler: "wappler", First;
     i386_chess88: "chess88", First;
     i386_mychess: "mychess", First;
+    i386_power53: "power53", First;
+    i386_power60: "power60", First;
+    i386_ychess108: "ychess108", First;
+    i386_ychess109: "ychess109", First;
+    i386_ychess110: "ychess110", First;
     i386_quest31: "quest31", First;
     i386_ccs: "ccs", First;
     i386_cm2100: "cm2100", First;

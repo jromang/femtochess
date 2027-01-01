@@ -67,7 +67,9 @@ fn load_segments(pc: &Wide, frame: &mut [u32; 23]) {
         *dst = if pc.width() == Word {
             base
         } else {
-            (base << BASE_SHIFT) | u32::from(pc.seg[seg])
+            // Virtua's unaligned graphics selector is interpreted. Its
+            // low address byte must not overwrite the selector itself.
+            ((base & !255) << BASE_SHIFT) | u32::from(pc.seg[seg])
         };
     }
 }

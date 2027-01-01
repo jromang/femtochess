@@ -21,6 +21,7 @@ pub use real::DosDate;
 mod resident;
 #[cfg(test)]
 mod tests;
+mod virtua;
 mod x32;
 
 const FS: usize = 4;
@@ -260,7 +261,9 @@ impl Wide {
             jit: jit::Shared::default(),
         };
         if let Mode::Flat(ext) = &out.mode {
-            if ext.is_x32() {
+            if ext.is_virtua() {
+                out.resume_virtua(&files)?;
+            } else if ext.is_x32() {
                 out.map_x32(&files[0].data)?;
             } else {
                 out.map_le(&files[0].data)?;
@@ -313,7 +316,7 @@ impl Wide {
     fn linear(&self, s: usize, n: u32) -> u32 {
         match &self.mode {
             Mode::Real(_) | Mode::Resident => self.real_address(s, n),
-            Mode::Flat(ext) if ext.is_x32() => x32::linear(self.seg[s], n),
+            Mode::Flat(ext) if ext.is_x32() => ext.linear(self.seg[s], n),
             Mode::Flat(ext) => ext.base(self.seg[s]).wrapping_add(n),
         }
     }

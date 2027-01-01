@@ -71,6 +71,13 @@ impl Builder {
         }
         if let Some(slot) = segment_slot(seg) {
             if pc.width() == Long {
+                if matches!(&pc.mode, super::super::super::Mode::Flat(ext) if ext.is_virtua()) {
+                    // The off-screen buffer and VGA window use their own
+                    // selectors, including a non-paragraph-aligned base.
+                    self.lhu(T, super::FRAME, slot);
+                    self.addi(T, T, -0xb0);
+                    self.require(Test::Lt, T, Z);
+                }
                 self.lhu(T, super::FRAME, slot + 2);
                 self.slli(T, T, super::super::BASE_SHIFT);
             } else {

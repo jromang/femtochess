@@ -226,7 +226,7 @@ impl Wide {
                 let v = self.fetch(s)?;
                 self.alu(4, s, self.reg(AX, s), v);
             }
-            0xa4..=0xaf => self.string(op, s)?,
+            0x6e | 0xa4..=0xaf => self.string(op, s)?,
             0xb0..=0xbf => {
                 let b = if op & 8 == 0 { Byte } else { d };
                 let x = self.fetch(b)?;
@@ -517,6 +517,9 @@ impl Wide {
                             self.push(self.ip, s)?;
                         }
                         self.ip = x;
+                        if far && m.reg == 5 && self.virtua_irq_chain() {
+                            return self.control(0xcf, s);
+                        }
                     }
                     6 => self.push(x, s)?,
                     _ => return Err(Halt::Crashed),
@@ -539,6 +542,10 @@ impl Wide {
             s.bytes()
         };
         match op & 0xfe {
+            0x6e => {
+                let byte = self.read(src, Byte)? as u8;
+                self.pc.mem.output(self.r[DX] as u16, byte);
+            }
             0xa4 => self.write(dst, s, self.read(src, s)?)?,
             0xa6 => {
                 self.alu(7, s, self.read(src, s)?, self.read(dst, s)?);
@@ -549,10 +556,10 @@ impl Wide {
                 self.alu(7, s, self.reg(AX, s), self.read(dst, s)?);
             }
         }
-        if matches!(op, 0xa4..=0xa7 | 0xac | 0xad) {
+        if matches!(op, 0x6e | 0xa4..=0xa7 | 0xac | 0xad) {
             self.set(SI, a, self.r[SI].wrapping_add(delta));
         }
-        if !matches!(op, 0xac | 0xad) {
+        if !matches!(op, 0x6e | 0xac | 0xad) {
             self.set(DI, a, self.r[DI].wrapping_add(delta));
         }
         if let Some(rep) = self.p.repeat {

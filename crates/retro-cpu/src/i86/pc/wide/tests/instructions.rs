@@ -141,6 +141,16 @@ fn stack_frames_and_register_saves_preserve_the_callers_data() {
 }
 
 #[test]
+fn palette_string_output_advances_only_the_source() {
+    words(
+        &[
+            0xba, 0xc9, 3, 0xbe, 0, 3, 0xb9, 3, 0, 0xf3, 0x6e, 0x96, 0xab, 0x91, 0xab,
+        ],
+        &[0x303, 0],
+    );
+}
+
+#[test]
 fn repeat_string_operations_stop_at_the_first_difference() {
     words(
         &[

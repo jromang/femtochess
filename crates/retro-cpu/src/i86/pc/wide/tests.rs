@@ -764,6 +764,38 @@ fn vbe_reports_only_the_advertised_packed_pixel_mode() {
 }
 
 #[test]
+fn virtua_requires_a_complete_application_state() {
+    let exe = mz(&[0xeb, 0xfe]);
+    assert!(matches!(
+        Wide::load_virtua(files(exe.clone())),
+        Err(Halt::Refused)
+    ));
+    let truncated = Arc::from([
+        File {
+            name: "VCHESS.XXX",
+            data: exe.into(),
+        },
+        File {
+            name: "VCHESS.RAM",
+            data: vec![0; 4096].into(),
+        },
+    ]);
+    assert!(matches!(Wide::load_virtua(truncated), Err(Halt::Refused)));
+}
+
+#[test]
+fn x87_sine_clears_the_condition_code_set_by_examine() {
+    let code = [
+        0xd9, 0xe8, 0xd9, 0xe0, 0xd9, 0xe5, // examine -1
+        0xdf, 0xe0, 0x66, 0xa3, 0, 0, 0x1f, 0, 0xd9, 0xfe, 0xdf, 0xe0, 0x66, 0xa3, 2, 0, 0x1f, 0,
+    ];
+    let mut pc = Wide::load_le(files(four_objects(&code, &[]))).expect("an x87 calculation");
+    assert_eq!(pc.run(2000, Some(code.len() as u32), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x1f0001] & 0x47, 6);
+    assert_eq!(pc.ram()[0x1f0003] & 4, 0);
+}
+
+#[test]
 fn x87_transcendentals_preserve_the_stack() {
     let code = [
         0xd9, 0xee, 0xd9, 0xfe, 0xd9, 0xff, 0xd9, 0xfa, // sqrt(cos(sin(0)))

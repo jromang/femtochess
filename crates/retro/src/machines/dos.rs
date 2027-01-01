@@ -553,22 +553,8 @@ impl Clocked for Machine {
     }
 }
 
-impl Hands for Machine {
-    fn snapshot_limit(&self) -> Option<usize> {
-        // Zeus rewrites up to two MiB of hash pages per search. Keep the
-        // preceding reply, the player's input and the latest reply.
-        Some(if self.model == Model::Zeus { 3 } else { 6 })
-    }
-
-    fn compact(&mut self) {
-        match &mut self.state {
-            State::On(pc) => pc.compact(),
-            State::Wide(pc) => pc.compact(),
-            State::Off(_) => {}
-        }
-    }
-
-    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+impl Machine {
+    fn start_search(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if stop() {
             return Err(Halt::Stopped);
         }
@@ -648,16 +634,30 @@ impl Hands for Machine {
             Model::Rex => self.wide()?.key(0x19, 0, stop)?, // Alt-P
             Model::Zarkov => self.pc()?.scan(0x32), // Alt-M
         }
-        if let State::Wide(pc) = &mut self.state {
-            pc.compact();
+        Ok(())
+    }
+
+    fn diogenes_input(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        keys: &str,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.pc()?.type_keys(keys.as_bytes());
+        self.reach(DIOGENES_MOVE, stop)?;
+        if board_reply(position, |sq| self.piece(sq)) != Ok(m) {
+            return Err(Halt::Refused);
         }
         Ok(())
     }
 
-    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if m.promotion().is_some_and(|p| p != Role::Queen) {
-            return Err(Halt::Refused);
-        }
+    fn enter_move(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
         let keys = format!("{from}{to}");
@@ -726,13 +726,7 @@ impl Hands for Machine {
             }
             Model::Nero | Model::Psion => self.cursor_move(from, to, stop)?,
             Model::Hiarcs | Model::Colossus => self.type_move(from, to, stop)?,
-            Model::Diogenes => {
-                self.pc()?.type_keys(keys.as_bytes());
-                self.reach(DIOGENES_MOVE, stop)?;
-                if board_reply(position, |sq| self.piece(sq)) != Ok(m) {
-                    return Err(Halt::Refused);
-                }
-            }
+            Model::Diogenes => self.diogenes_input(position, m, &keys, stop)?,
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
             Model::Wappler => wide::wappler::play(self.wide()?, &keys, m.is_promotion()),
             Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
@@ -750,6 +744,38 @@ impl Hands for Machine {
             }
             Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
         }
+        Ok(())
+    }
+}
+
+impl Hands for Machine {
+    fn snapshot_limit(&self) -> Option<usize> {
+        // Zeus rewrites up to two MiB of hash pages per search. Keep the
+        // preceding reply, the player's input and the latest reply.
+        Some(if self.model == Model::Zeus { 3 } else { 6 })
+    }
+
+    fn compact(&mut self) {
+        match &mut self.state {
+            State::On(pc) => pc.compact(),
+            State::Wide(pc) => pc.compact(),
+            State::Off(_) => {}
+        }
+    }
+
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start_search(stop)?;
+        if let State::Wide(pc) = &mut self.state {
+            pc.compact();
+        }
+        Ok(())
+    }
+
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if m.promotion().is_some_and(|p| p != Role::Queen) {
+            return Err(Halt::Refused);
+        }
+        self.enter_move(position, m, stop)?;
         // The follower clones the input state before asking for a reply.
         // Share its pages instead of allocating another contiguous DOS heap.
         if let State::Wide(pc) = &mut self.state {

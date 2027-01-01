@@ -162,6 +162,16 @@ games! {
     i386_siberian201: "siberian201", First;
     i386_siberian215: "siberian215", First;
     i386_wappler: "wappler", First;
+    i386_bluebush: "bluebush", First;
+    i386_bftc: "bftc", First;
+    i386_cyrus: "cyrus", First;
+    i386_kstalker: "kstalker", First;
+    i386_mephadv: "mephadv", First;
+    i386_patzer: "patzer", First;
+    i386_spoc: "spoc", First;
+    i386_mirage174: "mirage174", First;
+    i386_gandalf21: "gandalf21", First;
+    i386_diep140: "diep140", First;
     i386_edchess202: "edchess202", First;
     i386_edchess230: "edchess230", First;
     i386_edchess3: "edchess3", First;

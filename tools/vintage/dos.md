@@ -1,12 +1,22 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 79 PC programs supported by FemtoChess. Copy the original
+contains 89 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
 | Archive | Program | Level |
 |---|---|---|
+| `bftc.zip` | Bobby Fischer Teaches Chess | BFTC Trainer, playing module |
+| `bluebush.zip` | Bluebush Chess 1.30 | Novice |
+| `cyrus.zip` | Cyrus 3D Chess | Level 1, books on |
+| `diep140.zip` | Diep 1.40 | Permanent Brain off, M after 10 s |
+| `gandalf21.zip` | Gandalf 2.1 | Supplied settings and games database, Space after 6 s |
+| `kstalker.zip` | KnightStalker (Fritz 1) | Space after 5 s |
+| `mephadv.zip` | Mephisto Advantage | Two seconds per move |
+| `mirage174.zip` | Mirage 17.40 | Three minutes for 40 moves, Ctrl-X after 7 s |
+| `patzer.zip` | Patzer 2.99zp | Two seconds per move |
+| `spoc.zip` | SPOC the Chess Master | Level 1, colour display, printer off |
 | `ccs.zip` | Complete Chess System | Default |
 | `centaur3.zip` | Centaur 3.0 | Level 1 |
 | `chess88.zip` | Chess88 2.0 | Look-ahead level 1 |
@@ -80,6 +90,13 @@ RexChess and MChess Pro 8 offer a choice of depths. The other drivers each use a
 startup setting. For programs without an explicit time control, the menu
 uses a nominal ten seconds per move, or one second for HIARCS Instant.
 The guest still controls its search time.
+
+For Bobby Fischer Teaches Chess, use BFTCE.EXE and BFTCF.EXE together.
+The catalogue entry plays a game against the trainer. The lessons and
+videos belong to the desktop application. Keep the original COM launchers
+with SPOC and Cyrus. Cyrus also needs the TSK files, book and overlays.
+For Gandalf use the supplied LASTPOS from the distribution. A saved
+position from another game has a different checksum.
 
 EdChess needs EDCHESS.EXE and EDCHESS.LIB from the same release.
 Keep EDCHESS.DOC with the two text editions. The graphical preview

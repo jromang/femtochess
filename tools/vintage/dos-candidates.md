@@ -212,15 +212,41 @@ both starting at zero. Bit 7 means empty. The low bit denotes Black.
 The low nibble with bit 0 cleared uses 0, 2, 4, 6, 8 and 10 for pawn,
 knight, king, queen, rook and bishop. A moved piece can lose bit 4.
 
+## DOS launchers, mouse input and background search
+
+* Cyrus and SPOC run their mounted child programs through DOS EXEC.
+  SPOC reverses the files when the human plays Black. Its keyboard
+  cursor also highlights the previous move until Enter clears it.
+* The play option in Bobby Fischer Teaches Chess starts BFTCE.EXE.
+  It enumerates the mounted files and runs BFTCF.EXE. The trainer
+  accepts the same coordinates and side change as Chess Genius.
+* Diep 1.40 uses the BIOS tick byte as temporary storage with interrupts
+  disabled. Writing the clock from the host at that point corrupts the
+  guest's interrupt setup. After launch, turn off Permanent Brain in
+  Options so that a click cannot fall between two mouse polls.
+* Gandalf 2.1 accepts two clicks on the 640×480 board. Wait for DOS
+  function 0Bh with SP at FCE0h. The same call occurs while loading
+  the opening database. Alt-M starts a game with Gandalf as White.
+* Mirage 17.40 reads the BIOS keyboard status from the timer callback.
+  Choose the human colour before level 0 and enter moves as `e2-e4`
+  followed by Return. Read the committed position at 1B46Ah. The
+  array at 1B562h contains speculative moves during background search.
+* Mephisto Advantage also searches on the human's time. Its display
+  copy starts at 1624B8h. In check, a dialogue can consume coordinates.
+  Check whether the piece is still on its original square before retrying.
+
 ## Other launchers
 
 Both Kaissa versions displayed boards. London needs a key before the
 time prompt and Escape clears the help panel in 1.0. GNU Chess 4.0
 reached the display. These open-source engines are outside the current
-selection. The last interrupts observed before stopping were 0Ah for
-Gandalf 2.1, 0Ch for Diep 1.2 and 0Dh for Diep 1.40. Bobby Fischer
-Teaches Chess repeatedly searched for an executable with DOS function
-4Eh. Check the launcher and mounted filenames before changing the CPU.
+selection. Diep 1.2 remains a separate edition.
+
+Virtua Chess starts VCHESS.COM from the collection's CD. FreeDOS
+under QEMU reported an incompatible VGA card with both standard VGA
+and Cirrus. VCHESS.XXX contains compressed blocks after the X-32VM
+extender. Mapping this area as a flat executable fails at the entry
+point.
 
 The remaining candidates yielded 82 launch configurations including
 version and display variants. Two PE images, one NE image and the

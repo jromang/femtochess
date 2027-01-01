@@ -6,6 +6,7 @@ use super::{
 };
 
 pub(in super::super) mod chessfiz;
+pub(in super::super) mod classic;
 pub(in super::super) mod edchess;
 pub(in super::super) mod kchess;
 pub(in super::super) mod nova;
@@ -18,6 +19,7 @@ mod ychess;
 
 pub(super) enum Game {
     ChessFiz(chessfiz::Game),
+    Classic(classic::Game),
     EdChess(edchess::Game),
     KChess(kchess::Game),
     Nova(nova::Game),
@@ -30,7 +32,10 @@ pub(super) enum Game {
 }
 
 pub(super) fn uses_com(model: Model) -> bool {
-    matches!(model, Model::Sargon3 | Model::MyChess) || philidor::supports(model)
+    matches!(
+        model,
+        Model::Sargon3 | Model::MyChess | Model::Bluebush | Model::Cyrus | Model::Spoc
+    ) || philidor::supports(model)
 }
 
 pub(super) fn profile(model: Model) -> Option<Game> {
@@ -40,6 +45,7 @@ pub(super) fn profile(model: Model) -> Option<Game> {
         .or_else(|| (model == Model::Now).then_some(Game::Now))
         .or_else(|| philidor::supports(model).then_some(Game::Philidor))
         .or_else(|| chessfiz::profile(model).map(Game::ChessFiz))
+        .or_else(|| classic::profile(model).map(Game::Classic))
         .or_else(|| edchess::profile(model).map(Game::EdChess))
         .or_else(|| power::profile(model).map(Game::Power))
         .or_else(|| siberian::profile(model).map(Game::Siberian))
@@ -79,6 +85,7 @@ impl Game {
     pub(super) fn poll(&self) -> u32 {
         match self {
             Self::ChessFiz(game) => game.poll,
+            Self::Classic(game) => game.poll(),
             Self::EdChess(game) => game.poll,
             Self::KChess(game) => game.poll,
             Self::Nova(game) => game.poll,
@@ -94,6 +101,7 @@ impl Game {
     pub(super) fn start(&self, pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         match self {
             Self::ChessFiz(game) => game.start(pc, stop),
+            Self::Classic(game) => game.start(pc, stop),
             Self::EdChess(game) => game.start(pc, stop),
             Self::KChess(game) => game.start(pc, stop),
             Self::Nova(game) => game.start(pc, stop),
@@ -109,6 +117,7 @@ impl Game {
     fn piece(&self, pc: &Wide, sq: Square, engine: Color) -> Option<Piece> {
         match self {
             Self::ChessFiz(game) => game.piece(pc, sq),
+            Self::Classic(game) => game.piece(pc, sq, engine),
             Self::EdChess(game) => game.piece(pc, sq),
             Self::KChess(game) => game.piece(pc, sq),
             Self::Nova(game) => game.piece(pc, sq),
@@ -130,10 +139,31 @@ impl Game {
     ) -> Result<Move, FollowError> {
         let start = pc.cycles();
         let mut interrupted = false;
+        let slice = if matches!(self, Self::Classic(classic::Game::Mirage)) {
+            7 * HZ
+        } else {
+            5 * HZ
+        };
+        let delay = match self {
+            Self::Classic(classic::Game::Gandalf) => 6 * HZ,
+            Self::Classic(classic::Game::Diep) => 10 * HZ,
+            _ => slice,
+        };
         while pc.cycles() < end {
-            let hit = pc.run((end - pc.cycles()).min(5 * HZ), Some(self.poll()), stop)?;
+            let hit = match pc.run((end - pc.cycles()).min(slice), Some(self.poll()), stop) {
+                Err(Halt::Refused) if matches!(self, Self::Classic(classic::Game::Spoc)) => {
+                    let m = board_reply(position, |sq| self.piece(pc, sq, position.turn()))?;
+                    return if ends_game(position, m) {
+                        Ok(m)
+                    } else {
+                        Err(Halt::Refused.into())
+                    };
+                }
+                other => other?,
+            };
             let busy = match self {
                 Self::ChessFiz(game) => game.busy(pc),
+                Self::Classic(game) => game.busy(pc),
                 Self::EdChess(_) if pc.input_pending() => continue,
                 Self::EdChess(_) => false,
                 Self::KChess(_) => kchess::busy(pc),
@@ -145,22 +175,32 @@ impl Game {
                 Self::World => world::busy(pc),
                 Self::YChess(game) => game.busy(pc),
             };
+            let ready = hit || matches!(self, Self::Classic(game) if game.has_display_copy());
             if let Ok(m) = board_reply(position, |sq| self.piece(pc, sq, position.turn()))
-                && ((hit && !busy) || ends_game(position, m))
+                && ((ready && !busy) || ends_game(position, m))
             {
                 return Ok(m);
             }
-            if matches!(self, Self::Siberian(_))
-                && !interrupted
-                && pc.cycles() - start >= 5 * HZ
-                && !pc.input_pending()
-            {
-                pc.key(0x39, 32, stop)?;
+            if !interrupted && pc.cycles() - start >= delay && !pc.input_pending() {
+                match self {
+                    Self::Siberian(_) => pc.key(0x39, 32, stop)?,
+                    Self::Classic(game) => game.force(pc, stop)?,
+                    _ => {}
+                }
                 interrupted = true;
             }
-            // EdChess 2.30 blocks on every character. Even when a search
-            // outlasts the slice, keep watching for its next DOS read.
-            if !matches!(self, Self::EdChess(_)) {
+            // KnightStalker consumes a coordinate one character per poll.
+            if hit
+                && matches!(self, Self::Classic(classic::Game::KnightStalker))
+                && pc.input_pending()
+            {
+                continue;
+            }
+            // Do not advance past a blocking DOS read between characters.
+            if !matches!(
+                self,
+                Self::EdChess(_) | Self::Classic(classic::Game::Bluebush)
+            ) {
                 pc.run((HZ / 50).min(end.saturating_sub(pc.cycles())), None, stop)?;
             }
         }

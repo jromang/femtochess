@@ -9939,6 +9939,573 @@
       "sha256": "ee7f47efa5c90131402761a49eac1b56a6b3c5e2c1143f73270fbf20d60f008d"
     },
     {
+      "set": "bluebush",
+      "name": "Bluebush Chess 1.30 1983",
+      "file": "CHESS.COM",
+      "size": 49408,
+      "crc32": "0d499a90",
+      "sha1": "3a1c252281355589640deb200dbb463f7c212173",
+      "sha256": "be69f1fe61481b544ea6b0f2ae302c0768f1c93a05aba23cdbb051045e011cb5"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "CYRUS.COM",
+      "size": 5948,
+      "crc32": "0911eb65",
+      "sha1": "994c4f933ca073696e4efd3271246c47dbbf6868",
+      "sha256": "ee3b79c758cdbc8e92862aba1133847b6ec451f4661659fe3ed097952130458b"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "B1DAT.ROM",
+      "size": 2304,
+      "crc32": "991cf428",
+      "sha1": "60d59b5de6c8fd15b49d5c015ed7ab0a5306c71c",
+      "sha256": "4a62c6258a4dcb46dabe32fdbb708d1ff1b971d38947932daef8260691667deb"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKA.BN",
+      "size": 18560,
+      "crc32": "7c1f310e",
+      "sha1": "d1d222543a0839e2f8b083dc713ef097e1316ddf",
+      "sha256": "aa91439304141a9d5fa4c0ba5c62947de5dd66f2c123fd49de3a719a0ac719c3"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKB.BN",
+      "size": 7040,
+      "crc32": "bdef589f",
+      "sha1": "25aaea350099180ee7fbccb56a012121b22f4070",
+      "sha256": "a26ca9532c1f7bf12a234786b6ba7e71ca6bf36a0923b0818e578d24fe6c3eee"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKC.BN",
+      "size": 384,
+      "crc32": "42091a19",
+      "sha1": "44ac616286028d85391adf3778daac07bddc1240",
+      "sha256": "135e065c3341dd256ed7d85ccce1709a8c39ad280d711ed299f7ed41212fff0a"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKD.BN",
+      "size": 8448,
+      "crc32": "7a69de0d",
+      "sha1": "e5695bf955c9ee362f090b842e2f998f83a61b63",
+      "sha256": "c874511d1988340fb192985b8085bca6769069ea89953bb63a102f2fce8c45a8"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKE.BN",
+      "size": 128,
+      "crc32": "73943894",
+      "sha1": "0c85cb89eae4f25753173112f6f2c339e1453bfd",
+      "sha256": "72725fb609d5ed3846bab28ebac3e5fea6fb553ae665d2b6d1e460275ecdb7f0"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKF.BN",
+      "size": 256,
+      "crc32": "d00e95b4",
+      "sha1": "58988412c5f1e125c96d89cf526686b385dbe2bb",
+      "sha256": "0d3811e4460965a1e5fd671ffeb3ca262c6d91f6cb3bc35482675eb003978698"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKG.BN",
+      "size": 128,
+      "crc32": "89862c5c",
+      "sha1": "75b366c593bea297373ffb470c817924e64f6e55",
+      "sha256": "2a7124d519fbefcc6ed4a40d5deb4d74943f948e9d588e2838ea591597afbd5a"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "BKH.BN",
+      "size": 128,
+      "crc32": "faa3cd31",
+      "sha1": "58d8b31780c24009d1519f89aee934112cde427f",
+      "sha256": "ae040702ebeb4e5dbe6c627cee2c5c4473f248e73781eaa834a82c7c2e1337f6"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "CHESS.TSK",
+      "size": 30368,
+      "crc32": "05a5e1f7",
+      "sha1": "e58e3e11780ad1d98c3c4d758b06961b18aa8faa",
+      "sha256": "cbf02a23bee1295bfa2dce74affc6790cd5007a0cfb85890f057b683f56a9604"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "CYRUS3D.TSK",
+      "size": 64125,
+      "crc32": "1126c914",
+      "sha1": "8b00f7832af994727763743398943fd133ae5338",
+      "sha256": "6645ad04f77cb244bba8c4f7dd9f3a33a92b0b88da945a77546c613554e4b02d"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(BK).OLY",
+      "size": 412,
+      "crc32": "3afcb577",
+      "sha1": "210101ecb9e5e4e9681eb51ecb6e39d3c22a4007",
+      "sha256": "b9f319841e804313a5d6e3148ecd17fb00352d31ac693c340af7f7d8bb804853"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(DS).OLY",
+      "size": 768,
+      "crc32": "1f5df293",
+      "sha1": "c237616fde222159217ec3123fc2d0e65efe0146",
+      "sha256": "bbe2fa57221480335292fbf1f7270072d93e8dfa0e8d29a439882274a7d3a928"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(DV).OLY",
+      "size": 216,
+      "crc32": "e9b84b4e",
+      "sha1": "3d9796ce9269f65cbdab2cd8dcb7da0f0f035e10",
+      "sha256": "619a0254fee8057797ec38581123bd15708066dd27a61cace258980a3541e4b8"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(KP).OLY",
+      "size": 8497,
+      "crc32": "05044212",
+      "sha1": "6746ddb90f42e3f49688ffe2b4985393577b14da",
+      "sha256": "ce2f3ac125e9b6305d9005c8f5f177bc7f814904274992dde17ff2447d5f51da"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(M1).OLY",
+      "size": 213,
+      "crc32": "1bb434ed",
+      "sha1": "29e78d686cb6dcdcee03fbbfc18a2b91d4bb8675",
+      "sha256": "989852484597a0b6a0f26d6bd73ce00c7fa349c38e32ae24b054752cfed705cc"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(M2).OLY",
+      "size": 164,
+      "crc32": "ef7fa685",
+      "sha1": "177ce98dd55f6eb3e031d503c75bc2a16aff09a1",
+      "sha256": "8b286cf6ab89969dac139d1e1f576b576459e117dd1cdc1a65c48f4828a80bf0"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(M3).OLY",
+      "size": 1428,
+      "crc32": "fcfe6842",
+      "sha1": "df6105efb597e8f87c748a5bd1912cf94d620d56",
+      "sha256": "9f398c1aad308f9ecbf87e02a613ee915e663e67fd7ed9dfe725d1516593f665"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(M4).OLY",
+      "size": 504,
+      "crc32": "03050593",
+      "sha1": "6be6b2b9c57483909df6f07c0a76f494997c8794",
+      "sha256": "2055f712ca9b35ad1cfa463bb11214a963e7ff4dcb9adeea57d22654bf83b44f"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(M5).OLY",
+      "size": 773,
+      "crc32": "74ddafe1",
+      "sha1": "1354469a1ff855b985d7b95e78ad609a00d5bb19",
+      "sha256": "eb08223027c2cfa7582ba7f2cc77c0b02e8805a045ba0af0730f8fe1a9379780"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(M6).OLY",
+      "size": 1044,
+      "crc32": "19b940c0",
+      "sha1": "610acfd105fa9294b70c46c3ff9e582001c37ad3",
+      "sha256": "46b6680d44f6f1650f33b0a153099368f7bc6d3220464167d328abbf670877cd"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(R0).OLY",
+      "size": 440,
+      "crc32": "378676b4",
+      "sha1": "caeebe1986cf4a3003066e53c66294eaf3ec3208",
+      "sha256": "871b0c69d87de0d2160f89fcdf26bcfedd964a95d0cc14869db49e6760a8c048"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(R1).OLY",
+      "size": 595,
+      "crc32": "93fc788a",
+      "sha1": "0026301f15bd8b970d576e6174622d91d842edb0",
+      "sha256": "95cd60a45e4374cbf0b83c60421722ae1392d3e908a25f7f7ef69237179639fb"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(R2).OLY",
+      "size": 579,
+      "crc32": "8aa18849",
+      "sha1": "244bf964a44210ec8997783610772c446684a757",
+      "sha256": "c7e277a43ec7e35169dbe48b90051139215d02cfaa13084eae844c18097e939a"
+    },
+    {
+      "set": "cyrus",
+      "name": "Cyrus 3D Chess 1986",
+      "file": "OLAY(RR).OLY",
+      "size": 312,
+      "crc32": "fc8f2961",
+      "sha1": "acbd929f47549ee8e9eee52e2bb830862c2fc4b0",
+      "sha256": "1dc0339d6f3ad2250408fa7845520401d2c71b199cc69e92c18e0d37edf1035c"
+    },
+    {
+      "set": "kstalker",
+      "name": "KnightStalker (Fritz 1) 1992",
+      "file": "STALKER.EXE",
+      "size": 241974,
+      "crc32": "13e642bb",
+      "sha1": "83b4239acf533a5b7859b8dffc905eb414b8100f",
+      "sha256": "9415b2ad508be11c9741eafbb32cdb81af43b3bcedec79b0a36d4ba7adf0d355"
+    },
+    {
+      "set": "kstalker",
+      "name": "KnightStalker (Fritz 1) 1992",
+      "file": "STALKER.PAR",
+      "size": 653,
+      "crc32": "233a2979",
+      "sha1": "63a57d23f9f7179d05d4178ec1117bf29d48c179",
+      "sha256": "04ce0c9fa5aed0a5f116800a5848ec9276599518de91d6c92246f0471f3cac26"
+    },
+    {
+      "set": "kstalker",
+      "name": "KnightStalker (Fritz 1) 1992",
+      "file": "STALKER.BIN",
+      "size": 28828,
+      "crc32": "7a00ea34",
+      "sha1": "7e095d8d94616b7be693e53002b9588186d08cb1",
+      "sha256": "555d0e2e6f95dbfaac6a55a3a4c43717c9baa96559625981f3c4dc43a6e5e50a"
+    },
+    {
+      "set": "kstalker",
+      "name": "KnightStalker (Fritz 1) 1992",
+      "file": "STALKER.FBK",
+      "size": 16132,
+      "crc32": "00cf9c8c",
+      "sha1": "45069dc1c8f50ae7a4ae2260a95d37dbb9db7b42",
+      "sha256": "629cfbebd12968e80d00b998a6217d01248a6f4e28887c40483b7be1aafa83d5"
+    },
+    {
+      "set": "kstalker",
+      "name": "KnightStalker (Fritz 1) 1992",
+      "file": "STALKER.CBF",
+      "size": 74181,
+      "crc32": "9b65bafa",
+      "sha1": "7118b6d836ccae5a863056fb6199e5dae0c2c6ed",
+      "sha256": "f7d777304eafb67366e0b42c9c123a254423d169f3b6c501857192f2e4e3eebf"
+    },
+    {
+      "set": "kstalker",
+      "name": "KnightStalker (Fritz 1) 1992",
+      "file": "STALKER.CBI",
+      "size": 2288,
+      "crc32": "57455ad9",
+      "sha1": "2edb952a95255a5ddeeea1040b776de11bb4fc53",
+      "sha256": "da3592b86adb5656be715c923ff638b8bef302bf95f7e0e5abc9fa4c2f04e216"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPHISTO.EXE",
+      "size": 286961,
+      "crc32": "c3b39568",
+      "sha1": "be3e92e6b90d2771665546757cd48e078d084623",
+      "sha256": "6aa9237aa648ce5c331b3408ad05ea70d54ae5c4e2f37913f7c5073cac1d86df"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.BGN",
+      "size": 70,
+      "crc32": "2733b5d6",
+      "sha1": "72c9192f236fb22a300819f5519c388f0f3ab9aa",
+      "sha256": "2296fa72a3d09a2ac3f85b72542058d82bdc5c00bbffe3e7d11ed2418f1245e6"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.CFG",
+      "size": 66,
+      "crc32": "156e77dc",
+      "sha1": "68cf435d42c00e74a7ec0b19b146cad714835788",
+      "sha256": "8375d99959c8ac04d766b714a7e608436766715933e05c77e9705dc9c95812e0"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.CHS",
+      "size": 286961,
+      "crc32": "ebadcff3",
+      "sha1": "3fe35102916d3cc2c1bdb308c40421b009478508",
+      "sha256": "9686738de658157860828b58dd02dd46a47d6cd1d88b43a395744b27a58f4206"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.EXE",
+      "size": 29370,
+      "crc32": "ce2f4f82",
+      "sha1": "1aa1196c421381c88c58fdb2db73c70f6963a249",
+      "sha256": "6b241ae7f0d5fa19ec26eb2ede31769d9239055f72e8f32f3046ace1f9d3bc05"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.GIF",
+      "size": 7203,
+      "crc32": "61ed6134",
+      "sha1": "24ddfde98efbd49068bcf0acf1abad2f41c20a2c",
+      "sha256": "27fe1d422c44197dd408864fd6a828a6500ed9200f9b0cbcb3a3e41d186fddda"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.TRL",
+      "size": 30124,
+      "crc32": "220a5fb6",
+      "sha1": "0d3784dcdabdae42ee0b25332e914dbeb9ba803d",
+      "sha256": "7bae803ad558c31d2bdca951686eb04999c6feb1e9f298e146c9124702ac1a52"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.MVS",
+      "size": 130275,
+      "crc32": "1626546f",
+      "sha1": "d23c1e04d1cd7e1370a59c61a3f017435d49c588",
+      "sha256": "cc5216484c8c99d74968d0be6c39a9685a08fb4a878c20edc19da73f33f0f5d3"
+    },
+    {
+      "set": "mephadv",
+      "name": "Mephisto Advantage 1994",
+      "file": "MEPH.PCS",
+      "size": 4900,
+      "crc32": "68035970",
+      "sha1": "df7ee775f147a802d3c47ce2606438776b79ab78",
+      "sha256": "62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43"
+    },
+    {
+      "set": "patzer",
+      "name": "Patzer 2.99zp 1998",
+      "file": "DOS299ZP.EXE",
+      "size": 587737,
+      "crc32": "dd0df82a",
+      "sha1": "6d60f16f7b8afcf71638406b348a562b68dccb4c",
+      "sha256": "791d34c106b067badc56f1d1ac9cf8ff12c7d3e9629921eda91c8badabb85a33"
+    },
+    {
+      "set": "patzer",
+      "name": "Patzer 2.99zp 1998",
+      "file": "OPENING.BIN",
+      "size": 337470,
+      "crc32": "037514bb",
+      "sha1": "23a0d94c80478441349c1c1290e948846bab658a",
+      "sha256": "606abc99d20e53fc3fc224337bae90f57bf5801f175d4e5b30d8e9af7241793e"
+    },
+    {
+      "set": "patzer",
+      "name": "Patzer 2.99zp 1998",
+      "file": "OPENING.BOK",
+      "size": 252179,
+      "crc32": "c88faf3a",
+      "sha1": "8fe9a81967896c5a49c1a64b161576c23c53fe3e",
+      "sha256": "ff2495d0769a7a3e4f7d74782346db518cd1c75a5614e84c222c79959c829fd8"
+    },
+    {
+      "set": "patzer",
+      "name": "Patzer 2.99zp 1998",
+      "file": "KBK.BIT",
+      "size": 12288,
+      "crc32": "e9ee9162",
+      "sha1": "4db2b15b368ce54a2aa9e4c638a81e159f46be8b",
+      "sha256": "50c81c260dd70e280659c167d88369b30277ad9415036df1ccf7e6acb7ca2909"
+    },
+    {
+      "set": "patzer",
+      "name": "Patzer 2.99zp 1998",
+      "file": "KBKB.BIT",
+      "size": 10240,
+      "crc32": "e63c868c",
+      "sha1": "f05a38ac3917b378b784f1d155bec491062ffe8b",
+      "sha256": "891a593d83ba79ba896050badc18d0e089cde088d56f6021550e3efef9714504"
+    },
+    {
+      "set": "patzer",
+      "name": "Patzer 2.99zp 1998",
+      "file": "PATZER.PIX",
+      "size": 2160,
+      "crc32": "5bb5fca5",
+      "sha1": "78a57c0824fe6a4d3b19924d66605c1d4cbb5608",
+      "sha256": "0922c35489ac6cd26edad4f0d0f3779d823df067b2283fb78ef01769cd17205e"
+    },
+    {
+      "set": "spoc",
+      "name": "SPOC the Chess Master 1983",
+      "file": "SPOC.COM",
+      "size": 312,
+      "crc32": "1efad01e",
+      "sha1": "c992bb7407daa1952b8196685b361696f9b1f5b4",
+      "sha256": "d421ddc0e3d311dff3b31145c27c3d145078efab3c62c3cf08fd0dbac4dee013"
+    },
+    {
+      "set": "spoc",
+      "name": "SPOC the Chess Master 1983",
+      "file": "SPOC.EXE",
+      "size": 99056,
+      "crc32": "3968ba63",
+      "sha1": "3e315638e02041bb5c187b3b4ec378dc5beefd84",
+      "sha256": "92ec599e85ce1f4b144a280e6cc39a8ed013a2db899606d006dafe6796cd2611"
+    },
+    {
+      "set": "spoc",
+      "name": "SPOC the Chess Master 1983",
+      "file": "SPOC.DAT",
+      "size": 18944,
+      "crc32": "0ef2a364",
+      "sha1": "0019d2ba454aeac89382d2559c2e633a5ae00281",
+      "sha256": "19d29ca6f8033d9d4761c69503602266d120c05f38308d0b96b7fbab508b9cef"
+    },
+    {
+      "set": "bftc",
+      "name": "Bobby Fischer Teaches Chess 1994",
+      "file": "BFTCE.EXE",
+      "size": 10576,
+      "crc32": "4ad388c7",
+      "sha1": "78ca413f8eaa17278e45eeb8f45bc281a8bd29b8",
+      "sha256": "db91b807fffaf6e7baec43d6b191001223abaea43c6604bd2e6468b772197c41"
+    },
+    {
+      "set": "bftc",
+      "name": "Bobby Fischer Teaches Chess 1994",
+      "file": "BFTCF.EXE",
+      "size": 81072,
+      "crc32": "10bea7cc",
+      "sha1": "2ad33a5a7f78ab7fbe07f038fc1064b3e504b990",
+      "sha256": "025e9b8874eae186b164986f88a66114acc458a6c12dc50a893fb63b6e12d3a8"
+    },
+    {
+      "set": "mirage174",
+      "name": "Mirage 17.40 1990",
+      "file": "MIRAGE.EXE",
+      "size": 61504,
+      "crc32": "baa4c1dd",
+      "sha1": "01c37146f653f9bb9cce7387741784f967d4cdc5",
+      "sha256": "b7758e9f14e4bfee07604879de10964c1f803a4e2e12117d5422c3499ae94af4"
+    },
+    {
+      "set": "mirage174",
+      "name": "Mirage 17.40 1990",
+      "file": "MIRAGE.DAT",
+      "size": 168228,
+      "crc32": "24b66d63",
+      "sha1": "9d653056643f010580f3a19c6f2fb7aa91be586c",
+      "sha256": "0c9768c2e515d82c2b56e4a13e5b83673c2d618855a2058d7a5130fca8f59737"
+    },
+    {
+      "set": "gandalf21",
+      "name": "Gandalf 2.1 1995",
+      "file": "GANDALF.EXE",
+      "size": 236646,
+      "crc32": "96670dd0",
+      "sha1": "95bd85413dae78c1fd405529cbadbb161acc1687",
+      "sha256": "d76b08deb07949cab2db9d7223747c6ead8af27b1aba34216d7e85f78dba6ec0"
+    },
+    {
+      "set": "gandalf21",
+      "name": "Gandalf 2.1 1995",
+      "file": "DBCHS.DAT",
+      "size": 3024224,
+      "crc32": "4af8e4a6",
+      "sha1": "a8a8b53396d6ad56298f52bd897c6584612dfa0e",
+      "sha256": "711324e8545f606fc93f13ef1b961580220c480e6bbcda52e7b1d9e08970833c"
+    },
+    {
+      "set": "gandalf21",
+      "name": "Gandalf 2.1 1995",
+      "file": "LASTPOS",
+      "size": 681,
+      "crc32": "4aeaddf0",
+      "sha1": "c93120f90decb7bf2e639fd10c027c3346d4b0eb",
+      "sha256": "a0ca2cc901f40cb07ee87a3ccf4b27177037ae392370f203e0f52c3ff5aa7a68"
+    },
+    {
+      "set": "diep140",
+      "name": "Diep 1.40 1994",
+      "file": "DIEP.EXE",
+      "size": 89040,
+      "crc32": "640a0428",
+      "sha1": "cb4819f0cb8bafe8e0800cde7f218c9bbd24bf9c",
+      "sha256": "cac2059de18f82d817451268437db2d0004648ab755dd01a78973bfef97acee3"
+    },
+    {
+      "set": "diep140",
+      "name": "Diep 1.40 1994",
+      "file": "DIEP.ALL",
+      "size": 19116,
+      "crc32": "bf6c0fd3",
+      "sha1": "5d5538839b376c6d9fad1abee6fccd59067be769",
+      "sha256": "0d9cc0cf6ef6ea2ebacb3e3d2d86c98fb68b951d190a3d482f5fd373407666f6"
+    },
+    {
+      "set": "diep140",
+      "name": "Diep 1.40 1994",
+      "file": "DIEP.CFG",
+      "size": 1008,
+      "crc32": "909ad3ea",
+      "sha1": "4578d005231fe4e00d6262bbdf7eba6e8531a4e8",
+      "sha256": "8e72e9943e0cb35458645c98d3793da46a53b9b8a11c4a12cf7a0e8c3e63c1f1"
+    },
+    {
+      "set": "diep140",
+      "name": "Diep 1.40 1994",
+      "file": "DIEP.POS",
+      "size": 2128,
+      "crc32": "a272fa74",
+      "sha1": "bd60eb2f6b6f7e34e35b193fbe42e35acbfa285c",
+      "sha256": "4abfffb5269837fb9b8435d7716565d7459b7cc35bd7c808d1a8a2edeea7e7aa"
+    },
+    {
+      "set": "diep140",
+      "name": "Diep 1.40 1994",
+      "file": "EGAVGA.BGI",
+      "size": 5554,
+      "crc32": "116c5498",
+      "sha1": "682a4d2267b29b8e71f09cbee260fb6b0cd9606a",
+      "sha256": "7ae39c91fc70ca387209ee3c7b407df4d0a8354ab3e6cbf2db1af0c7fc463c97"
+    },
+    {
       "set": "phil1360",
       "name": "Philidor B1360 1983",
       "file": "CHESS.COM",

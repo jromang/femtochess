@@ -16,6 +16,16 @@ mod wide;
 
 models! {
     pub enum Model {
+        Bluebush = "bluebush",
+        Trainer = "bftc",
+        Cyrus = "cyrus",
+        KnightStalker = "kstalker",
+        Advantage = "mephadv",
+        Patzer = "patzer",
+        Spoc = "spoc",
+        Mirage = "mirage174",
+        Gandalf = "gandalf21",
+        Diep = "diep140",
         Centaur = "centaur3",
         Colossus = "colossus",
         Comet = "comet",
@@ -581,7 +591,12 @@ impl Machine {
         }
         match self.model {
             Model::Diogenes => self.pc()?.type_keys(b"s\r"),
-            Model::Genius | Model::Genius2 | Model::Genius3 | Model::Genius5 | Model::Socrates => {
+            Model::Trainer
+            | Model::Genius
+            | Model::Genius2
+            | Model::Genius3
+            | Model::Genius5
+            | Model::Socrates => {
                 self.wide()?.key(0x2e, 0, stop)?;
             }
             Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
@@ -661,6 +676,7 @@ impl Machine {
             Model::Nero => self.pc()?.scan(0x3c), // F2
             Model::Rex => self.wide()?.key(0x19, 0, stop)?, // Alt-P
             Model::Zarkov => self.pc()?.scan(0x32), // Alt-M
+            other => wide::keyboard::classic::driver(other)?.white(self.wide()?, stop)?,
         }
         Ok(())
     }
@@ -739,6 +755,7 @@ impl Machine {
             | Model::Siberian201
             | Model::Siberian215
             | Model::ChessPlayer
+            | Model::Trainer
             | Model::Genius
             | Model::Genius2
             | Model::Genius3
@@ -811,6 +828,10 @@ impl Machine {
                 wide::keyboard::kchess::play(self.wide()?, &keys, stop)?;
             }
             Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
+            other => {
+                let game = wide::keyboard::classic::driver(other)?;
+                game.play(self.wide()?, position, from, to, stop)?;
+            }
         }
         Ok(())
     }

@@ -6185,6 +6185,96 @@ author = "David Hendricks, John T. Bell"
 keys = ["sides"]
 
 [[machine]]
+set = "bluebush"
+name = "Bluebush Chess 1.30"
+levels = "instant"
+year = 1983
+maker = "PC DOS"
+author = "J. Larsen, B. Irvine"
+keys = ["sides"]
+
+[[machine]]
+set = "cyrus"
+name = "Cyrus 3D Chess"
+levels = "instant"
+year = 1986
+maker = "PC DOS"
+author = "Intelligent Chess Software"
+keys = ["sides"]
+
+[[machine]]
+set = "kstalker"
+name = "KnightStalker (Fritz 1)"
+levels = "instant"
+year = 1992
+maker = "PC DOS"
+author = "Frans Morsch"
+keys = ["sides"]
+
+[[machine]]
+set = "mephadv"
+name = "Mephisto Advantage"
+levels = "instant"
+year = 1994
+maker = "PC DOS"
+author = "Ed Schröder"
+keys = ["sides"]
+
+[[machine]]
+set = "patzer"
+name = "Patzer 2.99zp"
+levels = "instant"
+year = 1998
+maker = "PC DOS"
+author = "Roland Pfister"
+keys = ["sides"]
+
+[[machine]]
+set = "spoc"
+name = "SPOC the Chess Master"
+levels = "instant"
+year = 1983
+maker = "PC DOS"
+author = "Jacques F. Middlecoff"
+keys = ["sides"]
+
+[[machine]]
+set = "bftc"
+name = "Bobby Fischer Teaches Chess"
+levels = "instant"
+year = 1994
+maker = "PC DOS"
+author = "Richard Lang"
+keys = ["sides"]
+
+[[machine]]
+set = "mirage174"
+name = "Mirage 17.40"
+levels = "instant"
+year = 1990
+maker = "PC DOS"
+author = "Shpeer International"
+keys = ["sides"]
+
+[[machine]]
+set = "gandalf21"
+name = "Gandalf 2.1"
+levels = "instant"
+year = 1995
+maker = "PC DOS"
+author = "Steen Suurballe"
+keys = ["sides"]
+
+[[machine]]
+set = "diep140"
+name = "Diep 1.40"
+levels = "instant"
+year = 1994
+maker = "PC DOS"
+author = "Vincent Diepeveen"
+keys = ["sides"]
+
+[[machine]]
 set = "phil1360"
 name = "Philidor B1360"
 levels = "instant"

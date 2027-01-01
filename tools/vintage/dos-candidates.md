@@ -235,6 +235,11 @@ knight, king, queen, rook and bishop. A moved piece can lose bit 4.
   copy starts at 1624B8h. In check, a dialogue can consume coordinates.
   Check whether the piece is still on its original square before retrying.
 
+Chessmaster 3000 probes `C:\*.*` before looking up SETTINGS.DAT and
+BOOK.DAT. A successful directory search changes its opening choice.
+With the same files and keyboard timings it plays c4 when that search
+reports no files and e4 when it returns the first mounted file.
+
 ## Virtua Chess 1.04
 
 The collection resumes a DOSBox-X save. VCHESS.COM reports an incompatible

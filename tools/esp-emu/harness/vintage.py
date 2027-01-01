@@ -33,7 +33,7 @@ AFTER_E4 = {
     "battle": ["c7c5", "c5d4", "e7e6"],
     "battle4000": ["b7b6", "c8b7", "e7e6"],
     "kgambit": ["c7c5", "c5d4", "b8c6"],
-    "cm3000": ["e7e5", "e5d4", "g8f6"],
+    "cm3000": ["e7e5", "b8c6", "b8c6"],
     "cm2000": ["b8c6", "d7d6", "g8f6"],
     "cm2100": ["e7e5", "e5d4", "b8c6"],
     "genius2": ["e7e5", "e5d4", "b8c6"],

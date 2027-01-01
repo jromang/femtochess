@@ -1,5 +1,9 @@
-use super::super::tasc_click;
+use super::super::{input::timed_click, tasc_click};
 use super::{HZ, Halt, Model, Piece, Square, Wide, numbered_piece, reach};
+
+// The menus accept shorter clicks than the board. Version 1.00 can
+// lose the second square of a move with the menu interval.
+const MENU_INTERVAL: u64 = HZ / 4;
 
 pub(in super::super) struct Game {
     pub(super) poll: u32,
@@ -32,19 +36,21 @@ fn menu(pc: &mut Wide, x: u16, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     // The menu bar is hidden until the pointer enters the top strip.
     pc.pointer(x, 8, false);
     pc.run(3 * HZ / 10, None, stop)?;
-    tasc_click(pc, x, 8, stop)
+    timed_click(pc, x, 8, MENU_INTERVAL, stop)
 }
 
 fn select(pc: &mut Wide, x: u16, y: u16, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     // The click accepts the highlighted row, which follows pointer motion.
     pc.pointer(x, y, false);
     pc.run(HZ / 10, None, stop)?;
-    tasc_click(pc, x, y, stop)
+    timed_click(pc, x, y, MENU_INTERVAL, stop)
 }
 
 impl Game {
     pub(super) fn start(&self, pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        pc.run(6 * HZ, None, stop)?;
+        // The title clears early input. Allow it to initialise, then
+        // queue Return while the guest finishes drawing the splash.
+        pc.run(HZ / 4, None, stop)?;
         pc.pointer(320, 175, false);
         pc.text(b"\r");
         reach(pc, self.poll, stop)?;

@@ -494,6 +494,47 @@ The minimum free memory was 151 KiB of DMA-capable internal RAM and
 12,868 KiB of PSRAM. With the guard the regular image measures
 14,859,680 bytes, up 2,256 bytes for the three EdChess editions.
 
+### Nova Chess menu timings
+
+The title accepts Return a quarter of a guest second after launch.
+Sending it at the very first keyboard check can lose the key. Each
+menu click holds the button for a quarter second and releases it for
+another quarter. Keep half a second per phase on the board. With the
+shorter board interval 1.00 missed Na3 and some subsequent moves.
+All 18 host sequences with the faster menus retained the original
+positions and two-ply depth setting.
+
+The physical CoreP4X repeated three fresh games per opening and
+edition. Median first calls in ms include start-up. Nova saved
+46.7–60.3% across the nine comparisons. Most of the gain is in
+start-up. After e4 the 1.00 search itself took 7 ms longer.
+
+| Set | e4 before | e4 after | Na3 before | Na3 after | g4 before | g4 after |
+|---|---:|---:|---:|---:|---:|---:|
+| `nova100` | 6878.3 | 3183.3 | 7323.5 | 3673.0 | 7380.3 | 3730.3 |
+| `nova111` | 5523.8 | 2268.4 | 6764.7 | 3518.5 | 6883.7 | 3667.3 |
+| `nova112` | 5841.7 | 2319.2 | 7091.8 | 3546.8 | 7209.7 | 3697.0 |
+
+All 81 replies matched the first 79-edition diagnostic. Guest
+counters also matched in all 54 non-Nova trials. The repeat includes
+the EdChess keyboard guard. First calls took 1.8–2.3% longer in its
+text editions and 4.4% longer in the preview. The latter took
+4,930.9 ms after e4. The comparison includes code placement effects.
+The regular image remains 14,859,680 bytes. Diagnostic memory minima
+were unchanged with the tutor off.
+
+| Control, median µs | e4 | Na3 | g4 |
+|---|---:|---:|---:|
+| Comet B62, matched labels | 289,354 | 177,868 | 250,925 |
+| RexChess 2.30, driver search | 749,530 | 752,967 | 595,606 |
+| HIARCS 7.1, Instant | 60,684 | 52,041 | 49,837 |
+
+Comet’s matched interval after e4 ranged from 289,326 to 289,426 µs.
+The medians beat the 486DX-33 by 7,040 µs on e4 and 16,635 µs on Na3.
+RexChess beats the 386DX-33 on both CGA controls but takes another
+249,530 and 252,967 µs compared with the 486DX-33. The g4 opening has
+no PC reference. The timed HIARCS level does not establish a CPU speed.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

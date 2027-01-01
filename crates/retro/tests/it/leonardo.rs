@@ -537,6 +537,9 @@ fn osa_renaissance_with_analyst_d() {
         }
         let start = exchange(&mut m, &mut osa);
         assert_position(&start, &[]);
+        if baud == 9600 {
+            quick_castle(m.clone());
+        }
         take_back_pair(m.clone());
         special_moves(&m);
         flipped_game(m.clone(), baud);
@@ -614,7 +617,61 @@ fn special_moves(board: &Machine) {
     black(&["e2e4", "a7a6", "e4e5", "d7d5", "e5d6", "c7d6"]);
 }
 
+// A player following the screen can lift the king before the first LED.
+// Check the announcement up to the point where the rook is needed.
+fn quick_castle(mut board: Machine) {
+    let mut moves = vec![
+        "d2d4", "c7c5", "d4d5", "d7d6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "e7e6", "g1f3",
+        "g8e7", "f1e2",
+    ];
+    let mut osa = Osa::default();
+    let before = play_osa_game(&mut board, &mut osa, Color::Black, &moves);
+    osa.engine_move("O-O", &before, false);
+    board.leds();
+    let mut confirmed = None;
+    const KING_DOWN_MS: usize = 1400;
+    const SAMPLE_MS: usize = 8;
+    for ms in (0..3200).step_by(SAMPLE_MS) {
+        let change = match ms {
+            1000 => Some((Square::E8, false)),
+            KING_DOWN_MS => Some((Square::G8, true)),
+            1800 => Some((Square::H8, false)),
+            2200 => Some((Square::F8, true)),
+            _ => None,
+        };
+        if let Some((square, occupied)) = change {
+            board
+                .set_square(square, occupied, 0., &NEVER)
+                .expect("copy castle");
+        }
+        if let Some(position) = poll_osa(&mut board, &mut osa) {
+            assert!(confirmed.replace(position).is_none());
+        }
+        board
+            .run(SAMPLE_MS as f64 / 1000., &NEVER)
+            .expect("guidance");
+        let lamps = board.leds();
+        if ms < KING_DOWN_MS {
+            assert_eq!(lamps.wide_row(8, 0.03), 0, "h8 at {ms} ms");
+        }
+    }
+    moves.push("e8g8");
+    assert_position(&confirmed.expect("the castle should be confirmed"), &moves);
+    play(&mut board, Square::A2, Square::A3);
+    moves.push("a2a3");
+    assert_position(&exchange(&mut board, &mut osa), &moves);
+}
+
 fn osa_game(mut board: Machine, engine: Color, moves: &[&str]) {
+    play_osa_game(&mut board, &mut Osa::default(), engine, moves);
+}
+
+fn play_osa_game(
+    board: &mut Machine,
+    osa: &mut Osa,
+    engine: Color,
+    moves: &[&str],
+) -> [PieceCode; 64] {
     let physical = |sq: Square| {
         if engine == Color::White {
             sq.rotate_180()
@@ -622,9 +679,8 @@ fn osa_game(mut board: Machine, engine: Color, moves: &[&str]) {
             sq
         }
     };
-    let mut osa = Osa::default();
     osa.start(Duration::ZERO);
-    let mut codes = exchange(&mut board, &mut osa);
+    let mut codes = exchange(board, osa);
     let mut game = Chess::default();
     for (ply, notation) in moves.iter().enumerate() {
         let uci = notation
@@ -644,22 +700,22 @@ fn osa_game(mut board: Machine, engine: Color, moves: &[&str]) {
                 &codes,
                 ply == 0,
             );
-            codes = guided(&mut board, &mut osa, physical(from), physical(to));
+            codes = guided(board, osa, physical(from), physical(to));
         }
         if engine == Color::White {
             assert!(!mv.is_capture());
-            play(&mut board, physical(from), physical(to));
+            play(board, physical(from), physical(to));
             if let Move::Castle { rook, .. } = mv {
                 let side = mv.castling_side().expect("a castle has a side");
                 let dest = Square::from_coords(side.rook_to_file(), rook.rank());
-                play(&mut board, physical(rook), physical(dest));
+                play(board, physical(rook), physical(dest));
             }
         } else {
             board.play(&game, mv, &NEVER).expect("move pieces");
             board.run(1., &NEVER).expect("settle");
         }
         if game.turn() == engine {
-            assert_eq!(poll_osa(&mut board, &mut osa), None);
+            assert_eq!(poll_osa(board, osa), None);
             if mv.is_castle() || mv.is_en_passant() {
                 board.leds();
                 board.run(1., &NEVER).expect("one complete flash cycle");
@@ -670,11 +726,12 @@ fn osa_game(mut board: Machine, engine: Color, moves: &[&str]) {
                 );
             }
         } else {
-            codes = exchange(&mut board, &mut osa);
+            codes = exchange(board, osa);
         }
         game.play_unchecked(mv);
         assert_position(&codes, &moves[..=ply]);
     }
+    codes
 }
 
 fn flipped_game(mut opening: Machine, baud: u32) {

@@ -538,7 +538,7 @@ fn osa_renaissance_with_analyst_d() {
         let start = exchange(&mut m, &mut osa);
         assert_position(&start, &[]);
         if baud == 9600 {
-            quick_castle(m.clone());
+            castling_delays(&m);
         }
         take_back_pair(m.clone());
         special_moves(&m);
@@ -617,26 +617,60 @@ fn special_moves(board: &Machine) {
     black(&["e2e4", "a7a6", "e4e5", "d7d5", "e5d6", "c7d6"]);
 }
 
-// A player following the screen can lift the king before the first LED.
-// Check the announcement up to the point where the rook is needed.
-fn quick_castle(mut board: Machine) {
+fn castling_delays(board: &Machine) {
+    let mut m = board.clone();
     let mut moves = vec![
         "d2d4", "c7c5", "d4d5", "d7d6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "e7e6", "g1f3",
         "g8e7", "f1e2",
     ];
     let mut osa = Osa::default();
-    let before = play_osa_game(&mut board, &mut osa, Color::Black, &moves);
+    let before = play_osa_game(&mut m, &mut osa, Color::Black, &moves);
     osa.engine_move("O-O", &before, false);
+    let castle = copy_castle(&mut m, &mut osa, Square::E8, Square::G8, Square::H8, 1000);
+    moves.push("e8g8");
+    assert_position(&castle, &moves);
+    play(&mut m, Square::A2, Square::A3);
+    moves.push("a2a3");
+    assert_position(&exchange(&mut m, &mut osa), &moves);
+
+    // With Black nearby, the outer edge of the white rook's h1 is physical file a.
+    for lift in [400, 1000, 2000, 10_000] {
+        let mut m = board.clone();
+        let mut moves = vec![
+            "e2e4", "c7c5", "g1f3", "d7d6", "b1c3", "e7e6", "f1e2", "g8f6",
+        ];
+        let before = play_osa_game(&mut m, &mut osa, Color::White, &moves);
+        osa.engine_move("O-O", &before, false);
+        let castle = copy_castle(&mut m, &mut osa, Square::D8, Square::B8, Square::A8, lift);
+        moves.push("e1g1");
+        assert_position(&castle, &moves);
+        play(&mut m, Square::C1, Square::D2);
+        moves.push("f8e7");
+        assert_position(&exchange(&mut m, &mut osa), &moves);
+    }
+}
+
+// The outer two lamps belong only to the rook. The other two can
+// also be lit by the king's destination during kingside castling.
+fn copy_castle(
+    board: &mut Machine,
+    osa: &mut Osa,
+    king: Square,
+    to: Square,
+    rook: Square,
+    lift: usize,
+) -> [PieceCode; 64] {
+    let edge = if rook.file() == File::A { 0 } else { 8 };
+    let rook_to = Square::new(u32::from(king).midpoint(u32::from(to)));
     board.leds();
     let mut confirmed = None;
-    const KING_DOWN_MS: usize = 1400;
-    const SAMPLE_MS: usize = 8;
-    for ms in (0..3200).step_by(SAMPLE_MS) {
-        let change = match ms {
-            1000 => Some((Square::E8, false)),
-            KING_DOWN_MS => Some((Square::G8, true)),
-            1800 => Some((Square::H8, false)),
-            2200 => Some((Square::F8, true)),
+    let mut saw_rook = false;
+    for ms in (0..lift + 2400).step_by(8) {
+        let change = match ms.checked_sub(lift) {
+            Some(0) => Some((king, false)),
+            Some(400) => Some((to, true)),
+            Some(800) => Some((rook, false)),
+            Some(1200) => Some((rook_to, true)),
             _ => None,
         };
         if let Some((square, occupied)) = change {
@@ -644,22 +678,18 @@ fn quick_castle(mut board: Machine) {
                 .set_square(square, occupied, 0., &NEVER)
                 .expect("copy castle");
         }
-        if let Some(position) = poll_osa(&mut board, &mut osa) {
+        if let Some(position) = poll_osa(board, osa) {
             assert!(confirmed.replace(position).is_none());
         }
-        board
-            .run(SAMPLE_MS as f64 / 1000., &NEVER)
-            .expect("guidance");
+        board.run(0.008, &NEVER).expect("sample guidance");
         let lamps = board.leds();
-        if ms < KING_DOWN_MS {
-            assert_eq!(lamps.wide_row(8, 0.03), 0, "h8 at {ms} ms");
+        if lamps.wide_row(edge, 0.03) != 0 {
+            assert!(ms >= lift + 400, "{rook} at {ms} ms, lift at {lift}");
+            saw_rook = true;
         }
     }
-    moves.push("e8g8");
-    assert_position(&confirmed.expect("the castle should be confirmed"), &moves);
-    play(&mut board, Square::A2, Square::A3);
-    moves.push("a2a3");
-    assert_position(&exchange(&mut board, &mut osa), &moves);
+    assert!(saw_rook, "missing guidance for {rook}");
+    confirmed.expect("the castle should be confirmed")
 }
 
 fn osa_game(mut board: Machine, engine: Color, moves: &[&str]) {
@@ -700,19 +730,32 @@ fn play_osa_game(
                 &codes,
                 ply == 0,
             );
-            codes = guided(board, osa, physical(from), physical(to));
-        }
-        if engine == Color::White {
-            assert!(!mv.is_capture());
-            play(board, physical(from), physical(to));
             if let Move::Castle { rook, .. } = mv {
-                let side = mv.castling_side().expect("a castle has a side");
-                let dest = Square::from_coords(side.rook_to_file(), rook.rank());
-                play(board, physical(rook), physical(dest));
+                codes = copy_castle(
+                    board,
+                    osa,
+                    physical(from),
+                    physical(to),
+                    physical(rook),
+                    3200,
+                );
+            } else {
+                codes = guided(board, osa, physical(from), physical(to));
             }
-        } else {
-            board.play(&game, mv, &NEVER).expect("move pieces");
-            board.run(1., &NEVER).expect("settle");
+        }
+        if game.turn() != engine || !mv.is_castle() {
+            if engine == Color::White {
+                assert!(!mv.is_capture());
+                play(board, physical(from), physical(to));
+                if let Move::Castle { rook, .. } = mv {
+                    let side = mv.castling_side().expect("a castle has a side");
+                    let dest = Square::from_coords(side.rook_to_file(), rook.rank());
+                    play(board, physical(rook), physical(dest));
+                }
+            } else {
+                board.play(&game, mv, &NEVER).expect("move pieces");
+                board.run(1., &NEVER).expect("settle");
+            }
         }
         if game.turn() == engine {
             assert_eq!(poll_osa(board, osa), None);

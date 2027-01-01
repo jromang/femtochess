@@ -25,6 +25,46 @@ fn logical(board: &Board) -> BoardEvent {
 }
 
 #[test]
+fn an_osa_castle_stays_on_screen_until_the_player_copies_it() {
+    let card = Card::new("osa-castle");
+    card.add_engines();
+    let mut device = Setup::on(&card)
+        .engines(|cast| cast.makers(|| Scripted::maia(&["e1g1"]), Plain::gaia))
+        .start();
+    let fen = "rnbqkbnr/pp3ppp/3pp3/2p5/4P3/2N2N2/PPPPBPPP/R1BQK2R b KQkq - 1 4";
+    let mut game = position(fen);
+    device.send(logical(game.board()));
+    device.tick();
+    let play = api::Command::Play {
+        fen: fen.into(),
+        moves: String::new(),
+        confirmed: Confirmation { paused: false },
+    };
+    assert_eq!(device.order(play), Ok(Reply::Done));
+    let knight: UciMove = "g8f6".parse().expect("knight move in UCI");
+    game.play_unchecked(knight.to_move(&game).expect("4...Nf6 should be legal"));
+    device.send(logical(game.board()));
+    device.until(Device::engine_moved);
+    let View::EngineMove(view) = device.view() else {
+        panic!("the screen should announce the castle");
+    };
+    assert_eq!(view.san, "O-O");
+    device.send(logical(game.board()));
+    device.tick();
+    assert!(device.engine_moved());
+    device.send(logical(&device.session().expected_board()));
+    device.until(Device::players_turn);
+    assert!(
+        device
+            .session()
+            .game()
+            .moves()
+            .last()
+            .is_some_and(|mv| mv.is_castle())
+    );
+}
+
+#[test]
 fn the_osa_draw_shows_and_saves_the_last_move_of_the_repetition() {
     let card = Card::new("osa-draw");
     card.add_engines();

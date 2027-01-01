@@ -35,7 +35,7 @@ femtochess-test-support.workspace = true
 femtochess-ui-model = { path = ".", features = ["samples"] }
 insta.workspace = true
 proptest.workspace = true
-skrifa = "0.49"
+skrifa = "0.50"
 serde_json.workspace = true
 
 [lints]

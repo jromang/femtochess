@@ -93,7 +93,7 @@ femtochess-wifi = { path = "../crates/wifi" }
 libfuzzer-sys = "0.4"
 serde_json = "1"
 sha2 = "0.11"
-shakmaty = "0.30"
+shakmaty = "0.31"
 
 [dev-dependencies]
 # The int8 weights' writer, for the seeds.

@@ -217,6 +217,8 @@
     "wappler": "Thomas Mally schreef Wappler voor DOS in Oostenrijk. FemtoChess gebruikt de Duitse editie en vraagt na twee seconden geëmuleerde tijd met de Escape-toets om een zet.",
     "chess88": "In Chess88 van Don Berg verplaatsen de pijltjestoetsen de cursor vanaf de koning. Delete pakt een stuk op en Insert zet het neer. FemtoChess stuurt deze toetsen op niveau één.",
     "mychess": "David Kittinger schreef MyChess. Roy Gillogly ontwierp de weergave voor deze IBM-pc-editie. FemtoChess gebruikt de versie met hoge resolutie op niveau één.",
+    "power53": "PowerChess verscheen als shareware voor DOS. In versie 5.3 gebruik je de functietoetsen om van kleur te wisselen en de bedenktijd per zet in te stellen. In versie 6.0 staan deze opties in het menu Play.",
+    "ychess108": "In 1995 vroeg Roman Antonczyk de spelers van YChess voor DOS om hem een ansichtkaart te sturen. Je kunt zetten invoeren door de coördinaten te typen of de velden met de cursor te kiezen.",
     "quest31": "Quest 3.1 noemt zichzelf een experimentele versie van Fritz. FemtoChess stelt de gemiddelde bedenktijd in op één seconde per zet en leest het bord uit omdat het notatieformulier ook voorspelde zetten toont.",
     "cp2150": "De DOS-reeks van Chris Whittington liep van Chess Player 2150 tot Chess System Tal. Bij dat laatste voerde je zetten met de muis in, bij Complete Chess System in algebraïsche notatie.",
     "tascbase": "Gideon en The King draaiden ook op de ARM-processor van de ChessMachine-kaart van Tasc. Deze DOS-versies gebruiken de processor van de pc zelf.",

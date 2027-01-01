@@ -6,17 +6,23 @@ use super::{
 };
 
 pub(in super::super) mod kchess;
+pub(in super::super) mod power;
 pub(in super::super) mod siberian;
+mod ychess;
 
 pub(super) enum Game {
     KChess(kchess::Game),
+    Power(power::Game),
     Siberian(siberian::Game),
+    YChess(ychess::Game),
 }
 
 pub(super) fn profile(model: Model) -> Option<Game> {
     kchess::profile(model)
         .map(Game::KChess)
+        .or_else(|| power::profile(model).map(Game::Power))
         .or_else(|| siberian::profile(model).map(Game::Siberian))
+        .or_else(|| ychess::profile(model).map(Game::YChess))
 }
 
 pub(super) fn numbered_piece(code: u8, side: u8) -> Option<Piece> {
@@ -39,21 +45,27 @@ impl Game {
     pub(super) fn poll(&self) -> u32 {
         match self {
             Self::KChess(game) => game.poll,
+            Self::Power(game) => game.poll,
             Self::Siberian(game) => game.poll,
+            Self::YChess(game) => game.poll,
         }
     }
 
     pub(super) fn start(&self, pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         match self {
             Self::KChess(game) => game.start(pc, stop),
+            Self::Power(game) => game.start(pc, stop),
             Self::Siberian(game) => game.start(pc, stop),
+            Self::YChess(game) => game.start(pc, stop),
         }
     }
 
     fn piece(&self, pc: &Wide, sq: Square) -> Option<Piece> {
         match self {
             Self::KChess(game) => game.piece(pc, sq),
+            Self::Power(game) => game.piece(pc, sq),
             Self::Siberian(game) => game.piece(pc, sq),
+            Self::YChess(game) => game.piece(pc, sq),
         }
     }
 
@@ -70,7 +82,9 @@ impl Game {
             let hit = pc.run((end - pc.cycles()).min(5 * HZ), Some(self.poll()), stop)?;
             let busy = match self {
                 Self::KChess(_) => kchess::busy(pc),
+                Self::Power(game) => game.busy(pc),
                 Self::Siberian(game) => game.busy(pc),
+                Self::YChess(game) => game.busy(pc),
             };
             if let Ok(m) = board_reply(position, |sq| self.piece(pc, sq))
                 && ((hit && !busy) || ends_game(position, m))

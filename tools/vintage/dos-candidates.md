@@ -40,6 +40,19 @@ identifies each edition by content even where the filenames match.
   of the internal board. Reverse ranks and colours when it plays
   Black. A blank line ends background analysis outside the book.
 
+* PowerChess requires CHESS.EXE, PATTERN.MSK and the opening files
+  OPENING.W, OPENING.B and OPENING.E. Acknowledge the first screen
+  with Enter. In 5.3 select ten seconds with F3 and answer N to the
+  mate search. F4 starts a search. In 6.0 use Play > Beginners and
+  Play > Force move. The cursor follows the human move in 5.3 and
+  the computer reply in 6.0. Use the live file-major board after
+  the search returns to the keyboard loop.
+* YChess uses nested ENTER frames. Under FreeDOS, use Alt-L to turn
+  off Randomizer and Book Move, select Fixed Depth > 3 Ply and enable
+  Easy mode. Enter coordinates without Return or press P to start
+  the computer. These postcardware editions ask users to keep the
+  original archive together when distributing it.
+
 ## GNU Chess 3.1
 
 Run `GNUCHESS.EXE` without `GNUCHESS.BOO` to remove variation from book
@@ -112,8 +125,8 @@ bishop on f1 in the first QEMU run.
 
 Both Kaissa versions displayed boards. London needs a key before the
 time prompt and Escape clears the help panel in 1.0. GNU Chess 4.0
-reached the display. Input and replies still need checking for all
-three. The last interrupts observed before stopping were 0Ah for
+reached the display. These open-source engines are outside the current
+selection. The last interrupts observed before stopping were 0Ah for
 Gandalf 2.1, 0Ch for Diep 1.2 and 0Dh for Diep 1.40. Bobby Fischer
 Teaches Chess repeatedly searched for an executable with DOS function
 4Eh. Check the launcher and mounted filenames before changing the CPU.

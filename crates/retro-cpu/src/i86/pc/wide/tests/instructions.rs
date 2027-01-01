@@ -109,6 +109,23 @@ fn packed_and_unpacked_decimal_adjustments() {
 }
 
 #[test]
+fn nested_enter_copies_the_enclosing_frames_before_allocating_locals() {
+    words(
+        &[
+            0xbc, 0, 8, 0x89, 0xe5, // SP = BP = 0800h
+            0x68, 0x34, 0x12, 0x68, 0x78, 0x56, // two enclosing frame pointers
+            0xc8, 4, 0, 0x23, // ENTER 4,3 with the high bits set
+            0x89, 0xe0, 0xab, 0x89, 0xe8, 0xab, // SP, BP
+            0x8b, 0x46, 0xfe, 0xab, // first parent
+            0x8b, 0x46, 0xfc, 0xab, // second parent
+            0x8b, 0x46, 0xfa, 0xab, // link to this frame
+            0xc9, 0x89, 0xe0, 0xab, 0x89, 0xe8, 0xab, // caller's SP, BP
+        ],
+        &[0x7f0, 0x7fa, 0x1234, 0x5678, 0x7fa, 0x7fc, 0x800],
+    );
+}
+
+#[test]
 fn stack_frames_and_register_saves_preserve_the_callers_data() {
     words(
         &[

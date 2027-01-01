@@ -26,11 +26,20 @@ pub(in super::super) fn play(
     }
     reach(pc, CURSOR, stop)?;
     // The cursor follows the king, including after castling.
-    let mut cursor = position
+    let cursor = position
         .board()
         .king_of(position.turn())
         .ok_or(Halt::Refused)?;
-    for (sq, select) in [(from, 0x53), (to, 0x52)] {
+    select(pc, cursor, [(from, 0x53, 0), (to, 0x52, 0)], stop)
+}
+
+pub(super) fn select(
+    pc: &mut Wide,
+    mut cursor: Square,
+    targets: [(Square, u8, u8); 2],
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    for (sq, scan, ascii) in targets {
         let dx = i32::from(sq.file()) - i32::from(cursor.file());
         let dy = i32::from(sq.rank()) - i32::from(cursor.rank());
         for _ in 0..dx.abs() {
@@ -39,7 +48,7 @@ pub(in super::super) fn play(
         for _ in 0..dy.abs() {
             pc.key(if dy < 0 { 0x50 } else { 0x48 }, 0, stop)?;
         }
-        pc.key(select, 0, stop)?;
+        pc.key(scan, ascii, stop)?;
         cursor = sq;
     }
     Ok(())

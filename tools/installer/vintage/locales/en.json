@@ -217,6 +217,8 @@
     "wappler": "Thomas Mally wrote Wappler for DOS in Austria. FemtoChess uses the German edition and requests a move with Escape after two seconds of emulated time.",
     "chess88": "Don Berg’s Chess88 uses the arrow keys to move a cursor from the king. Delete picks up a piece and Insert places it. FemtoChess sends these keys at level one.",
     "mychess": "David Kittinger wrote MyChess. Roy Gillogly created the display for this IBM PC edition. FemtoChess uses the high-resolution version at skill level one.",
+    "power53": "PowerChess was distributed as shareware for DOS. Version 5.3 uses function keys to change sides and set the time per move. Version 6.0 puts those controls in the Play menu.",
+    "ychess108": "Roman Antonczyk released YChess for DOS as postcardware in 1995. Players could send him a postcard. The program accepts moves typed as coordinates or selected with the cursor.",
     "quest31": "Quest 3.1 identifies itself as an experimental version of Fritz. FemtoChess sets an average of one second per move and reads the board because the score sheet also shows predicted moves.",
     "cp2150": "Chris Whittington’s DOS series ran from Chess Player 2150 to Chess System Tal. The latter accepted moves by mouse, while Complete Chess System read algebraic notation.",
     "tascbase": "Gideon and The King also ran on the ARM processor of Tasc’s ChessMachine card. These DOS editions run on the PC processor itself.",

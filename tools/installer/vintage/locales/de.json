@@ -217,6 +217,8 @@
     "wappler": "Thomas Mally entwickelte Wappler für DOS in Österreich. FemtoChess verwendet die deutsche Ausgabe und fordert nach zwei Sekunden emulierter Zeit mit der Escape-Taste einen Zug an.",
     "chess88": "Bei Don Bergs Chess88 bewegen die Pfeiltasten den Cursor vom König aus. Entf nimmt eine Figur auf und Einfg setzt sie ab. FemtoChess sendet diese Tasten auf Stufe eins.",
     "mychess": "David Kittinger schrieb MyChess. Roy Gillogly gestaltete die Anzeige für diese IBM-PC-Ausgabe. FemtoChess nutzt die hochauflösende Version auf Stufe eins.",
+    "power53": "PowerChess erschien als Shareware für DOS. In Version 5.3 dienen die Funktionstasten zum Seitenwechsel und zum Einstellen der Bedenkzeit pro Zug. Version 6.0 bietet diese Funktionen im Menü Play.",
+    "ychess108": "Roman Antonczyk veröffentlichte YChess für DOS 1995 als Postcardware. Die Spieler konnten ihm eine Postkarte schicken. Die Züge lassen sich als Koordinaten eintippen oder mit dem Cursor auswählen.",
     "quest31": "Quest 3.1 bezeichnet sich als experimentelle Version von Fritz. FemtoChess stellt eine durchschnittliche Bedenkzeit von einer Sekunde pro Zug ein und liest das Brett aus, da das Partieformular auch erwartete Züge anzeigt.",
     "cp2150": "Chris Whittingtons DOS-Reihe reichte von Chess Player 2150 bis Chess System Tal. Letzteres nahm Züge per Maus entgegen, Complete Chess System las algebraische Notation.",
     "tascbase": "Gideon und The King liefen auch auf dem ARM-Prozessor der ChessMachine-Karte von Tasc. Diese DOS-Ausgaben laufen auf dem Prozessor des PCs.",

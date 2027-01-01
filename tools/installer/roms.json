@@ -9588,6 +9588,123 @@
       "sha256": "4f487fcb96031774f12fa40de82c041d3ba9fd0894912d0de80c21a7a1610808"
     },
     {
+      "set": "power53",
+      "name": "PowerChess 5.3 1989",
+      "file": "CHESS.EXE",
+      "size": 114560,
+      "crc32": "df9c4398",
+      "sha1": "7eb95821147495312e30dc03bca52bc443c87a63",
+      "sha256": "3a4ce1663e2cdb60ac81061d930b4c36fb4dbda6565ee88a25049a9f2439c757"
+    },
+    {
+      "set": "power53",
+      "name": "PowerChess 5.3 1989",
+      "file": "PATTERN.MSK",
+      "size": 1680,
+      "crc32": "714de476",
+      "sha1": "7400c5d028dfeb4385d1fec4350e3020aa522bb4",
+      "sha256": "ba845234ae309d077237d0aaf2baef6af1682ecee5d460093d501cc5318f3365"
+    },
+    {
+      "set": "power53",
+      "name": "PowerChess 5.3 1989",
+      "file": "OPENING.W",
+      "size": 448,
+      "crc32": "56c16fbc",
+      "sha1": "587b31b0b5ab5288f66e9d2e2c3c1bdfee5edc94",
+      "sha256": "a07bcd11a7b3d5a033744782f6914338ea74c58b3d4aabdeaf236d7cdd7f8fb4"
+    },
+    {
+      "set": "power53",
+      "name": "PowerChess 5.3 1989",
+      "file": "OPENING.B",
+      "size": 576,
+      "crc32": "bc4ece67",
+      "sha1": "985b0f654c7cfc3b1aa67a7a0cf087e8f04c1792",
+      "sha256": "0efa4d1c5226a68a01647707fbf2f794514280b6a76e71ba0b219fb3d6d9c3e3"
+    },
+    {
+      "set": "power53",
+      "name": "PowerChess 5.3 1989",
+      "file": "OPENING.E",
+      "size": 1408,
+      "crc32": "019364e3",
+      "sha1": "94f6eb91206d199bc732a289f4d8c970ea342319",
+      "sha256": "0bdc57c39d9e90024ac68a5c985bdb2ac8bd6f46da08a390c62231705d746832"
+    },
+    {
+      "set": "power60",
+      "name": "PowerChess 6.0 1990",
+      "file": "CHESS.EXE",
+      "size": 137856,
+      "crc32": "df935580",
+      "sha1": "ea7b3f5b1e1d219d2e291ba4f75014341f3ccda5",
+      "sha256": "347284711389675306816521d2d40de006c0e961a31397e7f6b4e9046b106a84"
+    },
+    {
+      "set": "power60",
+      "name": "PowerChess 6.0 1990",
+      "file": "PATTERN.MSK",
+      "size": 3360,
+      "crc32": "caa520e7",
+      "sha1": "80a5f10b41f9eaed2433b096b8522157183d9007",
+      "sha256": "4ce32d46bddfcce9180f5778aeb01e028b051e8e92afaae7e7a7e3237b4dc9d4"
+    },
+    {
+      "set": "power60",
+      "name": "PowerChess 6.0 1990",
+      "file": "OPENING.W",
+      "size": 4992,
+      "crc32": "aa86c876",
+      "sha1": "28f99b60d5249104ea8ba9c1a1ea15522787d2cd",
+      "sha256": "bfb4da0170f7b3b6c7cd5f31d304d339e657cfe4f79f9bcf40f88c2747c59a29"
+    },
+    {
+      "set": "power60",
+      "name": "PowerChess 6.0 1990",
+      "file": "OPENING.B",
+      "size": 3264,
+      "crc32": "4b34fa75",
+      "sha1": "bd9949045d9bd720f7f05576d18b131567219577",
+      "sha256": "0ab64f5b7ba2af89d80a209fd667dc73a8dc6103cb317c881bc80c5ac8147be5"
+    },
+    {
+      "set": "power60",
+      "name": "PowerChess 6.0 1990",
+      "file": "OPENING.E",
+      "size": 9600,
+      "crc32": "7c19e366",
+      "sha1": "4608bdc8625aabb7147a61434649249eb5629fb7",
+      "sha256": "4e0b138ef1cace4463c7bc8bc10efdb226e66d88031ae0e6f7024a6494f13a8d"
+    },
+    {
+      "set": "ychess108",
+      "name": "YChess 1.08 1995",
+      "file": "CHESS.EXE",
+      "size": 127416,
+      "crc32": "30cc94a2",
+      "sha1": "c6ef418ca53f195ee5dabac006dd5f2f495da4c9",
+      "sha256": "9a822cc50a7229a23571ae3774b78d88dc8adf6551bfb2ec6fb3591a746852da"
+    },
+    {
+      "set": "ychess109",
+      "name": "YChess 1.09 1995",
+      "file": "CHESS.EXE",
+      "size": 129448,
+      "crc32": "dc502766",
+      "sha1": "11888f75a002ea0dbf6b5fc132857cd31ada5a62",
+      "sha256": "7118c8e85cde1659d645c6d1a0373b9cac992cce77e620f0b8ef8a61c93c6368"
+    },
+    {
+      "set": "ychess110",
+      "name": "YChess 1.10 1995",
+      "file": "CHESS.EXE",
+      "size": 132163,
+      "crc32": "d6db161a",
+      "sha1": "34e7ff59bc543cba57b46cbbed9a8473a8ae4202",
+      "sha256": "b7de7aa5f2f26470192089056a05209d17a25ab1b1931011e6f22ba07304021a"
+    },
+    {
       "set": "quest31",
       "name": "Quest 3.1 1995",
       "file": "QUEST3.EXE",

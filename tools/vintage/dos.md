@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 61 PC programs supported by FemtoChess. Copy the original
+contains 66 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -35,6 +35,8 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `mychess.zip` | MyChess 1.2 | IBM PC high-resolution version, skill 1 |
 | `nero53.zip` | Nero 5.3 | Default |
 | `nimzo35.zip` | Nimzo 3.5 | Default |
+| `power53.zip` | PowerChess 5.3 | Ten seconds per move, opening books on |
+| `power60.zip` | PowerChess 6.0 | Beginners, opening books on |
 | `psion213.zip` | Psion Chess 2.13 | Default |
 | `rebel7.zip` | Rebel 7 | Two seconds per move, requires the MVS book |
 | `rebel8.zip` | Rebel 8 | Two seconds per move, without the optional MVS book |
@@ -61,6 +63,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `tiger10.zip` | Chess Tiger 10 | Five-minute game |
 | `wappler.zip` | Wappler 1.24a | German edition, Escape after 2 s |
 | `wchess105.zip` | WChess 1.05 | 1 MiB hash table |
+| `ychess108.zip`, `ychess109.zip`, `ychess110.zip` | YChess 1.08, 1.09 and 1.10 | Three plies, Easy mode, random play and opening book off |
 | `zarkov304.zip` | Zarkov 3.04 | As set in the supplied ZARKOV.CFG |
 | `zeus31.zip` | Zeus 3.1 | Default |
 

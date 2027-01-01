@@ -5,6 +5,8 @@ use crate::{Debounce, Field, PieceCode, Protocol, Reading};
 use std::collections::VecDeque;
 use std::time::Duration;
 
+mod castle;
+
 pub const OPEN: &[u8] = b"o\r";
 /// A previous probe at the wrong speed can leave junk on the command line.
 /// Retry once on a clean line after the board refuses the short form.
@@ -79,6 +81,7 @@ enum MoveReply {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Guidance {
+    Castle(String),
     Show,
     Clear,
     RestoreSensors,
@@ -113,6 +116,7 @@ impl Command {
             Self::RetryOpen => RETRY_OPEN,
             Self::BoardOff => b"BOARD OFF\r",
             Self::Move { line, .. } => line.as_bytes(),
+            Self::Guide(Guidance::Castle(line)) => line.as_bytes(),
             // The first minus key shows the last move.
             Self::Guide(Guidance::Show) => b"-\r",
             // Plus leaves the last-move display without asking the board
@@ -386,6 +390,7 @@ enum Firmware {
 pub struct Osa {
     decoder: Decoder,
     firmware: Firmware,
+    orientation: castle::Orientation,
     queue: VecDeque<Command>,
     transfer: Transfer,
     diagram: Vec<PieceCode>,
@@ -409,6 +414,7 @@ impl Osa {
     }
 
     fn cancel_guidance(&mut self) {
+        self.cancel_castle_display();
         if matches!(
             self.transfer,
             Transfer::ShowingSource { .. } | Transfer::ShowingMove { .. }
@@ -466,6 +472,11 @@ impl Osa {
             self.transfer = Transfer::ShowingMove {
                 until: now + SHOW_MOVE,
             };
+        }
+        match cmd {
+            Command::New => self.orientation = castle::Orientation::Normal,
+            Command::Play => self.orientation = castle::Orientation::Reversed,
+            _ => (),
         }
         self.confirm_move(&cmd, now, out);
         if let Command::Game { empty } = cmd {
@@ -569,6 +580,7 @@ impl Osa {
             self.last_move = None;
             // A poll can already be in progress when the engine answers.
             // If the player changed the position, discard the stale reply.
+            self.cancel_castle_display();
             if matches!(self.queue.front(), Some(Command::BoardOff | Command::New)) {
                 self.queue.clear();
             }
@@ -669,8 +681,10 @@ impl Osa {
             {
                 Some(Recovery::ReadPosition)
             }
-            // A move report can replace the display prompt. On a castle
-            // the sensors must come back on before checking the diagram.
+            // A move report can replace the display prompt.
+            Command::Guide(Guidance::Castle(_)) if elapsed >= TIMEOUT && settled => {
+                Some(Recovery::CheckGuidance)
+            }
             Command::Guide(_)
                 if settled
                     && matches!(
@@ -740,12 +754,6 @@ impl Osa {
             return;
         };
         self.cancel_guidance();
-        // MOVE would put both pieces in their final squares in the
-        // Renaissance's diagram. Lifting the king then lights the rook.
-        // Let the player copy the announced castle with the sensors on.
-        if self.firmware == Firmware::Renaissance && is_castle(mv) {
-            return;
-        }
         // PLAY flips the sensors only after NEW. Analyst D needs ANALYSIS
         // before MOVE to stop its own engine. NORMAL would undo the flip.
         if flip {
@@ -796,7 +804,11 @@ impl Protocol for Osa {
         "Saitek OSA"
     }
     fn start(&mut self, _: Duration) {
-        *self = Self::default();
+        // The physical board keeps its orientation across USB reconnects.
+        *self = Self {
+            orientation: self.orientation,
+            ..Self::default()
+        };
         self.synchronise(true);
         self.queue.push_front(Command::Open);
     }
@@ -817,6 +829,9 @@ impl Protocol for Osa {
             || !self.queue.is_empty()
             || matches!(self.awaiting(), Some(cmd) if cmd != &Command::Position)
         {
+            return;
+        }
+        if self.queue_castle(mv, before) {
             return;
         }
         self.queue_move(
@@ -942,6 +957,7 @@ impl Protocol for Osa {
                 Event::Takeback | Event::NewGame if !self.recognised() => (),
                 Event::NewGame if self.awaiting() == Some(&Command::New) => (),
                 Event::NewGame => {
+                    self.orientation = castle::Orientation::Normal;
                     self.settle(now);
                     self.clear_position(false);
                     self.queue

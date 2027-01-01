@@ -75,7 +75,7 @@ pub trait Protocol: Send + std::fmt::Debug {
     /// without lights ignores it.
     fn lights(&mut self, fields: &[Field], now: Duration);
 
-    /// A committed engine reply, separate from hints and correction lights.
+    /// A committed engine reply in standard UCI, separate from hints and correction lights.
     /// Only a standard opening with the player as Black can request a board flip.
     fn engine_move(&mut self, _mv: &str, _before: &[PieceCode; Field::COUNT], _flip_opening: bool) {
     }

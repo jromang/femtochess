@@ -301,6 +301,9 @@ impl Computer {
                 vec![part("               New Game\r\n")]
             }
             "BOARD ON" | "BOARD OFF" | "ANALYSIS" | "PLAY" | "-" => Vec::new(),
+            // The trace records the entire MOSAL message. The lamp block
+            // leaves the diagram untouched until the sensors report a move.
+            line if line.starts_with("$0E001B0008") => Vec::new(),
             other => match other.strip_prefix("MOVE ") {
                 Some(mv) => vec![self.plays(&mv.to_lowercase())],
                 // The Renaissance's trace at 9600 baud, through an FT232R.

@@ -6,6 +6,13 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Fixed
+
+- On a Saitek Renaissance with OSA 1.5, the king’s two squares flash
+  before you touch the pieces when the engine castles. Place the king
+  on its destination and the board guides the rook. Thanks to Luigi
+  for the game that reproduced the missing lights (#380).
+
 ## [0.3.5] - 2027-01-01
 
 **On the Saitek Renaissance, follow the screen when the engine castles.

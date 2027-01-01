@@ -134,12 +134,14 @@ native = ["turochamp"]
 ]
 "x86" = [
     "battle4000", "chess88", "kgambit", "mychess",
-    "power53", "power60",
+    "chessfiz14", "chessfiz16",
+    "nova100", "nova111", "nova112",
+    "now100", "power53", "power60",
     "ychess108", "ychess109", "ychess110",
     "battle", "cc2175", "ccs", "centaur3", "chesskng", "cm2000", "cm2100", "cm3000", "colossus", "cp2150", "debutm", "diogenes501", "fritz2", "fritz3",
     "genius1", "genius2", "genius3", "genius5", "gmchess", "hiarcs1",
     "hiarcs3", "hiarcs6", "hiarcs71", "isichess25", "kallisto2", "mchess171", "tiger10",
     "kchess12", "kchess15", "kchess20", "kchess22",
-    "siberian106", "siberian201", "siberian215", "wappler",
+    "siberian106", "siberian201", "siberian215", "wappler", "wcc87",
     "mcp4", "mcp5", "mcp8", "nero53", "psion213", "quest31", "rex230", "sargon3", "sargon4", "sargon5", "zarkov304",
 ]

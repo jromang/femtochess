@@ -6050,12 +6050,66 @@ author = "Don Berg"
 keys = ["sides"]
 
 [[machine]]
+set = "chessfiz14"
+name = "ChessFiz 0.14"
+levels = "instant"
+year = 1998
+maker = "PC DOS"
+author = "Andreas Herrmann"
+keys = ["sides"]
+
+[[machine]]
+set = "chessfiz16"
+name = "ChessFiz 0.16"
+levels = "instant"
+year = 2000
+maker = "PC DOS"
+author = "Andreas Herrmann"
+keys = ["sides"]
+
+[[machine]]
 set = "mychess"
 name = "MyChess 1.2"
 levels = "instant"
 year = 1984
 maker = "PC DOS"
 author = "David Kittinger"
+keys = ["sides"]
+
+[[machine]]
+set = "nova100"
+name = "Nova Chess 1.00"
+levels = "instant"
+year = 1996
+maker = "PC DOS"
+author = "Thomas Starke"
+keys = ["sides"]
+
+[[machine]]
+set = "nova111"
+name = "Nova Chess 1.11"
+levels = "instant"
+year = 1996
+maker = "PC DOS"
+author = "Thomas Starke"
+keys = ["sides"]
+
+[[machine]]
+set = "nova112"
+name = "Nova Chess 1.12"
+levels = "instant"
+year = 1996
+maker = "PC DOS"
+author = "Thomas Starke"
+keys = ["sides"]
+
+[[machine]]
+set = "now100"
+name = "NOW 0.100"
+levels = "instant"
+year = 1991
+maker = "PC DOS"
+author = "Mark Lefler"
 keys = ["sides"]
 
 [[machine]]
@@ -6101,6 +6155,15 @@ levels = "instant"
 year = 1995
 maker = "PC DOS"
 author = "Roman Antonczyk"
+keys = ["sides"]
+
+[[machine]]
+set = "wcc87"
+name = "World Class Chess"
+levels = "instant"
+year = 1987
+maker = "PC DOS"
+author = "Softcorp Software"
 keys = ["sides"]
 
 [[machine]]

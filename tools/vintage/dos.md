@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 66 PC programs supported by FemtoChess. Copy the original
+contains 73 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -32,7 +32,10 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `mcp4.zip` | MChess Pro 4 | Default, M to end a long search |
 | `mcp5.zip` | MChess Pro 5 | Default, M to end a long search |
 | `mcp8.zip` | MChess Pro 8 | Installed edition, 5 s/move or fixed depth |
+| `chessfiz14.zip`, `chessfiz16.zip` | ChessFiz 0.14 and 0.16 | Two plies, opening books off |
 | `mychess.zip` | MyChess 1.2 | IBM PC high-resolution version, skill 1 |
+| `nova100.zip`, `nova111.zip`, `nova112.zip` | Nova Chess 1.00, 1.11 and 1.12 | Two plies, sound off |
+| `now100.zip` | NOW 0.100 | Two plies, opening book off |
 | `nero53.zip` | Nero 5.3 | Default |
 | `nimzo35.zip` | Nimzo 3.5 | Default |
 | `power53.zip` | PowerChess 5.3 | Ten seconds per move, opening books on |
@@ -62,6 +65,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `tascbase.zip` | TascBase with The King 2.55 | Default |
 | `tiger10.zip` | Chess Tiger 10 | Five-minute game |
 | `wappler.zip` | Wappler 1.24a | German edition, Escape after 2 s |
+| `wcc87.zip` | World Class Chess | Default skill, opening book on |
 | `wchess105.zip` | WChess 1.05 | 1 MiB hash table |
 | `ychess108.zip`, `ychess109.zip`, `ychess110.zip` | YChess 1.08, 1.09 and 1.10 | Three plies, Easy mode, random play and opening book off |
 | `zarkov304.zip` | Zarkov 3.04 | As set in the supplied ZARKOV.CFG |

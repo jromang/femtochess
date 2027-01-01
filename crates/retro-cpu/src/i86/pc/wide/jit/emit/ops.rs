@@ -837,14 +837,7 @@ impl Builder {
 
     fn absolute(&mut self, pc: &mut Wide, op: u8, size: Size) -> Result<(), Halt> {
         let off = pc.fetch(pc.p.address)?;
-        self.li(E, off);
-        self.linear(pc, pc.p.segment.unwrap_or(DS));
-        let loc = if size == Byte {
-            Memory
-        } else {
-            Location::Packed
-        };
-        self.checked_pointer(size, op & 2 != 0, loc);
+        let loc = self.direct(pc, pc.p.segment.unwrap_or(DS), off, size, op & 2 != 0);
         let (src, dst) = if op & 2 == 0 {
             (loc, Register(AX))
         } else {

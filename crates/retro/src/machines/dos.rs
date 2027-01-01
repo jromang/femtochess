@@ -41,8 +41,15 @@ models! {
         Siberian201 = "siberian201",
         Siberian215 = "siberian215",
         Wappler = "wappler",
+        World = "wcc87",
         Chess88 = "chess88",
+        ChessFiz14 = "chessfiz14",
+        ChessFiz16 = "chessfiz16",
         MyChess = "mychess",
+        Nova100 = "nova100",
+        Nova111 = "nova111",
+        Nova112 = "nova112",
+        Now = "now100",
         Power53 = "power53",
         Power60 = "power60",
         YChess108 = "ychess108",
@@ -553,22 +560,8 @@ impl Clocked for Machine {
     }
 }
 
-impl Hands for Machine {
-    fn snapshot_limit(&self) -> Option<usize> {
-        // Zeus rewrites up to two MiB of hash pages per search. Keep the
-        // preceding reply, the player's input and the latest reply.
-        Some(if self.model == Model::Zeus { 3 } else { 6 })
-    }
-
-    fn compact(&mut self) {
-        match &mut self.state {
-            State::On(pc) => pc.compact(),
-            State::Wide(pc) => pc.compact(),
-            State::Off(_) => {}
-        }
-    }
-
-    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+impl Machine {
+    fn start_search(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if stop() {
             return Err(Halt::Stopped);
         }
@@ -590,8 +583,16 @@ impl Hands for Machine {
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Quest => wide::quest::search(self.wide()?, stop)?,
             Model::Wappler => self.wide()?.text(b"w\r"),
+            Model::World => wide::keyboard::world::white(self.wide()?, stop)?,
             Model::Chess88 => wide::chess88::white(self.wide()?),
+            Model::ChessFiz14 | Model::ChessFiz16 => {
+                wide::keyboard::chessfiz::command(self.wide()?, "sp", stop)?;
+            }
             Model::MyChess => wide::mychess::white(self.wide()?),
+            Model::Nova100 | Model::Nova111 | Model::Nova112 => {
+                wide::keyboard::nova::white(self.wide()?, stop)?;
+            }
+            Model::Now => self.wide()?.text(b"s\r"),
             Model::YChess108 | Model::YChess109 | Model::YChess110 => {
                 self.wide()?.key(0x19, b'p', stop)?;
             }
@@ -648,16 +649,25 @@ impl Hands for Machine {
             Model::Rex => self.wide()?.key(0x19, 0, stop)?, // Alt-P
             Model::Zarkov => self.pc()?.scan(0x32), // Alt-M
         }
-        if let State::Wide(pc) = &mut self.state {
-            pc.compact();
+        Ok(())
+    }
+
+    fn diogenes_input(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        keys: &str,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.pc()?.type_keys(keys.as_bytes());
+        self.reach(DIOGENES_MOVE, stop)?;
+        if board_reply(position, |sq| self.piece(sq)) != Ok(m) {
+            return Err(Halt::Refused);
         }
         Ok(())
     }
 
-    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if m.promotion().is_some_and(|p| p != Role::Queen) {
-            return Err(Halt::Refused);
-        }
+    fn input(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
         let keys = format!("{from}{to}");
@@ -726,16 +736,20 @@ impl Hands for Machine {
             }
             Model::Nero | Model::Psion => self.cursor_move(from, to, stop)?,
             Model::Hiarcs | Model::Colossus => self.type_move(from, to, stop)?,
-            Model::Diogenes => {
-                self.pc()?.type_keys(keys.as_bytes());
-                self.reach(DIOGENES_MOVE, stop)?;
-                if board_reply(position, |sq| self.piece(sq)) != Ok(m) {
-                    return Err(Halt::Refused);
-                }
-            }
+            Model::Diogenes => self.diogenes_input(position, m, &keys, stop)?,
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
             Model::Wappler => wide::wappler::play(self.wide()?, &keys, m.is_promotion()),
+            Model::World => {
+                wide::keyboard::world::play(self.wide()?, position.turn(), from, to, stop)?;
+            }
+            Model::Now => wide::keyboard::now::play(self.wide()?, &keys, m.is_promotion()),
             Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
+            Model::Nova100 | Model::Nova111 | Model::Nova112 => {
+                wide::keyboard::nova::play(self.wide()?, from, to, stop)?;
+            }
+            Model::ChessFiz14 | Model::ChessFiz16 => {
+                wide::keyboard::chessfiz::command(self.wide()?, &keys, stop)?;
+            }
             Model::Power53 | Model::Power60 => {
                 let game = wide::keyboard::power::profile(model).ok_or(Halt::Refused)?;
                 game.play(self.wide()?, from, to, stop)?;
@@ -750,6 +764,38 @@ impl Hands for Machine {
             }
             Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
         }
+        Ok(())
+    }
+}
+
+impl Hands for Machine {
+    fn snapshot_limit(&self) -> Option<usize> {
+        // Zeus rewrites up to two MiB of hash pages per search. Keep the
+        // preceding reply, the player's input and the latest reply.
+        Some(if self.model == Model::Zeus { 3 } else { 6 })
+    }
+
+    fn compact(&mut self) {
+        match &mut self.state {
+            State::On(pc) => pc.compact(),
+            State::Wide(pc) => pc.compact(),
+            State::Off(_) => {}
+        }
+    }
+
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start_search(stop)?;
+        if let State::Wide(pc) = &mut self.state {
+            pc.compact();
+        }
+        Ok(())
+    }
+
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if m.promotion().is_some_and(|p| p != Role::Queen) {
+            return Err(Halt::Refused);
+        }
+        self.input(position, m, stop)?;
         // The follower clones the input state before asking for a reply.
         // Share its pages instead of allocating another contiguous DOS heap.
         if let State::Wide(pc) = &mut self.state {

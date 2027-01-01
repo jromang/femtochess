@@ -366,6 +366,49 @@ bytes respectively across the four builds. The final diagnostic had
 at least 151 KiB of free DMA-capable internal memory and 12,876 KiB
 of free PSRAM during these isolated games with the tutor off.
 
+### Direct addresses in real mode
+
+The CoreP4X ran the same 73-edition catalogue on both builds, starting
+from `b9b4ee2b`. When a real-mode address has no base or index register,
+the displacement gives the alignment. The translator can use a native
+load or store for an aligned operand while still checking the current
+segment, memory limit and any overlap with translated code. For packed
+words it loads both bytes before shifting the high byte.
+
+All 180 trials agreed on guest counts and replies across builds. Each
+median in µs covers three fresh games. Use the label interval for Comet
+and the driver search interval for the other programs.
+
+| Program | White | Reply | Baseline | Direct | Time saved |
+|---|---|---|---:|---:|---:|
+| Comet B62 | e4 | g8f6 | 292,557 | 288,275 | 1.5% |
+| Comet B62 | Na3 | g8f6 | 179,215 | 177,571 | 0.9% |
+| Comet B62 | g4 | g8f6 | 252,331 | 250,127 | 0.9% |
+| RexChess 2.30 | e4 | e7e5 | 755,200 | 740,616 | 1.9% |
+| RexChess 2.30 | Na3 | d7d5 | 755,087 | 745,244 | 1.3% |
+| RexChess 2.30 | g4 | d7d5 | 595,449 | 589,819 | 0.9% |
+| HIARCS 7.1 | e4 | c7c5 | 60,946 | 60,234 | 1.2% |
+| HIARCS 7.1 | Na3 | e7e5 | 52,131 | 51,678 | 0.9% |
+| HIARCS 7.1 | g4 | d7d5 | 49,896 | 49,564 | 0.7% |
+
+After e4 and Na3 the Comet medians beat the 486DX-33 by 8,119 and
+16,932 µs. The measured ranges were 288,101–289,424 and 177,518–177,622 µs.
+RexChess beat the CGA 386DX-33 but still took 240,616 and 245,244 µs
+longer than the CGA 486DX-33. The search intervals include display work
+for RexChess. HIARCS used Instant. There is no PC reference for g4.
+
+The other seven editions were ChessFiz 0.14 and 0.16, NOW 0.100, Nova
+Chess 1.00, 1.11 and 1.12 and World Class Chess. In all, 26 of the 30
+median searches were faster. The other four took between 155 and
+3,935 µs longer, with a maximum relative increase of 0.70%.
+
+Including start-up, Comet after e4 fell from 5,971,728 to 5,924,885 µs
+and RexChess from 2,189,683 to 2,150,620 µs. Nova 1.00 and World Class
+Chess took 7–23 ms longer across the three openings. The regular image
+grew by 1,440 bytes to 14,845,728 bytes. Both diagnostic builds had
+at least 151 KiB of DMA-capable internal memory and 12,872 KiB of PSRAM
+free during the games with the tutor off.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

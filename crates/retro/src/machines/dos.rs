@@ -36,10 +36,13 @@ models! {
         Genius = "genius1",
         Genius2 = "genius2",
         Genius3 = "genius3",
+        Genius4 = "genius4",
         Genius5 = "genius5",
         Gideon = "gideon",
         Hiarcs = "hiarcs1",
+        Hiarcs2 = "hiarcs2",
         Hiarcs3 = "hiarcs3",
+        Hiarcs4 = "hiarcs4",
         Hiarcs6 = "hiarcs6",
         Hiarcs7 = "hiarcs71",
         Isi = "isichess25",
@@ -83,6 +86,8 @@ models! {
         MChess = "mchess171",
         MChess4 = "mcp4",
         MChess5 = "mcp5",
+        MChess6 = "mcp6",
+        MChess7 = "mcp7",
         MChess8 = "mcp8",
         Champion = "cc2175",
         Grandmaster = "gmchess",
@@ -102,10 +107,33 @@ models! {
         Rebel8 = "rebel8",
         Rebel9 = "rebel9",
         Rebel10 = "rebel10",
+        Decade = "decade3",
+        Century = "century12",
         Rebel = "rebel12",
         WChess = "wchess105",
         Zarkov = "zarkov304",
         Zeus = "zeus31",
+    }
+}
+
+impl Model {
+    fn wide_hiarcs(self) -> bool {
+        matches!(
+            self,
+            Self::Hiarcs2 | Self::Hiarcs3 | Self::Hiarcs4 | Self::Hiarcs6 | Self::Hiarcs7
+        )
+    }
+
+    fn mchess(self) -> bool {
+        matches!(
+            self,
+            Self::MChess
+                | Self::MChess4
+                | Self::MChess5
+                | Self::MChess6
+                | Self::MChess7
+                | Self::MChess8
+        )
     }
 }
 
@@ -340,7 +368,7 @@ impl Machine {
             self.wide()?
                 .key(2 + u8::from(sq.rank()), b'1' + u8::from(sq.rank()), stop)?;
         }
-        if matches!(self.model, Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7) {
+        if self.model.wide_hiarcs() {
             self.wide()?.key(0x1c, 13, stop)?;
         }
         Ok(())
@@ -596,6 +624,7 @@ impl Machine {
             | Model::Genius
             | Model::Genius2
             | Model::Genius3
+            | Model::Genius4
             | Model::Genius5
             | Model::Socrates => {
                 self.wide()?.key(0x2e, 0, stop)?;
@@ -603,9 +632,7 @@ impl Machine {
             Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
             Model::WChess => self.wide()?.text(b"g\r"),
             Model::Tiger => self.wide()?.key(0x40, 0, stop)?,
-            Model::MChess | Model::MChess4 | Model::MChess5 | Model::MChess8 => {
-                self.wide()?.text(b"m");
-            }
+            model if model.mchess() => self.wide()?.text(b"m"),
             Model::Gideon => self.wide()?.key(0x3c, 0, stop)?,
             Model::Tal => self.wide()?.key(0x1f, 0, stop)?, // Alt-S, change sides.
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
@@ -650,9 +677,7 @@ impl Machine {
             Model::Sargon3 => self.wide()?.text(&[0x13]), // Ctrl-S
             Model::Sargon4 => self.wide()?.control_text(b'C', stop)?,
             Model::Sargon5 => self.wide()?.control_key(0x2e, stop)?,
-            Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10 | Model::Rebel => {
-                self.wide()?.key(0x32, 0, stop)?;
-            }
+            model if wide::is_rebel(model) => self.wide()?.key(0x32, 0, stop)?,
             Model::Nimzo => wide::nimzo_go(self.wide()?, stop)?,
             Model::Zeus => {
                 let pc = self.wide()?;
@@ -662,7 +687,7 @@ impl Machine {
             }
             Model::Comet => wide::command(self.wide()?, b"sp\r", stop)?,
             Model::Fritz | Model::Fritz3 | Model::Isi => self.wide()?.key(0x39, 32, stop)?,
-            Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 => wide::swap(self.wide()?, stop)?,
+            model if model.wide_hiarcs() => wide::swap(self.wide()?, model, stop)?,
             Model::Psion => self.pc()?.type_keys(b"c"),
             Model::Centaur => {
                 self.pc()?.scan(0x3d); // F3, Force move
@@ -760,8 +785,11 @@ impl Machine {
             | Model::Genius
             | Model::Genius2
             | Model::Genius3
+            | Model::Genius4
             | Model::Genius5
             | Model::MChess4
+            | Model::MChess6
+            | Model::MChess7
             | Model::MChess8 => self.wide()?.text(keys.as_bytes()),
             Model::Socrates
             | Model::Chessmaster2000
@@ -781,12 +809,7 @@ impl Machine {
             Model::Chessmaster | Model::Chessmaster3000 | Model::Grandmaster | Model::Sargon5 => {
                 wide::slow_keys(self.wide()?, &format!("{keys}\r"), model, stop)?;
             }
-            Model::Rebel7
-            | Model::Rebel8
-            | Model::Rebel9
-            | Model::Rebel10
-            | Model::Rebel
-            | Model::Gideon => {
+            model if wide::is_rebel(model) || model == Model::Gideon => {
                 wide::slow_keys(self.wide()?, &keys, model, stop)?;
             }
             Model::Tiger => wide::tiger_move(self.wide()?, &keys, stop)?,
@@ -795,7 +818,7 @@ impl Machine {
                 wide::tasc_drag(self.wide()?, position.turn(), from, to, stop)?;
             }
             Model::Fritz | Model::Fritz3 | Model::Tal => self.click_move(from, to, stop)?,
-            Model::Comet | Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Isi => {
+            model if model.wide_hiarcs() || matches!(model, Model::Comet | Model::Isi) => {
                 self.scan_move(from, to, stop)?;
             }
             Model::Centaur => self.centaur_input(&keys)?,

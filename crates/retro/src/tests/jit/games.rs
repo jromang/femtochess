@@ -172,6 +172,13 @@ games! {
     i386_mirage174: "mirage174", First;
     i386_gandalf21: "gandalf21", First;
     i386_diep140: "diep140", First;
+    i386_genius4: "genius4", First;
+    i386_hiarcs2: "hiarcs2", First;
+    i386_hiarcs4: "hiarcs4", First;
+    i386_mcp6: "mcp6", First;
+    i386_mcp7: "mcp7", First;
+    i386_decade3: "decade3", First;
+    i386_century12: "century12", First;
     i386_vchess: "vchess", First;
     i386_edchess202: "edchess202", First;
     i386_edchess230: "edchess230", First;

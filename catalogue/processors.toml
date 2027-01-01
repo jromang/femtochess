@@ -129,6 +129,7 @@ native = ["turochamp"]
     "zxchessmg", "zxchessmgo", "zxchesstx", "zxchessty",
 ]
 "i386" = [
+    "century12", "decade3",
     "comet", "cstal", "gideon", "nimzo35", "rebel7", "rebel8", "rebel9", "rebel10", "rebel12",
     "socrates95", "tascbase", "wchess105", "zeus31",
 ]
@@ -143,6 +144,7 @@ native = ["turochamp"]
     "gandalf21",
     "diep140",
     "vchess",
+    "genius4", "hiarcs2", "hiarcs4", "mcp6", "mcp7",
     "phil1360", "phil1420", "phil1502",
     "now100", "power53", "power60",
     "ychess108", "ychess109", "ychess110",

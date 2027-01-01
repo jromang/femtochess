@@ -120,10 +120,10 @@ segachss
 comchess
 videochs
 nero53
-hiarcs1 hiarcs3 hiarcs6 hiarcs71
+hiarcs1 hiarcs2 hiarcs3 hiarcs4 hiarcs6 hiarcs71
 colossus
 centaur3
-psion213 genius1 genius2 genius3 genius5
+psion213 genius1 genius2 genius3 genius4 genius5
 diogenes501 kallisto2
 rex230 socrates95
 zarkov304
@@ -156,7 +156,7 @@ wcc87
 quest31
 cp2150 cc2175 ccs cstal
 tascbase gideon
-mchess171 mcp4 mcp5 mcp8
+mchess171 mcp4 mcp5 mcp6 mcp7 mcp8
 comet
 wchess105
 zeus31 nimzo35
@@ -165,4 +165,4 @@ battle
 battle4000 kgambit
 cm2000 cm2100 cm3000
 sargon3 sargon4 sargon5
-rebel7 rebel8 rebel9 rebel10 rebel12
+rebel7 rebel8 rebel9 rebel10 decade3 century12 rebel12

@@ -6284,6 +6284,69 @@ author = "Titus"
 keys = ["sides"]
 
 [[machine]]
+set = "genius4"
+name = "Chess Genius 4"
+levels = "factory_10s"
+year = 1995
+maker = "PC DOS"
+author = "Richard Lang"
+keys = ["sides"]
+
+[[machine]]
+set = "hiarcs2"
+name = "HIARCS 2.1"
+levels = "instant"
+year = 1993
+maker = "PC DOS"
+author = "Mark Uniacke"
+keys = ["sides"]
+
+[[machine]]
+set = "hiarcs4"
+name = "HIARCS 4.0"
+levels = "instant"
+year = 1995
+maker = "PC DOS"
+author = "Mark Uniacke"
+keys = ["sides"]
+
+[[machine]]
+set = "mcp6"
+name = "MChess Pro 6"
+levels = "factory_10s"
+year = 1996
+maker = "PC DOS"
+author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
+set = "mcp7"
+name = "MChess Pro 7"
+levels = "factory_10s"
+year = 1997
+maker = "PC DOS"
+author = "Marty Hirsch"
+keys = ["sides"]
+
+[[machine]]
+set = "decade3"
+name = "Rebel Decade 3.0"
+levels = "move_2s"
+year = 2000
+maker = "PC DOS"
+author = "Ed Schröder"
+keys = ["sides"]
+
+[[machine]]
+set = "century12"
+name = "Rebel Century 1.2"
+levels = "move_2s"
+year = 2000
+maker = "PC DOS"
+author = "Ed Schröder"
+keys = ["sides"]
+
+[[machine]]
 set = "phil1360"
 name = "Philidor B1360"
 levels = "instant"

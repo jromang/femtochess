@@ -30,7 +30,7 @@ Vintage(
             Row(
                 VintageRow {
                     name: "PC DOS",
-                    detail: "90 programs · none on the card",
+                    detail: "97 programs · none on the card",
                     elo: "",
                     side: More,
                     selected: false,

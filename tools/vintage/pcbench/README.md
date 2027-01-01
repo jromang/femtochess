@@ -586,6 +586,30 @@ used the same elf2image options. The first screen reported 33 KiB of
 free DMA-capable RAM and 16,534 KiB of free PSRAM. The diagnostic
 measurements above exclude the normal interface and tutor workload.
 
+### First replies in the 97-edition catalogue
+
+The CoreP4X diagnostic ran three fresh games for each opening. All 63
+replies matched the host interpreter. The medians cover DOS start-up,
+input and the first reply after loading the archive. They include book
+moves and the time needed to return control to the player. These trials
+measure elapsed time and give no processor speed or playing strength rating.
+
+| DOS programme | e4 (s) | Na3 (s) | g4 (s) |
+|---|---:|---:|---:|
+| Chess Genius 4 | 0.643 | 0.697 | 0.703 |
+| HIARCS 2.1 | 1.132 | 1.288 | 1.131 |
+| HIARCS 4.0 | 1.612 | 1.602 | 1.606 |
+| MChess Pro 6 | 2.750 | 3.375 | 3.750 |
+| MChess Pro 7 | 3.451 | 4.187 | 4.404 |
+| Rebel Decade 3.0 | 9.280 | 9.956 | 10.042 |
+| Rebel Century 1.2 | 12.526 | 12.618 | 12.677 |
+
+Minimum free memory across the diagnostic runs was 151 KiB of
+DMA-capable RAM and 7,191 KiB of PSRAM. The diagnostic omits the
+normal interface and tutor. With the seven additions the standard
+0.3.4 application image measured 14,908,160 bytes, an increase of
+18,576 bytes over 7ab303cb with the same elf2image options.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

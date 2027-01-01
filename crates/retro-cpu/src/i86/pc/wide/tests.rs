@@ -314,6 +314,32 @@ fn a_seek_beyond_eof_is_reversible_and_reads_no_data() {
 }
 
 #[test]
+fn unclaimed_irq_vectors_preserve_the_callers_registers() {
+    let exe = mz(&[
+        0xb8, 0, 0x4f, 0xcd, 0x0a, 0xcd, 0x0d, 0xa3, 0, 4, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode interrupt probe");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10400..0x10402], &[0, 0x4f]);
+}
+
+#[test]
+fn dos_star_dot_star_includes_extensionless_names() {
+    let exe = mz(&[
+        0xc7, 6, 0, 3, b'*', b'.', 0xc7, 6, 2, 3, b'*', 0, 0xba, 0, 3, 0xb4, 0x4e, 0xcd, 0x21,
+        0xb4, 0x4f, 0xcd, 0x21, 0xeb, 0xfe,
+    ]);
+    let mut set = files(exe).to_vec();
+    set.push(File {
+        name: "BOOK",
+        data: bytes::Bytes::new(),
+    });
+    let mut pc = Wide::load(set.into()).expect("a real-mode directory search");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x1009e..0x100a3], b"BOOK\0");
+}
+
+#[test]
 fn dos_enumerates_only_mounted_files_with_the_requested_extension() {
     let exe = mz(&[
         0xc7, 6, 0, 3, b'*', b'.', 0xc7, 6, 2, 3, b'b', b'k', 0xba, 0, 3, 0xb4, 0x4e, 0xcd,

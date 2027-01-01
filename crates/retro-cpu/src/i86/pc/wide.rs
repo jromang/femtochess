@@ -14,6 +14,7 @@ mod float;
 mod jit;
 #[cfg(feature = "i386-jit")]
 pub use jit::{HotPage, recording_profile};
+mod launch;
 mod le;
 mod real;
 pub use real::DosDate;
@@ -583,9 +584,12 @@ impl Wide {
         let f = pc.mem.read_word(at);
         let ah = (self.r[AX] >> 8) as u8;
         match (c.ip, ah) {
-            (1 | 8, _) => {}
+            (1 | 8 | 0x0a..=0x0f, _) => {} // Debug trap or unclaimed master PIC interrupt.
             (0x25, _) if matches!(self.mode, Mode::Resident) => return self.absolute_read(f),
             (0x21, 0x31) if matches!(self.mode, Mode::Resident) => return self.stay_resident(),
+            (0x21, 0x4b) if c.regs[AX] <= 0x4b01 && matches!(self.mode, Mode::Real(_)) => {
+                return self.launch(at, f);
+            }
             (0x21, 0x01 | 0x08) if pc.keys.is_empty() => {
                 // Blocking console reads remain at the BIOS entry until a key arrives.
                 pc.cycles = pc.cycles.saturating_add(4000);
@@ -775,6 +779,8 @@ impl Wide {
             }
             // COM1 is disconnected. Both transmit registers are empty.
             (0x14, 0 | 3) if c.regs[DX] == 0 => c.regs[AX] = 0x6000,
+            // No printer is connected. Report a timeout without writing data.
+            (0x17, 0..=2) => c.regs[AX] = 0x0100 | (c.regs[AX] & 0xff),
             (0x13 | 0x15, _) => {
                 c.regs[AX] = 0;
                 pc.mem.write_word(at, f | CARRY);

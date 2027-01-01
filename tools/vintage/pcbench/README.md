@@ -322,6 +322,50 @@ DMA-capable internal memory and 12,888 KiB of PSRAM. The regular
 firmware grew from 14,807,264 to 14,808,912 bytes on the same base
 (`5f9d136e`). These runs did not include the tutor.
 
+### Shorter paths in the DOS translator
+
+The CoreP4X ran eight editions, three openings and three fresh games per
+opening on each of four builds. All 288 trials agreed across builds on
+the reply and the guest counters for boot, input and search, including
+Comet’s label interval. The table gives medians in µs. Comet uses the
+label interval. The other programs use the driver search interval.
+
+Each column adds one change to the preceding build. The baseline is
+`f7cce6ec`. Layout moves unaligned dword accesses off the main path and
+simplifies word operations and signed branches. Limit keeps the address
+bound in a register. Arithmetic reuses results for flags and writeback.
+
+| Program | White | Reply | Baseline | Layout | Limit | Arithmetic | Time saved |
+|---|---|---|---:|---:|---:|---:|---:|
+| Comet B62 | e4 | g8f6 | 316,637 | 299,402 | 295,116 | 295,524 | 6.7% |
+| Comet B62 | Na3 | g8f6 | 193,157 | 183,665 | 181,807 | 181,271 | 6.2% |
+| Comet B62 | g4 | g8f6 | 274,592 | 259,295 | 255,558 | 254,966 | 7.1% |
+| RexChess 2.30 | e4 | e7e5 | 783,553 | 788,078 | 760,699 | 753,031 | 3.9% |
+| RexChess 2.30 | Na3 | d7d5 | 794,039 | 784,860 | 764,958 | 755,316 | 4.9% |
+| RexChess 2.30 | g4 | d7d5 | 623,745 | 615,568 | 601,495 | 595,249 | 4.6% |
+| HIARCS 7.1 | e4 | c7c5 | 61,735 | 61,125 | 60,910 | 60,650 | 1.8% |
+| HIARCS 7.1 | Na3 | e7e5 | 52,664 | 52,188 | 52,180 | 51,960 | 1.3% |
+| HIARCS 7.1 | g4 | d7d5 | 50,573 | 50,149 | 49,982 | 49,812 | 1.5% |
+
+All three final Comet trials fit within the 486DX-33 medians of
+296,394 and 194,503 µs. The ranges were 295,463–296,175 µs after e4
+and 181,204–181,286 µs after Na3. The margin on e4 is small. The full
+driver search after e4 took 484,939 µs and the cold call including
+boot took 6,048,299 µs, down from 6,474,565 µs.
+
+RexChess beats the 386DX-33 CGA reference on both openings. It still
+takes about 253 and 255 ms longer than the 486DX-33. The PC uses visible
+screen updates while the driver includes display work. HIARCS uses
+Instant. Its search after e4 saved 1,085 µs but the cold call took
+2,557 µs longer. The g4 runs have no reference PC timing.
+
+The other five editions were PowerChess 5.3 and 6.0 and YChess 1.08,
+1.09 and 1.10. Their median searches saved 0.7–3.6%. The regular
+firmware sizes were 14,832,736, 14,833,456, 14,833,744 and 14,833,760
+bytes respectively across the four builds. The final diagnostic had
+at least 151 KiB of free DMA-capable internal memory and 12,876 KiB
+of free PSRAM during these isolated games with the tutor off.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

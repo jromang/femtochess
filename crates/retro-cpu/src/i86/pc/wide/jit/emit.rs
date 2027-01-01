@@ -32,7 +32,7 @@ const AF: Reg = Reg::new(21);
 const SIGN_PARITY: Reg = Reg::new(22);
 const LIMIT: Reg = Reg::new(23);
 const TEXT: Reg = Reg::new(24);
-const GOAL: Reg = Reg::new(25);
+const PACKED_LIMIT: Reg = Reg::new(25);
 const U: Reg = Reg::new(26);
 const E: Reg = Reg::new(27);
 const A: Reg = Reg::new(5);
@@ -70,6 +70,7 @@ struct Builder {
     indirect: usize,
     chain: usize,
     guards: Vec<Guard>,
+    packed: Vec<address::Unaligned>,
 }
 
 impl Emitter for Builder {
@@ -93,6 +94,16 @@ enum Flow {
 }
 
 impl Builder {
+    // Chained pages share the bank and the register layout. Keep the
+    // exclusive upper bound for the common unaligned operand in a register.
+    fn packed_bytes(&self) -> u32 {
+        if self.registers == Registers::Words {
+            2
+        } else {
+            4
+        }
+    }
+
     fn whole_register(&self, size: Size) -> bool {
         size == Long || (self.registers == Registers::Words && size == Word)
     }
@@ -119,7 +130,7 @@ impl Builder {
         self.li(TEXT, base);
         self.li(IP_BASE, self.page);
         self.lw(LEFT, FRAME, frame::offset(frame::LEFT));
-        self.lw(GOAL, FRAME, frame::offset(frame::GOAL));
+        self.addi(PACKED_LIMIT, LIMIT, 1 - self.packed_bytes() as i32);
         self.mov(NEXT, Z);
         self.lw(T, FRAME, frame::offset(frame::ENTRY));
         if pc.width() == Word {
@@ -177,7 +188,8 @@ impl Builder {
         self.lw(U, A, 0);
         self.andi(T, NEXT, -(PAGE as i32));
         self.branch_to(Test::Ne, U, T, self.exit);
-        self.andi(T, GOAL, -(PAGE as i32));
+        self.lw(T, FRAME, frame::offset(frame::GOAL));
+        self.andi(T, T, -(PAGE as i32));
         self.branch_to(Test::Eq, U, T, self.exit);
         self.lw(D, A, 4);
         self.sub(B, TEXT, IP_BASE);
@@ -236,7 +248,7 @@ impl Builder {
         if self.guards.is_empty() {
             return Ok(());
         }
-        self.code.reserve(1 + 2 * self.guards.len())?;
+        self.code.reserve(1 + self.pending_words())?;
         let skip = fall.then(|| self.code.hole());
         let mut previous = None;
         let mut to = self.code.len();
@@ -254,10 +266,15 @@ impl Builder {
             self.code.set_destination(at, to);
         }
         self.guards.clear();
+        self.unaligned_accesses();
         if let Some(skip) = skip {
             self.code.jump_here(skip);
         }
         Ok(())
+    }
+
+    fn pending_words(&self) -> usize {
+        2 * self.guards.len() + address::MAX_UNALIGNED * self.packed.len()
     }
 
     fn edge(&mut self, target: u32) {
@@ -312,7 +329,8 @@ impl Builder {
         }
         if self.stop == StopCheck::Instruction {
             self.addi(NEXT, IP_BASE, offset as u32);
-            self.require(Test::Ne, NEXT, GOAL);
+            self.lw(T, FRAME, frame::offset(frame::GOAL));
+            self.require(Test::Ne, NEXT, T);
         }
         self.require(Test::Ne, LEFT, Z);
         let flow = self.translate(pc, op)?;
@@ -348,6 +366,7 @@ pub(super) fn compile(
         indirect: 0,
         chain: 0,
         guards: Vec::new(),
+        packed: Vec::new(),
     };
     b.header(pc, base, bank as u32);
     let mut entries = Starts::default();
@@ -358,10 +377,16 @@ pub(super) fn compile(
             continue;
         }
         // A forward branch reaches 1023 words. Reserve space for the
-        // next instruction, a jump over the exits and a pair per guard.
+        // next instruction, including both operands of a string copy,
+        // and a jump over the exits and unaligned accesses.
         const MAX_WORDS: usize = 128;
         if let Some(first) = b.guards.first()
-            && b.code.len() - first.at + 2 * b.guards.len() + MAX_WORDS + 3 >= 1024
+            && b.code.len() - first.at
+                + b.pending_words()
+                + MAX_WORDS
+                + 2 * address::MAX_UNALIGNED
+                + 3
+                >= 1024
         {
             b.exits(fall.is_some())?;
         }
@@ -374,6 +399,7 @@ pub(super) fn compile(
         let start = b.code.len();
         let edges = b.edges.len();
         let guards = b.guards.len();
+        let packed = b.packed.len();
         match b.emit(pc, offset) {
             Ok(flow) => {
                 b.code.set_entry(offset, Some(start));
@@ -396,6 +422,7 @@ pub(super) fn compile(
                 b.code.truncate(start);
                 b.edges.truncate(edges);
                 b.guards.truncate(guards);
+                b.packed.truncate(packed);
                 b.leave(ip + offset as u32);
             }
             Err(Halt::Stopped) => return Ok(None),

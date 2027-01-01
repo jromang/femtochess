@@ -287,6 +287,34 @@ impl Machine {
         Ok(())
     }
 
+    fn scan_move(&mut self, from: Square, to: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        for sq in [from, to] {
+            self.wide()?.key(
+                FILE_KEYS[usize::from(sq.file())],
+                b'a' + u8::from(sq.file()),
+                stop,
+            )?;
+            self.wide()?
+                .key(2 + u8::from(sq.rank()), b'1' + u8::from(sq.rank()), stop)?;
+        }
+        if matches!(self.model, Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7) {
+            self.wide()?.key(0x1c, 13, stop)?;
+        }
+        Ok(())
+    }
+
+    fn type_move(&mut self, from: Square, to: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        for sq in [from, to] {
+            self.pc()?
+                .keystroke(FILE_KEYS[usize::from(sq.file())], stop)?;
+            self.pc()?.keystroke(2 + u8::from(sq.rank()), stop)?;
+            if self.model == Model::Colossus || sq == to {
+                self.pc()?.keystroke(0x1c, stop)?;
+            }
+        }
+        Ok(())
+    }
+
     fn cursor_move(
         &mut self,
         from: Square,
@@ -649,34 +677,14 @@ impl Hands for Machine {
                 }
             }
             Model::Comet | Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Isi => {
-                for sq in [from, to] {
-                    self.wide()?.key(
-                        FILE_KEYS[usize::from(sq.file())],
-                        b'a' + u8::from(sq.file()),
-                        stop,
-                    )?;
-                    self.wide()?
-                        .key(2 + u8::from(sq.rank()), b'1' + u8::from(sq.rank()), stop)?;
-                }
-                if matches!(self.model, Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7) {
-                    self.wide()?.key(0x1c, 13, stop)?;
-                }
+                self.scan_move(from, to, stop)?;
             }
             Model::Centaur => {
                 self.pc()?.type_keys(keys.as_bytes());
                 self.pc()?.type_keys(b"\r");
             }
             Model::Nero | Model::Psion => self.cursor_move(from, to, stop)?,
-            Model::Hiarcs | Model::Colossus => {
-                for sq in [from, to] {
-                    self.pc()?
-                        .keystroke(FILE_KEYS[usize::from(sq.file())], stop)?;
-                    self.pc()?.keystroke(2 + u8::from(sq.rank()), stop)?;
-                    if self.model == Model::Colossus || sq == to {
-                        self.pc()?.keystroke(0x1c, stop)?;
-                    }
-                }
-            }
+            Model::Hiarcs | Model::Colossus => self.type_move(from, to, stop)?,
             Model::Diogenes => {
                 self.pc()?.type_keys(keys.as_bytes());
                 self.reach(DIOGENES_MOVE, stop)?;

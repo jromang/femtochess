@@ -7,7 +7,10 @@ const IMAGE: usize = 0x20a000;
 const STACK: usize = 0x4000;
 const HEAP: usize = 0x1000;
 const HEAP_BASE: usize = 0x400000;
-const STACK_BASE: usize = 0x420000;
+pub(super) const STACK_BASE: usize = 0x420000;
+pub(super) const STACK_START: u32 = 0xdffe0000;
+pub(super) const STACK_BITS: u32 = 17;
+const STACK_BYTES: usize = 1 << STACK_BITS;
 
 impl le::Extender {
     pub(super) fn linear(&self, selector: u16, n: u32) -> u32 {
@@ -16,7 +19,9 @@ impl le::Extender {
             // of unused virtual space. Pack them above the hash table.
             match n {
                 0x03e60000..0x03e80000 => return HEAP_BASE as u32 + (n - 0x03e60000),
-                0xdffe0000..0xe0000000 => return STACK_BASE as u32 + (n - 0xdffe0000),
+                _ if n.wrapping_sub(STACK_START) < STACK_BYTES as u32 => {
+                    return STACK_BASE as u32 + (n - STACK_START);
+                }
                 _ => {}
             }
             match selector {
@@ -41,11 +46,11 @@ impl Wide {
         }
         let (image, rest) = state.data.split_at(IMAGE);
         let (heap, stack) = rest.split_at(HEAP);
-        self.pc.mem.grow(STACK_BASE + 0x20000)?;
+        self.pc.mem.grow(STACK_BASE + STACK_BYTES)?;
         let ram = &mut self.pc.mem.ram;
         ram[x32::CODE as usize..][..IMAGE].copy_from_slice(image);
         ram[HEAP_BASE + 0x6000..][..HEAP].copy_from_slice(heap);
-        ram[STACK_BASE + 0x20000 - STACK..].copy_from_slice(stack);
+        ram[STACK_BASE + STACK_BYTES - STACK..].copy_from_slice(stack);
         // Registers at the catalogue's DOSBox-X save point.
         self.r = [0, 25, 1, 0xf0b7c, 0xdfffea80, 0xdfffea94, 13, 0];
         self.ip = 0xb1d;
@@ -70,7 +75,9 @@ impl Wide {
         self.protected_irq(0x2be26)?;
         self.key(scan, 0, stop)?;
         // The timer reads Alt combinations independently of the text loop.
-        self.run(super::super::HZ, Some(0x341cf), stop)?;
+        if !self.run(super::super::HZ, Some(0x341cf), stop)? {
+            return Err(Halt::Refused);
+        }
         self.pc.mem.keyboard = 0xb8;
         self.protected_irq(0x2be26)
     }

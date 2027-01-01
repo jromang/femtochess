@@ -22,17 +22,18 @@ const BOARD_SETTLE: Duration = Duration::from_millis(1500);
 // Analyst D can acknowledge an early minus key without displaying the
 // move, including after BOARD ON with the sensors flipped at 4800 baud.
 const SOURCE_LIGHT: Duration = Duration::from_millis(600);
-// Timed from MOVE, without an intervening BOARD ON. At 600 ms the
-// flipped Renaissance can still flash the rook at 2400 baud.
-const CASTLE_SETTLE: Duration = Duration::from_millis(900);
 // The Renaissance keeps flashing the last move even after it has been
 // copied. Give it several cycles, then leave the last-move display.
 const SHOW_MOVE: Duration = Duration::from_secs(4);
 
+fn is_castle(notation: &str) -> bool {
+    matches!(notation, "O-O" | "O-O-O")
+}
+
 /// UCI coordinates or explicit castling (O-O or O-O-O).
 fn move_command(mv: &str) -> Option<String> {
     let notation = match mv {
-        "O-O" | "O-O-O" => mv.to_owned(),
+        castle if is_castle(castle) => castle.to_owned(),
         _ => {
             let [
                 b'a'..=b'h',
@@ -112,8 +113,7 @@ impl Command {
             Self::RetryOpen => RETRY_OPEN,
             Self::BoardOff => b"BOARD OFF\r",
             Self::Move { line, .. } => line.as_bytes(),
-            // The first minus key shows the last move. A serial TAKEBACK
-            // would undo it and flash the player's preceding move.
+            // The first minus key shows the last move.
             Self::Guide(Guidance::Show) => b"-\r",
             // Plus leaves the last-move display without asking the board
             // to highlight a difference between the two positions.
@@ -237,7 +237,7 @@ fn parse_move(line: &str) -> Option<ReportedMove> {
 
 fn parse_token(token: &str) -> Option<String> {
     let token = token.trim_end_matches('+');
-    if matches!(token, "O-O" | "O-O-O") {
+    if is_castle(token) {
         return Some(token.into());
     }
     let token = token
@@ -267,21 +267,11 @@ fn parse_token(token: &str) -> Option<String> {
 type Pieces = [PieceCode; Field::COUNT];
 
 impl ReportedMove {
-    fn is_castle(&self) -> bool {
-        matches!(self.notation.as_str(), "O-O" | "O-O-O")
-    }
-
-    // ANALYSIS can point at the rook or the captured pawn while the
-    // player is still looking for the piece to move.
-    fn needs_direct_guidance(&self) -> bool {
-        self.is_castle() || self.en_passant
-    }
-
     /// The Saitek already accepted this move. Update its logical diagram
     /// only when the pieces agree. The session still checks legality.
     fn apply(&self, mut codes: Pieces) -> Option<Pieces> {
         let white = self.piece.is_ascii_uppercase();
-        if self.is_castle() {
+        if is_castle(&self.notation) {
             let (base, king, rook) = if white {
                 (56, PieceCode::WhiteKing, PieceCode::WhiteRook)
             } else {
@@ -503,23 +493,9 @@ impl Osa {
             return;
         };
         let guide = self.firmware == Firmware::Renaissance && !self.draw_pending;
-        // On a castle the first sensor change can light the rook before
-        // either king square. Start the display with the sensors off.
-        // Keep BOARD ON queued so even an interrupted display restores them.
-        let castle = mv.is_castle();
-        if guide
-            && castle
-            && matches!(cmd, Command::Move { .. })
-            && self.queue.front() == Some(&Command::BoardOn)
-            && self.position.and_then(|before| mv.apply(before)).is_some()
-        {
-            self.transfer = Transfer::ShowingSource {
-                until: now + CASTLE_SETTLE,
-            };
-            return;
-        }
+        // ANALYSIS can point at the captured pawn before the player moves.
         let direct = guide
-            && mv.needs_direct_guidance()
+            && mv.en_passant
             && matches!(cmd, Command::BoardOn | Command::RetryBoardOn)
             && self.queue.front() == Some(&Command::Analysis);
         let analysed = *cmd == Command::Analysis && self.queue.front() == Some(&Command::Position);
@@ -531,11 +507,7 @@ impl Osa {
                 self.queue.pop_front();
             }
             self.queue.pop_front();
-            if direct && castle {
-                self.transfer = Transfer::ShowingMove {
-                    until: now + SHOW_MOVE,
-                };
-            } else if guide {
+            if guide {
                 self.transfer = Transfer::ShowingSource {
                     until: now + SOURCE_LIGHT,
                 };
@@ -768,6 +740,12 @@ impl Osa {
             return;
         };
         self.cancel_guidance();
+        // MOVE would put both pieces in their final squares in the
+        // Renaissance's diagram. Lifting the king then lights the rook.
+        // Let the player copy the announced castle with the sensors on.
+        if self.firmware == Firmware::Renaissance && is_castle(mv) {
+            return;
+        }
         // PLAY flips the sensors only after NEW. Analyst D needs ANALYSIS
         // before MOVE to stop its own engine. NORMAL would undo the flip.
         if flip {
@@ -882,11 +860,7 @@ impl Protocol for Osa {
             }
             Transfer::ShowingSource { .. } => self.queue.push_front(Command::Guide(Guidance::Show)),
             Transfer::ShowingMove { .. } => {
-                let end = if self
-                    .last_move
-                    .as_ref()
-                    .is_some_and(ReportedMove::needs_direct_guidance)
-                {
+                let end = if self.last_move.as_ref().is_some_and(|mv| mv.en_passant) {
                     Guidance::Clear
                 } else {
                     Guidance::RestoreSensors

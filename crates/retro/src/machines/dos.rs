@@ -42,7 +42,13 @@ models! {
         Siberian215 = "siberian215",
         Wappler = "wappler",
         Chess88 = "chess88",
+        ChessFiz14 = "chessfiz14",
+        ChessFiz16 = "chessfiz16",
         MyChess = "mychess",
+        Nova100 = "nova100",
+        Nova111 = "nova111",
+        Nova112 = "nova112",
+        Now = "now100",
         Power53 = "power53",
         Power60 = "power60",
         YChess108 = "ychess108",
@@ -577,7 +583,14 @@ impl Machine {
             Model::Quest => wide::quest::search(self.wide()?, stop)?,
             Model::Wappler => self.wide()?.text(b"w\r"),
             Model::Chess88 => wide::chess88::white(self.wide()?),
+            Model::ChessFiz14 | Model::ChessFiz16 => {
+                wide::keyboard::chessfiz::command(self.wide()?, "sp", stop)?;
+            }
             Model::MyChess => wide::mychess::white(self.wide()?),
+            Model::Nova100 | Model::Nova111 | Model::Nova112 => {
+                wide::keyboard::nova::white(self.wide()?, stop)?;
+            }
+            Model::Now => self.wide()?.text(b"s\r"),
             Model::YChess108 | Model::YChess109 | Model::YChess110 => {
                 self.wide()?.key(0x19, b'p', stop)?;
             }
@@ -652,12 +665,7 @@ impl Machine {
         Ok(())
     }
 
-    fn enter_move(
-        &mut self,
-        position: &Chess,
-        m: Move,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
+    fn input(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
         let keys = format!("{from}{to}");
@@ -729,7 +737,14 @@ impl Machine {
             Model::Diogenes => self.diogenes_input(position, m, &keys, stop)?,
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
             Model::Wappler => wide::wappler::play(self.wide()?, &keys, m.is_promotion()),
+            Model::Now => wide::keyboard::now::play(self.wide()?, &keys, m.is_promotion()),
             Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
+            Model::Nova100 | Model::Nova111 | Model::Nova112 => {
+                wide::keyboard::nova::play(self.wide()?, from, to, stop)?;
+            }
+            Model::ChessFiz14 | Model::ChessFiz16 => {
+                wide::keyboard::chessfiz::command(self.wide()?, &keys, stop)?;
+            }
             Model::Power53 | Model::Power60 => {
                 let game = wide::keyboard::power::profile(model).ok_or(Halt::Refused)?;
                 game.play(self.wide()?, from, to, stop)?;
@@ -775,7 +790,7 @@ impl Hands for Machine {
         if m.promotion().is_some_and(|p| p != Role::Queen) {
             return Err(Halt::Refused);
         }
-        self.enter_move(position, m, stop)?;
+        self.input(position, m, stop)?;
         // The follower clones the input state before asking for a reply.
         // Share its pages instead of allocating another contiguous DOS heap.
         if let State::Wide(pc) = &mut self.state {

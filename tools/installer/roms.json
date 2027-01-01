@@ -9579,6 +9579,78 @@
       "sha256": "e8e548b1f06dac188da0d8850c396ecba5b0d267adc38028b665a6ed7c9316ac"
     },
     {
+      "set": "chessfiz14",
+      "name": "ChessFiz 0.14 1998",
+      "file": "CHESSFIZ.EXE",
+      "size": 73264,
+      "crc32": "6e9ae1fb",
+      "sha1": "44a7b513c0da51c9aad1018726452259e1e61999",
+      "sha256": "26fc8be207de9d1fca613d28fed6b07c3903e16ef6f1a6a391927026626bf210"
+    },
+    {
+      "set": "chessfiz14",
+      "name": "ChessFiz 0.14 1998",
+      "file": "EGAVGA.BGI",
+      "size": 5554,
+      "crc32": "116c5498",
+      "sha1": "682a4d2267b29b8e71f09cbee260fb6b0cd9606a",
+      "sha256": "7ae39c91fc70ca387209ee3c7b407df4d0a8354ab3e6cbf2db1af0c7fc463c97"
+    },
+    {
+      "set": "chessfiz14",
+      "name": "ChessFiz 0.14 1998",
+      "file": "FIGUREN.VGA",
+      "size": 12048,
+      "crc32": "ca5bf35f",
+      "sha1": "731a4e8e72055734233bfe24e4b633f0b598e2c0",
+      "sha256": "37aaae5626ee74cf1250ffa730acfdaf40bef51e1b2b595d94802f0cc4eb1139"
+    },
+    {
+      "set": "chessfiz14",
+      "name": "ChessFiz 0.14 1998",
+      "file": "TRIP.CHR",
+      "size": 16677,
+      "crc32": "ba867503",
+      "sha1": "6ad1bd9b8e0f5529275a0414652a4df389b7da09",
+      "sha256": "831963618a5dbf3562e12c3b4b8bab3ed3879143de3c7cd9293be171a44282db"
+    },
+    {
+      "set": "chessfiz16",
+      "name": "ChessFiz 0.16 2000",
+      "file": "CHESSFIZ.EXE",
+      "size": 73488,
+      "crc32": "462af7f1",
+      "sha1": "99ed98882fe4b5da926d9e3173665c52dad897cb",
+      "sha256": "5710d2e7cb97d19372c3c3ba24dd460ae4bd3bf0f58781450a491a5b6ecd60a5"
+    },
+    {
+      "set": "chessfiz16",
+      "name": "ChessFiz 0.16 2000",
+      "file": "EGAVGA.BGI",
+      "size": 5554,
+      "crc32": "116c5498",
+      "sha1": "682a4d2267b29b8e71f09cbee260fb6b0cd9606a",
+      "sha256": "7ae39c91fc70ca387209ee3c7b407df4d0a8354ab3e6cbf2db1af0c7fc463c97"
+    },
+    {
+      "set": "chessfiz16",
+      "name": "ChessFiz 0.16 2000",
+      "file": "FIGUREN.VGA",
+      "size": 12048,
+      "crc32": "ca5bf35f",
+      "sha1": "731a4e8e72055734233bfe24e4b633f0b598e2c0",
+      "sha256": "37aaae5626ee74cf1250ffa730acfdaf40bef51e1b2b595d94802f0cc4eb1139"
+    },
+    {
+      "set": "chessfiz16",
+      "name": "ChessFiz 0.16 2000",
+      "file": "TRIP.CHR",
+      "size": 16677,
+      "crc32": "ba867503",
+      "sha1": "6ad1bd9b8e0f5529275a0414652a4df389b7da09",
+      "sha256": "831963618a5dbf3562e12c3b4b8bab3ed3879143de3c7cd9293be171a44282db"
+    },
+    {
       "set": "mychess",
       "name": "MyChess 1.2 1984",
       "file": "MYCHESS.COM",
@@ -9586,6 +9658,87 @@
       "crc32": "2c414d63",
       "sha1": "20de3c143e0504e6e1d845912e75fa4c85b55607",
       "sha256": "4f487fcb96031774f12fa40de82c041d3ba9fd0894912d0de80c21a7a1610808"
+    },
+    {
+      "set": "nova100",
+      "name": "Nova Chess 1.00 1996",
+      "file": "NOVA.EXE",
+      "size": 129334,
+      "crc32": "68331979",
+      "sha1": "f9581521789b7325ab3ad0eb38bbc147f4b1fcdd",
+      "sha256": "9a6028e5a63adbceaf529a93168dca573fce6696f7ed091b5f1645188678c61f"
+    },
+    {
+      "set": "nova100",
+      "name": "Nova Chess 1.00 1996",
+      "file": "NOVA.FIG",
+      "size": 30870,
+      "crc32": "b471e108",
+      "sha1": "7b59c2f6529a10e2575f31b209606604cdba6d58",
+      "sha256": "d9da112577037cd3ef06230e51665c58866ca47b62a77d58188c5515d4396255"
+    },
+    {
+      "set": "nova111",
+      "name": "Nova Chess 1.11 1996",
+      "file": "NOVA.EXE",
+      "size": 129678,
+      "crc32": "9085ca2e",
+      "sha1": "20738d490bac3fd0657fb4948ed1e4b83ba84df6",
+      "sha256": "dc8c95db147e31a03d21533aea196bcf7ae90763aeb71fe222d674dd3ad05468"
+    },
+    {
+      "set": "nova111",
+      "name": "Nova Chess 1.11 1996",
+      "file": "NOVA.FIG",
+      "size": 25688,
+      "crc32": "6dfa4053",
+      "sha1": "dbc76c102c574c1627245c44e3248417627a474f",
+      "sha256": "255ee23366b6318c04b60fabcf7d98f987e017e490fbd7887b85a957173d34a1"
+    },
+    {
+      "set": "nova112",
+      "name": "Nova Chess 1.12 1996",
+      "file": "NOVA.EXE",
+      "size": 131258,
+      "crc32": "cc9a0cdc",
+      "sha1": "496f5de37a1c84e6078f85572b41eedb11dd2d05",
+      "sha256": "8301319f7acc23ebf195257b120811ac71fdbdee1f3e47fda80f9ec82cc2601c"
+    },
+    {
+      "set": "nova112",
+      "name": "Nova Chess 1.12 1996",
+      "file": "NOVA.FIG",
+      "size": 25688,
+      "crc32": "6dfa4053",
+      "sha1": "dbc76c102c574c1627245c44e3248417627a474f",
+      "sha256": "255ee23366b6318c04b60fabcf7d98f987e017e490fbd7887b85a957173d34a1"
+    },
+    {
+      "set": "now100",
+      "name": "NOW 0.100 1991",
+      "file": "NOW.EXE",
+      "size": 104048,
+      "crc32": "c6c5dc8a",
+      "sha1": "35b7557dd79760a9f4cf0ba50faacfee96e73797",
+      "sha256": "b1d01a00007e4d904871244b5061485ab46c5d5d28559a3285b8990f7c025beb"
+    },
+    {
+      "set": "now100",
+      "name": "NOW 0.100 1991",
+      "file": "EGAVGA.BGI",
+      "size": 5554,
+      "crc32": "116c5498",
+      "sha1": "682a4d2267b29b8e71f09cbee260fb6b0cd9606a",
+      "sha256": "7ae39c91fc70ca387209ee3c7b407df4d0a8354ab3e6cbf2db1af0c7fc463c97"
+    },
+    {
+      "set": "now100",
+      "name": "NOW 0.100 1991",
+      "file": "NOW.HLP",
+      "size": 20452,
+      "crc32": "ccaa3c4b",
+      "sha1": "452c4683ced9c355468c16903bc8da2e043ade85",
+      "sha256": "b3e39b23235d3c5e8cabe9af3b2ed70bcc8ee099ff0a690bf2cfaaa40d4b0e87"
     },
     {
       "set": "power53",

@@ -133,7 +133,10 @@ kchess12 kchess15 kchess20 kchess22
 siberian106 siberian201 siberian215
 wappler
 chess88
+chessfiz14 chessfiz16
 mychess
+nova100 nova111 nova112
+now100
 power53 power60
 ychess108 ychess109 ychess110
 quest31

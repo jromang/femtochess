@@ -53,6 +53,28 @@ identifies each edition by content even where the filenames match.
   the computer. These postcardware editions ask users to keep the
   original archive together when distributing it.
 
+## ChessFiz, NOW and Nova Chess
+
+* ChessFiz 0.14 and 0.16 use CHESSFIZ.EXE, EGAVGA.BGI, FIGUREN.VGA
+  and TRIP.CHR. Dismiss the introduction with Enter. Type ST, Enter,
+  2 and Enter. Leave a gap between characters, including the digits
+  of a move, as the program discards buffered input. Enter confirms
+  a move. SP asks the program to play. Use king coordinates for
+  castling. The signed board has ten files including the border.
+* NOW 0.100 needs NOW.EXE and EGAVGA.BGI. Keep the shareware manual
+  NOW.HLP with the program. Leave out NOW.BOK. Type SD, Enter, 2 and
+  Enter to set two plies. S and Enter switches sides. Moves need only
+  four characters. With FreeDOS in QEMU, 1.e4 d5 2.Nf3 dxe4 matches
+  the host interpreter. Distinguish the command prompt from the
+  keyboard checks during the search at the same address.
+* Nova Chess uses NOVA.EXE and NOVA.FIG. Press Enter at the title
+  screen. Move the pointer to the top edge to show the menus. Select
+  Options > Sound to disable the speaker, then Levels > Depth > 2.
+  Game > Change sides keeps White at the bottom. Click the centre of
+  the source square and the destination separately. Each version
+  answers 1.e4 with e5. After 2.Nf3 the 1.00 reply is Nf6 and the
+  other two play Nc6.
+
 ## GNU Chess 3.1
 
 Run `GNUCHESS.EXE` without `GNUCHESS.BOO` to remove variation from book

@@ -1,17 +1,23 @@
-//! DOS programs that poll the BIOS keyboard from both the main loop and search.
+//! DOS programs that poll the BIOS keyboard while waiting for the player.
 
 use super::{
     Chess, Color, FollowError, HZ, Halt, Model, Move, Piece, Position, Role, Square, Wide,
     board_reply, reach,
 };
 
+pub(in super::super) mod chessfiz;
 pub(in super::super) mod kchess;
+pub(in super::super) mod nova;
+pub(in super::super) mod now;
 pub(in super::super) mod power;
 pub(in super::super) mod siberian;
 mod ychess;
 
 pub(super) enum Game {
+    ChessFiz(chessfiz::Game),
     KChess(kchess::Game),
+    Nova(nova::Game),
+    Now,
     Power(power::Game),
     Siberian(siberian::Game),
     YChess(ychess::Game),
@@ -20,9 +26,24 @@ pub(super) enum Game {
 pub(super) fn profile(model: Model) -> Option<Game> {
     kchess::profile(model)
         .map(Game::KChess)
+        .or_else(|| nova::profile(model).map(Game::Nova))
+        .or_else(|| (model == Model::Now).then_some(Game::Now))
+        .or_else(|| chessfiz::profile(model).map(Game::ChessFiz))
         .or_else(|| power::profile(model).map(Game::Power))
         .or_else(|| siberian::profile(model).map(Game::Siberian))
         .or_else(|| ychess::profile(model).map(Game::YChess))
+}
+
+fn prompt(pc: &mut Wide, poll: u32, stack: u16, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    let start = pc.cycles();
+    while pc.cycles() - start < 12 * HZ {
+        reach(pc, poll, stop)?;
+        if !pc.input_pending() && pc.stack_pointer() == stack {
+            return Ok(());
+        }
+        pc.run(HZ / 100, None, stop)?;
+    }
+    Err(Halt::Refused)
 }
 
 pub(super) fn numbered_piece(code: u8, side: u8) -> Option<Piece> {
@@ -44,7 +65,10 @@ pub(super) fn ends_game(position: &Chess, m: Move) -> bool {
 impl Game {
     pub(super) fn poll(&self) -> u32 {
         match self {
+            Self::ChessFiz(game) => game.poll,
             Self::KChess(game) => game.poll,
+            Self::Nova(game) => game.poll,
+            Self::Now => now::POLL,
             Self::Power(game) => game.poll,
             Self::Siberian(game) => game.poll,
             Self::YChess(game) => game.poll,
@@ -53,7 +77,10 @@ impl Game {
 
     pub(super) fn start(&self, pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         match self {
+            Self::ChessFiz(game) => game.start(pc, stop),
             Self::KChess(game) => game.start(pc, stop),
+            Self::Nova(game) => game.start(pc, stop),
+            Self::Now => now::start(pc, stop),
             Self::Power(game) => game.start(pc, stop),
             Self::Siberian(game) => game.start(pc, stop),
             Self::YChess(game) => game.start(pc, stop),
@@ -62,7 +89,10 @@ impl Game {
 
     fn piece(&self, pc: &Wide, sq: Square) -> Option<Piece> {
         match self {
+            Self::ChessFiz(game) => game.piece(pc, sq),
             Self::KChess(game) => game.piece(pc, sq),
+            Self::Nova(game) => game.piece(pc, sq),
+            Self::Now => now::piece(pc, sq),
             Self::Power(game) => game.piece(pc, sq),
             Self::Siberian(game) => game.piece(pc, sq),
             Self::YChess(game) => game.piece(pc, sq),
@@ -81,7 +111,10 @@ impl Game {
         while pc.cycles() < end {
             let hit = pc.run((end - pc.cycles()).min(5 * HZ), Some(self.poll()), stop)?;
             let busy = match self {
+                Self::ChessFiz(game) => game.busy(pc),
                 Self::KChess(_) => kchess::busy(pc),
+                Self::Nova(_) => pc.input_pending() || pc.stack_pointer() != 0x3fe8,
+                Self::Now => now::busy(pc),
                 Self::Power(game) => game.busy(pc),
                 Self::Siberian(game) => game.busy(pc),
                 Self::YChess(game) => game.busy(pc),

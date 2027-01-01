@@ -45,6 +45,9 @@ models! {
         Chess88 = "chess88",
         ChessFiz14 = "chessfiz14",
         ChessFiz16 = "chessfiz16",
+        EdChess202 = "edchess202",
+        EdChess230 = "edchess230",
+        EdChess3 = "edchess3",
         MyChess = "mychess",
         Nova100 = "nova100",
         Nova111 = "nova111",
@@ -588,6 +591,7 @@ impl Machine {
             Model::Wappler => self.wide()?.text(b"w\r"),
             Model::World => wide::keyboard::world::white(self.wide()?, stop)?,
             Model::Chess88 => wide::chess88::white(self.wide()?),
+            Model::EdChess202 | Model::EdChess230 | Model::EdChess3 => self.wide()?.text(b"p"),
             Model::ChessFiz14 | Model::ChessFiz16 => {
                 wide::keyboard::chessfiz::command(self.wide()?, "sp", stop)?;
             }
@@ -680,6 +684,19 @@ impl Machine {
         Ok(())
     }
 
+    fn click_move(
+        &mut self,
+        from: Square,
+        to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let model = self.model;
+        for sq in [from, to] {
+            wide::click(self.wide()?, model, sq, stop)?;
+        }
+        Ok(())
+    }
+
     fn input(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
@@ -735,11 +752,7 @@ impl Machine {
             Model::TascBase => {
                 wide::tasc_drag(self.wide()?, position.turn(), from, to, stop)?;
             }
-            Model::Fritz | Model::Fritz3 | Model::Tal => {
-                for sq in [from, to] {
-                    wide::click(self.wide()?, model, sq, stop)?;
-                }
-            }
+            Model::Fritz | Model::Fritz3 | Model::Tal => self.click_move(from, to, stop)?,
             Model::Comet | Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Isi => {
                 self.scan_move(from, to, stop)?;
             }
@@ -757,6 +770,10 @@ impl Machine {
             }
             Model::Now => wide::keyboard::now::play(self.wide()?, &keys, m.is_promotion()),
             Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
+            Model::EdChess202 | Model::EdChess230 | Model::EdChess3 => {
+                let input = castle_or_coordinates(m, &keys);
+                wide::keyboard::edchess::play(self.wide()?, position, input);
+            }
             Model::Nova100 | Model::Nova111 | Model::Nova112 => {
                 wide::keyboard::nova::play(self.wide()?, from, to, stop)?;
             }

@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 76 PC programs supported by FemtoChess. Copy the original
+contains 79 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -15,6 +15,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `cstal.zip` | Chess System Tal | Standard CHESS.EXE, supplied settings |
 | `diogenes501.zip` | Diogenes 5.01 | Default |
 | `fritz2.zip` | Fritz 2 | /X, space to end a long search |
+| `edchess202.zip`, `edchess230.zip`, `edchess3.zip` | EdChess 2.02, 2.30 and 3.XX | Five seconds on average, Think Ahead off, library on |
 | `fritz3.zip` | Fritz 3 | /X, default search |
 | `genius1.zip` | Chess Genius 1 | Default |
 | `genius2.zip` | Chess Genius 2 | Default |
@@ -79,6 +80,11 @@ RexChess and MChess Pro 8 offer a choice of depths. The other drivers each use a
 startup setting. For programs without an explicit time control, the menu
 uses a nominal ten seconds per move, or one second for HIARCS Instant.
 The guest still controls its search time.
+
+EdChess needs EDCHESS.EXE and EDCHESS.LIB from the same release.
+Keep EDCHESS.DOC with the two text editions. The graphical preview
+identifies itself as 3.XX and needs PIECE.BGI. Its title screen
+prohibits distribution. Use a private copy.
 
 Philidor needs CHESS.COM, B1DAT.ROM, the eight .BN books and all .OLY
 overlays from the same edition. Use a private copy. The manual prohibits

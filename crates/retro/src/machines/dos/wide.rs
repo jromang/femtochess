@@ -20,7 +20,7 @@ use super::{
     Arc, Chess, Color, File, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role,
     Square, State, Wide, board_reply,
 };
-pub(super) use input::{chessmaster_sides, rex_move, slow_keys, tiger_move};
+pub(super) use input::{chessmaster_sides, rex_move, slow_keys, tasc_click, tiger_move};
 pub(super) use real::mcp8_depth;
 use real::real_piece_code;
 // Rex returns to its main command loop after every keystroke and after its reply.
@@ -138,18 +138,6 @@ pub(super) fn command(pc: &mut Wide, keys: &[u8], stop: &dyn Fn() -> bool) -> Re
             .position(|v| *v == b)
             .ok_or(Halt::Refused)?;
         pc.key(scan as u8, b, stop)?;
-    }
-    Ok(())
-}
-pub(super) fn tasc_click(
-    pc: &mut Wide,
-    x: u16,
-    y: u16,
-    stop: &dyn Fn() -> bool,
-) -> Result<(), Halt> {
-    for down in [true, false] {
-        pc.pointer(x, y, down);
-        pc.run(HZ / 2, None, stop)?;
     }
     Ok(())
 }

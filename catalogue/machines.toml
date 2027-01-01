@@ -6158,6 +6158,33 @@ author = "Roman Antonczyk"
 keys = ["sides"]
 
 [[machine]]
+set = "edchess202"
+name = "EdChess 2.02"
+levels = "instant"
+year = 1990
+maker = "PC DOS"
+author = "David Hendricks, John T. Bell"
+keys = ["sides"]
+
+[[machine]]
+set = "edchess230"
+name = "EdChess 2.30"
+levels = "instant"
+year = 1992
+maker = "PC DOS"
+author = "David Hendricks, John T. Bell"
+keys = ["sides"]
+
+[[machine]]
+set = "edchess3"
+name = "EdChess 3.XX"
+levels = "instant"
+year = 1994
+maker = "PC DOS"
+author = "David Hendricks, John T. Bell"
+keys = ["sides"]
+
+[[machine]]
 set = "phil1360"
 name = "Philidor B1360"
 levels = "instant"

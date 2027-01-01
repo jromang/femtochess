@@ -445,6 +445,96 @@ whole build, including any effects of code and data placement.
 | RexChess 2.30, driver search | 750,136 | 755,877 | 597,935 |
 | HIARCS 7.1, Instant | 60,472 | 52,055 | 49,870 |
 
+### First replies in the 79-edition catalogue
+
+The physical CoreP4X ran the [28 additions](../dos.md) since the
+51-edition catalogue in a single diagnostic with the tutor off. Each
+median in ms covers three fresh games. All 252 replies matched the
+[host openings](../rv32/dos-openings.csv). The first two columns
+measure boot and driver search separately for e4. The last three
+measure the whole first call, including input and other overhead.
+Book hits and different time controls preclude a CPU rating here.
+
+| Set | Boot | Search e4 | Total e4 | Total Na3 | Total g4 |
+|---|---:|---:|---:|---:|---:|
+| `chess88` | 22.0 | 132.0 | 182.5 | 184.0 | 176.9 |
+| `chessfiz14` | 682.6 | 424.2 | 1,147.8 | 1,133.8 | 1,190.4 |
+| `chessfiz16` | 673.8 | 433.9 | 1,148.7 | 1,138.9 | 1,204.3 |
+| `edchess202` | 395.9 | 90.0 | 489.3 | 481.0 | 481.3 |
+| `edchess230` | 366.9 | 92.1 | 462.3 | 458.1 | 459.1 |
+| `edchess3` | 3,846.2 | 874.9 | 4,724.5 | 4,706.9 | 4,708.1 |
+| `kchess12` | 741.3 | 563.8 | 1,323.0 | 1,312.6 | 1,304.7 |
+| `kchess15` | 733.8 | 577.5 | 1,329.2 | 1,324.5 | 1,314.1 |
+| `kchess20` | 765.3 | 599.8 | 1,383.0 | 1,382.3 | 1,375.2 |
+| `kchess22` | 887.9 | 563.2 | 1,468.6 | 1,467.8 | 1,462.5 |
+| `mychess` | 35.8 | 19.8 | 96.5 | 538.3 | 527.5 |
+| `nova100` | 6,008.7 | 354.5 | 6,878.3 | 7,323.5 | 7,380.3 |
+| `nova111` | 4,762.7 | 144.8 | 5,523.8 | 6,764.7 | 6,883.7 |
+| `nova112` | 5,092.8 | 143.3 | 5,841.7 | 7,091.8 | 7,209.7 |
+| `now100` | 1,501.5 | 880.6 | 2,385.8 | 2,242.3 | 2,242.8 |
+| `phil1360` | 286.3 | 288.2 | 577.8 | 578.4 | 593.0 |
+| `phil1420` | 287.1 | 298.2 | 588.5 | 580.5 | 580.2 |
+| `phil1502` | 274.2 | 319.6 | 597.1 | 583.8 | 591.3 |
+| `power53` | 1,579.8 | 673.3 | 2,257.1 | 3,004.9 | 3,082.7 |
+| `power60` | 3,299.0 | 424.4 | 3,727.6 | 4,500.8 | 4,484.8 |
+| `siberian106` | 934.8 | 250.1 | 1,188.5 | 1,169.9 | 1,169.6 |
+| `siberian201` | 1,926.4 | 3,539.0 | 5,469.0 | 5,448.0 | 5,441.6 |
+| `siberian215` | 859.1 | 275.6 | 1,138.2 | 1,086.3 | 1,087.2 |
+| `wappler` | 271.1 | 350.7 | 625.0 | 616.5 | 639.6 |
+| `wcc87` | 1,014.8 | 272.3 | 1,344.2 | 1,533.5 | 1,540.0 |
+| `ychess108` | 2,008.8 | 486.1 | 2,498.4 | 2,444.9 | 2,457.3 |
+| `ychess109` | 1,939.2 | 455.5 | 2,398.2 | 2,349.7 | 2,358.3 |
+| `ychess110` | 2,007.3 | 467.3 | 2,478.0 | 2,429.6 | 2,427.3 |
+
+This run used the original Nova menu timings. The diagnostic also
+predates a guard against stepping past EdChess 2.30's blocking DOS
+read at a search time slice boundary. The 27 additional control games
+matched the guest counts and replies of the 76-edition diagnostic.
+The minimum free memory was 151 KiB of DMA-capable internal RAM and
+12,868 KiB of PSRAM. With the guard the regular image measures
+14,859,680 bytes, up 2,256 bytes for the three EdChess editions.
+
+### Nova Chess menu timings
+
+The title accepts Return a quarter of a guest second after launch.
+Sending it at the very first keyboard check can lose the key. Each
+menu click holds the button for a quarter second and releases it for
+another quarter. Keep half a second per phase on the board. With the
+shorter board interval 1.00 missed Na3 and some subsequent moves.
+All 18 host sequences with the faster menus retained the original
+positions and two-ply depth setting.
+
+The physical CoreP4X repeated three fresh games per opening and
+edition. Median first calls in ms include start-up. Nova saved
+46.7–60.3% across the nine comparisons. Most of the gain is in
+start-up. After e4 the 1.00 search itself took 7 ms longer.
+
+| Set | e4 before | e4 after | Na3 before | Na3 after | g4 before | g4 after |
+|---|---:|---:|---:|---:|---:|---:|
+| `nova100` | 6878.3 | 3183.3 | 7323.5 | 3673.0 | 7380.3 | 3730.3 |
+| `nova111` | 5523.8 | 2268.4 | 6764.7 | 3518.5 | 6883.7 | 3667.3 |
+| `nova112` | 5841.7 | 2319.2 | 7091.8 | 3546.8 | 7209.7 | 3697.0 |
+
+All 81 replies matched the first 79-edition diagnostic. Guest
+counters also matched in all 54 non-Nova trials. The repeat includes
+the EdChess keyboard guard. First calls took 1.8–2.3% longer in its
+text editions and 4.4% longer in the preview. The latter took
+4,930.9 ms after e4. The comparison includes code placement effects.
+The regular image remains 14,859,680 bytes. Diagnostic memory minima
+were unchanged with the tutor off.
+
+| Control, median µs | e4 | Na3 | g4 |
+|---|---:|---:|---:|
+| Comet B62, matched labels | 289,354 | 177,868 | 250,925 |
+| RexChess 2.30, driver search | 749,530 | 752,967 | 595,606 |
+| HIARCS 7.1, Instant | 60,684 | 52,041 | 49,837 |
+
+Comet’s matched interval after e4 ranged from 289,326 to 289,426 µs.
+The medians beat the 486DX-33 by 7,040 µs on e4 and 16,635 µs on Na3.
+RexChess beats the 386DX-33 on both CGA controls but takes another
+249,530 and 252,967 µs compared with the 486DX-33. The g4 opening has
+no PC reference. The timed HIARCS level does not establish a CPU speed.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

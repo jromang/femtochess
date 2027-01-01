@@ -222,6 +222,7 @@
     "chessfiz14": "Andreas Herrmann a écrit ChessFiz en Turbo Pascal. Il calcule deux demi-coups sans bibliothèque d’ouvertures.",
     "now100": "Le partagiciel DOS de Mark Lefler joue à une profondeur de deux demi-coups sans bibliothèque d’ouvertures.",
     "nova100": "Nova Chess de Thomas Starke se joue à la souris. FemtoChess règle la profondeur de calcul à deux demi-coups.",
+    "edchess202": "EdChess utilise sa bibliothèque d’ouvertures et joue en moyenne en cinq secondes par coup. Il ne réfléchit pas pendant le tour adverse.",
     "phil1360": "Philidor de David Broughton joue en mode blitz à une seconde par coup. Il ne réfléchit pas pendant le tour de son adversaire.",
     "wcc87": "World Class Chess de Softcorp Software est sorti en 1987. L’échiquier pivote pour que le joueur ait toujours ses pièces en bas.",
     "quest31": "Quest 3.1 se présente comme une version expérimentale de Fritz. FemtoChess règle la cadence sur une seconde par coup en moyenne et lit l’échiquier, car la feuille de partie affiche aussi les coups prévus.",

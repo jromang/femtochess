@@ -50,6 +50,9 @@ models! {
         Nova111 = "nova111",
         Nova112 = "nova112",
         Now = "now100",
+        Phil1360 = "phil1360",
+        Phil1420 = "phil1420",
+        Phil1502 = "phil1502",
         Power53 = "power53",
         Power60 = "power60",
         YChess108 = "ychess108",
@@ -593,6 +596,9 @@ impl Machine {
                 wide::keyboard::nova::white(self.wide()?, stop)?;
             }
             Model::Now => self.wide()?.text(b"s\r"),
+            Model::Phil1360 | Model::Phil1420 | Model::Phil1502 => {
+                self.wide()?.key(0x3e, 0, stop)?; // Menu 1, F4 selects White.
+            }
             Model::YChess108 | Model::YChess109 | Model::YChess110 => {
                 self.wide()?.key(0x19, b'p', stop)?;
             }
@@ -667,6 +673,13 @@ impl Machine {
         Ok(())
     }
 
+    fn enter_coordinates(&mut self, keys: &str) -> Result<(), Halt> {
+        let pc = self.wide()?;
+        pc.text(keys.as_bytes());
+        pc.text(b"\r");
+        Ok(())
+    }
+
     fn input(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
@@ -697,11 +710,11 @@ impl Machine {
             | Model::Zeus
             | Model::MChess
             | Model::MChess5
+            | Model::Phil1360
+            | Model::Phil1420
+            | Model::Phil1502
             | Model::Sargon3
-            | Model::Sargon4 => {
-                self.wide()?.text(keys.as_bytes());
-                self.wide()?.text(b"\r");
-            }
+            | Model::Sargon4 => self.enter_coordinates(&keys)?,
             Model::Battle => wide::battle::play(self.wide()?, from, to, stop)?,
             Model::Battle4000 => wide::expanded::battle_move(self.wide()?, from, to, stop)?,
             Model::Gambit => wide::expanded::gambit_move(self.wide()?, from, to, stop)?,

@@ -3987,6 +3987,95 @@ files = [
 ]
 
 [[rom]]
+set = "phil1360"
+files = [
+    { file = "CHESS.COM", size = 31632, crc32 = "efd13de7", sha1 = "6f1459b21b7cae857811f4cec6d2dcd098409556", sha256 = "0122049b14c88df01a01b90a8a0ae57e3d2e399739ec7453ea15d25440b82548" },
+    { file = "B1DAT.ROM", size = 2304, crc32 = "d7a84df1", sha1 = "12449fe3d8960ddd7d2a9ea82e92cfb9ea823a30", sha256 = "85511308772a6c7521fc0a7fe7b86c629e1b044819969f8b4d0e1bc3499ae57e" },
+    { file = "BKA.BN", size = 18560, crc32 = "7c1f310e", sha1 = "d1d222543a0839e2f8b083dc713ef097e1316ddf", sha256 = "aa91439304141a9d5fa4c0ba5c62947de5dd66f2c123fd49de3a719a0ac719c3" },
+    { file = "BKB.BN", size = 7040, crc32 = "bdef589f", sha1 = "25aaea350099180ee7fbccb56a012121b22f4070", sha256 = "a26ca9532c1f7bf12a234786b6ba7e71ca6bf36a0923b0818e578d24fe6c3eee" },
+    { file = "BKC.BN", size = 384, crc32 = "42091a19", sha1 = "44ac616286028d85391adf3778daac07bddc1240", sha256 = "135e065c3341dd256ed7d85ccce1709a8c39ad280d711ed299f7ed41212fff0a" },
+    { file = "BKD.BN", size = 8448, crc32 = "7a69de0d", sha1 = "e5695bf955c9ee362f090b842e2f998f83a61b63", sha256 = "c874511d1988340fb192985b8085bca6769069ea89953bb63a102f2fce8c45a8" },
+    { file = "BKE.BN", size = 128, crc32 = "73943894", sha1 = "0c85cb89eae4f25753173112f6f2c339e1453bfd", sha256 = "72725fb609d5ed3846bab28ebac3e5fea6fb553ae665d2b6d1e460275ecdb7f0" },
+    { file = "BKF.BN", size = 256, crc32 = "d00e95b4", sha1 = "58988412c5f1e125c96d89cf526686b385dbe2bb", sha256 = "0d3811e4460965a1e5fd671ffeb3ca262c6d91f6cb3bc35482675eb003978698" },
+    { file = "BKG.BN", size = 128, crc32 = "89862c5c", sha1 = "75b366c593bea297373ffb470c817924e64f6e55", sha256 = "2a7124d519fbefcc6ed4a40d5deb4d74943f948e9d588e2838ea591597afbd5a" },
+    { file = "BKH.BN", size = 128, crc32 = "faa3cd31", sha1 = "58d8b31780c24009d1519f89aee934112cde427f", sha256 = "ae040702ebeb4e5dbe6c627cee2c5c4473f248e73781eaa834a82c7c2e1337f6" },
+    { file = "OLAY(BK).OLY", size = 412, crc32 = "3afcb577", sha1 = "210101ecb9e5e4e9681eb51ecb6e39d3c22a4007", sha256 = "b9f319841e804313a5d6e3148ecd17fb00352d31ac693c340af7f7d8bb804853" },
+    { file = "OLAY(DS).OLY", size = 768, crc32 = "6e876a1f", sha1 = "ba81bf53cfd2022a686d6795fbec3f02db9960fb", sha256 = "9b505e90dca7bf0aa3d160a66b51bd82f0c8c3534f9a0b4ff815ce020a7f3d69" },
+    { file = "OLAY(IS).OLY", size = 404, crc32 = "d04ab1ff", sha1 = "92f986c068b7847a35f3b6165eec51f080b954ea", sha256 = "7af30acc879ed05c90394620de9209c5e7aa7a0e5ccdd3589959aab56004a770" },
+    { file = "OLAY(KP).OLY", size = 8497, crc32 = "05044212", sha1 = "6746ddb90f42e3f49688ffe2b4985393577b14da", sha256 = "ce2f3ac125e9b6305d9005c8f5f177bc7f814904274992dde17ff2447d5f51da" },
+    { file = "OLAY(M1).OLY", size = 420, crc32 = "835eef2e", sha1 = "4a5a8435186feda5f308cbda6aa8e905e97dde73", sha256 = "e99d1aeb3ed2449a742618bb75e6b28d7c43109d6ed6e88df5beb9bd985257a3" },
+    { file = "OLAY(M2).OLY", size = 565, crc32 = "e6992f08", sha1 = "e8431e59ffa8866ebaca1bac5ea96bc6179b5651", sha256 = "1beb682f564cd0df6beab83c253b43d0f9e52d843e531c59e94cfdc27d22a748" },
+    { file = "OLAY(M3).OLY", size = 1585, crc32 = "c16d0ae5", sha1 = "263fcb4c9b0d29edffeee2608f85010610a7e87c", sha256 = "cb227357af5796f9f8a30aaf65ec0e32973c6458b436f461c0d16e1012ac06f5" },
+    { file = "OLAY(M4).OLY", size = 659, crc32 = "2111f2b2", sha1 = "41115264f957c79c6e1ea0493f90516c8400311a", sha256 = "f7864c9cf2be1e450e217dfb090ec130995296c06f80cb9a6ad0a45028acdd35" },
+    { file = "OLAY(M5).OLY", size = 1010, crc32 = "a814f9d9", sha1 = "58f1f28118aa81103fe04493df7156d3d6514aab", sha256 = "a7c82edf213d26530e25f9ef3a7bbbbf1646a516e7f3e10498cc76b5efc8f36e" },
+    { file = "OLAY(M6).OLY", size = 1066, crc32 = "e38d295b", sha1 = "770552060da8f1337ee1e39367785e7c5c9607ed", sha256 = "1b284df5db1f6289620ece3871e5c517695bf4c6129bddde1f7cf867e3df1f6b" },
+    { file = "OLAY(R0).OLY", size = 431, crc32 = "59d635cc", sha1 = "ee659a9bd2257bdd6fc3ca211522f7058d9cf345", sha256 = "721c00d2ebb333dd163db84c813b3e31fd04858cf59841524f46f936dd3549ae" },
+    { file = "OLAY(R1).OLY", size = 616, crc32 = "e4173707", sha1 = "17f5ad069ae4f7cf0248bc7830c3d3d03b0ba3c7", sha256 = "93e18b69e8aa5971c3e8609b5cbe903caef70e300a3ebf0da02de363096f8f49" },
+    { file = "OLAY(R2).OLY", size = 725, crc32 = "7fa9d1c1", sha1 = "ccda5c2f9ce11f329a5cb1576d5440679d68e85b", sha256 = "a8da59d217c4cb41da7d42f32420f50dd5c2ca298634fd6aad0342b704418e04" },
+    { file = "OLAY(RR).OLY", size = 312, crc32 = "232e9443", sha1 = "0d4fc1c3f26d9971e8c5d49f7e62f5c9847ce566", sha256 = "865656808efc65f5eca34917c5cc92f1e68aa9884b3c0a2331c2d416232fa1b0" },
+]
+
+[[rom]]
+set = "phil1420"
+files = [
+    { file = "CHESS.COM", size = 32192, crc32 = "2e106aa9", sha1 = "c2845e6179456ffdd6505c90c71a5ff9ebc62734", sha256 = "9cef551bb02e166592d876b7797a84d9e98b7682f3ee7dc1f7fbc2a8e0607d16" },
+    { file = "B1DAT.ROM", size = 2304, crc32 = "b2631354", sha1 = "b4d6106d9fd7aadf12d1cecbe56ac749928f230c", sha256 = "1155d9dd25202bbc531f1322069ed1320e84913795dcecced7e35e0a75783134" },
+    { file = "BKA.BN", size = 18560, crc32 = "7c1f310e", sha1 = "d1d222543a0839e2f8b083dc713ef097e1316ddf", sha256 = "aa91439304141a9d5fa4c0ba5c62947de5dd66f2c123fd49de3a719a0ac719c3" },
+    { file = "BKB.BN", size = 7040, crc32 = "bdef589f", sha1 = "25aaea350099180ee7fbccb56a012121b22f4070", sha256 = "a26ca9532c1f7bf12a234786b6ba7e71ca6bf36a0923b0818e578d24fe6c3eee" },
+    { file = "BKC.BN", size = 384, crc32 = "42091a19", sha1 = "44ac616286028d85391adf3778daac07bddc1240", sha256 = "135e065c3341dd256ed7d85ccce1709a8c39ad280d711ed299f7ed41212fff0a" },
+    { file = "BKD.BN", size = 8448, crc32 = "7a69de0d", sha1 = "e5695bf955c9ee362f090b842e2f998f83a61b63", sha256 = "c874511d1988340fb192985b8085bca6769069ea89953bb63a102f2fce8c45a8" },
+    { file = "BKE.BN", size = 128, crc32 = "73943894", sha1 = "0c85cb89eae4f25753173112f6f2c339e1453bfd", sha256 = "72725fb609d5ed3846bab28ebac3e5fea6fb553ae665d2b6d1e460275ecdb7f0" },
+    { file = "BKF.BN", size = 256, crc32 = "d00e95b4", sha1 = "58988412c5f1e125c96d89cf526686b385dbe2bb", sha256 = "0d3811e4460965a1e5fd671ffeb3ca262c6d91f6cb3bc35482675eb003978698" },
+    { file = "BKG.BN", size = 128, crc32 = "89862c5c", sha1 = "75b366c593bea297373ffb470c817924e64f6e55", sha256 = "2a7124d519fbefcc6ed4a40d5deb4d74943f948e9d588e2838ea591597afbd5a" },
+    { file = "BKH.BN", size = 128, crc32 = "faa3cd31", sha1 = "58d8b31780c24009d1519f89aee934112cde427f", sha256 = "ae040702ebeb4e5dbe6c627cee2c5c4473f248e73781eaa834a82c7c2e1337f6" },
+    { file = "OLAY(BK).OLY", size = 412, crc32 = "3afcb577", sha1 = "210101ecb9e5e4e9681eb51ecb6e39d3c22a4007", sha256 = "b9f319841e804313a5d6e3148ecd17fb00352d31ac693c340af7f7d8bb804853" },
+    { file = "OLAY(DS).OLY", size = 768, crc32 = "1f5df293", sha1 = "c237616fde222159217ec3123fc2d0e65efe0146", sha256 = "bbe2fa57221480335292fbf1f7270072d93e8dfa0e8d29a439882274a7d3a928" },
+    { file = "OLAY(DV).OLY", size = 216, crc32 = "e9b84b4e", sha1 = "3d9796ce9269f65cbdab2cd8dcb7da0f0f035e10", sha256 = "619a0254fee8057797ec38581123bd15708066dd27a61cace258980a3541e4b8" },
+    { file = "OLAY(IS).OLY", size = 404, crc32 = "d04ab1ff", sha1 = "92f986c068b7847a35f3b6165eec51f080b954ea", sha256 = "7af30acc879ed05c90394620de9209c5e7aa7a0e5ccdd3589959aab56004a770" },
+    { file = "OLAY(KP).OLY", size = 8497, crc32 = "05044212", sha1 = "6746ddb90f42e3f49688ffe2b4985393577b14da", sha256 = "ce2f3ac125e9b6305d9005c8f5f177bc7f814904274992dde17ff2447d5f51da" },
+    { file = "OLAY(M1).OLY", size = 420, crc32 = "835eef2e", sha1 = "4a5a8435186feda5f308cbda6aa8e905e97dde73", sha256 = "e99d1aeb3ed2449a742618bb75e6b28d7c43109d6ed6e88df5beb9bd985257a3" },
+    { file = "OLAY(M2).OLY", size = 565, crc32 = "20457d81", sha1 = "cabb8b21c286d0c554fea66c1dea774355c3c74c", sha256 = "f91ab68ed2cb0883e8433d680a8cfbea2e609a3519f79220eaed71460d8d500d" },
+    { file = "OLAY(M3).OLY", size = 1578, crc32 = "fd24ad4d", sha1 = "6a41b72d4a215d6c67b1cfd787f1b43438f3e426", sha256 = "4ba2ecb642b34a49388e137e4c9e2bf9d6e047b73fa3c7ce24c9264a29937177" },
+    { file = "OLAY(M4).OLY", size = 659, crc32 = "8ffbe7e0", sha1 = "7475b8d5744d7ba56fb93735baacb8f73000265e", sha256 = "261166361da8b0999c714076fd4aea294fc046750d044294e74f8e95e90ad93d" },
+    { file = "OLAY(M5).OLY", size = 1105, crc32 = "229d1284", sha1 = "b7fced4eeff6ef667953e1536a46d3c6546eebb9", sha256 = "d2d9d01822baa66daf74985c5193193cbb01e9377d9207468599efecda2dd06f" },
+    { file = "OLAY(M6).OLY", size = 1118, crc32 = "75a5d4a7", sha1 = "c7f5f57d9f0f35d0db0c11005b5c9961b76b4923", sha256 = "49870a476d952ff4d6fc5a7e9febf8a650ea97f2750506a09e72f4bb1e840693" },
+    { file = "OLAY(R0).OLY", size = 431, crc32 = "59d635cc", sha1 = "ee659a9bd2257bdd6fc3ca211522f7058d9cf345", sha256 = "721c00d2ebb333dd163db84c813b3e31fd04858cf59841524f46f936dd3549ae" },
+    { file = "OLAY(R1).OLY", size = 616, crc32 = "e4173707", sha1 = "17f5ad069ae4f7cf0248bc7830c3d3d03b0ba3c7", sha256 = "93e18b69e8aa5971c3e8609b5cbe903caef70e300a3ebf0da02de363096f8f49" },
+    { file = "OLAY(R2).OLY", size = 725, crc32 = "7fa9d1c1", sha1 = "ccda5c2f9ce11f329a5cb1576d5440679d68e85b", sha256 = "a8da59d217c4cb41da7d42f32420f50dd5c2ca298634fd6aad0342b704418e04" },
+    { file = "OLAY(RR).OLY", size = 312, crc32 = "fc8f2961", sha1 = "acbd929f47549ee8e9eee52e2bb830862c2fc4b0", sha256 = "1dc0339d6f3ad2250408fa7845520401d2c71b199cc69e92c18e0d37edf1035c" },
+]
+
+[[rom]]
+set = "phil1502"
+files = [
+    { file = "CHESS.COM", size = 32752, crc32 = "18f326ce", sha1 = "ffb3901562af327933d9d9744ac3a30ec616b76d", sha256 = "07bed9242ddd974168725b70b106b41a9676ce35b61456ed033d78536887a0ce" },
+    { file = "B1DAT.ROM", size = 2304, crc32 = "a0cb0318", sha1 = "11244857516568ce86ea8231995dac7a4742cf9c", sha256 = "11093ec27876b2d4722731b40c655f9dc1fa9ae9707ef5d92aa8f408ce35742b" },
+    { file = "BKA.BN", size = 18560, crc32 = "7c1f310e", sha1 = "d1d222543a0839e2f8b083dc713ef097e1316ddf", sha256 = "aa91439304141a9d5fa4c0ba5c62947de5dd66f2c123fd49de3a719a0ac719c3" },
+    { file = "BKB.BN", size = 7040, crc32 = "bdef589f", sha1 = "25aaea350099180ee7fbccb56a012121b22f4070", sha256 = "a26ca9532c1f7bf12a234786b6ba7e71ca6bf36a0923b0818e578d24fe6c3eee" },
+    { file = "BKC.BN", size = 384, crc32 = "42091a19", sha1 = "44ac616286028d85391adf3778daac07bddc1240", sha256 = "135e065c3341dd256ed7d85ccce1709a8c39ad280d711ed299f7ed41212fff0a" },
+    { file = "BKD.BN", size = 8448, crc32 = "7a69de0d", sha1 = "e5695bf955c9ee362f090b842e2f998f83a61b63", sha256 = "c874511d1988340fb192985b8085bca6769069ea89953bb63a102f2fce8c45a8" },
+    { file = "BKE.BN", size = 128, crc32 = "73943894", sha1 = "0c85cb89eae4f25753173112f6f2c339e1453bfd", sha256 = "72725fb609d5ed3846bab28ebac3e5fea6fb553ae665d2b6d1e460275ecdb7f0" },
+    { file = "BKF.BN", size = 256, crc32 = "d00e95b4", sha1 = "58988412c5f1e125c96d89cf526686b385dbe2bb", sha256 = "0d3811e4460965a1e5fd671ffeb3ca262c6d91f6cb3bc35482675eb003978698" },
+    { file = "BKG.BN", size = 128, crc32 = "89862c5c", sha1 = "75b366c593bea297373ffb470c817924e64f6e55", sha256 = "2a7124d519fbefcc6ed4a40d5deb4d74943f948e9d588e2838ea591597afbd5a" },
+    { file = "BKH.BN", size = 128, crc32 = "faa3cd31", sha1 = "58d8b31780c24009d1519f89aee934112cde427f", sha256 = "ae040702ebeb4e5dbe6c627cee2c5c4473f248e73781eaa834a82c7c2e1337f6" },
+    { file = "OLAY(BK).OLY", size = 412, crc32 = "3afcb577", sha1 = "210101ecb9e5e4e9681eb51ecb6e39d3c22a4007", sha256 = "b9f319841e804313a5d6e3148ecd17fb00352d31ac693c340af7f7d8bb804853" },
+    { file = "OLAY(DS).OLY", size = 768, crc32 = "1f5df293", sha1 = "c237616fde222159217ec3123fc2d0e65efe0146", sha256 = "bbe2fa57221480335292fbf1f7270072d93e8dfa0e8d29a439882274a7d3a928" },
+    { file = "OLAY(DV).OLY", size = 216, crc32 = "e9b84b4e", sha1 = "3d9796ce9269f65cbdab2cd8dcb7da0f0f035e10", sha256 = "619a0254fee8057797ec38581123bd15708066dd27a61cace258980a3541e4b8" },
+    { file = "OLAY(IS).OLY", size = 404, crc32 = "d04ab1ff", sha1 = "92f986c068b7847a35f3b6165eec51f080b954ea", sha256 = "7af30acc879ed05c90394620de9209c5e7aa7a0e5ccdd3589959aab56004a770" },
+    { file = "OLAY(KP).OLY", size = 8497, crc32 = "05044212", sha1 = "6746ddb90f42e3f49688ffe2b4985393577b14da", sha256 = "ce2f3ac125e9b6305d9005c8f5f177bc7f814904274992dde17ff2447d5f51da" },
+    { file = "OLAY(M1).OLY", size = 420, crc32 = "835eef2e", sha1 = "4a5a8435186feda5f308cbda6aa8e905e97dde73", sha256 = "e99d1aeb3ed2449a742618bb75e6b28d7c43109d6ed6e88df5beb9bd985257a3" },
+    { file = "OLAY(M2).OLY", size = 565, crc32 = "20457d81", sha1 = "cabb8b21c286d0c554fea66c1dea774355c3c74c", sha256 = "f91ab68ed2cb0883e8433d680a8cfbea2e609a3519f79220eaed71460d8d500d" },
+    { file = "OLAY(M3).OLY", size = 1578, crc32 = "fd24ad4d", sha1 = "6a41b72d4a215d6c67b1cfd787f1b43438f3e426", sha256 = "4ba2ecb642b34a49388e137e4c9e2bf9d6e047b73fa3c7ce24c9264a29937177" },
+    { file = "OLAY(M4).OLY", size = 659, crc32 = "8ffbe7e0", sha1 = "7475b8d5744d7ba56fb93735baacb8f73000265e", sha256 = "261166361da8b0999c714076fd4aea294fc046750d044294e74f8e95e90ad93d" },
+    { file = "OLAY(M5).OLY", size = 1105, crc32 = "229d1284", sha1 = "b7fced4eeff6ef667953e1536a46d3c6546eebb9", sha256 = "d2d9d01822baa66daf74985c5193193cbb01e9377d9207468599efecda2dd06f" },
+    { file = "OLAY(M6).OLY", size = 1118, crc32 = "75a5d4a7", sha1 = "c7f5f57d9f0f35d0db0c11005b5c9961b76b4923", sha256 = "49870a476d952ff4d6fc5a7e9febf8a650ea97f2750506a09e72f4bb1e840693" },
+    { file = "OLAY(R0).OLY", size = 431, crc32 = "59d635cc", sha1 = "ee659a9bd2257bdd6fc3ca211522f7058d9cf345", sha256 = "721c00d2ebb333dd163db84c813b3e31fd04858cf59841524f46f936dd3549ae" },
+    { file = "OLAY(R1).OLY", size = 616, crc32 = "e4173707", sha1 = "17f5ad069ae4f7cf0248bc7830c3d3d03b0ba3c7", sha256 = "93e18b69e8aa5971c3e8609b5cbe903caef70e300a3ebf0da02de363096f8f49" },
+    { file = "OLAY(R2).OLY", size = 725, crc32 = "7fa9d1c1", sha1 = "ccda5c2f9ce11f329a5cb1576d5440679d68e85b", sha256 = "a8da59d217c4cb41da7d42f32420f50dd5c2ca298634fd6aad0342b704418e04" },
+    { file = "OLAY(RR).OLY", size = 312, crc32 = "fc8f2961", sha1 = "acbd929f47549ee8e9eee52e2bb830862c2fc4b0", sha256 = "1dc0339d6f3ad2250408fa7845520401d2c71b199cc69e92c18e0d37edf1035c" },
+]
+
+[[rom]]
 set = "wcc87"
 files = [
     { file = "CHESS.EXE", size = 58649, crc32 = "d68ce681", sha1 = "3f6e3123a2b79bae6e6f15ef8a28c6ec4d1ea1cd", sha256 = "1968c54bb8871375c12e7a46236e0bf858256aeedf5acf71492a859d0b78ef73" },

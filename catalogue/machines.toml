@@ -6158,6 +6158,33 @@ author = "Roman Antonczyk"
 keys = ["sides"]
 
 [[machine]]
+set = "phil1360"
+name = "Philidor B1360"
+levels = "instant"
+year = 1983
+maker = "PC DOS"
+author = "David Broughton"
+keys = ["sides"]
+
+[[machine]]
+set = "phil1420"
+name = "Philidor B1420"
+levels = "instant"
+year = 1984
+maker = "PC DOS"
+author = "David Broughton"
+keys = ["sides"]
+
+[[machine]]
+set = "phil1502"
+name = "Philidor B1502"
+levels = "instant"
+year = 1991
+maker = "PC DOS"
+author = "David Broughton"
+keys = ["sides"]
+
+[[machine]]
 set = "wcc87"
 name = "World Class Chess"
 levels = "instant"

@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 73 PC programs supported by FemtoChess. Copy the original
+contains 76 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -38,6 +38,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `now100.zip` | NOW 0.100 | Two plies, opening book off |
 | `nero53.zip` | Nero 5.3 | Default |
 | `nimzo35.zip` | Nimzo 3.5 | Default |
+| `phil1360.zip`, `phil1420.zip`, `phil1502.zip` | Philidor B1360, B1420 and B1502 | Blitz, one second per move, thinking on the opponent’s time and sound off |
 | `power53.zip` | PowerChess 5.3 | Ten seconds per move, opening books on |
 | `power60.zip` | PowerChess 6.0 | Beginners, opening books on |
 | `psion213.zip` | Psion Chess 2.13 | Default |
@@ -78,6 +79,11 @@ RexChess and MChess Pro 8 offer a choice of depths. The other drivers each use a
 startup setting. For programs without an explicit time control, the menu
 uses a nominal ten seconds per move, or one second for HIARCS Instant.
 The guest still controls its search time.
+
+Philidor needs CHESS.COM, B1DAT.ROM, the eight .BN books and all .OLY
+overlays from the same edition. Use a private copy. The manual prohibits
+redistribution. The [FreeDOS notes](dos-candidates.md#philidor-b1360-b1420-and-b1502)
+give the menu sequence.
 
 MChess Pro 8 uses the installed DOS files in the original ZIP, including
 the opening book and six three-piece endgame files. No CD image is needed

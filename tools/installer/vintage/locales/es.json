@@ -222,6 +222,7 @@
     "chessfiz14": "Andreas Herrmann escribió ChessFiz en Turbo Pascal. Calcula dos medias jugadas sin libro de aperturas.",
     "now100": "El programa shareware para DOS de Mark Lefler calcula dos medias jugadas sin libro de aperturas.",
     "nova100": "En Nova Chess de Thomas Starke, el ratón sirve para mover las piezas y usar los menús. FemtoChess selecciona dos medias jugadas de profundidad.",
+    "phil1360": "Philidor, de David Broughton, juega en modo relámpago a un segundo por jugada. No calcula durante el turno del rival.",
     "wcc87": "World Class Chess de Softcorp Software apareció en 1987. El tablero gira para que las piezas del jugador siempre queden abajo.",
     "quest31": "Quest 3.1 se presenta como una versión experimental de Fritz. FemtoChess fija un tiempo medio de un segundo por jugada y lee el tablero porque la planilla también muestra las jugadas previstas.",
     "cp2150": "La serie para DOS de Chris Whittington abarca desde Chess Player 2150 hasta Chess System Tal. Este último admitía jugadas con el ratón y Complete Chess System leía la notación algebraica.",

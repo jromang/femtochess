@@ -119,6 +119,9 @@ mod frame {
     pub(super) const OVERFLOW: usize = 10;
     pub(super) const AUX: usize = 11;
     pub(super) const SIGN_PARITY: usize = 12;
+    // Word regions derive these flags from RESULT, freeing this slot
+    // for the 64 KiB banks visited between calls to the dispatcher.
+    pub(super) const WORD_BANKS: usize = SIGN_PARITY;
     pub(super) const GOAL: usize = 13;
     pub(super) const DIRECTION: usize = 14;
     pub(super) const IP: usize = 15;
@@ -127,6 +130,13 @@ mod frame {
     pub(super) const ENTRY: usize = 16;
     pub(super) const LEFT: usize = 17;
     pub(super) const SEGMENTS: usize = 18;
+
+    pub(super) fn segment(seg: usize) -> Option<usize> {
+        super::super::DATA_SEGMENTS
+            .iter()
+            .position(|&s| s == seg)
+            .map(|i| SEGMENTS + i)
+    }
 
     pub(super) const fn offset(word: usize) -> u32 {
         word as u32 * 4
@@ -304,9 +314,24 @@ struct Ready<'a> {
 }
 
 impl Ready<'_> {
-    fn enter(&mut self, pc: &mut Wide, frame: &mut [u32; 23]) {
+    fn enter(&mut self, pc: &mut Wide, frame: &mut [u32; 23]) -> bool {
         if pc.jit.registers == Registers::Words {
-            pc.pc.mem.marks.compare_from(self.links.text_end());
+            // Use the live frame here. A previous region may have changed
+            // a selector before the interpreter sees the result.
+            if self.links.text_end() >= self.page.bank {
+                return false;
+            }
+            for seg in [super::DS, super::SS] {
+                let Some(slot) = frame::segment(seg) else {
+                    return false;
+                };
+                let base = frame[slot];
+                // Offset FFFFh must allow both bytes of a word.
+                if base as usize >= self.page.bank.saturating_sub(1 << u16::BITS) {
+                    return false;
+                }
+                frame[frame::WORD_BANKS] |= 1 << (base >> u16::BITS);
+            }
         }
         self.page.code.linked.enter(
             frame,
@@ -314,6 +339,7 @@ impl Ready<'_> {
             bytemuck::cast_slice(&self.links.0),
             Some(&mut pc.pc.mem.marks.tags[..self.page.mark_count]),
         );
+        true
     }
 }
 
@@ -630,6 +656,7 @@ fn load_flags(pc: &Wide, frame: &mut [u32; 23]) -> bool {
         }
         // Bit eight distinguishes non-zero with a zero parity byte.
         frame[frame::RESULT] = frame[frame::SIGN_PARITY] | (frame[frame::RESULT] << 8);
+        frame[frame::WORD_BANKS] = 0;
     }
     true
 }
@@ -678,7 +705,9 @@ impl Cache {
             frame[frame::IP] = input;
             frame[frame::ENTRY] = offset as u32 * ENTRY_BYTES;
             let left = frame[frame::LEFT];
-            ready.enter(pc, &mut frame);
+            if !ready.enter(pc, &mut frame) {
+                break;
+            }
             if frame[frame::LEFT] == left {
                 if goal != Some(pc.code()) {
                     // Don't keep paying the entry cost for a misaligned operand.
@@ -710,6 +739,10 @@ impl Cache {
         }
         pc.r.copy_from_slice(&frame[..frame::RESULT]);
         restore_segments(pc, &frame);
+        if pc.jit.registers == Registers::Words {
+            pc.pc.mem.marks.compare_segments(frame[frame::WORD_BANKS]);
+            frame[frame::SIGN_PARITY] = frame[frame::RESULT];
+        }
         pc.mark(SIGN, frame[frame::SIGN_PARITY] >> 31 != 0);
         pc.mark(ZERO, frame[frame::RESULT] == 0);
         pc.mark(CARRY, frame[frame::CARRY] != 0);

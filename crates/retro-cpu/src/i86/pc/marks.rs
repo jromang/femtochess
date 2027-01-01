@@ -17,12 +17,12 @@ pub(super) fn count(bank: usize) -> usize {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Marks {
     pub(super) tags: Vec<u8>,
-    compare_from: Option<usize>,
+    word_segments: u32,
 }
 
 impl Marks {
     pub(super) fn restored(&mut self, len: usize) {
-        self.compare_from = None;
+        self.word_segments = 0;
         self.tags.clear();
         self.ensure(len, CLEAN);
     }
@@ -52,15 +52,22 @@ impl Marks {
         }
     }
 
-    // Stores above translated text can skip the code tags. Keep the
-    // lowest such boundary until the snapshot compares those bytes.
-    pub(super) fn compare_from(&mut self, at: usize) {
-        self.compare_from = Some(self.compare_from.map_or(at, |old| old.min(at)));
+    // A real-mode segment can touch two 64 KiB banks, including a
+    // word starting at offset FFFFh. Keep both until the next restore.
+    pub(super) fn compare_segments(&mut self, banks: u32) {
+        self.word_segments |= banks | (banks << 1);
     }
 
     pub(super) fn unchanged(&self, range: Range<usize>) -> bool {
-        if self.compare_from.is_some_and(|at| range.end > at) {
-            return false;
+        if self.word_segments != 0 {
+            let first = range.start >> u16::BITS;
+            let last = range.end.saturating_sub(1) >> u16::BITS;
+            if first != last
+                || first >= u32::BITS as usize
+                || self.word_segments & (1 << first) != 0
+            {
+                return false;
+            }
         }
         self.tags
             .get(range.start / PAGE + 1..range.end.div_ceil(PAGE) + 1)

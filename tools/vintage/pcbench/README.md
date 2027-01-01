@@ -664,6 +664,54 @@ The standard 0.3.5 image grew from 15,007,664 to 15,009,392 bytes.
 Six games in esp-emu with the normal driver settings passed 44 checks
 each, including a takeback. Their settings differ from the timed runs.
 
+### RexChess segment and display costs
+
+The CoreP4X ran three fresh games for each opening at four plies in CGA
+mode with the book off. Times are median microseconds. The baseline is
+the final build of the preceding experiment. Each column adds one change.
+
+| White | Black | 0d51114b | Segments | Display | Arithmetic | Time saved |
+|---|---|---:|---:|---:|---:|---:|
+| e4 | e5 | 699,453 | 668,328 | 639,841 | 642,593 | 8.1% |
+| Na3 | d5 | 701,998 | 675,763 | 646,705 | 640,216 | 8.8% |
+| g4 | d5 | 563,383 | 541,875 | 514,793 | 513,572 | 8.8% |
+
+The translator checks that DS and SS can each address a complete word
+at offset FFFFh before caching their bases. It repeats the check when
+either segment changes. Leaving every segment change to the interpreter
+cost about 98 ms at start-up in a separate nine-game trial. Snapshots
+compare the 64 KiB banks visited by these segments. Other stores still
+mark individual pages. Median input time fell from 16.8 to 13.4 ms.
+
+In the host simulator two display routines accounted for 8,808 of
+42,801 interpreter fallbacks across the e4 and Na3 searches. Both wrote
+data in the code segment. The translator can perform a fixed-address
+store there when even the longest instruction at any candidate entry
+would miss the bytes written. It invalidates aliases in other pages.
+The last build also keeps the carry bit until writeback. Its e4 search
+took 2.8 ms longer than the display build, but all three complete replies
+were faster. The gaps to the 486DX-33 CGA reference are 143 and 140 ms.
+
+| White | Boot before | Boot after | Total before | Total after |
+|---|---:|---:|---:|---:|
+| e4 | 1,314,048 | 1,194,918 | 2,060,861 | 1,880,900 |
+| Na3 | 1,313,857 | 1,194,924 | 2,063,423 | 1,879,208 |
+| g4 | 1,313,584 | 1,194,245 | 1,924,537 | 1,752,069 |
+
+The 54 baseline and final games agreed on replies and guest step counts
+for boot, input, search and Comet’s label interval. The other controls
+changed by at most 0.5% relative to 0d51114b.
+
+| Final control | e4 | Na3 | g4 |
+|---|---:|---:|---:|
+| Comet B62, two plies | 299,792 | 182,672 | 257,817 |
+| HIARCS 7.1, Instant | 61,184 | 52,732 | 50,352 |
+
+The minima stayed at 151 KiB of free DMA-capable internal memory and
+12,267 KiB of free PSRAM with the interface and tutor off. Six games
+with normal driver settings in esp-emu passed 44 checks each. The
+standard firmware grew from 15,009,392 to 15,010,608 bytes.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

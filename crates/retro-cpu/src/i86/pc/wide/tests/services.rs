@@ -1,6 +1,76 @@
 //! Check the values that the DOS game sees across calls into its virtual PC.
 use super::{Wide, files, mz};
 
+fn overlay_read(offset: u16, size: u16, first: u32, count: u16) -> Wide {
+    let mut image = vec![
+        0xba, 0x40, 1, 0xb4, 0x0f, 0xcd, 0x21, // open at DS:0140
+        0xc7, 0x06, 0x4e, 1, // record size
+    ];
+    image.extend(size.to_le_bytes());
+    image.push(0xba);
+    image.extend(offset.to_le_bytes());
+    image.extend([0xb4, 0x1a, 0xcd, 0x21, 0xb9]); // set DTA
+    image.extend(count.to_le_bytes());
+    image.extend([
+        0xba, 0x40, 1, 0xb4, 0x27, 0xcd, 0x21, // read
+        0xa2, 0, 3, 0x89, 0x0e, 1, 3, // save status and count
+    ]);
+    let end = image.len() as u32;
+    image.resize(0x40, 0);
+    image.extend(b"\0TEST    EXE");
+    image.resize(0x61, 0);
+    image.extend(first.to_le_bytes());
+    image.resize(0x90, 0xaa);
+    image.extend(b"abcdefghijklmnopqrs");
+    let mut pc = Wide::load_com(files(image)).expect("the fixture fits in one COM segment");
+    assert_eq!(pc.run(4000, Some(end), &|| false), Ok(true));
+    pc
+}
+
+#[test]
+fn dos_returns_the_original_segment_and_offset_of_the_transfer_area() {
+    let exe = vec![
+        0xba, 0x34, 0x12, 0xb4, 0x1a, 0xcd, 0x21, // DTA at DS:1234
+        0xb4, 0x2f, 0xcd, 0x21, // read back ES:BX
+        0x8c, 0x06, 0, 3, 0x89, 0x1e, 2, 3, // save segment and offset
+    ];
+    let end = exe.len() as u32;
+    let mut pc = Wide::load_com(files(exe)).expect("the fixture fits in one COM segment");
+    assert_eq!(pc.run(4000, Some(end), &|| false), Ok(true));
+    assert_eq!(&pc.ram()[0x10300..0x10304], &[0, 0x10, 0x34, 0x12]);
+}
+
+#[test]
+fn overlay_read_counts_records_and_pads_the_last_one() {
+    let pc = overlay_read(0x180, 16, 9, 3);
+    assert_eq!(&pc.ram()[0x10180..0x10193], b"abcdefghijklmnopqrs");
+    assert_eq!(&pc.ram()[0x10193..0x101a0], &[0; 13]);
+    assert_eq!(&pc.ram()[0x10300..0x10303], &[3, 2, 0]);
+    assert_eq!(&pc.ram()[0x10160..0x10165], &[11, 11, 0, 0, 0]);
+}
+
+#[test]
+fn overlay_read_keeps_large_record_numbers_to_three_bytes() {
+    let pc = overlay_read(0x200, 64, 0xab00_0001, 1);
+    assert_eq!(&pc.ram()[0x10201..0x1020c], b"TEST    EXE");
+    assert_eq!(&pc.ram()[0x10300..0x10303], &[0, 1, 0]);
+    assert_eq!(&pc.ram()[0x10160..0x10165], &[2, 2, 0, 0, 0xab]);
+}
+
+#[test]
+fn overlay_read_stops_before_a_segment_wrap() {
+    let pc = overlay_read(0xfff0, 16, 9, 2);
+    assert_eq!(&pc.ram()[0x10300..0x10303], &[2, 0, 0]);
+    assert_eq!(&pc.ram()[0x10161..0x10165], &[9, 0, 0, 0]);
+}
+
+#[test]
+fn overlay_read_beyond_the_end_keeps_the_random_record() {
+    let pc = overlay_read(0x200, 16, 0xffff_ffff, 1);
+    assert_eq!(&pc.ram()[0x10300..0x10303], &[1, 0, 0]);
+    assert_eq!(&pc.ram()[0x10161..0x10165], &[0xff; 4]);
+}
+
 fn resident(body: &[u8]) -> Wide {
     let mut program = body.to_vec();
     program.extend_from_slice(&[0xeb, 0xfe]);

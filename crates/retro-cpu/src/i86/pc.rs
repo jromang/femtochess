@@ -9,6 +9,7 @@ use super::{AX, BX, Bus, CARRY, CS, CX, DS, DX, ES, Halt, SP, SS, V20, ZERO};
 use crate::arm::{Pages, Spare};
 
 mod ems;
+mod fcb;
 mod find;
 #[cfg(feature = "i386-jit")]
 mod marks;
@@ -197,7 +198,7 @@ pub struct Pc {
     keys: VecDeque<u16>,
     files: Arc<[File]>,
     readers: BTreeMap<u16, Reader>,
-    transfer_area: usize,
+    transfer_area: fcb::TransferArea,
     ega_switches: Option<u16>,
     blocks: Blocks,
 }
@@ -389,7 +390,7 @@ impl Pc {
             keys: VecDeque::new(),
             files,
             readers: BTreeMap::new(),
-            transfer_area: addr(PSP, 0x80) as usize,
+            transfer_area: fcb::TransferArea::real(PSP, 0x80),
             ega_switches: None,
             blocks: Blocks([(PSP, TOP - PSP)].into()),
         }
@@ -624,7 +625,11 @@ impl Pc {
     // The overlay loader uses the original DOS file control block (FCB) API.
     // A caller can copy its FCB, so resolve the padded name on each request.
     fn fcb(&mut self, operation: u8, at: usize) -> Result<(), Halt> {
-        let block = self.mem.edit(at, 37)?;
+        let block: &mut [u8; 37] = self
+            .mem
+            .edit(at, 37)?
+            .try_into()
+            .map_err(|_| Halt::Crashed)?;
         let file = self.files.iter().find(|f| {
             f.name.split_once('.').is_some_and(|(stem, ext)| {
                 block[1..9]
@@ -647,22 +652,13 @@ impl Pc {
             self.cpu.set_al(0);
             return Ok(());
         }
-        // Psion addresses its executable in bytes, with a four-byte random record.
-        if word(block, 14)? != 1 {
-            return Err(Halt::Refused);
-        }
-        let offset = u32::from_le_bytes([block[33], block[34], block[35], block[36]]) as usize;
-        let requested = usize::from(self.cpu.regs[CX]);
-        let start = offset.min(file.data.len());
-        let count = requested.min(file.data.len() - start);
-        let next = start.checked_add(count).ok_or(Halt::Crashed)?;
-        block[33..37].copy_from_slice(&(next as u32).to_le_bytes());
-        self.mem.written(at + 33, 4);
-        let out = self.mem.edit(self.transfer_area, count)?;
-        out.copy_from_slice(&file.data[start..next]);
-        self.mem.written(self.transfer_area, count);
-        self.cpu.regs[CX] = count as u16;
-        self.cpu.set_al(u8::from(count != requested));
+        let read = self
+            .transfer_area
+            .read(block, &file.data, self.cpu.regs[CX])?;
+        self.mem.written(at, 37);
+        read.copy(&mut self.mem, self.transfer_area.address())?;
+        self.cpu.regs[CX] = read.records;
+        self.cpu.set_al(read.status as u8);
         Ok(())
     }
 
@@ -733,7 +729,7 @@ impl Pc {
             0x0b => c.set_al(if self.keys.is_empty() { 0 } else { 0xff }),
             0x0f | 0x27 => self.fcb(ah, buf)?,
             0x10 => c.set_al(0),
-            0x1a => self.transfer_area = buf,
+            0x1a => self.transfer_area = fcb::TransferArea::real(c.sregs[DS], c.regs[DX]),
             0x19 => c.set_al(2),
             0x25 => {
                 m.write_word(vector, c.regs[DX]);

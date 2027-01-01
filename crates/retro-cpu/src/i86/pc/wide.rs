@@ -780,8 +780,11 @@ impl Wide {
                 pc.mem.write_word(at, f | CARRY);
             }
             (0x21, 0x2f) => {
-                c.sregs[ES] = (pc.transfer_area / 16) as u16;
-                c.regs[BX] = (pc.transfer_area % 16) as u16;
+                let super::fcb::TransferArea::Real { segment, offset } = pc.transfer_area else {
+                    return Err(Halt::Refused);
+                };
+                c.sregs[ES] = segment;
+                c.regs[BX] = offset;
             }
             (0x21, 0x06) if c.regs[DX] as u8 == 255 => {
                 if let Some(key) = pc.keys.pop_front() {

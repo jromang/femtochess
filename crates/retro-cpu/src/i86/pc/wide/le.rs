@@ -542,7 +542,7 @@ impl Wide {
             7 | 8 => self.r[AX] = u32::from(self.pc.console_byte()?),
             0xb => self.r[AX] = if self.pc.keys.is_empty() { 0 } else { 255 },
             0x19 => self.r[AX] = 2,
-            0x1a => self.pc.transfer_area = buf,
+            0x1a => self.pc.transfer_area = super::super::fcb::TransferArea::Flat(buf),
             0x2a => {
                 self.r[CX] = 2002;
                 self.r[DX] = 0x201;

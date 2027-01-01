@@ -1,3 +1,4 @@
+use super::super::super::Address;
 use super::frame;
 use super::{
     Builder, Byte, D, E, Emitter, GPR, Halt, LIMIT, Location, Long, PAGE, RAM, Reg, SP, SS, Size,
@@ -104,6 +105,10 @@ impl Builder {
             self.andi(T, E, bytes - 1);
             self.require(Test::Eq, T, Z);
         }
+        self.host_address(bytes, write, location);
+    }
+
+    fn host_address(&mut self, bytes: u32, write: bool, location: Location) {
         if write {
             // Include stores beginning before the first byte of this page.
             self.sub(T, E, TEXT);
@@ -126,9 +131,14 @@ impl Builder {
 
     pub(super) fn offset(&mut self, pc: &mut Wide, m: u8) -> Result<usize, Halt> {
         let addr = pc.address(m)?;
+        self.effective(pc, &addr);
+        Ok(addr.segment)
+    }
+
+    fn effective(&mut self, pc: &Wide, addr: &Address) {
         if addr.base.is_none() && addr.index.is_none() {
             self.li(E, addr.displacement & pc.p.address.mask());
-            return Ok(addr.segment);
+            return;
         }
         let base = addr.base.map_or(Z, |i| GPR[i]);
         if let Some(i) = addr.index {
@@ -146,7 +156,35 @@ impl Builder {
         if addr.index.is_some() || addr.displacement != 0 || !self.whole_register(pc.p.address) {
             self.narrow(E, E, pc.p.address);
         }
-        Ok(addr.segment)
+    }
+
+    pub(super) fn direct(
+        &mut self,
+        pc: &Wide,
+        seg: usize,
+        offset: u32,
+        size: Size,
+        write: bool,
+    ) -> Location {
+        // Real-mode segments start on paragraph boundaries. With a fixed
+        // offset the alignment is known even after a segment change.
+        if pc.width() == Word
+            && let Some(slot) = segment_slot(seg)
+        {
+            self.lw(E, super::FRAME, slot);
+            self.plus(E, offset);
+        } else {
+            self.li(E, offset);
+            self.linear(pc, seg);
+        }
+        if size == Byte || (pc.width() == Word && offset.is_multiple_of(size.bytes())) {
+            self.require(Test::Ltu, E, LIMIT);
+            self.host_address(size.bytes(), write, Memory);
+            Memory
+        } else {
+            self.checked_pointer(size, write, Packed);
+            Packed
+        }
     }
 
     pub(super) fn operand(
@@ -159,8 +197,13 @@ impl Builder {
         if m >= 192 {
             return Ok(Register(usize::from(m & 7)));
         }
-        let seg = self.offset(pc, m)?;
-        self.linear(pc, seg);
+        let addr = pc.address(m)?;
+        if addr.base.is_none() && addr.index.is_none() {
+            let offset = addr.displacement & pc.p.address.mask();
+            return Ok(self.direct(pc, addr.segment, offset, size, write));
+        }
+        self.effective(pc, &addr);
+        self.linear(pc, addr.segment);
         let loc = if size == Byte { Memory } else { Packed };
         self.checked_pointer(size, write, loc);
         Ok(loc)
@@ -194,6 +237,14 @@ impl Builder {
     }
 
     fn load_bytes(&mut self, to: Reg, size: Size) {
+        // Start the high byte first so the shift need not wait for a load.
+        if size == Word {
+            self.lbu(T, E, 1);
+            self.lbu(to, E, 0);
+            self.slli(T, T, 8);
+            self.or(to, to, T);
+            return;
+        }
         self.lbu(to, E, 0);
         for i in 1..size.bytes() {
             self.lbu(T, E, i);

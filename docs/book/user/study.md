@@ -37,6 +37,10 @@ without touching the pieces.
   files with variations (an exported Lichess study, for example) into the card's `repertoires/`
   folder, or take one of the opening books. Lines you miss come back first, and the next line
   starts where it leaves the one you just played, so there are few pieces to move.
+  With the opening names on the card, the top bar shows the ECO code and the opening family.
+  Long names scroll after a short pause. The family appears in your language when available,
+  otherwise in English. The variation stays in the language of the card, beside the board
+  when there is no hint or comment to show.
 - **Puzzles** come from Lichess, 400,000 of them on the card, by theme and level, with a rating
   of your own. Set up the position, find the move and play it on the board. The reply appears
   for you to play. The next puzzle is chosen close to the pieces already standing there, so

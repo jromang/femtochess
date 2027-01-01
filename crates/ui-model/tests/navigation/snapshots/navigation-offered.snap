@@ -219,6 +219,9 @@ openings-repertoires: Games · CloseOpenings
   → Training · CloseOpenings [RepertoireOpen, repertoires]: PickRepertoire(0)
 opening-line: Replay · CloseOpenings
   → Training · CloseOpenings [Announce]: CloseOpenings
+opening-named: Replay · CloseOpenings
+  → Training · CloseOpenings: CloseOpenings
+  → stays [repertoires]: OpeningHint, OpeningMove
 more: Game · menu
   → Game: CloseMore
   → Game [Search, Persist]: SwitchSides

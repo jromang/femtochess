@@ -6,6 +6,7 @@ Replay(
         tone: Step,
         title: "Player – Maia 1500",
         status: "0-1",
+        opening: None,
         board: BoardView {
             rows: [
                 " ♜  ♞  ♝  ♛  ♚  ♝  ♞  ♜ ",

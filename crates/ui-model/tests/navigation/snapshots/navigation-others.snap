@@ -1593,6 +1593,39 @@ opening-line: Replay · CloseOpenings
   → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), SetMode(Analysis), SetMode(Observe), NextMode, RatingByHand(true), MaiaFollows(true), ToggleGuest, PickTimeZone(3), NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes), SetVoiceCommands(Off)
   → stays [repertoires]: OpeningSide(Black), OpeningShown(true)
   → stays [try voice]: SetVoice(Some(0)), TryVoice
+opening-named: Replay · CloseOpenings
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Lichess: OpenLichess, OpenLichessAccount
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenLanguages: OpenSettings
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · Profile: OpenProfiles
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [Announce, Announce]: Undo
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [GamesFiles]: OpenGames
+  → stays [Hint]: Hint
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), SetMode(Analysis), SetMode(Observe), NextMode, RatingByHand(true), MaiaFollows(true), ToggleGuest, PickTimeZone(3), NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes), SetVoiceCommands(Off)
+  → stays [repertoires]: OpeningSide(Black), OpeningShown(true)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
 more: Game · menu
   → Ai: OpenAi
   → Analysis [Analyze, Persist, preferences]: SetMode(Analysis)

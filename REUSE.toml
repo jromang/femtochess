@@ -56,6 +56,28 @@ SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
+path = "crates/i18n/locales/openings/en.ftl"
+precedence = "override"
+SPDX-FileCopyrightText = "Lichess chess-openings contributors"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = ["crates/i18n/locales/openings/it.ftl", "crates/i18n/locales/openings/nl.ftl"]
+precedence = "override"
+SPDX-FileCopyrightText = "Lucas Chess translators"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+    "crates/i18n/locales/openings/de.ftl",
+    "crates/i18n/locales/openings/es.ftl",
+    "crates/i18n/locales/openings/fr.ftl",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["Lucas Chess translators", "PyChess contributors"]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
 path = [
     "crates/web/assets/api-types.d.ts",
     "crates/web/assets/api.js",

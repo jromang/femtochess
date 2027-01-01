@@ -729,17 +729,25 @@ impl Ui {
     }
 
     fn line_view(&self, session: &Session, line: &Exercise<Guide>) -> ReplayView {
-        if let Some(view) = self.line_to_fix(session, line) {
-            return view;
-        }
         let lang = self.language();
         let back = Command::CloseOpenings;
         let game = line.game();
         let plies = game.ply_count();
-        let mut view = position_view(session, line, back);
         let opening = self.card.openings.of_game(game.positions());
-        let name = opening.map_or_default(|o| o.name.clone());
-        let eco = opening.map_or_default(|o| o.eco.clone());
+        let label = opening.map(|o| OpeningLabel::new(lang, &o.name));
+        let family = label.as_ref().map(|name| name.family.to_owned());
+        if let Some(mut view) = self.line_to_fix(session, line) {
+            view.opening = family;
+            return view;
+        }
+        let mut view = position_view(session, line, back);
+        view.opening = family;
+        let variation = label.and_then(|name| name.variation);
+        if line.stage() != Stage::Solved
+            && let Some(opening) = opening
+        {
+            view.status.clone_from(&opening.eco);
+        }
         let leave = Action::new(text::opening_leave(lang), back);
         match line.stage() {
             Stage::Reply(m) => {
@@ -749,7 +757,6 @@ impl Ui {
                 } else {
                     text::puzzle_right(lang)
                 };
-                view.status = eco;
                 // The player's last move, numbered, over its comment.
                 if let (Some(last), Some(comment)) = (plies.checked_sub(1), line.comment()) {
                     view.about = line_text(&game.positions()[last], &game.moves()[last..], 1);
@@ -757,9 +764,8 @@ impl Ui {
                 }
                 view.actions = vec![leave];
             }
-            Stage::Solved => show_finished(lang, line, name, &mut view),
+            Stage::Solved => show_finished(lang, line, variation, &mut view),
             _ => {
-                view.status = eco;
                 if let (Help::Move, Some(m)) = (line.help(), line.answer()) {
                     show_move(lang, session, line, &mut view, m);
                     view.title = text::replay_play(lang);
@@ -770,7 +776,7 @@ impl Ui {
                 } else {
                     view.title = text::opening_your_move(lang);
                     show_last(lang, line, &mut view);
-                    view.text = name;
+                    view.text = variation.map_or_default(str::to_owned);
                     if let Some(other) = line.other() {
                         view.about = line_text(game.current(), &[other], 1);
                         view.text = text::opening_other(lang);
@@ -827,6 +833,29 @@ impl Ui {
     }
 }
 
+/// A custom card may use colons for something other than separating a family and a variation.
+struct OpeningLabel<'a> {
+    family: &'a str,
+    variation: Option<&'a str>,
+}
+
+impl<'a> OpeningLabel<'a> {
+    fn new(lang: Language, name: &'a str) -> Self {
+        if let Some((family, variation)) = name.split_once(": ")
+            && let Some(local) = lang.opening_family(family)
+        {
+            return Self {
+                family: local,
+                variation: Some(variation),
+            };
+        }
+        Self {
+            family: lang.opening_family(name).unwrap_or(name),
+            variation: None,
+        }
+    }
+}
+
 /// The buttons that help with the move to find.
 fn help(lang: Language) -> Vec<Action> {
     vec![
@@ -840,23 +869,33 @@ fn without_arrows(comment: &str) -> String {
     comment.replace('→', "›")
 }
 
-/// The line finished: its last move, what it took, and what comes next; `name` its opening's.
-fn show_finished(lang: Language, line: &Exercise<Guide>, name: String, view: &mut ReplayView) {
+/// A comment on the final move takes priority over the variation.
+fn show_finished(
+    lang: Language,
+    line: &Exercise<Guide>,
+    variation: Option<&str>,
+    view: &mut ReplayView,
+) {
     let game = line.game();
     let (moves, missed) = line.score();
     view.tone = Tone::Good;
     view.title = text::opening_done(lang);
     let last = game.ply_count().saturating_sub(1);
     view.headline = line_text(&game.positions()[last], &game.moves()[last..], 1);
-    view.text = line.comment().map_or(name, without_arrows);
+    view.text = line.comment().or(variation).map_or_default(without_arrows);
     if !line.shown() {
         view.status = format!("{} / {moves}", moves - missed);
     }
     if missed > 0 {
         view.caption = text::opening_missed(lang, missed);
         if matches!(line.script(), Guide::File(_)) {
-            // First: an opening's name can be long, and is cut at the end.
-            view.text = format!("{} {}", text::opening_again(lang), view.text);
+            // A long comment may be cut at the end, so the instruction comes first.
+            let again = text::opening_again(lang);
+            view.text = if view.text.is_empty() {
+                again
+            } else {
+                format!("{again} {}", view.text)
+            };
         }
     }
     if game.end().is_none() {

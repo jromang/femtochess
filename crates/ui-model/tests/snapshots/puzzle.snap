@@ -6,6 +6,7 @@ Replay(
         tone: Fix,
         title: "Set up the puzzle",
         status: "",
+        opening: None,
         board: BoardView {
             rows: [
                 "(♜) ♞  ♝  ♛  ♚ (♜)(♚) ♜ ",

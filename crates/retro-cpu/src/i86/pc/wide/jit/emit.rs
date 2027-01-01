@@ -13,6 +13,7 @@ mod segments;
 const Z: Reg = Reg::ZERO;
 const FRAME: Reg = Reg::new(10);
 const CHECKED: Reg = Reg::new(8);
+const STACK_BASE: Reg = CHECKED;
 const RAM: Reg = Reg::new(11);
 const GPR: [Reg; 8] = Reg::all([12, 13, 14, 15, 16, 17, 28, 29]);
 // A region makes no native calls. Save the return address on entry
@@ -21,7 +22,8 @@ const IP_BASE: Reg = Reg::RA;
 const SAVE: [Reg; 13] = Reg::all([8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 1]);
 const SAVED_BASE: u32 = SAVE.len() as u32 * 4;
 const SAVED_LINKS: u32 = SAVED_BASE + 4;
-const STACK_BYTES: i32 = (SAVED_LINKS as i32 + 4 + 15) & !15;
+const SAVED_TAGS: u32 = SAVED_LINKS + 4;
+const STACK_BYTES: i32 = (SAVED_TAGS as i32 + 4 + 15) & !15;
 // AUIPC runs before the prologue saves the caller's registers.
 const BASE: Reg = A;
 const LEFT: Reg = Reg::new(9);
@@ -66,6 +68,7 @@ struct Guard {
 
 struct Builder {
     registers: Registers,
+    seen: Starts,
     code: Code,
     stop: StopCheck,
     edges: Vec<Edge>,
@@ -121,7 +124,13 @@ impl Builder {
         }
     }
 
-    fn header(&mut self, pc: &Wide, base: u32, length: u32, data_slot: u32) {
+    fn header(&mut self, pc: &Wide, base: u32, length: u32) -> bool {
+        let Some(data_slot) = address::segment_slot(DS) else {
+            return false;
+        };
+        let Some(stack_slot) = address::segment_slot(SS) else {
+            return false;
+        };
         self.addi(Reg::SP, Reg::SP, -STACK_BYTES);
         self.sw(BASE, Reg::SP, SAVED_BASE);
         // A chain can leave from any page. All prologues and exits
@@ -132,10 +141,14 @@ impl Builder {
         for (i, r) in saved.clone() {
             self.sw(r, Reg::SP, i as u32 * 4);
         }
-        self.mov(CHECKED, Reg::new(13));
         if self.registers == Registers::Words {
+            self.sw(Reg::new(13), Reg::SP, SAVED_TAGS);
+            self.lw(STACK_BASE, FRAME, stack_slot);
             self.lw(TEXT, links, 0);
+            self.add(STACK_BASE, RAM, STACK_BASE);
+            self.add(TEXT, RAM, TEXT);
         } else {
+            self.mov(CHECKED, Reg::new(13));
             self.li(TEXT, base);
         }
         for (i, r) in GPR.into_iter().chain(FLAGS).enumerate() {
@@ -148,6 +161,9 @@ impl Builder {
             }
         }
         self.li(LIMIT, length);
+        if self.registers == Registers::Words {
+            self.add(DATA_BASE, RAM, DATA_BASE);
+        }
         self.li(IP_BASE, self.page);
         self.lw(LEFT, FRAME, frame::offset(frame::LEFT));
         self.addi(PACKED_LIMIT, LIMIT, 1 - self.packed_bytes() as i32);
@@ -167,9 +183,10 @@ impl Builder {
             self.code.set_entry(entry, Some(self.exit));
         }
         for (i, r) in GPR.into_iter().chain(FLAGS).enumerate() {
-            if r == SIGN_PARITY {
-                self.sw(self.sign_parity(), FRAME, frame::offset(i));
-            } else if self.registers == Registers::Words && i < GPR.len() {
+            if self.registers == Registers::Words && r == DATA_BASE {
+                continue;
+            }
+            if self.registers == Registers::Words && i < GPR.len() {
                 self.sh(r, FRAME, frame::offset(i));
             } else {
                 self.sw(r, FRAME, frame::offset(i));
@@ -196,6 +213,7 @@ impl Builder {
         self.chain = self.code.len();
         self.code.branch_here(outside, Test::Eq, U, Z);
         self.chain_page(dispatch);
+        true
     }
 
     // Only near transfers keep CS. A different stop can require the
@@ -233,7 +251,12 @@ impl Builder {
         self.andi(T, E, -4);
         self.branch_to(Test::Ltu, LIMIT, T, self.exit);
         self.srli(T, D, PAGE.trailing_zeros());
-        self.add(T, CHECKED, T);
+        if self.registers == Registers::Words {
+            self.lw(B, Reg::SP, SAVED_TAGS);
+            self.add(T, B, T);
+        } else {
+            self.add(T, CHECKED, T);
+        }
         self.lbu(T, T, 1);
         self.andi(E, E, 3);
         self.branch_to(Test::Ne, T, E, self.exit);
@@ -388,6 +411,7 @@ pub(super) fn compile(
     }
     let mut b = Builder {
         registers: pc.jit.registers,
+        seen: *seen,
         code: Code::with_capacity(PAGE, 1024)?,
         stop,
         edges: Vec::new(),
@@ -399,10 +423,9 @@ pub(super) fn compile(
         guards: Vec::new(),
         packed: Vec::new(),
     };
-    let Some(data_slot) = address::segment_slot(DS) else {
+    if !b.header(pc, base, bank as u32) {
         return Ok(None);
-    };
-    b.header(pc, base, bank as u32, data_slot);
+    }
     let mut entries = Starts::default();
     let mut source: Vec<std::ops::Range<usize>> = Vec::new();
     let mut fall = None;

@@ -26,8 +26,15 @@ impl Builder {
     // TEST r,r and CMP r,0 both leave the operand intact and set the
     // sign, zero and parity flags from its low bits.
     fn test_value(&mut self, src: Location, size: Size) {
-        self.read(NZ, src, size);
-        self.signed(self.sign_parity(), NZ, size);
+        if self.whole_register(Word)
+            && let Register(i) = src
+            && (size == Word || i < 4)
+        {
+            self.signed(NZ, GPR[i], size);
+        } else {
+            self.read(NZ, src, size);
+            self.signed(self.sign_parity(), NZ, size);
+        }
         self.logical_flags();
     }
 
@@ -56,9 +63,10 @@ impl Builder {
             6 => self.xor(out, left, right),
             _ => return Err(Halt::Refused),
         }
-        // Logical operands are zero-extended. CMP discards its result
-        // and derives carry from the operands, so high bits do not matter.
-        if matches!(k, 0 | 2 | 3 | 5) {
+        // Logical operands are zero-extended. CMP discards its result.
+        // Word regions keep the extra bit until the flags are ready.
+        let wide_result = size == Word && self.whole_register(size);
+        if !wide_result && matches!(k, 0 | 2 | 3 | 5) {
             self.narrow(out, out, size);
         }
         self.flags(size, out);
@@ -77,7 +85,11 @@ impl Builder {
                 self.slli(OF, OF, 32 - size.bytes() * 8);
             }
             let (lhs, rhs) = if sub { (left, right) } else { (out, left) };
-            if matches!(k, 2 | 3) {
+            if wide_result {
+                // Zero-extended inputs put the carry or borrow in bit 16,
+                // including the incoming carry for ADC and SBB.
+                self.bexti(CF, out, u16::BITS);
+            } else if matches!(k, 2 | 3) {
                 // The incoming carry breaks ties for ADC and SBB.
                 self.xor(T, lhs, rhs);
                 self.seqz(T, T);
@@ -89,6 +101,16 @@ impl Builder {
             }
         }
         Ok(out)
+    }
+
+    // Narrow the sum only at writeback so ZEXT.H can target the
+    // destination register and a word store can simply drop the carry.
+    fn write_result(&mut self, dst: Location, size: Size, value: Reg) {
+        if size == Word && self.whole_register(size) {
+            self.write(dst, size, value);
+        } else {
+            self.write_narrowed(dst, size, value);
+        }
     }
 
     // Arithmetic computes the flags before writeback. Even when
@@ -107,7 +129,9 @@ impl Builder {
     fn binary(&mut self, k: u8, size: Size, dst: Location, right: Reg) -> Result<(), Halt> {
         let left = self.source(A, dst, size);
         let out = self.combine(k, size, left, right)?;
-        if k != 7 {
+        if matches!(k, 0 | 2 | 3 | 5) {
+            self.write_result(dst, size, out);
+        } else if k != 7 {
             self.write_narrowed(dst, size, out);
         }
         Ok(())
@@ -117,7 +141,9 @@ impl Builder {
         let src = self.source(A, dst, size);
         let out = if size == Long { NZ } else { D };
         self.addi(out, src, if dec { -1 } else { 1 });
-        self.narrow(out, out, size);
+        if !self.whole_register(size) {
+            self.narrow(out, out, size);
+        }
         self.flags(size, out);
         // Adding or subtracting one leaves CF alone. OF is the sign
         // change in the direction opposite to the unit step.
@@ -130,7 +156,7 @@ impl Builder {
         if size != Long {
             self.slli(OF, OF, 32 - size.bytes() * 8);
         }
-        self.write_narrowed(dst, size, out);
+        self.write_result(dst, size, out);
     }
 
     fn odd_parity(&mut self) {
@@ -267,7 +293,7 @@ impl Builder {
                 self.read(B, rm, size);
                 self.mov(A, Z);
                 let out = self.arithmetic(5, size)?;
-                self.write_narrowed(rm, size, out);
+                self.write_result(rm, size, out);
             }
             0xf6 | 0xf7 if k >= 6 => self.divide(size, rm, k == 7),
             0xf6 | 0xf7 => self.accumulator_product(size, rm, k == 5),

@@ -49,10 +49,31 @@ impl Builder {
             self.slli(A, A, 4);
         }
         self.sw(A, FRAME, slot);
-        if self.registers == super::Registers::Words && Some(slot) == segment_slot(DS) {
-            self.mov(super::DATA_BASE, A);
+        if self.registers == super::Registers::Words {
+            if Some(slot) == segment_slot(DS) {
+                self.cache_segment(pc, super::DATA_BASE);
+            } else if Some(slot) == segment_slot(SS) {
+                self.cache_segment(pc, super::STACK_BASE);
+            }
         }
         Ok(())
+    }
+
+    fn cache_segment(&mut self, pc: &Wide, base: super::Reg) {
+        // The selector and any stack pop are already committed. A segment
+        // too short for the last word must resume at the next instruction.
+        self.li(T, 1u32 << u16::BITS);
+        self.add(T, T, A);
+        let fits = self.code.hole();
+        self.li(NEXT, pc.ip);
+        self.addi(LEFT, LEFT, -1);
+        self.jump_to(self.exit);
+        self.code.branch_here(fits, Test::Ltu, T, LIMIT);
+        self.lw(T, FRAME, frame::offset(frame::WORD_BANKS));
+        self.srli(D, A, u16::BITS);
+        self.add(base, RAM, A);
+        self.bset(T, T, D);
+        self.sw(T, FRAME, frame::offset(frame::WORD_BANKS));
     }
 
     pub(super) fn segment_stack(&mut self, pc: &Wide, op: u8) -> Result<(), Halt> {

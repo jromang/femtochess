@@ -1,9 +1,16 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 89 PC programs supported by FemtoChess. Copy the original
+contains 90 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
+
+For Virtua Chess 1.04 use the collection's DOSBox-X starting position.
+Run `python3 tools/vintage/virtua.py /path/to/vchess.sav /path/to/CD vchess.zip`
+with the directory containing `VCHESS.XXX` and `VARIANTE.ECO`. The importer
+checks the edition, extracts only the required application pages and
+sets the empty transposition table to 768 KiB. It leaves the CD files
+and save intact. Install the resulting ZIP as above.
 
 | Archive | Program | Level |
 |---|---|---|
@@ -17,6 +24,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `mirage174.zip` | Mirage 17.40 | Three minutes for 40 moves, Ctrl-X after 7 s |
 | `patzer.zip` | Patzer 2.99zp | Two seconds per move |
 | `spoc.zip` | SPOC the Chess Master | Level 1, colour display, printer off |
+| `vchess.zip` | Virtua Chess 1.04 | DOSBox-X starting position |
 | `ccs.zip` | Complete Chess System | Default |
 | `centaur3.zip` | Centaur 3.0 | Level 1 |
 | `chess88.zip` | Chess88 2.0 | Look-ahead level 1 |

@@ -150,6 +150,7 @@ bftc
 mirage174
 gandalf21
 diep140
+vchess
 phil1360 phil1420 phil1502
 wcc87
 quest31

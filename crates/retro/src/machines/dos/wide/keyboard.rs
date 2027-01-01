@@ -176,7 +176,8 @@ impl Game {
                 Self::YChess(game) => game.busy(pc),
             };
             let ready = hit || matches!(self, Self::Classic(game) if game.has_display_copy());
-            if let Ok(m) = board_reply(position, |sq| self.piece(pc, sq, position.turn()))
+            if (hit || !matches!(self, Self::Classic(classic::Game::Virtua)))
+                && let Ok(m) = board_reply(position, |sq| self.piece(pc, sq, position.turn()))
                 && ((ready && !busy) || ends_game(position, m))
             {
                 return Ok(m);

@@ -26,6 +26,7 @@ models! {
         Mirage = "mirage174",
         Gandalf = "gandalf21",
         Diep = "diep140",
+        Virtua = "vchess",
         Centaur = "centaur3",
         Colossus = "colossus",
         Comet = "comet",

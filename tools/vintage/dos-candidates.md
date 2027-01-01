@@ -235,18 +235,25 @@ knight, king, queen, rook and bishop. A moved piece can lose bit 4.
   copy starts at 1624B8h. In check, a dialogue can consume coordinates.
   Check whether the piece is still on its original square before retrying.
 
+## Virtua Chess 1.04
+
+The collection resumes a DOSBox-X save. VCHESS.COM reports an incompatible
+adapter under FreeDOS with both standard VGA and Cirrus in QEMU. The X-32VM
+image inside VCHESS.XXX is compressed. The [importer](virtua.py) follows
+the saved page tables instead, keeping the program, allocator tail and
+active stack. DOSBox-X had reserved over 60 MiB for transpositions.
+
+IRQ 1 observes Alt and the timer reads the BIOS scan code for W to change
+sides. The main keyboard loop takes four coordinates without Return.
+The search board is reliable at the adjudication routine, before a mate
+dialogue and before pondering can change it.
+
 ## Other launchers
 
 Both Kaissa versions displayed boards. London needs a key before the
 time prompt and Escape clears the help panel in 1.0. GNU Chess 4.0
 reached the display. These open-source engines are outside the current
 selection. Diep 1.2 remains a separate edition.
-
-Virtua Chess starts VCHESS.COM from the collection's CD. FreeDOS
-under QEMU reported an incompatible VGA card with both standard VGA
-and Cirrus. VCHESS.XXX contains compressed blocks after the X-32VM
-extender. Mapping this area as a flat executable fails at the entry
-point.
 
 The remaining candidates yielded 82 launch configurations including
 version and display variants. Two PE images, one NE image and the

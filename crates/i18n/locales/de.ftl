@@ -1643,6 +1643,7 @@ vintage-about-bftc = Spielen Sie gegen Richard Langs BFTC Trainer, das Schachpro
 vintage-about-mirage174 = Mirage 17.40 spielt auf der Drei-Minuten-Stufe mit seinem eigenen Eröffnungsbuch.
 vintage-about-gandalf21 = Steen Suurballes Gandalf 2.1 für DOS enthält eine Partiedatenbank.
 vintage-about-diep140 = Vincent Diepeveen trat mit dieser Version von Diep bei der offenen niederländischen Computerschachmeisterschaft an.
+vintage-about-vchess = Virtua Chess von Titus, die DOS-Ausgabe von 1995. Der Computer kann mit Weiß oder Schwarz spielen.
 vintage-about-phil1360 = Philidor von David Broughton spielt im Blitzmodus mit einer Sekunde pro Zug. Während der Gegner am Zug ist, rechnet das Programm nicht.
 vintage-about-phil1420 = { vintage-about-phil1360 }
 vintage-about-phil1502 = { vintage-about-phil1360 }

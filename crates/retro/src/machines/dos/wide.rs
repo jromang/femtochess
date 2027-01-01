@@ -298,6 +298,7 @@ fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
         | Model::Tal
         | Model::TascBase => Wide::load_le(files)?,
         Model::MChess => Wide::load_resident(files)?,
+        Model::Virtua => Wide::load_virtua(files)?,
         Model::Battle4000 | Model::Gambit => Wide::load_ems(files)?,
         Model::Rebel7
         | Model::Advantage

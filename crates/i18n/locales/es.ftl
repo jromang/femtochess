@@ -1649,6 +1649,7 @@ vintage-about-bftc = Juega contra BFTC Trainer de Richard Lang, el motor incluid
 vintage-about-mirage174 = Mirage 17.40 juega con su propio libro de aperturas en el nivel de tres minutos.
 vintage-about-gandalf21 = Gandalf 2.1 para DOS, de Steen Suurballe, incluye una base de datos de partidas.
 vintage-about-diep140 = Vincent Diepeveen presentó esta versión de Diep en el campeonato abierto neerlandés de ajedrez por ordenador.
+vintage-about-vchess = Virtua Chess de Titus, edición para DOS de 1995. El ordenador puede jugar con blancas o negras.
 vintage-about-phil1360 = Philidor, de David Broughton, juega en modo relámpago a un segundo por jugada. No calcula durante el turno del rival.
 vintage-about-phil1420 = { vintage-about-phil1360 }
 vintage-about-phil1502 = { vintage-about-phil1360 }

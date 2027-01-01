@@ -142,6 +142,7 @@ native = ["turochamp"]
     "mirage174",
     "gandalf21",
     "diep140",
+    "vchess",
     "phil1360", "phil1420", "phil1502",
     "now100", "power53", "power60",
     "ychess108", "ychess109", "ychess110",

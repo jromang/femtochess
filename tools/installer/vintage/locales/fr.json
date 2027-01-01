@@ -233,6 +233,7 @@
     "mirage174": "Mirage 17.40 utilise sa propre bibliothèque d’ouvertures au niveau trois minutes.",
     "gandalf21": "Gandalf 2.1 pour DOS, de Steen Suurballe, inclut une base de parties.",
     "diep140": "Vincent Diepeveen a engagé cette version de Diep au championnat ouvert des Pays-Bas d’échecs sur ordinateur.",
+    "vchess": "Virtua Chess de Titus, édition DOS de 1995. L’ordinateur peut jouer avec les blancs ou les noirs.",
     "phil1360": "Philidor de David Broughton joue en mode blitz à une seconde par coup. Il ne réfléchit pas pendant le tour de son adversaire.",
     "wcc87": "World Class Chess de Softcorp Software est sorti en 1987. L’échiquier pivote pour que le joueur ait toujours ses pièces en bas.",
     "quest31": "Quest 3.1 se présente comme une version expérimentale de Fritz. FemtoChess règle la cadence sur une seconde par coup en moyenne et lit l’échiquier, car la feuille de partie affiche aussi les coups prévus.",

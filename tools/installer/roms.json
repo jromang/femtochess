@@ -10506,6 +10506,33 @@
       "sha256": "7ae39c91fc70ca387209ee3c7b407df4d0a8354ab3e6cbf2db1af0c7fc463c97"
     },
     {
+      "set": "vchess",
+      "name": "Virtua Chess 1.04 1995",
+      "file": "VCHESS.XXX",
+      "size": 297393,
+      "crc32": "ff8fbd66",
+      "sha1": "03c1efebc011255f7f4bf6fa16adde9ae7b63af8",
+      "sha256": "8e1e544f5b64551eda7ee66561f325751fbfa82d73491e215c0860b7261c890c"
+    },
+    {
+      "set": "vchess",
+      "name": "Virtua Chess 1.04 1995",
+      "file": "VCHESS.RAM",
+      "size": 2158592,
+      "crc32": "871d5ba8",
+      "sha1": "daebe2206a7e64ca7b99d445ba2fc1b57a01f5d3",
+      "sha256": "a93955084cda16e57a81d9d64a73ef2b1c7bc4075da3cf99970a8951a3a8be7d"
+    },
+    {
+      "set": "vchess",
+      "name": "Virtua Chess 1.04 1995",
+      "file": "VARIANTE.ECO",
+      "size": 191303,
+      "crc32": "f9b7ecf8",
+      "sha1": "0d09f202d57a6fb8aa643ece6ab1ecb02ab6da42",
+      "sha256": "8f090316ad410adb9fc68d6af802fcc0bdd40a7b3f7a73432db2344c6cf84512"
+    },
+    {
       "set": "phil1360",
       "name": "Philidor B1360 1983",
       "file": "CHESS.COM",

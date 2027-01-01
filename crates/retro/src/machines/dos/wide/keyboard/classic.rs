@@ -15,6 +15,7 @@ pub(in super::super::super) enum Game {
     Mirage,
     Gandalf,
     Diep,
+    Virtua,
 }
 
 pub(in super::super::super) fn driver(model: Model) -> Result<Game, Halt> {
@@ -32,6 +33,7 @@ pub(in super::super::super) fn profile(model: Model) -> Option<Game> {
         Model::Mirage => Game::Mirage,
         Model::Gandalf => Game::Gandalf,
         Model::Diep => Game::Diep,
+        Model::Virtua => Game::Virtua,
         _ => return None,
     })
 }
@@ -61,11 +63,14 @@ impl Game {
             Self::Mirage => 0x162f,
             Self::Gandalf => 0x2394e,
             Self::Diep => 0x90a4,
+            // Adjudicate the committed position before the result dialogue.
+            Self::Virtua => 0x3a54b,
         }
     }
 
     pub(super) fn start(self, pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         match self {
+            Self::Virtua => reach(pc, 0x34187, stop)?,
             Self::Bluebush => {
                 pc.text(b"\r");
                 reach(pc, self.poll(), stop)?;
@@ -88,7 +93,14 @@ impl Game {
                 pc.run(2 * HZ / 5, None, stop)?;
             }
             Self::Advantage => {
-                if !pc.run(90 * HZ, Some(0x27350), stop)? {
+                // Skip the timed splash. The optional key and the mandatory
+                // acknowledgement after loading the book share the DOS read.
+                pc.key(0x39, 32, stop)?;
+                if !pc.run(20 * HZ, Some(0x27350), stop)? {
+                    return Err(Halt::Refused);
+                }
+                pc.run(HZ / 5, None, stop)?;
+                if !pc.run(40 * HZ, Some(0x27350), stop)? {
                     return Err(Halt::Refused);
                 }
                 pc.key(0x39, 32, stop)?;
@@ -161,6 +173,7 @@ impl Game {
             Self::Mirage => mirage_keys(pc, b"n0", stop)?,
             Self::Gandalf => pc.key(0x32, 0, stop)?,
             Self::Diep => pc.text(b"m"),
+            Self::Virtua => pc.virtua_alt(0x11, stop)?,
         }
         Ok(())
     }
@@ -196,7 +209,7 @@ impl Game {
                     }
                 }
             }
-            Self::KnightStalker => pc.text(keys.as_bytes()),
+            Self::KnightStalker | Self::Virtua => pc.text(keys.as_bytes()),
             Self::Patzer => pc.text(format!("{keys}\r").as_bytes()),
             Self::Mirage => {
                 if position.turn().is_white() && position.fullmoves().get() == 1 {
@@ -318,6 +331,7 @@ impl Game {
                 Self::Cyrus => pc.stack_pointer() != 0x5f0,
                 Self::Mirage => pc.ram().get(0x1b993) != Some(&1),
                 Self::Diep => pc.stack_pointer() != 0xfc4,
+                Self::Virtua => false,
                 Self::Gandalf => pc.stack_pointer() != 0xfce0,
                 Self::Patzer => pc.stack_pointer() != 0xaa10,
                 Self::KnightStalker | Self::Advantage | Self::Bluebush | Self::Spoc => false,
@@ -351,6 +365,11 @@ impl Game {
             }
             Self::Cyrus => philidor::board_piece(pc, sq, 0x14fe2),
             Self::Mirage => signed_piece((*pc.ram().get(0x1b46a + 2 * i)? as i8) / 2),
+            Self::Virtua => {
+                let i = usize::from(sq.file()) + 10 * usize::from(sq.rank());
+                let code = *pc.ram().get(0x1f0af3 + i)?;
+                numbered_piece(code & 15, code >> 4)
+            }
             Self::Diep => numbered_piece(
                 *pc.ram().get(0x3e04e + 2 * i)?,
                 *pc.ram().get(0x3e0ce + 2 * i)?,

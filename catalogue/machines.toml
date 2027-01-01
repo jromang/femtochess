@@ -6275,6 +6275,15 @@ author = "Vincent Diepeveen"
 keys = ["sides"]
 
 [[machine]]
+set = "vchess"
+name = "Virtua Chess 1.04"
+levels = "instant"
+year = 1995
+maker = "PC DOS"
+author = "Titus"
+keys = ["sides"]
+
+[[machine]]
 set = "phil1360"
 name = "Philidor B1360"
 levels = "instant"

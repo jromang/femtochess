@@ -19,11 +19,11 @@ mod le;
 mod real;
 pub use real::DosDate;
 mod resident;
+mod snapshot;
 #[cfg(test)]
 mod tests;
 mod virtua;
 mod x32;
-
 const FS: usize = 4;
 const GS: usize = 5;
 #[cfg(feature = "i386-jit")]
@@ -132,7 +132,6 @@ struct Prefix {
     segment: Option<usize>,
     repeat: Option<u8>,
 }
-
 impl Prefix {
     fn new(code_base: u32, width: Size) -> Self {
         Self {
@@ -146,13 +145,12 @@ impl Prefix {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Activity {
     Running,
     WaitingForInterrupt,
 }
-
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Wide {
     pub date: DosDate,
     activity: Activity,
@@ -171,18 +169,20 @@ pub struct Wide {
     timer_high: Option<u8>,
     callback: Option<le::Callback>,
     scratch: Option<Scratch>,
+    #[serde(skip)]
     p: Prefix,
+    #[serde(skip)]
     start: u32,
     #[cfg(feature = "i386-jit")]
+    #[serde(skip)]
     jit: jit::Shared,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 enum Mode {
     Real(real::Arena),
     Resident,
     Flat(Box<le::Extender>),
 }
-
 impl Wide {
     /// Keep a test reference on the interpreter even after installing the RV32 simulator.
     #[cfg(feature = "jit-check")]
@@ -986,14 +986,14 @@ impl Wide {
         self.mouse = Mouse { x, y, down };
     }
 }
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Mouse {
     x: u16,
     y: u16,
     down: bool,
 }
 // DOS handle six is reserved for a private temporary file, discarded at power-off.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Scratch {
     path: Vec<u8>,
     data: bytes::Bytes,

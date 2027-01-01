@@ -213,6 +213,19 @@ pub fn engine(set: &VerifiedSet) -> Option<Box<dyn Engine>> {
     (family(set.set())?.build)(set, None)
 }
 
+/// As [`engine`], with a card for slow DOS programs' initial states.
+pub fn engine_on_card(
+    set: &VerifiedSet,
+    card: impl femtochess_platform::Files + 'static,
+) -> Option<Box<dyn Engine>> {
+    if let Some(model) = dos::Model::of_set(set.set()) {
+        let machine = dos::Machine::new(model, set)?.with_card(card);
+        Some(Box::new(Opponent::new(name(set.set())?, machine)))
+    } else {
+        engine(set)
+    }
+}
+
 /// [`engine`], with a cartridge in the machine's socket; `None` if it has no socket.
 pub(crate) fn engine_with(set: &VerifiedSet, cartridge: &VerifiedSet) -> Option<Box<dyn Engine>> {
     (family(set.set())?.build)(set, Some(cartridge))

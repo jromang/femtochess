@@ -16,7 +16,7 @@ const TIMER_RETURN: u32 = 0xf0200;
 const PACKED_VGA: u32 = 0x101;
 const PACKED_400: u32 = 0x100;
 pub(super) const VBE_WINDOW: u32 = 0x101;
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Extender {
     format: Format,
     pub(super) fpu: Fpu,
@@ -25,13 +25,13 @@ pub(super) struct Extender {
     pub(super) learning: super::x32::Learning,
     timer: Option<u32>,
 }
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) enum Adapter {
     #[default]
     Vga,
     Vbe,
 }
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 enum Format {
     #[default]
     Le,
@@ -72,7 +72,7 @@ impl Extender {
             .map_or(0, |&(_, base)| base)
     }
 }
-#[derive(Clone, Debug, Copy)]
+#[derive(Clone, Debug, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Callback {
     pub(super) cs: u16,
     pub(super) ip: u32,

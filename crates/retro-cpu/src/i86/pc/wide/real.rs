@@ -4,7 +4,7 @@ use super::{
 };
 
 /// The launcher's DOS calendar, local to one guest and its snapshots.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct DosDate {
     pub year: u16,
     pub month: u8,
@@ -24,7 +24,7 @@ impl Default for DosDate {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) enum Arena {
     Private,
     Published,
@@ -65,7 +65,7 @@ impl Arena {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum MouseDriver {
     Installed,
     Absent,

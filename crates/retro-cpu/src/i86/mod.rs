@@ -170,7 +170,7 @@ pub trait Bus {
 
 /// An 8086 (`NEC` false) or a V20 (`NEC` true): its registers and interrupt state. A clone is
 /// a snapshot.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Cpu<const NEC: bool> {
     regs: [u16; 8],
     sregs: [u16; 4],

@@ -207,6 +207,60 @@ the guest keyboard or mouse and checks the board against legal replies.
 Each program has its own memory layout and input loop. Reading the board
 during search can mistake a variation for a reply.
 
+## DOS boot snapshots
+
+The application verifies the archive on each load. For slow starts it also
+looks for `engines/retro/snapshots/<set>.bin` on the card. On a miss it
+runs the normal start-up sequence and saves the state before setting the
+level or making a move. A fresh game in the same engine already reuses that
+state in memory. The disk cache helps when reopening a program or powering
+the board back on.
+
+The [boot references](../../crates/retro/src/machines/dos/cache.rs) fix the
+expanded size and SHA-256 digest for each supported image. The digest covers
+the format version, set, catalogue file hashes and expanded guest state.
+The loader checks it before decoding registers, memory pages and open file
+cursors. It remounts the verified files and starts with an empty JIT cache.
+Keep snapshots private with the original programs. They contain guest code.
+
+When changing boot behaviour or the image format, update the affected
+references from a verified cold boot and run the ignored `boot_images` test.
+It cancels a second cold boot and compares the replies to 1.e4. Check for
+`boot cache hit` on the P4 as well. A legal reply alone can hide a cache miss.
+
+### CoreP4X timings with the boot cache
+
+One pair per set on the same board with the 386 JIT and a 20 MHz SPI
+microSD card. The benchmark supplied the archive over USB and used the
+real card for the snapshots. Timing starts **after ZIP verification**.
+Cold includes replacing an incompatible image. Warm uses a new engine
+and reads the LZ4 snapshot. Reply times include boot, input and search
+after 1.e4. Both runs reached the same guest clock and played the same move.
+
+| Set | Bytes on card | Cold boot (s) | Warm boot (s) | Cold reply (s) | Warm reply (s) | Reply |
+|---|---:|---:|---:|---:|---:|---|
+| `rebel12` | 709,395 | 11.39 | 0.64 | 12.98 | 3.03 | `d7d5` |
+| `comet` | 253,374 | 4.06 | 0.27 | 4.29 | 0.82 | `e7e5` |
+| `rebel10` | 536,459 | 16.99 | 0.49 | 17.89 | 2.12 | `e7e6` |
+| `centaur3` | 186,855 | 9.25 | 0.22 | 10.25 | 1.23 | `e7e6` |
+| `battle4000` | 265,966 | 17.78 | 0.36 | 22.44 | 5.26 | `b7b6` |
+| `zarkov304` | 232,139 | 14.31 | 0.24 | 16.41 | 2.35 | `e7e5` |
+| `century12` | 532,793 | 12.61 | 0.49 | 14.34 | 2.89 | `c7c5` |
+| `rebel9` | 416,797 | 12.63 | 0.40 | 13.45 | 1.85 | `e7e5` |
+| `rebel7` | 357,218 | 12.16 | 0.35 | 14.99 | 3.70 | `c7c5` |
+| `mephadv` | 212,705 | 12.10 | 0.24 | 15.62 | 4.15 | `e7e5` |
+| `rebel8` | 379,201 | 10.68 | 0.37 | 13.32 | 3.56 | `e7e5` |
+| `decade3` | 507,570 | 9.96 | 0.47 | 11.12 | 2.23 | `d7d5` |
+| `tiger10` | 180,542 | 7.36 | 0.22 | 9.17 | 2.34 | `e7e5` |
+| `nimzo35` | 592,976 | 7.21 | 0.51 | 8.30 | 2.02 | `e7e5` |
+| `tascbase` | 471,517 | 7.57 | 0.42 | 10.21 | 3.58 | `d7d5` |
+| `zeus31` | 270,596 | 6.63 | 0.30 | 7.59 | 1.62 | `e7e5` |
+
+Across the 16 sets the median boot took 11.035 s cold and 0.365 s warm.
+Median time through the first reply went from 13.15 s to 2.35 s.
+Compressing the shared pages in 64 KiB blocks reduced storage from
+14,517,385 to 6,106,103 bytes and median warm boot from 0.559 s to 0.365 s.
+
 ## First reply on the CoreP4X with the interpreters
 
 The board diagnostic received each archive over USB into RAM. It started

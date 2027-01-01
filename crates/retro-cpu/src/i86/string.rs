@@ -6,7 +6,7 @@ use super::{AX, Bus, CX, Cpu, DI, DS, DX, SI, exec::segment_prefix, timing as t}
 const REP_BUDGET: u32 = 256;
 
 /// A repeated string instruction to go on with at the next step (the V20's way).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct RepState {
     /// The prefix: 0xF2 (REPNE), 0xF3 (REPE), 0x64 (REPNC), 0x65 (REPC).
     pub(super) kind: u8,

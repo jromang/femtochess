@@ -12,6 +12,7 @@ use crate::follow::{Clocked, FollowError, Halt, Hands, Shown, target};
 use crate::opponent::{Program, number_in};
 use crate::player::board_reply;
 use crate::rom::{VerifiedSet, set_files};
+mod cache;
 mod wide;
 
 models! {
@@ -158,9 +159,9 @@ const ZARKOV_FRAME: u16 = 0xd9c8;
 const ZARKOV_DIALOG: u16 = 0xd8da;
 const ZARKOV_READ: u32 = 0x25793;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 enum State {
-    Off(Arc<[File]>),
+    Off(#[serde(skip)] Arc<[File]>),
     On(Box<Pc>),
     Wide(Box<Wide>),
 }
@@ -169,6 +170,7 @@ enum State {
 pub struct Machine {
     model: Model,
     state: State,
+    cache: Option<cache::Cache>,
 }
 
 debug_by_time!(Machine);
@@ -226,6 +228,7 @@ impl Machine {
         Some(Self {
             model,
             state: State::Off(files.into()),
+            cache: None,
         })
     }
 
@@ -505,8 +508,18 @@ impl Program for Machine {
         let State::Off(files) = &self.state else {
             return Ok(());
         };
+        if stop() {
+            return Err(Halt::Stopped);
+        }
+        if let Some(cache) = &self.cache
+            && let Some(state) = cache.load(files)
+        {
+            self.state = state;
+            return Ok(());
+        }
         if wide::goal(self.model).is_some() {
             self.state = State::Wide(wide::boot(files.clone(), self.model, stop)?);
+            self.save_boot(stop);
             return Ok(());
         }
         let mut pc = Pc::load(&files.first().ok_or(Halt::Crashed)?.data, files.clone())?;
@@ -571,6 +584,7 @@ impl Program for Machine {
         }
         pc.compact();
         self.state = State::On(Box::new(pc));
+        self.save_boot(stop);
         Ok(())
     }
 

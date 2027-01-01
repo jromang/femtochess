@@ -586,7 +586,7 @@ impl Wide {
             (1 | 8, _) => {}
             (0x25, _) if matches!(self.mode, Mode::Resident) => return self.absolute_read(f),
             (0x21, 0x31) if matches!(self.mode, Mode::Resident) => return self.stay_resident(),
-            (0x21, 0x08) if pc.keys.is_empty() => {
+            (0x21, 0x01 | 0x08) if pc.keys.is_empty() => {
                 // Blocking console reads remain at the BIOS entry until a key arrives.
                 pc.cycles = pc.cycles.saturating_add(4000);
                 return Ok(());

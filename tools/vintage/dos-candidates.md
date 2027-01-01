@@ -7,6 +7,39 @@ independent reference ran FreeDOS 1.4 in QEMU with TCG, a 486 CPU,
 16 MiB of RAM and no network or shared drives. The 486 selection here
 checks behaviour. Use [86Box](pcbench/README.md) for speed comparisons.
 
+## Keyboard input and search
+
+The [DOS catalogue](dos.md) gives the settings for each edition. The
+archives for K-Chess and Siberian Chess contain one executable each.
+Use original files and observe the shareware terms. The installer
+identifies each edition by content even where the filenames match.
+
+* K-Chess needs scan codes for Tab and Enter. In Game > Options select
+  one second per turn and clear Think ahead. Use F10, M, C to let the
+  computer start. The search also calls the BIOS keyboard routine.
+  At the ordinary move prompt the stack pointer is 3FB2h. A mate
+  dialogue can appear on another stack. Under FreeDOS on a fast host,
+  QEMU can give Turbo Pascal runtime error 200 during start-up.
+  The QEMU option `-icount shift=6,align=off,sleep=on` allowed all four
+  executables to start. Timed searches can choose different moves.
+* In Siberian Chess use Alt-Y and Alt-Z, then the first Level preset.
+  To switch sides, select Game > Computer and return to Play. The
+  working board has separate arrays for pieces and colours. The
+  starting position elsewhere in memory stays unchanged after moves.
+* Wappler takes a line of text, including the W command to switch sides.
+  The DOS interrupt used during search is also the command prompt.
+  Read the board when the stack has returned to 7F64h.
+* Chess88 reads single characters for colour and level using DOS
+  function 01h. The cursor starts on the player's king each turn.
+  Delete picks up the piece and Insert places it. Acknowledge the
+  displayed computer move before sending another sequence.
+* MyChess uses the same DOS function to read lines. Answer N to
+  position setup, printing and time controls. Enter a name, select
+  skill 1 and choose whether to play White. Enter moves as `E2-E4`
+  and castles as `O-O` or `O-O-O`. The computer plays from the bottom
+  of the internal board. Reverse ranks and colours when it plays
+  Black. A blank line ends background analysis outside the book.
+
 ## GNU Chess 3.1
 
 Run `GNUCHESS.EXE` without `GNUCHESS.BOO` to remove variation from book

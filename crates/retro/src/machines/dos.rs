@@ -33,6 +33,16 @@ models! {
         Hiarcs7 = "hiarcs71",
         Isi = "isichess25",
         Kallisto = "kallisto2",
+        KChess12 = "kchess12",
+        KChess15 = "kchess15",
+        KChess20 = "kchess20",
+        KChess22 = "kchess22",
+        Siberian106 = "siberian106",
+        Siberian201 = "siberian201",
+        Siberian215 = "siberian215",
+        Wappler = "wappler",
+        Chess88 = "chess88",
+        MyChess = "mychess",
         Nero = "nero53",
         Nimzo = "nimzo35",
         Psion = "psion213",
@@ -112,13 +122,17 @@ pub fn depth_control() -> bool {
     cfg!(feature = "board-bench") && option_env!("FEMTOCHESS_BENCH_FIXED") == Some("1")
 }
 
+fn castle_or_coordinates(m: Move, keys: &str) -> &str {
+    match m.castling_side() {
+        Some(CastlingSide::KingSide) => "o-o",
+        Some(CastlingSide::QueenSide) => "o-o-o",
+        None => keys,
+    }
+}
+
 impl Machine {
     fn zarkov_input(&mut self, m: Move, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let input = match m.castling_side() {
-            Some(CastlingSide::KingSide) => "o-o",
-            Some(CastlingSide::QueenSide) => "o-o-o",
-            None => keys,
-        };
+        let input = castle_or_coordinates(m, keys);
         // While pondering Zarkov can poll several times per key. Wait
         // for each actual DOS read before sending the next character.
         for key in input.bytes().chain(std::iter::once(b'\r')) {
@@ -283,6 +297,34 @@ impl Machine {
         self.pc()?.scan(scan);
         if self.model == Model::Nero {
             self.reach(NERO_KEY, stop)?;
+        }
+        Ok(())
+    }
+
+    fn scan_move(&mut self, from: Square, to: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        for sq in [from, to] {
+            self.wide()?.key(
+                FILE_KEYS[usize::from(sq.file())],
+                b'a' + u8::from(sq.file()),
+                stop,
+            )?;
+            self.wide()?
+                .key(2 + u8::from(sq.rank()), b'1' + u8::from(sq.rank()), stop)?;
+        }
+        if matches!(self.model, Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7) {
+            self.wide()?.key(0x1c, 13, stop)?;
+        }
+        Ok(())
+    }
+
+    fn type_move(&mut self, from: Square, to: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        for sq in [from, to] {
+            self.pc()?
+                .keystroke(FILE_KEYS[usize::from(sq.file())], stop)?;
+            self.pc()?.keystroke(2 + u8::from(sq.rank()), stop)?;
+            if self.model == Model::Colossus || sq == to {
+                self.pc()?.keystroke(0x1c, stop)?;
+            }
         }
         Ok(())
     }
@@ -542,6 +584,15 @@ impl Hands for Machine {
             Model::Grandmaster => self.wide()?.text(&[0, 0x22]), // DOS extended Alt-G.
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Quest => wide::quest::search(self.wide()?, stop)?,
+            Model::Wappler => self.wide()?.text(b"w\r"),
+            Model::Chess88 => wide::chess88::white(self.wide()?),
+            Model::MyChess => wide::mychess::white(self.wide()?),
+            Model::KChess12 | Model::KChess15 | Model::KChess20 | Model::KChess22 => {
+                wide::keyboard::kchess::search(self.wide()?, stop)?;
+            }
+            Model::Siberian106 | Model::Siberian201 | Model::Siberian215 => {
+                wide::keyboard::siberian::search(self.wide()?, stop)?;
+            }
             Model::Champion | Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
             Model::Battle => wide::battle::sides(self.wide()?, stop)?,
             Model::Battle4000 => self.wide()?.alt_key(0x1f, stop)?,
@@ -605,6 +656,9 @@ impl Hands for Machine {
                 self.wide()?.text(keys.as_bytes());
             }
             Model::WChess
+            | Model::Siberian106
+            | Model::Siberian201
+            | Model::Siberian215
             | Model::ChessPlayer
             | Model::Genius
             | Model::Genius2
@@ -649,34 +703,14 @@ impl Hands for Machine {
                 }
             }
             Model::Comet | Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Isi => {
-                for sq in [from, to] {
-                    self.wide()?.key(
-                        FILE_KEYS[usize::from(sq.file())],
-                        b'a' + u8::from(sq.file()),
-                        stop,
-                    )?;
-                    self.wide()?
-                        .key(2 + u8::from(sq.rank()), b'1' + u8::from(sq.rank()), stop)?;
-                }
-                if matches!(self.model, Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7) {
-                    self.wide()?.key(0x1c, 13, stop)?;
-                }
+                self.scan_move(from, to, stop)?;
             }
             Model::Centaur => {
                 self.pc()?.type_keys(keys.as_bytes());
                 self.pc()?.type_keys(b"\r");
             }
             Model::Nero | Model::Psion => self.cursor_move(from, to, stop)?,
-            Model::Hiarcs | Model::Colossus => {
-                for sq in [from, to] {
-                    self.pc()?
-                        .keystroke(FILE_KEYS[usize::from(sq.file())], stop)?;
-                    self.pc()?.keystroke(2 + u8::from(sq.rank()), stop)?;
-                    if self.model == Model::Colossus || sq == to {
-                        self.pc()?.keystroke(0x1c, stop)?;
-                    }
-                }
-            }
+            Model::Hiarcs | Model::Colossus => self.type_move(from, to, stop)?,
             Model::Diogenes => {
                 self.pc()?.type_keys(keys.as_bytes());
                 self.reach(DIOGENES_MOVE, stop)?;
@@ -685,7 +719,16 @@ impl Hands for Machine {
                 }
             }
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
+            Model::Wappler => wide::wappler::play(self.wide()?, &keys, m.is_promotion()),
+            Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
+            Model::MyChess => {
+                let input = castle_or_coordinates(m, &format!("{from}-{to}")).to_ascii_uppercase();
+                wide::mychess::play(self.wide()?, position, &input, stop)?;
+            }
             Model::Quest => wide::quest::play(self.wide()?, &keys, stop)?,
+            Model::KChess12 | Model::KChess15 | Model::KChess20 | Model::KChess22 => {
+                wide::keyboard::kchess::play(self.wide()?, &keys, stop)?;
+            }
             Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
         }
         // The follower clones the input state before asking for a reply.

@@ -9480,6 +9480,114 @@
       "sha256": "187771a52b122ff994949d1714d7944f5ab3f8aa48df103c91d3ba5d4a87b422"
     },
     {
+      "set": "kchess12",
+      "name": "K-Chess 1.20 1993",
+      "file": "KCHESS.EXE",
+      "size": 91629,
+      "crc32": "8947cf44",
+      "sha1": "e7a17afd3a7f3a47acd5fcdb974df61d6879c61d",
+      "sha256": "536bfec8f8f9529d6bfa6113e12e59c0ceaffdb1ac11fb047ace26f4182716dd"
+    },
+    {
+      "set": "kchess15",
+      "name": "K-Chess 1.50 1994",
+      "file": "KCHESS.EXE",
+      "size": 94058,
+      "crc32": "d42df97a",
+      "sha1": "ffe1cdbe3bfa9e9408b9959c599aa7cd9e571c03",
+      "sha256": "4ceb57b43847f1072a549c18a19a8306ca9b1d7623ac4bebf057d452bdbb40d1"
+    },
+    {
+      "set": "kchess20",
+      "name": "K-Chess 2.0 1995",
+      "file": "KCHESS.EXE",
+      "size": 96880,
+      "crc32": "bad783db",
+      "sha1": "5f0680813a42b422a90665737c7c42cba462533b",
+      "sha256": "5782184115b96be6300827ebe6c3f8ece927a95fc4bd568f99ec71c29ffb2d78"
+    },
+    {
+      "set": "kchess22",
+      "name": "K-Chess 2.2 1996",
+      "file": "KCHESS.EXE",
+      "size": 105195,
+      "crc32": "a91adede",
+      "sha1": "f5ebbd0b1bd5b90b98c73bf9a0810706f0f4586b",
+      "sha256": "7761ee9ca345518fd39510535cce5235304d6b245b5b588f390264243141cabf"
+    },
+    {
+      "set": "siberian106",
+      "name": "Siberian Chess 1.06 1993",
+      "file": "SIBERIAN.EXE",
+      "size": 130252,
+      "crc32": "ef4af83d",
+      "sha1": "05a454152c63580a7425374dd697dc579fed70b1",
+      "sha256": "c635880108aa6ae514ce8e7147a28088d757bf3b15b1012259ada2f750bc19d9"
+    },
+    {
+      "set": "siberian201",
+      "name": "Siberian Chess 2.01 1993",
+      "file": "SIBERIAN.EXE",
+      "size": 131308,
+      "crc32": "926cc3e5",
+      "sha1": "8c4367667f5108f9293f54918bc2c41a6ba7fe9a",
+      "sha256": "a917d0970c915a525eb31466bc66394808cbbce5989e9388b8081e5f52a1713a"
+    },
+    {
+      "set": "siberian215",
+      "name": "Siberian Chess 2.15 1994",
+      "file": "SIBERIAN.EXE",
+      "size": 135099,
+      "crc32": "7e4aa05e",
+      "sha1": "38549c366f151bf70bd51671657edc1c57bb96dd",
+      "sha256": "0da94553473d84c7a7e55e855485d26baccb7ae4883d0e1477a8e41584523a6f"
+    },
+    {
+      "set": "wappler",
+      "name": "Wappler 1.24a 1992",
+      "file": "WAPPLER.EXE",
+      "size": 93237,
+      "crc32": "d0734866",
+      "sha1": "a4eefe5ee993d8c97bbb9b85d36e6e48dd25666a",
+      "sha256": "64abe4fc514dd1dc2480de37d2c208f092631396fe362f88dc557cbc79c2febf"
+    },
+    {
+      "set": "wappler",
+      "name": "Wappler 1.24a 1992",
+      "file": "LOGO.DAT",
+      "size": 10684,
+      "crc32": "90345661",
+      "sha1": "3c533543bc01034f52a767f2162ed7a4194a39a7",
+      "sha256": "776a35415efd13fdb3c9a00b42d371b95e8f51b1c33b22e9f6918989d66ee3ef"
+    },
+    {
+      "set": "wappler",
+      "name": "Wappler 1.24a 1992",
+      "file": "PSET.DAT",
+      "size": 14168,
+      "crc32": "31d8534b",
+      "sha1": "653477cbe63e804ae5424ad55da635754d0a6f40",
+      "sha256": "5faf513e13816c249a71b120f78ccda91a4684199877b4451e434e10faaed241"
+    },
+    {
+      "set": "chess88",
+      "name": "Chess88 2.0 1984",
+      "file": "CHESS.EXE",
+      "size": 8960,
+      "crc32": "05d180b6",
+      "sha1": "5305acd784d93231ec7871b3d592214ea0e55578",
+      "sha256": "e8e548b1f06dac188da0d8850c396ecba5b0d267adc38028b665a6ed7c9316ac"
+    },
+    {
+      "set": "mychess",
+      "name": "MyChess 1.2 1984",
+      "file": "MYCHESS.COM",
+      "size": 52562,
+      "crc32": "2c414d63",
+      "sha1": "20de3c143e0504e6e1d845912e75fa4c85b55607",
+      "sha256": "4f487fcb96031774f12fa40de82c041d3ba9fd0894912d0de80c21a7a1610808"
+    },
+    {
       "set": "quest31",
       "name": "Quest 3.1 1995",
       "file": "QUEST3.EXE",

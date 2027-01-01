@@ -129,6 +129,11 @@ rex230 socrates95
 zarkov304
 isichess25
 fritz2 fritz3
+kchess12 kchess15 kchess20 kchess22
+siberian106 siberian201 siberian215
+wappler
+chess88
+mychess
 quest31
 cp2150 cc2175 ccs cstal
 tascbase gideon

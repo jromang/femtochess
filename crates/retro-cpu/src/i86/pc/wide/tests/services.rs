@@ -10,6 +10,24 @@ fn resident(body: &[u8]) -> Wide {
 }
 
 #[test]
+fn dos_console_read_with_echo_waits_and_consumes_one_byte() {
+    let exe = mz(&[
+        0xb4, 1, 0xcd, 0x21, 0xa2, 0, 6, // read and store the colour
+        0xb4, 1, 0xcd, 0x21, 0xa2, 1, 6, // read and store the level
+        0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode executable");
+    let run = |pc: &mut Wide| pc.run(8_000, Some(14), &|| false);
+    assert_eq!(run(&mut pc), Ok(false));
+    pc.text(b"W");
+    assert_eq!(run(&mut pc), Ok(false));
+    pc.text(b"1");
+    assert_eq!(run(&mut pc), Ok(true));
+    assert_eq!(&pc.ram()[0x10600..0x10602], b"W1");
+    assert!(!pc.input_pending());
+}
+
+#[test]
 fn the_volume_parameters_match_the_sector_read_and_only_drive_c_is_present() {
     let pc = resident(&[
         0xba, 0, 3, 0xbb, 3, 0, 0xb9, 0x60, 8, 0xb8, 0x0d, 0x44, 0xcd, 0x21, // drive C

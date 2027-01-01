@@ -22,6 +22,9 @@ const BOARD_SETTLE: Duration = Duration::from_millis(1500);
 // Analyst D can acknowledge an early minus key without displaying the
 // move, including after BOARD ON with the sensors flipped at 4800 baud.
 const SOURCE_LIGHT: Duration = Duration::from_millis(600);
+// Timed from MOVE, without an intervening BOARD ON. At 600 ms the
+// flipped Renaissance can still flash the rook at 2400 baud.
+const CASTLE_SETTLE: Duration = Duration::from_millis(900);
 // The Renaissance keeps flashing the last move even after it has been
 // copied. Give it several cycles, then leave the last-move display.
 const SHOW_MOVE: Duration = Duration::from_secs(4);
@@ -374,6 +377,7 @@ enum Transfer {
 enum Recovery {
     EnableSensors,
     ReadPosition,
+    CheckGuidance,
     ResumeQueue,
 }
 
@@ -499,6 +503,21 @@ impl Osa {
             return;
         };
         let guide = self.firmware == Firmware::Renaissance && !self.draw_pending;
+        // On a castle the first sensor change can light the rook before
+        // either king square. Start the display with the sensors off.
+        // Keep BOARD ON queued so even an interrupted display restores them.
+        let castle = mv.is_castle();
+        if guide
+            && castle
+            && matches!(cmd, Command::Move { .. })
+            && self.queue.front() == Some(&Command::BoardOn)
+            && self.position.and_then(|before| mv.apply(before)).is_some()
+        {
+            self.transfer = Transfer::ShowingSource {
+                until: now + CASTLE_SETTLE,
+            };
+            return;
+        }
         let direct = guide
             && mv.needs_direct_guidance()
             && matches!(cmd, Command::BoardOn | Command::RetryBoardOn)
@@ -512,7 +531,11 @@ impl Osa {
                 self.queue.pop_front();
             }
             self.queue.pop_front();
-            if guide {
+            if direct && castle {
+                self.transfer = Transfer::ShowingMove {
+                    until: now + SHOW_MOVE,
+                };
+            } else if guide {
                 self.transfer = Transfer::ShowingSource {
                     until: now + SOURCE_LIGHT,
                 };
@@ -674,9 +697,16 @@ impl Osa {
             {
                 Some(Recovery::ReadPosition)
             }
-            // A move report can replace the display command's prompt.
-            Command::Guide(_) if settled && self.queue.front() == Some(&Command::Position) => {
-                Some(Recovery::ResumeQueue)
+            // A move report can replace the display prompt. On a castle
+            // the sensors must come back on before checking the diagram.
+            Command::Guide(_)
+                if settled
+                    && matches!(
+                        self.queue.front(),
+                        Some(Command::Position | Command::BoardOn)
+                    ) =>
+            {
+                Some(Recovery::CheckGuidance)
             }
             // Restore the sensors before verifying a refusal.
             Command::Move { .. } if settled && matches!(self.reply, MoveReply::Refused { .. }) => {
@@ -701,6 +731,11 @@ impl Osa {
         }
     }
 
+    fn check_guidance(&mut self) {
+        self.reply = MoveReply::None;
+        self.refresh();
+    }
+
     fn refused(&mut self, out: &mut Vec<Reading>) {
         match self.awaiting() {
             Some(Command::Open) => {
@@ -710,7 +745,7 @@ impl Osa {
             }
             Some(Command::Position) => self.diagram.clear(),
             Some(Command::Guide(_)) => {
-                self.refresh();
+                self.check_guidance();
                 out.push(Reading::Note("OSA refused move guidance".into()));
             }
             Some(Command::Move {
@@ -834,6 +869,7 @@ impl Protocol for Osa {
                     self.queue.push_front(Command::RetryBoardOn);
                 }
                 Some(Recovery::ReadPosition) => self.retry_position(),
+                Some(Recovery::CheckGuidance) => self.check_guidance(),
                 Some(Recovery::ResumeQueue) => (),
                 None => return vec![],
             },
@@ -920,7 +956,7 @@ impl Protocol for Osa {
                 }
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
                 Event::Line(_) if matches!(self.awaiting(), Some(Command::Guide(_))) => {
-                    self.refresh();
+                    self.check_guidance();
                 }
                 Event::Move(mv) => self.reported_move(mv, now, &mut out),
                 Event::Draw => {

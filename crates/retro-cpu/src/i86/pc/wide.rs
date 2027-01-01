@@ -14,12 +14,14 @@ mod float;
 mod jit;
 #[cfg(feature = "i386-jit")]
 pub use jit::{HotPage, recording_profile};
+mod launch;
 mod le;
 mod real;
 pub use real::DosDate;
 mod resident;
 #[cfg(test)]
 mod tests;
+mod virtua;
 mod x32;
 
 const FS: usize = 4;
@@ -259,7 +261,9 @@ impl Wide {
             jit: jit::Shared::default(),
         };
         if let Mode::Flat(ext) = &out.mode {
-            if ext.is_x32() {
+            if ext.is_virtua() {
+                out.resume_virtua(&files)?;
+            } else if ext.is_x32() {
                 out.map_x32(&files[0].data)?;
             } else {
                 out.map_le(&files[0].data)?;
@@ -312,7 +316,7 @@ impl Wide {
     fn linear(&self, s: usize, n: u32) -> u32 {
         match &self.mode {
             Mode::Real(_) | Mode::Resident => self.real_address(s, n),
-            Mode::Flat(ext) if ext.is_x32() => x32::linear(self.seg[s], n),
+            Mode::Flat(ext) if ext.is_x32() => ext.linear(self.seg[s], n),
             Mode::Flat(ext) => ext.base(self.seg[s]).wrapping_add(n),
         }
     }
@@ -583,9 +587,12 @@ impl Wide {
         let f = pc.mem.read_word(at);
         let ah = (self.r[AX] >> 8) as u8;
         match (c.ip, ah) {
-            (1 | 8, _) => {}
+            (1 | 8 | 0x0a..=0x0f, _) => {} // Debug trap or unclaimed master PIC interrupt.
             (0x25, _) if matches!(self.mode, Mode::Resident) => return self.absolute_read(f),
             (0x21, 0x31) if matches!(self.mode, Mode::Resident) => return self.stay_resident(),
+            (0x21, 0x4b) if c.regs[AX] <= 0x4b01 && matches!(self.mode, Mode::Real(_)) => {
+                return self.launch(at, f);
+            }
             (0x21, 0x01 | 0x08) if pc.keys.is_empty() => {
                 // Blocking console reads remain at the BIOS entry until a key arrives.
                 pc.cycles = pc.cycles.saturating_add(4000);
@@ -775,6 +782,8 @@ impl Wide {
             }
             // COM1 is disconnected. Both transmit registers are empty.
             (0x14, 0 | 3) if c.regs[DX] == 0 => c.regs[AX] = 0x6000,
+            // No printer is connected. Report a timeout without writing data.
+            (0x17, 0..=2) => c.regs[AX] = 0x0100 | (c.regs[AX] & 0xff),
             (0x13 | 0x15, _) => {
                 c.regs[AX] = 0;
                 pc.mem.write_word(at, f | CARRY);
@@ -915,12 +924,12 @@ impl Wide {
                 self.pc.cycles = end.min((tick + 1).saturating_mul(TICK));
             }
             let t = self.cycles() / TICK;
-            if tick != t {
+            // The BIOS clock is updated by IRQ 0. Guest code may use
+            // the tick field as scratch space while interrupts are off.
+            if tick != t && self.flag(INTERRUPT) {
                 self.activity = Activity::Running;
                 self.write(0x46c, Long, t as u32)?;
-                if self.flag(INTERRUPT) {
-                    self.timer()?;
-                }
+                self.timer()?;
                 if !matches!(self.mode, Mode::Flat(_)) && self.flag(INTERRUPT) {
                     self.real_timer()?;
                 }

@@ -288,8 +288,9 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
                 _ => return None,
             }
         }
-        Model::Genius | Model::Genius3 | Model::Genius5 => {
+        Model::Trainer | Model::Genius | Model::Genius3 | Model::Genius5 => {
             let base = match model {
+                Model::Trainer => 0x17f12,
                 Model::Genius3 => 0x19d53,
                 Model::Genius5 => 0x19e6c,
                 _ => 0x180ec,

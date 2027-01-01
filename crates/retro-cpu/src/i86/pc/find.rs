@@ -53,10 +53,12 @@ impl Pc {
     fn find_extension(&mut self, from: usize, ext: [u8; 3], flags: &mut u16) -> Result<(), Halt> {
         let len = ext.iter().position(|&b| b == 0).unwrap_or(ext.len());
         let next = self.files.iter().enumerate().skip(from).find(|(_, f)| {
-            len > 0
-                && f.name
-                    .split_once('.')
-                    .is_some_and(|(_, suffix)| suffix.as_bytes().eq_ignore_ascii_case(&ext[..len]))
+            // DOS *.* also includes names without an extension.
+            &ext[..len] == b"*"
+                || (len > 0
+                    && f.name.split_once('.').is_some_and(|(_, suffix)| {
+                        suffix.as_bytes().eq_ignore_ascii_case(&ext[..len])
+                    }))
         });
         let Some((index, file)) = next else {
             self.cpu.regs[AX] = NO_MORE_FILES;

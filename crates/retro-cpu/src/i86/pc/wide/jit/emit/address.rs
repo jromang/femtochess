@@ -1,4 +1,4 @@
-use super::super::super::Address;
+use super::super::super::{Address, Mode, virtua};
 use super::frame;
 use super::{
     Builder, Byte, D, E, Emitter, GPR, Halt, LIMIT, Location, Long, PAGE, RAM, Reg, SP, SS, Size,
@@ -65,12 +65,31 @@ impl Builder {
         if matches!(seg, super::DS | SS) && super::super::flat_data(pc) {
             return;
         }
-        if matches!(&pc.mode, super::super::super::Mode::Flat(ext) if ext.is_x32()) {
+        if let Mode::Flat(ext) = &pc.mode
+            && ext.is_x32()
+        {
+            if seg == SS && ext.is_virtua() {
+                // The normal stack lives at the top of X-32's virtual
+                // arena. Interrupts switch to a low stack, which must
+                // take the interpreter path before any memory access.
+                self.plus(E, virtua::STACK_START.wrapping_neg());
+                self.srli(T, E, virtua::STACK_BITS);
+                self.require(Test::Eq, T, Z);
+                self.plus(E, virtua::STACK_BASE as u32);
+                return;
+            }
             self.li(T, super::super::super::x32::NEGATIVE);
             self.require(Test::Ltu, E, T);
         }
         if let Some(slot) = segment_slot(seg) {
             if pc.width() == Long {
+                if matches!(&pc.mode, Mode::Flat(ext) if ext.is_virtua()) {
+                    // The off-screen buffer and VGA window use their own
+                    // selectors, including a non-paragraph-aligned base.
+                    self.lhu(T, super::FRAME, slot);
+                    self.addi(T, T, -0xb0);
+                    self.require(Test::Lt, T, Z);
+                }
                 self.lhu(T, super::FRAME, slot + 2);
                 self.slli(T, T, super::super::BASE_SHIFT);
             } else {

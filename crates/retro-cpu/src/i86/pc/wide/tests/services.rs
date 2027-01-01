@@ -1,6 +1,66 @@
 //! Check the values that the DOS game sees across calls into its virtual PC.
 use super::{Wide, files, mz};
 
+fn launcher(function: u8, child: &[u8]) -> Wide {
+    let mut parent = vec![
+        0xbb, 0x00, 0x10, 0xb4, 0x4a, 0xcd, 0x21, // keep 64 KiB
+        0xba, 0x40, 1, 0xbb, 0x50, 1, // name and parameters
+        0xb8, function, 0x4b, 0xcd, 0x21, 0xa3, 0, 3, 0xeb, 0xfe,
+    ];
+    parent.resize(0x40, 0);
+    parent.extend(b"GAME.TSK\0");
+    parent.resize(0x50, 0);
+    parent.extend([0, 0, 0x70, 1, 0, 0x10]);
+    parent.resize(0x70, 0);
+    parent.extend([1, b'X', 13]);
+    let mut set = files(parent).to_vec();
+    set.push(super::File {
+        name: "GAME.TSK",
+        data: bytes::Bytes::copy_from_slice(child),
+    });
+    Wide::load_com(set.into()).expect("a launcher with one mounted child")
+}
+
+#[test]
+fn exec_gives_a_com_child_its_own_psp_and_command_tail() {
+    let mut pc = launcher(
+        0,
+        &[
+            0xb4, 0x62, 0xcd, 0x21, 0x89, 0x1e, 0, 3, // current PSP
+            0xa1, 0x80, 0, 0xa3, 2, 3, 0xeb, 0xfe,
+        ],
+    );
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x20310..0x20314], &[1, 0x20, 1, b'X']);
+}
+
+#[test]
+fn load_only_returns_mz_stack_and_entry_to_the_launcher() {
+    let mut pc = launcher(1, &mz(&[0xeb, 0xfe]));
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(
+        &pc.ram()[0x1015e..0x10166],
+        &[0xfe, 1, 0x11, 0x20, 0, 0, 0x11, 0x20]
+    );
+}
+
+#[test]
+fn exec_rejects_an_oversized_com_child() {
+    let mut pc = launcher(0, &vec![0; 65536]);
+    assert_eq!(pc.run(4000, None, &|| false), Err(super::Halt::Crashed));
+}
+
+#[test]
+fn monochrome_retrace_toggles_and_a_disconnected_printer_times_out() {
+    let mut pc = Wide::load(files(mz(&[
+        0xba, 0xba, 3, 0xec, 0x88, 0xc3, 0xec, 0x30, 0xd8, 0xa2, 0, 3, 0x31, 0xd2, 0xb8, b'A', 1,
+        0xcd, 0x17, 0xa3, 1, 3, 0xeb, 0xfe,
+    ])))
+    .expect("a peripheral probe");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10300..0x10303], &[9, b'A', 1]);
+}
+
 fn overlay_read(offset: u16, size: u16, first: u32, count: u16) -> Wide {
     let mut image = vec![
         0xba, 0x40, 1, 0xb4, 0x0f, 0xcd, 0x21, // open at DS:0140

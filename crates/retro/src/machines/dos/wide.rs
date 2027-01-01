@@ -100,6 +100,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Hiarcs6 => 0x26105,
         Model::Hiarcs7 => 0x268cd,
         Model::Genius => 0xf808,
+        Model::Trainer => 0x3f590,
         Model::Genius2 => 0x10f57,
         Model::Genius3 => 0x1381e,
         Model::Genius5 => 0x23b02,
@@ -289,6 +290,7 @@ pub(super) fn rex_level(pc: &mut Wide, level: u8, stop: &dyn Fn() -> bool) -> Re
 fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
     Ok(Box::new(match model {
         Model::Socrates
+        | Model::Patzer
         | Model::Comet
         | Model::WChess
         | Model::Nimzo
@@ -296,8 +298,10 @@ fn load(files: Arc<[File]>, model: Model) -> Result<Box<Wide>, Halt> {
         | Model::Tal
         | Model::TascBase => Wide::load_le(files)?,
         Model::MChess => Wide::load_resident(files)?,
+        Model::Virtua => Wide::load_virtua(files)?,
         Model::Battle4000 | Model::Gambit => Wide::load_ems(files)?,
         Model::Rebel7
+        | Model::Advantage
         | Model::Rebel8
         | Model::Rebel9
         | Model::Rebel10
@@ -419,7 +423,7 @@ pub(super) fn boot(
 fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let poll = goal(model).ok_or(Halt::Refused)?;
     match model {
-        Model::Wappler | Model::Chess88 | Model::MyChess => reach(pc, poll, stop)?,
+        Model::Wappler | Model::Chess88 | Model::MyChess | Model::Trainer => reach(pc, poll, stop)?,
         _ if let Some(game) = keyboard::profile(model) => game.start(pc, stop)?,
         Model::Chessmaster3000 => real::start_cm3000(pc, stop)?,
         Model::Gambit => {
@@ -963,6 +967,7 @@ fn poll_reply(
         if matches!(
             model,
             Model::Genius
+                | Model::Trainer
                 | Model::WChess
                 | Model::Nimzo
                 | Model::Zeus

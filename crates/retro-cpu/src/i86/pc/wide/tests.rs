@@ -6,6 +6,21 @@ mod ems;
 mod instructions;
 mod services;
 
+#[test]
+fn cli_defers_bios_clock_writes_until_interrupts_resume() {
+    let body = [
+        0xfa, 0x31, 0xc0, 0x8e, 0xd8, // CLI, DS = 0
+        0xc6, 6, 0x6c, 4, 0x55, // BIOS tick byte
+        0xb9, 0xff, 0xff, 0xe2, 0xfe, // loop across a timer boundary
+        0xfb, 0xeb, 0xfe, // STI and wait
+    ];
+    let mut pc = Wide::load(files(mz(&body))).expect("a real-mode clock client");
+    assert_eq!(pc.run(2 * super::TICK, Some(15), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x46c], 0x55);
+    assert_eq!(pc.run(2 * super::TICK, None, &|| false), Ok(false));
+    assert_eq!(pc.ram()[0x46c], 3);
+}
+
 pub(super) fn files(bytes: Vec<u8>) -> Arc<[File]> {
     Arc::from([File {
         name: "TEST.EXE",
@@ -311,6 +326,32 @@ fn a_seek_beyond_eof_is_reversible_and_reads_no_data() {
     let mut pc = Wide::load(set.into()).expect("a real-mode file reader");
     assert_eq!(pc.run(4000, None, &|| false), Ok(false));
     assert_eq!(&pc.ram()[0x10300..0x10304], &[0, 3, 0, 0]);
+}
+
+#[test]
+fn unclaimed_irq_vectors_preserve_the_callers_registers() {
+    let exe = mz(&[
+        0xb8, 0, 0x4f, 0xcd, 0x0a, 0xcd, 0x0d, 0xa3, 0, 4, 0xeb, 0xfe,
+    ]);
+    let mut pc = Wide::load(files(exe)).expect("a real-mode interrupt probe");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x10400..0x10402], &[0, 0x4f]);
+}
+
+#[test]
+fn dos_star_dot_star_includes_extensionless_names() {
+    let exe = mz(&[
+        0xc7, 6, 0, 3, b'*', b'.', 0xc7, 6, 2, 3, b'*', 0, 0xba, 0, 3, 0xb4, 0x4e, 0xcd, 0x21,
+        0xb4, 0x4f, 0xcd, 0x21, 0xeb, 0xfe,
+    ]);
+    let mut set = files(exe).to_vec();
+    set.push(File {
+        name: "BOOK",
+        data: bytes::Bytes::new(),
+    });
+    let mut pc = Wide::load(set.into()).expect("a real-mode directory search");
+    assert_eq!(pc.run(4000, None, &|| false), Ok(false));
+    assert_eq!(&pc.ram()[0x1009e..0x100a3], b"BOOK\0");
 }
 
 #[test]
@@ -720,6 +761,38 @@ fn vbe_reports_only_the_advertised_packed_pixel_mode() {
             assert_eq!(&pc.ram()[0x20012..0x20016], &[0x80, 2, 0xe0, 1]);
         }
     }
+}
+
+#[test]
+fn virtua_requires_a_complete_application_state() {
+    let exe = mz(&[0xeb, 0xfe]);
+    assert!(matches!(
+        Wide::load_virtua(files(exe.clone())),
+        Err(Halt::Refused)
+    ));
+    let truncated = Arc::from([
+        File {
+            name: "VCHESS.XXX",
+            data: exe.into(),
+        },
+        File {
+            name: "VCHESS.RAM",
+            data: vec![0; 4096].into(),
+        },
+    ]);
+    assert!(matches!(Wide::load_virtua(truncated), Err(Halt::Refused)));
+}
+
+#[test]
+fn x87_sine_clears_the_condition_code_set_by_examine() {
+    let code = [
+        0xd9, 0xe8, 0xd9, 0xe0, 0xd9, 0xe5, // examine -1
+        0xdf, 0xe0, 0x66, 0xa3, 0, 0, 0x1f, 0, 0xd9, 0xfe, 0xdf, 0xe0, 0x66, 0xa3, 2, 0, 0x1f, 0,
+    ];
+    let mut pc = Wide::load_le(files(four_objects(&code, &[]))).expect("an x87 calculation");
+    assert_eq!(pc.run(2000, Some(code.len() as u32), &|| false), Ok(true));
+    assert_eq!(pc.ram()[0x1f0001] & 0x47, 6);
+    assert_eq!(pc.ram()[0x1f0003] & 4, 0);
 }
 
 #[test]

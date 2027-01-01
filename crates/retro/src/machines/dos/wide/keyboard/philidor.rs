@@ -36,10 +36,14 @@ pub(super) fn busy(pc: &Wide) -> bool {
 }
 
 pub(super) fn piece(pc: &Wide, sq: Square) -> Option<Piece> {
+    board_piece(pc, sq, 0x11108)
+}
+
+pub(super) fn board_piece(pc: &Wide, sq: Square, base: usize) -> Option<Piece> {
     // The file-major board reserves 16 bytes per file. Bit 4 records
     // whether a piece has moved. The opening diagram is a separate copy.
     let i = 16 * usize::from(sq.file()) + usize::from(sq.rank());
-    let code = *pc.ram().get(0x11108 + i)?;
+    let code = *pc.ram().get(base + i)?;
     let role = match code & !0x11 {
         0 => Role::Pawn,
         2 => Role::Knight,

@@ -115,7 +115,7 @@ impl Bus for Memory {
         // Turbo Pascal waits for the retrace edges before writing to CGA memory.
         if port == 0x60 {
             self.keyboard
-        } else if port == 0x3da {
+        } else if matches!(port, 0x3ba | 0x3da) {
             self.retrace ^= 9;
             self.retrace
         } else {

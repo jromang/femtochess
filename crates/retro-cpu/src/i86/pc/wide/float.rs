@@ -186,10 +186,27 @@ impl Fpu {
             (0xd9, 4, 0) => self.fp[0] = -a,
             (0xd9, 7, 2) => self.fp[0] = a.sqrt(),
             (0xd9, 7, 4) => self.fp[0] = self.round(a),
-            (0xd9, 7, 6) => self.fp[0] = a.sin(),
-            (0xd9, 7, 7) => self.fp[0] = a.cos(),
+            (0xd9, 7, 6 | 7) => {
+                if a.abs() >= (1_u64 << 63) as f64 {
+                    self.sw |= 0x400;
+                } else {
+                    self.sw &= !0x400;
+                    self.fp[0] = if i == 6 { a.sin() } else { a.cos() };
+                }
+            }
             (0xd9, 4, 1) => self.fp[0] = a.abs(),
             (0xd9, 4, 4) => self.fmath(2, 0, 0.),
+            (0xd9, 4, 5) => {
+                use std::num::FpCategory;
+                let class = match a.classify() {
+                    FpCategory::Nan => 0x100,
+                    FpCategory::Infinite => 0x500,
+                    FpCategory::Zero => 0x4000,
+                    FpCategory::Normal => 0x400,
+                    FpCategory::Subnormal => 0x4400,
+                };
+                self.sw = (self.sw & !0x4700) | class | (u16::from(a.is_sign_negative()) << 9);
+            }
             (0xd9, 0, _) => self.fld(b),
             (0xd9, 1, _) => self.fp.swap(0, i),
             (0xdd, 3, _) => {

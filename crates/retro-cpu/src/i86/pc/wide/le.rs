@@ -37,8 +37,19 @@ enum Format {
     Le,
     LeWithAlias,
     X32,
+    Virtua,
 }
 impl Extender {
+    pub(super) fn virtua() -> Self {
+        Self {
+            format: Format::Virtua,
+            timer: Some(0x306fd),
+            ..Self::default()
+        }
+    }
+    pub(super) fn is_virtua(&self) -> bool {
+        matches!(self.format, Format::Virtua)
+    }
     pub(super) fn x32() -> Self {
         Self {
             format: Format::X32,
@@ -46,12 +57,12 @@ impl Extender {
         }
     }
     pub(super) fn is_x32(&self) -> bool {
-        matches!(self.format, Format::X32)
+        matches!(self.format, Format::X32 | Format::Virtua)
     }
     pub(super) fn bases(&self) -> &'static [(u16, u32)] {
         match self.format {
             Format::LeWithAlias => &BASES,
-            Format::Le | Format::X32 => &BASES[1..],
+            Format::Le | Format::X32 | Format::Virtua => &BASES[1..],
         }
     }
     pub(super) fn base(&self, selector: u16) -> u32 {
@@ -330,6 +341,9 @@ impl Wide {
             return Ok(());
         };
         let Some(ip) = ext.timer else { return Ok(()) };
+        self.protected_irq(ip)
+    }
+    pub(super) fn protected_irq(&mut self, ip: u32) -> Result<(), Halt> {
         self.push(u32::from(self.flags), super::Long)?;
         self.push(u32::from(self.seg[super::CS]), super::Long)?;
         self.push(self.ip, super::Long)?;

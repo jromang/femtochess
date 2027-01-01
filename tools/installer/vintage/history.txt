@@ -140,6 +140,17 @@ now100
 power53 power60
 ychess108 ychess109 ychess110
 edchess202 edchess230 edchess3
+bluebush
+cyrus
+kstalker
+mephadv
+patzer
+spoc
+bftc
+mirage174
+gandalf21
+diep140
+vchess
 phil1360 phil1420 phil1502
 wcc87
 quest31

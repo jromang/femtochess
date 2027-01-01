@@ -535,6 +535,57 @@ RexChess beats the 386DX-33 on both CGA controls but takes another
 249,530 and 252,967 µs compared with the 486DX-33. The g4 opening has
 no PC reference. The timed HIARCS level does not establish a CPU speed.
 
+### First replies in the 90-edition catalogue
+
+The physical CoreP4X ran three fresh games for each opening in the
+diagnostic firmware. The medians below include start-up, entering the
+move and retrieving the reply after the archive has loaded. The game
+settings differ and some replies come from opening books. These elapsed
+times measure the wait for a player, not the strength of the engines.
+
+| DOS programme | e4 (s) | Na3 (s) | g4 (s) |
+|---|---:|---:|---:|
+| Bluebush Chess | 0.410 | 0.414 | 0.412 |
+| Bobby Fischer Teaches Chess | 0.547 | 0.644 | 0.541 |
+| Cyrus | 1.554 | 1.529 | 1.502 |
+| Diep 1.40 | 2.477 | 11.335 | 11.209 |
+| Gandalf 2.1 | 5.079 | 5.071 | 5.072 |
+| KnightStalker | 0.699 | 1.103 | 0.696 |
+| Mephisto Advantage | 13.125 | 14.008 | 13.139 |
+| Mirage | 1.181 | 2.759 | 2.723 |
+| Patzer | 3.136 | 3.463 | 3.128 |
+| SPOC | 0.926 | 1.124 | 0.970 |
+| Virtua Chess | 5.052 | 4.054 | 4.044 |
+
+Mephisto took 29.954, 30.857 and 29.965 seconds before dismissing the
+first title with Space. All nine replies and the reference game matched.
+Keep the original cursor delays on SPOC. Shortening them changed its
+response to e4 from c6 to e6. Shorter waits on Cyrus and KnightStalker
+also changed their reference games.
+
+Virtua Chess took 9.866, 7.755 and 7.810 seconds with interpreted stack
+accesses. Translating accesses within the 128 KiB high stack window
+saved 48–49% of the total time without changing any of the nine replies
+or guest instruction counts. The low interrupt stack still uses the
+interpreter. The diagnostic image grew by 368 bytes. Minimum free memory
+across the Virtua and control runs stayed at 151 KiB of DMA-capable RAM
+and 12,862 KiB of PSRAM.
+
+The final diagnostic run gave the following medians in microseconds on
+the control intervals. Comet used the interval between on-screen labels.
+
+| Control | e4 | Na3 | g4 |
+|---|---:|---:|---:|
+| Comet B62, two plies | 296,966 | 182,265 | 256,698 |
+| RexChess 2.30, four plies | 747,739 | 750,653 | 593,508 |
+| HIARCS 7.1, Instant | 61,024 | 52,433 | 50,251 |
+
+The standard 0.3.4 application image measured 14,889,584 bytes with
+the eleven additions, up from 14,851,776 at 76726f10. Both images
+used the same elf2image options. The first screen reported 33 KiB of
+free DMA-capable RAM and 16,534 KiB of free PSRAM. The diagnostic
+measurements above exclude the normal interface and tutor workload.
+
 ## Fixed-depth controls
 
 Median emulated milliseconds from the first visible search indicator to

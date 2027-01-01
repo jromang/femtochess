@@ -83,7 +83,12 @@ pub(in super::super) fn slow_keys(
         }
         if matches!(
             model,
-            Model::Grandmaster | Model::Rebel7 | Model::Rebel8 | Model::Rebel9 | Model::Rebel10
+            Model::Grandmaster
+                | Model::Advantage
+                | Model::Rebel7
+                | Model::Rebel8
+                | Model::Rebel9
+                | Model::Rebel10
         ) {
             for _ in 0..120 {
                 if !pc.input_pending() {

@@ -16,6 +16,17 @@ mod wide;
 
 models! {
     pub enum Model {
+        Bluebush = "bluebush",
+        Trainer = "bftc",
+        Cyrus = "cyrus",
+        KnightStalker = "kstalker",
+        Advantage = "mephadv",
+        Patzer = "patzer",
+        Spoc = "spoc",
+        Mirage = "mirage174",
+        Gandalf = "gandalf21",
+        Diep = "diep140",
+        Virtua = "vchess",
         Centaur = "centaur3",
         Colossus = "colossus",
         Comet = "comet",
@@ -567,13 +578,26 @@ impl Clocked for Machine {
 }
 
 impl Machine {
+    fn swap_hiarcs(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // Alt, then HIARCS > Swap.
+        for code in [0x38, 0x4d, 0x4d, 0x4d, 0x50, 0x50, 0x1c] {
+            self.pc()?.keystroke(code, stop)?;
+        }
+        Ok(())
+    }
+
     fn start_search(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if stop() {
             return Err(Halt::Stopped);
         }
         match self.model {
             Model::Diogenes => self.pc()?.type_keys(b"s\r"),
-            Model::Genius | Model::Genius2 | Model::Genius3 | Model::Genius5 | Model::Socrates => {
+            Model::Trainer
+            | Model::Genius
+            | Model::Genius2
+            | Model::Genius3
+            | Model::Genius5
+            | Model::Socrates => {
                 self.wide()?.key(0x2e, 0, stop)?;
             }
             Model::Kallisto => self.wide()?.key(0x14, 0, stop)?,
@@ -649,15 +673,11 @@ impl Machine {
                 self.pc()?
                     .keyboard_events(&[0x1d, 0x22, 0xa2, 0x9d], stop)?;
             }
-            Model::Hiarcs => {
-                // Alt, then HIARCS > Swap.
-                for code in [0x38, 0x4d, 0x4d, 0x4d, 0x50, 0x50, 0x1c] {
-                    self.pc()?.keystroke(code, stop)?;
-                }
-            }
+            Model::Hiarcs => self.swap_hiarcs(stop)?,
             Model::Nero => self.pc()?.scan(0x3c), // F2
             Model::Rex => self.wide()?.key(0x19, 0, stop)?, // Alt-P
             Model::Zarkov => self.pc()?.scan(0x32), // Alt-M
+            other => wide::keyboard::classic::driver(other)?.white(self.wide()?, stop)?,
         }
         Ok(())
     }
@@ -697,16 +717,37 @@ impl Machine {
         Ok(())
     }
 
+    fn kallisto_input(&mut self, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.wide()?.run(HZ * 2, None, stop)?;
+        self.wide()?.text(keys.as_bytes());
+        Ok(())
+    }
+
+    fn centaur_input(&mut self, keys: &str) -> Result<(), Halt> {
+        self.pc()?.type_keys(keys.as_bytes());
+        self.pc()?.type_keys(b"\r");
+        Ok(())
+    }
+
+    fn mychess_input(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        from: Square,
+        to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let input = castle_or_coordinates(m, &format!("{from}-{to}")).to_ascii_uppercase();
+        wide::mychess::play(self.wide()?, position, &input, stop)
+    }
+
     fn input(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let from = m.from().ok_or(Halt::Refused)?;
         let to = target(position, m);
         let keys = format!("{from}{to}");
         let model = self.model;
         match model {
-            Model::Kallisto => {
-                self.wide()?.run(HZ * 2, None, stop)?;
-                self.wide()?.text(keys.as_bytes());
-            }
+            Model::Kallisto => self.kallisto_input(&keys, stop)?,
             Model::WChess
             | Model::YChess108
             | Model::YChess109
@@ -715,6 +756,7 @@ impl Machine {
             | Model::Siberian201
             | Model::Siberian215
             | Model::ChessPlayer
+            | Model::Trainer
             | Model::Genius
             | Model::Genius2
             | Model::Genius3
@@ -756,10 +798,7 @@ impl Machine {
             Model::Comet | Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 | Model::Isi => {
                 self.scan_move(from, to, stop)?;
             }
-            Model::Centaur => {
-                self.pc()?.type_keys(keys.as_bytes());
-                self.pc()?.type_keys(b"\r");
-            }
+            Model::Centaur => self.centaur_input(&keys)?,
             Model::Nero | Model::Psion => self.cursor_move(from, to, stop)?,
             Model::Hiarcs | Model::Colossus => self.type_move(from, to, stop)?,
             Model::Diogenes => self.diogenes_input(position, m, &keys, stop)?,
@@ -784,15 +823,16 @@ impl Machine {
                 let game = wide::keyboard::power::profile(model).ok_or(Halt::Refused)?;
                 game.play(self.wide()?, from, to, stop)?;
             }
-            Model::MyChess => {
-                let input = castle_or_coordinates(m, &format!("{from}-{to}")).to_ascii_uppercase();
-                wide::mychess::play(self.wide()?, position, &input, stop)?;
-            }
+            Model::MyChess => self.mychess_input(position, m, from, to, stop)?,
             Model::Quest => wide::quest::play(self.wide()?, &keys, stop)?,
             Model::KChess12 | Model::KChess15 | Model::KChess20 | Model::KChess22 => {
                 wide::keyboard::kchess::play(self.wide()?, &keys, stop)?;
             }
             Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
+            other => {
+                let game = wide::keyboard::classic::driver(other)?;
+                game.play(self.wide()?, position, from, to, stop)?;
+            }
         }
         Ok(())
     }

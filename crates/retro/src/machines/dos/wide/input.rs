@@ -1,5 +1,18 @@
 use super::{HZ, Halt, Model, REX_KEY, Wide, command, reach, real};
 
+pub(in super::super) fn tasc_click(
+    pc: &mut Wide,
+    x: u16,
+    y: u16,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    for down in [true, false] {
+        pc.pointer(x, y, down);
+        pc.run(HZ / 2, None, stop)?;
+    }
+    Ok(())
+}
+
 pub(in super::super) fn chessmaster_sides(
     pc: &mut Wide,
     stop: &dyn Fn() -> bool,

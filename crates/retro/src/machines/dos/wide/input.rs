@@ -89,6 +89,8 @@ pub(in super::super) fn slow_keys(
                 | Model::Rebel8
                 | Model::Rebel9
                 | Model::Rebel10
+                | Model::Century
+                | Model::Decade
         ) {
             for _ in 0..120 {
                 if !pc.input_pending() {

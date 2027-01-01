@@ -10533,6 +10533,942 @@
       "sha256": "8f090316ad410adb9fc68d6af802fcc0bdd40a7b3f7a73432db2344c6cf84512"
     },
     {
+      "set": "genius4",
+      "name": "Chess Genius 4 1995",
+      "file": "CG4.EXE",
+      "size": 182156,
+      "crc32": "4f905476",
+      "sha1": "888d5afb28d5bafdb74b67e4a73e2d619ad21766",
+      "sha256": "810428baa64b27f21826958c8989da607c116e1c0345f5f2dbe4381c5558363f"
+    },
+    {
+      "set": "genius4",
+      "name": "Chess Genius 4 1995",
+      "file": "CG4TEXT.CGS",
+      "size": 14710,
+      "crc32": "2d9e5037",
+      "sha1": "cfecef299eb44db6faa5a0feebeb43a2cc683af7",
+      "sha256": "249aef8d66d83281d14d8060854b8b7fd2f032d644c90165817d70193acfed7a"
+    },
+    {
+      "set": "genius4",
+      "name": "Chess Genius 4 1995",
+      "file": "MAINBOOK.CG4",
+      "size": 90342,
+      "crc32": "693be672",
+      "sha1": "bb9ad4e19e09d199c57bff78dc1a4c69ab21ccc4",
+      "sha256": "d0b3cfc772c63edb23c5f38066c3cfe24b6a5d897b4897d06d808fecd8f8df68"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "HIARCS.EXE",
+      "size": 162930,
+      "crc32": "c1ef37b2",
+      "sha1": "db7c9882aca091e6a8ddf827f7311008c39fcc55",
+      "sha256": "82bbba8e6fc88ef37830392ed1ee7d500dd822838f62b4d061e837d8b9dc4bc0"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "MTEXT0.HCS",
+      "size": 5071,
+      "crc32": "350044db",
+      "sha1": "a9beeb7f6545953fe89354277e719eeb3f06281d",
+      "sha256": "83f5fe712e21ab564e69dda5152f5af1a12edb73e81f11545c178aaa704817bc"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "PREF.HCS",
+      "size": 68,
+      "crc32": "44e741b2",
+      "sha1": "20a2a4518a77b7803edf3b4cc33d900880147a7f",
+      "sha256": "1ecf47af8906d384525cf92f7ab3c4d7cec6031fb57e97692f8ae14fdb1a2011"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "RATING.HCS",
+      "size": 5,
+      "crc32": "5007113b",
+      "sha1": "df18cc8adf7bc40ef347b50ade424d0d0bef64dc",
+      "sha256": "4a31f3538925bbcbda013611e7e88a16a04e1c6b4247892ef7b91168949d83f0"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "EGAPIECE.IMG",
+      "size": 15704,
+      "crc32": "87c598c5",
+      "sha1": "3396ae3a499e2f18e8c1b9d65f409e6bca7e633e",
+      "sha256": "fed9b6ab074002e34a351518c039b9854be2cb5de1bec89a18da243201928424"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "EGASCREE.BIN",
+      "size": 408,
+      "crc32": "f2bacd45",
+      "sha1": "73f31f0d5dcab65dd2d1b5f7283662f6eb995b54",
+      "sha256": "50a5dad737d97a1a171ae2d9e1d01950e82ddae3ba1bae3aa8384455cc80608b"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "EGALETTE.IMG",
+      "size": 3624,
+      "crc32": "95a1aec3",
+      "sha1": "74a6583c779440ccbff070fe759caf3c05221f43",
+      "sha256": "8eeb410c1b5db5ea7084539f1f200b1170991c3db70712a980f2af1a5e5373c1"
+    },
+    {
+      "set": "hiarcs2",
+      "name": "HIARCS 2.1 1993",
+      "file": "OBOOK.HCS",
+      "size": 56442,
+      "crc32": "18549001",
+      "sha1": "64c5db1d1c69777c41066a471940fafb2f7372fb",
+      "sha256": "d819354acfc12890c21794270baf8b510ccbfa212f3d12028e923a22a0013adf"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "HIARCS.EXE",
+      "size": 124959,
+      "crc32": "d1da17fc",
+      "sha1": "9d0d4f3c7b196f47c99fe21a12984472274beae0",
+      "sha256": "d08934d9669ed13c41b0baff3ad2cde6dec4b68d234ec030ed0feb66779e5dba"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "MTEXT0.HCS",
+      "size": 7385,
+      "crc32": "299f2682",
+      "sha1": "238a6ce805a311006506e489d03d41a262be33f3",
+      "sha256": "7e85267b0ca8819d20add96acb00a91cb6cc526ab342b41bf564e3b1d037ac0e"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "PREF.HCS",
+      "size": 75,
+      "crc32": "fa7b4bf3",
+      "sha1": "f2e66cdea631ce22540c774d86f350ee678d9d79",
+      "sha256": "1ccc71667dd07fe17d84ff3f8fd9bcb48738951634772edf37459273d5b5e05e"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "RATING.HCS",
+      "size": 5,
+      "crc32": "5007113b",
+      "sha1": "df18cc8adf7bc40ef347b50ade424d0d0bef64dc",
+      "sha256": "4a31f3538925bbcbda013611e7e88a16a04e1c6b4247892ef7b91168949d83f0"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "VGAPIECE.IMG",
+      "size": 20904,
+      "crc32": "a9050f5d",
+      "sha1": "90d50b735c3879f7ed0b0ab99df9e682de029322",
+      "sha256": "04207c0bbd1c944e182439330af6c115ecd4c3ccc52091acf47d20b2d91a5f63"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "VGASCREE.BIN",
+      "size": 956,
+      "crc32": "31ec5f5e",
+      "sha1": "9cae8b2c8044e8d9c007fc12eaecd3ff5bedfe8d",
+      "sha256": "021f7038a1c76fa3939466ec1ea3185691ebde7b00cd63e09e0d97e3140b25ca"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "ONAMES.HCS",
+      "size": 9040,
+      "crc32": "91d76bb3",
+      "sha1": "9c3050b34f72c1549153d5e1c0b3aa9c8a7a15d1",
+      "sha256": "9c19e396e93ca7070cac6d0e57b857aafe4bf0b5cca8dc3ca30c77ddf65088c1"
+    },
+    {
+      "set": "hiarcs4",
+      "name": "HIARCS 4.0 1995",
+      "file": "OBOOK.HCS",
+      "size": 829388,
+      "crc32": "ee56e29f",
+      "sha1": "5ca3adce8fba3fcc5fc612e406a1a3c5cd2a343a",
+      "sha256": "ef565995eff56114c1cfeb935e9b8d4714b79703e215cc108e50c3781791ce3f"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "MCP6.EXE",
+      "size": 420480,
+      "crc32": "d1ed951c",
+      "sha1": "1f402147f17f27f654a2cbd0d22df7171f099bfa",
+      "sha256": "14ae96614d885f632ba14044c416840997d4931efd3f8226fa03aa6eea9e340f"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "LANGUAGE.M60",
+      "size": 7,
+      "crc32": "13c6fc1a",
+      "sha1": "4a2b354b77f946e12e0e5b81b3239cc8efcbe278",
+      "sha256": "ee56c51f554915fbc0dca59e8cea774b91e932d8bb6995c6e0e10073f9d83d34"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "FONVGA.M60",
+      "size": 5360,
+      "crc32": "efaf0180",
+      "sha1": "76d18128bcfd1d24a17ccf11806d2242dc85b3a3",
+      "sha256": "57402d1e89dc0d8368cde612d720ab4a6a813bfe5e243e9da2775013e06f2b0f"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "SETTINGS.M60",
+      "size": 87,
+      "crc32": "d642370c",
+      "sha1": "5282333f1b1c494ad97309c21e4486bc891a5469",
+      "sha256": "a6d2a2d86597dbdb3d57eeb4a65f3402ccadee03a752017c5de5d1d2ae1544da"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "UBOOKS.M60",
+      "size": 8,
+      "crc32": "477071f7",
+      "sha1": "fc31cfa3b88473d68465ab42cc9a0c607509a356",
+      "sha256": "b36fdc603b092448e253f9e8c1f2bc9c41a671fb30772a6a441a532d059abcf1"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "VGADTA.M60",
+      "size": 35723,
+      "crc32": "0ceb4249",
+      "sha1": "8618e49a6583dcbd9667c123adffbdabfe03c340",
+      "sha256": "2baebdb1648d482dce2504e18a9979f82eb74a98e8cf0766c4ba3650a9734ca4"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "ENGLISH.T60",
+      "size": 8582,
+      "crc32": "96b3c146",
+      "sha1": "6d245c2b4bd68ecad2922f84d4ccbbf9087c4c24",
+      "sha256": "61ec9dcbba16b305913a7cdf78221bf6861ec7fed522f4549488a543c1962eb3"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "NAMES.T60",
+      "size": 7213,
+      "crc32": "54cc5aed",
+      "sha1": "71acc8089786f30e8d9281a3145159b2b192566a",
+      "sha256": "066970cd1aa074a07773df8e34a024b32706c0e17d8bcf3eebfa1d1170c0224b"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "YNAME000.M60",
+      "size": 22,
+      "crc32": "b4a1476f",
+      "sha1": "eb4e36c4fc9ada2e885ed4c1a5d1738c42c0dd2c",
+      "sha256": "ccdc312e192c54950df20e5897be6a347f424f612bda93d5330fed4b5091a3fb"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "COLORS00.M60",
+      "size": 182,
+      "crc32": "cf46e3be",
+      "sha1": "8251d9b2e224f2cb56252c58e324e4b2d6b41188",
+      "sha256": "7ba1324c47acf24ef05ca57c7817313cc61080dc65f3df0d696e660cd3367d2d"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "PRBOOK.M60",
+      "size": 628754,
+      "crc32": "840f21f2",
+      "sha1": "f96cf60b496707bee4456038ca51a5e0e73902c9",
+      "sha256": "d50a89e716fa4b51ae4a0331d553a973b634a82b51c1a9ca7cbb041c6bd4677b"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.000",
+      "size": 151664,
+      "crc32": "9615aed3",
+      "sha1": "3f7a4be8aac129349f14ace7f9cd05a124e59851",
+      "sha256": "f19d28ad651e1f51aa569e109efa4e2e8dae76ac9f5e147e4e751411093ddde5"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.001",
+      "size": 147448,
+      "crc32": "30f806b0",
+      "sha1": "c6bf5cdebcc5941444edf9288ffd8ce319d17e96",
+      "sha256": "c7aee5ce2a77be4fe96bf24241e86721a72a7cd02246a2012cc8cdd37a455670"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.002",
+      "size": 152536,
+      "crc32": "41d0be45",
+      "sha1": "609da1d186acbfc25ee0d436ccc0f0f28cbe19c3",
+      "sha256": "8cf5cf74898ee57a9a8299792aad263153e269a821ada62d4046dd515b1526ba"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.003",
+      "size": 148376,
+      "crc32": "0fd4a111",
+      "sha1": "0b8579a285354f8cf247b2e4ab237c90deae0f8f",
+      "sha256": "3cb3bdc48f85f236c6231f03a7bbda4e465d30ad5955f7b3bc6e5b7d38c051d3"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.004",
+      "size": 150496,
+      "crc32": "8efc669b",
+      "sha1": "a6c3e5e3e4f9815ab31f26ea51954554dfd1c825",
+      "sha256": "dbc2eb814c6fc208cdcf885819342269b2e2b0f08339ae037350a772b6ffaa3a"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.005",
+      "size": 146704,
+      "crc32": "b8bd00fc",
+      "sha1": "ac6fff82eaf806664cce4afa62e57fea4b19bf93",
+      "sha256": "a90879b43edbafc5c58818200276904c14d0354f606151192478f412b32046f2"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.006",
+      "size": 149232,
+      "crc32": "15d4237d",
+      "sha1": "3ace5d6549b6bab4e3241dc175bbde0086d545d7",
+      "sha256": "794918dcf9b2673daa79e6de73a1bf6e5e9b164e5bf77c00f168910527a026b2"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.007",
+      "size": 146552,
+      "crc32": "39c8776d",
+      "sha1": "c95a70d88fc40fdf1225f7a538f44c3a4208214c",
+      "sha256": "385c76521b6c669e908fd1d4ba3673538a68e861b0e5fd65680384166030ae7e"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.008",
+      "size": 148408,
+      "crc32": "2263fcbc",
+      "sha1": "e7aa485c1bb6a66de500e199b740ab7de3e95286",
+      "sha256": "9fe6ca1b3b952bd434f303a3f464e190f43272ea568a65b556e020d572dbc183"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.009",
+      "size": 146464,
+      "crc32": "65bd9bb7",
+      "sha1": "ec76e1230bc8b5d726fcc16869cc85acb7df7dae",
+      "sha256": "2f8f7a00f7dacad3b841ee46ac15d4bc34b3fac11a519d851a8ee6bfecc983ec"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.00A",
+      "size": 151536,
+      "crc32": "19aec9de",
+      "sha1": "f9963a579bece7965f636a0a5bc54af6ffce6b73",
+      "sha256": "d387ab413ccaf4e51f91ae11a5dbdba1ca9febcf8320592fd4dd8d673298adaf"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.00B",
+      "size": 145968,
+      "crc32": "9c29d0eb",
+      "sha1": "ee5b448ae87a5c7ff9ed895773158860505bce70",
+      "sha256": "16482ed422ecf02066618f74b0468a8281a3f95966f96748d115177fa56f5f33"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.00C",
+      "size": 148760,
+      "crc32": "a414744f",
+      "sha1": "9a7b77194089c3f54776ee3c7edd5342dcd4ed2a",
+      "sha256": "28844718782ee0ae0e0edb803723dbb771f496240b24ee6ec0681181411da261"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.00D",
+      "size": 147600,
+      "crc32": "2acb0826",
+      "sha1": "13247425553adef83c4b853a1c893a7bc376dfeb",
+      "sha256": "c7a1d5293f52c117e618cb6ae4535fedda50336714828090cec609bfeb7c1882"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.00E",
+      "size": 150344,
+      "crc32": "7dc95fc2",
+      "sha1": "5baf1b03c8b95f4ddcaac98b558e7bc6f6b41b96",
+      "sha256": "888b67f3a55808d5aee47ac3b33171fbe35f8ecff64b499128e169feabf8f9d2"
+    },
+    {
+      "set": "mcp6",
+      "name": "MChess Pro 6 1996",
+      "file": "M60KEY.00F",
+      "size": 147736,
+      "crc32": "c64950de",
+      "sha1": "0efe9758c3163b9061881c6d055f027cacada768",
+      "sha256": "1bc237623b1a8eb9751e24fc8dec2945e807711338e648aea788b465a2e580f4"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "MCP71.EXE",
+      "size": 282784,
+      "crc32": "c8c11528",
+      "sha1": "34bcbe37e5db045dd86b0718805fcd79a76682bb",
+      "sha256": "75267f0d18e86b6482f4c96e97a579c1425579565365b6f7840c422060355707"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M_CHESS7.PRO",
+      "size": 24,
+      "crc32": "174282e8",
+      "sha1": "b688e69cbe6236714fe9dcddc5a1d4c4ab24b5c7",
+      "sha256": "3f4c61353fdb3083bf87f88354647e2129681e9d7133aad540a43a82660ceecf"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "LANGUAGE.M70",
+      "size": 7,
+      "crc32": "13c6fc1a",
+      "sha1": "4a2b354b77f946e12e0e5b81b3239cc8efcbe278",
+      "sha256": "ee56c51f554915fbc0dca59e8cea774b91e932d8bb6995c6e0e10073f9d83d34"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "FONVGA.M70",
+      "size": 5360,
+      "crc32": "efaf0180",
+      "sha1": "76d18128bcfd1d24a17ccf11806d2242dc85b3a3",
+      "sha256": "57402d1e89dc0d8368cde612d720ab4a6a813bfe5e243e9da2775013e06f2b0f"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "SETTINGS.M70",
+      "size": 102,
+      "crc32": "79e67939",
+      "sha1": "341af95f472a37559d985b6baa6b5179c59b06fa",
+      "sha256": "ac500a3e18a5f491a34693db104e5f30f49b6f285ee798b77177cf2497ea0ec9"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "UBOOKS.M70",
+      "size": 8,
+      "crc32": "477071f7",
+      "sha1": "fc31cfa3b88473d68465ab42cc9a0c607509a356",
+      "sha256": "b36fdc603b092448e253f9e8c1f2bc9c41a671fb30772a6a441a532d059abcf1"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "VGADTA.M70",
+      "size": 35723,
+      "crc32": "0ceb4249",
+      "sha1": "8618e49a6583dcbd9667c123adffbdabfe03c340",
+      "sha256": "2baebdb1648d482dce2504e18a9979f82eb74a98e8cf0766c4ba3650a9734ca4"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "ENGLISH.T70",
+      "size": 8923,
+      "crc32": "00f65efc",
+      "sha1": "e5432cff062e34f138d702009c2e2bccb4618726",
+      "sha256": "fdcb9da591dcfc9e2805295a30038170b5b4a71f1550d8556f8b7ce6c00a1824"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "NAMES.T70",
+      "size": 6712,
+      "crc32": "a80fb645",
+      "sha1": "05f17083dd75f53614e18630393ef4ece60639ae",
+      "sha256": "3ffd960fec48fe5d759b4c41adc60e4d621b44d9739b5825b1802fc86b4a7e20"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "YNAME000.M70",
+      "size": 16,
+      "crc32": "b96d17e8",
+      "sha1": "278d1f7dad56b98f62a0bed23a3f994617dd8a3f",
+      "sha256": "e812cb7e2aaa2905bcde7e9462ca9e944c8e99fb6b5927e760cd50e233869df7"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "COLORS00.M70",
+      "size": 182,
+      "crc32": "cf46e3be",
+      "sha1": "8251d9b2e224f2cb56252c58e324e4b2d6b41188",
+      "sha256": "7ba1324c47acf24ef05ca57c7817313cc61080dc65f3df0d696e660cd3367d2d"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "PRBOOK.M70",
+      "size": 743764,
+      "crc32": "ba17dcce",
+      "sha1": "58cf892192dc317b922b27c249387526e176507a",
+      "sha256": "64a1ad50caa9e781d7e120a05f9c5500d0a4e0797394034f5110c1f7dee09bcb"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.000",
+      "size": 176960,
+      "crc32": "7290e6e2",
+      "sha1": "cbeb40e4e155b3344fe3b5029d9c1836491031a0",
+      "sha256": "1c6e0fe45c16332c079fb1d51b4f166cd8e871be79660c80ca86b5ed63774041"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.001",
+      "size": 172584,
+      "crc32": "f89be8ad",
+      "sha1": "2579df56e4aa3960dacdc4d2d16e5c5390df47e3",
+      "sha256": "1343c56d970c8067a194aa816cdd48dd4f5aea1e8e9528650a6b8104de31ad61"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.002",
+      "size": 178104,
+      "crc32": "4c28df87",
+      "sha1": "7d32559b96531ec96170a23a26169bfdf16924d6",
+      "sha256": "8d1a8b7ab3fdf42f1353213b8222750c6869d91eb92a7895b7b67586a4b9e0c4"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.003",
+      "size": 172624,
+      "crc32": "bb5a5916",
+      "sha1": "02eae104ae58cecf7b973a2648fe3f95e5e1d055",
+      "sha256": "68e6ed136c684dd0cc8978d4f35be1a3e125a32c4cff746de5944a55a5184b4e"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.004",
+      "size": 175384,
+      "crc32": "3f9d30f7",
+      "sha1": "ceddd81a9b51679598b32b99f688dd0e1e2371ab",
+      "sha256": "d273da7cce2a4b3f61bdbc42cbb8416d5e482544ebe677eebc06368158fd362f"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.005",
+      "size": 171656,
+      "crc32": "548dd49a",
+      "sha1": "d376571be29a543875999f818b9804ccc57937a3",
+      "sha256": "5160dc9d7c75860fe29ecae92da1ecec03589b0c00de584caddeb6c4e17817f9"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.006",
+      "size": 174888,
+      "crc32": "a056e0dd",
+      "sha1": "e885820f99ac43c2a80fe7b5c7d8b72d5a2297ee",
+      "sha256": "5662d8db5bce5f8180d25fbd68785642090a0517d4067c7ad3debe1a4948fc49"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.007",
+      "size": 172168,
+      "crc32": "10e5a7e6",
+      "sha1": "94ff150198c11e208568e29518d05105c8e39de6",
+      "sha256": "7f82db324017c8f35bd40aa8c975fab99adb5f2c9d79b18c95c0eac4eec49170"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.008",
+      "size": 174488,
+      "crc32": "2f029631",
+      "sha1": "6434d1e0d56ca3cf806315df37779bcff53b5f6e",
+      "sha256": "b507ab71035557eca0a37440f0ae58efac7f7646ac065cccd9cfee09c41518a1"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.009",
+      "size": 171920,
+      "crc32": "0eec1810",
+      "sha1": "8985437964ef8b75a09a829dd1f9928309302aab",
+      "sha256": "d1bccd1f292fdc606b6ada82b80cea8961d851dfffe47f3780192bb314e8b0b2"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.00A",
+      "size": 176256,
+      "crc32": "a3ae30a2",
+      "sha1": "76a342b475d5c17bc4d679330ff68cbd0fcc3041",
+      "sha256": "c7b0bbc117f4f005c2d66ebe2823959fe39726362dcc3140781444e1f76699a0"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.00B",
+      "size": 170712,
+      "crc32": "65ad63aa",
+      "sha1": "d908e207b0870949ed55f4ab3ba71d63208ac320",
+      "sha256": "d2dca61ac9b41abea9b3ed31ddc3f714605c1e8b8ad0c0c1cc473a21aada6e57"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.00C",
+      "size": 174744,
+      "crc32": "4a025a2c",
+      "sha1": "a9a4071afda26c0ed9493d9a80903157565c44eb",
+      "sha256": "ab9ca55303f1477494bc56206ecf7c9b1f6367ed16b11857c369b4679a68bf6d"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.00D",
+      "size": 171760,
+      "crc32": "da87e207",
+      "sha1": "c36d71fab1f3cb960385847137cce354a4511aa6",
+      "sha256": "b2c39e14474d7f01bd10d1257e82edd0367613c06de458c9d4f71b6e295002a3"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.00E",
+      "size": 175272,
+      "crc32": "72460b00",
+      "sha1": "dfddecdda70d3c42ec140aef87ad2c6501ba5aef",
+      "sha256": "9123fe22cb16bffacadd7924dd87c644af155cc6ffcf9da6a4fc47add78bf98f"
+    },
+    {
+      "set": "mcp7",
+      "name": "MChess Pro 7 1997",
+      "file": "M70KEY.00F",
+      "size": 173368,
+      "crc32": "94a68c86",
+      "sha1": "7c447646e6822aaacccfb67fff915d6c7e3c5c67",
+      "sha256": "c3a9a1a499ae4dffc256dddf2dded33a71b00a754c4da1859304b26acc42e076"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "REBEL.EXE",
+      "size": 744593,
+      "crc32": "72d382f5",
+      "sha1": "826cd9586602d4e5d5d72bd819a1fd0e81490cfe",
+      "sha256": "5e53efe3d1b56d0582e9a1db3f0081482c2aa8a24e6bb6b1c0b2c94d90bd8004"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "FRAGILE",
+      "size": 1048,
+      "crc32": "f88fe38c",
+      "sha1": "52bdd85761530cd47b0070c86ae3ff6d298f664f",
+      "sha256": "54fb0022238156fe489ce629911ee498440e2c5f2b27f16d7353c996e646d848"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "REBEL.PCS",
+      "size": 4900,
+      "crc32": "68035970",
+      "sha1": "df7ee775f147a802d3c47ce2606438776b79ab78",
+      "sha256": "62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "REBEL.GIF",
+      "size": 19980,
+      "crc32": "2ed74814",
+      "sha1": "c616a6b32e4b71da8c4ac32eaffa9e80ca4c92ec",
+      "sha256": "637305116f1cbb6d15ea8aae715c3ed6c671a2350bb508d87252e1f2fb9e7d92"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "BOOK.TRX",
+      "size": 4647,
+      "crc32": "09a21675",
+      "sha1": "9b958c150e32aba37a04ae03d2bb29625e6b338c",
+      "sha256": "ea57cac0b403f2557275e24606bc1daf0b6f3a25be900083fc0766bdc3cc9970"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "BOOK.TRL",
+      "size": 63333,
+      "crc32": "55144e53",
+      "sha1": "0dffbb8c30d77310d93cb64d5fe078d03d6a2505",
+      "sha256": "10b1a9f889e82d454582b33aa4315d11acc489490b8eaa4de3dd7fecdcf38848"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "REBEL.TRL",
+      "size": 89039,
+      "crc32": "1e4613c1",
+      "sha1": "1007540e2e98f85a4cca8aaa27f4028d633c30b5",
+      "sha256": "99466abf816139877c70b8fa2ae11bd4124c25a4c91fe2dff412a7c7f79d0d66"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "REBEL.ECO",
+      "size": 49450,
+      "crc32": "bba40507",
+      "sha1": "33f0af7d63d1c6f190563c091b6cc0c491b82098",
+      "sha256": "c6c84a4dff74f303ec399637a567c64b5da8add008099ac0dd1e47bd931498f4"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "GAMEBASE.DAT",
+      "size": 816800,
+      "crc32": "f45265ed",
+      "sha1": "75f9e44ab28f596dea08b7e8062f868dd420b899",
+      "sha256": "9a1d5b29fe724f4d600f22e6bcf8ad0c99ff4c68ac39ea9082bd718497c82f50"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "GAMEBASE.IX1",
+      "size": 167944,
+      "crc32": "0ae1c079",
+      "sha1": "7fc97c46b72d49aeb0d3dec9c73499946f492395",
+      "sha256": "9502129c02a6a6fd6c6d1808d5ef4f9ce7a311b1760e858ea0e70624802db3f5"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "GAMEBASE.IX2",
+      "size": 150536,
+      "crc32": "f56f3bad",
+      "sha1": "64fe134e837edbdec3537c00e94cba358aad19cb",
+      "sha256": "85db90fbd830690498f765712ce89f881b7281b6081de53f06aeef2d612aff7e"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "ECOSHORT.TXT",
+      "size": 10216,
+      "crc32": "ca948fdd",
+      "sha1": "d6db63c2bfec1c3471a88db824765008602db174",
+      "sha256": "f7487e1c63f85b98948c0555c0894bf6d42aec0e78e0175a541f0b6dbd3e1f77"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "ECOLONG.TXT",
+      "size": 19273,
+      "crc32": "05133db1",
+      "sha1": "7be931a7335ffaf67e90fa8b9a6ea11034ac462c",
+      "sha256": "860769005651589e790ebe06c6c60e2bf7ef4ba0de0e369b4be617c6e6b2c2d9"
+    },
+    {
+      "set": "decade3",
+      "name": "Rebel Decade 3.0 2000",
+      "file": "ECO.TXT",
+      "size": 31232,
+      "crc32": "3a91631b",
+      "sha1": "592808b59a9895f05d0f14f1b7e9e58aa5a241d1",
+      "sha256": "90e2a0a49feb3cb90991637a75cdaf83727e29735410c3dc9df9d9c40767439e"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "REBEL.EXE",
+      "size": 790577,
+      "crc32": "5ad494e5",
+      "sha1": "eed15ee50a9e5e1835e7c2040bef966c2046df37",
+      "sha256": "737df3b7f2408a045d1c224b678ef8b2bd375fbb879f62954493280cdc9633af"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "FRAGILE",
+      "size": 1048,
+      "crc32": "f88fe38c",
+      "sha1": "52bdd85761530cd47b0070c86ae3ff6d298f664f",
+      "sha256": "54fb0022238156fe489ce629911ee498440e2c5f2b27f16d7353c996e646d848"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "REBEL.PCS",
+      "size": 4900,
+      "crc32": "68035970",
+      "sha1": "df7ee775f147a802d3c47ce2606438776b79ab78",
+      "sha256": "62d9981bb6cfb7a4f48fb8791c471e73947a191d2c5811f687ad6cc88405fa43"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "REBEL.GIF",
+      "size": 42818,
+      "crc32": "06b3dc02",
+      "sha1": "b23bb1801fc5a8f8eca193cbb908ce31355e5a38",
+      "sha256": "915eb925f5ec2ea0f7c27a849aa36383b573707453d41ace1fa9d3475a0819a6"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "BOOK.TRX",
+      "size": 4647,
+      "crc32": "09a21675",
+      "sha1": "9b958c150e32aba37a04ae03d2bb29625e6b338c",
+      "sha256": "ea57cac0b403f2557275e24606bc1daf0b6f3a25be900083fc0766bdc3cc9970"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "BOOK.TRL",
+      "size": 63333,
+      "crc32": "55144e53",
+      "sha1": "0dffbb8c30d77310d93cb64d5fe078d03d6a2505",
+      "sha256": "10b1a9f889e82d454582b33aa4315d11acc489490b8eaa4de3dd7fecdcf38848"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "REBEL.TRL",
+      "size": 89907,
+      "crc32": "0253829c",
+      "sha1": "dbce9baf7c11496c218790c2f857ff66c912023d",
+      "sha256": "be2f1303f26420bfbc5f91d157df3e46cf416af30926a4a8d55d90f31eba2d5f"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "REBEL.ECO",
+      "size": 49450,
+      "crc32": "bba40507",
+      "sha1": "33f0af7d63d1c6f190563c091b6cc0c491b82098",
+      "sha256": "c6c84a4dff74f303ec399637a567c64b5da8add008099ac0dd1e47bd931498f4"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "USERINFO.CFG",
+      "size": 12,
+      "crc32": "93fa3d37",
+      "sha1": "607d05d25fea7cd2d7821920ed91232d4f73ba96",
+      "sha256": "eb074a6e70619b3be14c7ec47fa26950b17b0132293d6b8e49e812ae593800a4"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "GAMEBASE.DAT",
+      "size": 137020,
+      "crc32": "5f4c01e8",
+      "sha1": "4835cefaeea10936d9f218bb778e692b12f96a38",
+      "sha256": "abe7efa690de66f8b1d4ad7fb086d91ee40c871a5dec5af48241812163249752"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "GAMEBASE.IX1",
+      "size": 37896,
+      "crc32": "bc58ada1",
+      "sha1": "382f4c348b3a4514244a136739ad6d7db580e599",
+      "sha256": "78a55d4084550a8b8fe234bb3b0512d0600af4eca025dab6ea658422a67666ff"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "GAMEBASE.IX2",
+      "size": 30728,
+      "crc32": "8ce923d5",
+      "sha1": "2c7d2974aaedafffa8f169fe63894598fa2e3cc6",
+      "sha256": "e408e00a0707a34d89af77a0f99afefffbaf1312b695dfaffc238aab8f53e9f4"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "ECOSHORT.TXT",
+      "size": 10216,
+      "crc32": "ca948fdd",
+      "sha1": "d6db63c2bfec1c3471a88db824765008602db174",
+      "sha256": "f7487e1c63f85b98948c0555c0894bf6d42aec0e78e0175a541f0b6dbd3e1f77"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "ECOLONG.TXT",
+      "size": 19273,
+      "crc32": "05133db1",
+      "sha1": "7be931a7335ffaf67e90fa8b9a6ea11034ac462c",
+      "sha256": "860769005651589e790ebe06c6c60e2bf7ef4ba0de0e369b4be617c6e6b2c2d9"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "ECO.TXT",
+      "size": 31232,
+      "crc32": "3a91631b",
+      "sha1": "592808b59a9895f05d0f14f1b7e9e58aa5a241d1",
+      "sha256": "90e2a0a49feb3cb90991637a75cdaf83727e29735410c3dc9df9d9c40767439e"
+    },
+    {
+      "set": "century12",
+      "name": "Rebel Century 1.2 2000",
+      "file": "REBEL.ENG",
+      "size": 4185,
+      "crc32": "86e29712",
+      "sha1": "3ad2587e0eb605dd1fa718fda4e864b339406b30",
+      "sha256": "f98c83b3a9f2e4cbd8817f45f09e00de3abda4c7eaf167aebab8740c20f3a31b"
+    },
+    {
       "set": "phil1360",
       "name": "Philidor B1360 1983",
       "file": "CHESS.COM",

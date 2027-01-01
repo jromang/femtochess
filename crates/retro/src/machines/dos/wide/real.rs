@@ -3,18 +3,48 @@ use super::{HZ, Halt, Model, Square, Wide};
 pub(super) const GRANDMASTER_POLL: u32 = 0x19e22;
 pub(super) const MCP8_KEY: u32 = 0x50377;
 
-pub(super) fn start_mcp8(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-    // Reproduce the installed edition's C.BAT in the guest. The catalogue
-    // verifies the pristine M_CHESS8.PRO that the launcher copies into place.
-    pc.date = crate::cpu::i86::pc::wide::DosDate {
-        year: 2005,
-        month: 3,
-        day: 2,
-        weekday: 3,
+const MCP8_STACK: u16 = 0xd41c;
+
+pub(super) fn start_mcp(
+    pc: &mut Wide,
+    model: Model,
+    poll: u32,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    use crate::cpu::i86::pc::wide::DosDate;
+    // The installed launchers for 7 and 8 set the DOS date before running
+    // the executable. Only the guest clock changes.
+    let stack = match model {
+        Model::MChess6 => 0xc90c,
+        Model::MChess7 => {
+            pc.date = DosDate {
+                year: 2004,
+                month: 2,
+                day: 14,
+                weekday: 6,
+            };
+            0xd3cc
+        }
+        Model::MChess8 => {
+            pc.date = DosDate {
+                year: 2005,
+                month: 3,
+                day: 2,
+                weekday: 3,
+            };
+            MCP8_STACK
+        }
+        _ => return Err(Halt::Refused),
     };
-    super::reach(pc, MCP8_KEY, stop)?;
+    if model == Model::MChess8 {
+        super::reach(pc, poll, stop)?;
+    } else {
+        // Versions 6 and 7 empty the keyboard buffer after the first poll
+        // while drawing the title screen.
+        pc.run(10 * HZ, None, stop)?;
+    }
     pc.text(b"\r");
-    mcp8_prompt(pc, stop)
+    mcp_prompt(pc, poll, stack, stop)
 }
 
 pub(in super::super) fn mcp8_depth(
@@ -37,14 +67,14 @@ pub(in super::super) fn mcp8_depth(
         _ => return Err(Halt::Refused),
     }
     pc.text(b"\rku");
-    mcp8_prompt(pc, stop)
+    mcp_prompt(pc, MCP8_KEY, MCP8_STACK, stop)
 }
 
-fn mcp8_prompt(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+fn mcp_prompt(pc: &mut Wide, poll: u32, stack: u16, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     let end = pc.cycles().saturating_add(12 * HZ);
-    while pc.cycles() < end && pc.run(end - pc.cycles(), Some(MCP8_KEY), stop)? {
+    while pc.cycles() < end && pc.run(end - pc.cycles(), Some(poll), stop)? {
         // The title and modal dialogues share the BIOS keyboard wrapper.
-        if pc.stack_pointer() == 0xd41c && !pc.input_pending() {
+        if pc.stack_pointer() == stack && !pc.input_pending() {
             return Ok(());
         }
     }
@@ -288,18 +318,21 @@ pub(super) fn real_piece_code(pc: &Wide, model: Model, sq: Square) -> Option<i8>
                 _ => return None,
             }
         }
-        Model::Trainer | Model::Genius | Model::Genius3 | Model::Genius5 => {
+        Model::Trainer | Model::Genius | Model::Genius3 | Model::Genius4 | Model::Genius5 => {
             let base = match model {
                 Model::Trainer => 0x17f12,
                 Model::Genius3 => 0x19d53,
+                Model::Genius4 => 0x19c23,
                 Model::Genius5 => 0x19e6c,
                 _ => 0x180ec,
             };
             *pc.ram().get(base + usize::from(sq.flip_vertical()))? as i8
         }
-        Model::Hiarcs3 | Model::Hiarcs6 | Model::Hiarcs7 => {
+        model if model.wide_hiarcs() => {
             let base = match model {
+                Model::Hiarcs2 => 0x4054d,
                 Model::Hiarcs3 => 0x4d44d,
+                Model::Hiarcs4 => 0x4c875,
                 Model::Hiarcs6 => 0x54b6b,
                 _ => 0x534df,
             };

@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 90 PC programs supported by FemtoChess. Copy the original
+contains 97 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -38,10 +38,13 @@ and save intact. Install the resulting ZIP as above.
 | `genius1.zip` | Chess Genius 1 | Default |
 | `genius2.zip` | Chess Genius 2 | Default |
 | `genius3.zip` | Chess Genius 3 | Default |
+| `genius4.zip` | Chess Genius 4 | Default |
 | `genius5.zip` | Chess Genius 5 | Default |
 | `gideon.zip` | Gideon 1.0 | Default, F2 to end a long search |
 | `hiarcs1.zip` | HIARCS 1 | Instant |
+| `hiarcs2.zip` | HIARCS 2.1 | Instant |
 | `hiarcs3.zip` | HIARCS 3 | Instant |
+| `hiarcs4.zip` | HIARCS 4.0 | Instant |
 | `hiarcs6.zip` | HIARCS 6 | Instant |
 | `hiarcs71.zip` | HIARCS 7.1 | Instant |
 | `isichess25.zip` | IsiChess 2.5 | Default, without the optional OpenBook |
@@ -50,6 +53,8 @@ and save intact. Install the resulting ZIP as above.
 | `mchess171.zip` | MChess 1.71 | Level 1 |
 | `mcp4.zip` | MChess Pro 4 | Default, M to end a long search |
 | `mcp5.zip` | MChess Pro 5 | Default, M to end a long search |
+| `mcp6.zip` | MChess Pro 6 | Supplied settings and opening book |
+| `mcp7.zip` | MChess Pro 7 | Installed edition with MCP71.EXE |
 | `mcp8.zip` | MChess Pro 8 | Installed edition, 5 s/move or fixed depth |
 | `chessfiz14.zip`, `chessfiz16.zip` | ChessFiz 0.14 and 0.16 | Two plies, opening books off |
 | `mychess.zip` | MyChess 1.2 | IBM PC high-resolution version, skill 1 |
@@ -65,6 +70,8 @@ and save intact. Install the resulting ZIP as above.
 | `rebel8.zip` | Rebel 8 | Two seconds per move, without the optional MVS book |
 | `rebel9.zip` | Rebel 9 | Two seconds per move, without the optional MVS book |
 | `rebel10.zip` | Rebel 10 | Two seconds per move, MVS book switched off in the Books menu |
+| `decade3.zip` | Rebel Decade 3.0 | Two seconds per move, without the MVS book |
+| `century12.zip` | Rebel Century 1.2 | Two seconds per move, without the MVS book |
 | `rebel12.zip` | Rebel 12 | Two seconds per move, without the optional MVS book |
 | `quest31.zip` | Quest 3.1 | One second on average, pondering and opening book off |
 | `rex230.zip` | RexChess 2.30 | Fixed depth, 1 to 4 plies |
@@ -115,6 +122,10 @@ Philidor needs CHESS.COM, B1DAT.ROM, the eight .BN books and all .OLY
 overlays from the same edition. Use a private copy. The manual prohibits
 redistribution. The [FreeDOS notes](dos-candidates.md#philidor-b1360-b1420-and-b1502)
 give the menu sequence.
+
+MChess Pro 6 and 7 need the matching PRBOOK directory. For version 7,
+keep the installed M_CHESS7.PRO with MCP71.EXE. The driver uses the date
+from C.BAT inside the virtual PC. The device clock stays unchanged.
 
 MChess Pro 8 uses the installed DOS files in the original ZIP, including
 the opening book and six three-piece endgame files. No CD image is needed
@@ -185,7 +196,7 @@ plies in memory, or three for Zeus. An earlier takeback can take longer
 because the program must play through the moves again from its initial
 position.
 
-On the CoreP4X, the thirteen programs using DOS extenders need the memory
+On the CoreP4X, the programs marked i386 need the memory
 normally used for local analysis by Gaia and Maia. The tutor can still
 report opening statistics from the tree. Move evaluations and hints need
 a configured remote computer during these games. The desktop simulator

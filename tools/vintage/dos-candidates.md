@@ -253,6 +253,32 @@ sides. The main keyboard loop takes four coordinates without Return.
 The search board is reliable at the adjudication routine, before a mate
 dialogue and before pondering can change it.
 
+## Chess Genius 4, HIARCS 2.1 and 4.0
+
+CG4.EXE reports 4.003 and opens MAINBOOK.CG4. Read the rank-flipped
+position on return to the command loop, after all four characters have
+been consumed. HIARCS uses the `-s` option in both launchers. Version 2.1
+has the EGA menus. Changing sides starts play immediately. Version 4.0
+uses the VGA menus and needs Game > Play after changing sides.
+
+## MChess Pro 6 and 7
+
+The title screen polls the keyboard before it accepts Return. Wait for
+the game input frame before entering coordinates. The host checks used
+MCP6.EXE and MCP71.EXE. The latter runs with the guest date set to
+14 February 2004 by its launcher. In both editions the display copy
+holds the played move when the search board already shows a prediction.
+Test 1.g4 as well as 1.e4 to exercise this distinction.
+
+## Rebel Decade 3.0 and Century 1.2
+
+Both identify themselves as February 2000 builds. The host checks used
+the W6 option and no MVS book. Century reads USERINFO.CFG at start-up.
+Use F2, Down, Right and Return for two seconds per move. The command
+loop accepts Alt-M to play White. On 1.Na3 both games can begin
+analysing a predicted continuation before polling for the next move.
+Read the reply before they play that prediction on the search board.
+
 ## Other launchers
 
 Both Kaissa versions displayed boards. London needs a key before the

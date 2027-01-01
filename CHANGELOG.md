@@ -6,12 +6,36 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.3.6] - 2027-01-01
+
+**The Saitek Renaissance shows the king’s move before you lift it.**
+The DOS collection grows to 97 editions, and slower programs start
+faster when you reopen them.
+
 ### Fixed
 
-- On a Saitek Renaissance with OSA 1.5, the king’s two squares flash
-  before you touch the pieces when the engine castles. Place the king
-  on its destination and the board guides the rook. Thanks to Luigi
-  for the game that reproduced the missing lights (#380).
+- When the engine castles on a Renaissance with OSA 1.5, the king’s
+  starting square and destination flash in turn. Place the king on
+  its destination to light the rook. Lift the rook to see where to put it.
+  The sensors stay active throughout the move (#380).
+- Thanks to Luigi for the game that reproduced the missing lights in
+  0.3.5. We replayed it on three emulated Renaissance firmware versions
+  with Analyst D. While you hold the king, only its starting square may
+  stay lit. A check on a physical Renaissance is still pending.
+
+### Added
+
+- Play seven more DOS editions, including Chess Genius 4, HIARCS 2.1
+  and 4.0, MChess Pro 6 and 7, Rebel Decade 3.0 and Rebel Century 1.2.
+  See the [DOS guide](https://github.com/jromang/femtochess/blob/v0.3.6/tools/vintage/dos.md)
+  for the files you need (#377).
+
+### Changed
+
+- Slower DOS programs save a snapshot on the microSD card the first
+  time they start. Reopening them is faster, even after a restart.
+  Keep the original ZIP on the card. RexChess also runs faster on
+  the CoreP4X (#377).
 
 ## [0.3.5] - 2027-01-01
 
@@ -470,7 +494,11 @@ The first release on GitHub. Earlier development builds need a one-time USB inst
 - The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
 - 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
 
-[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.2...main
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.6...main
+[0.3.6]: https://github.com/jromang/femtochess/compare/v0.3.5...v0.3.6
+[0.3.5]: https://github.com/jromang/femtochess/compare/v0.3.4...v0.3.5
+[0.3.4]: https://github.com/jromang/femtochess/compare/v0.3.3...v0.3.4
+[0.3.3]: https://github.com/jromang/femtochess/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/jromang/femtochess/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/jromang/femtochess/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jromang/femtochess/compare/v0.2.9...v0.3.0

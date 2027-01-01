@@ -6,6 +6,29 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.3.5] - 2027-01-01
+
+**On the Saitek Renaissance, follow the screen when the engine castles.
+Move the king first, then the rook.** The DOS collection now includes 90 editions.
+
+### Fixed
+
+- On a Renaissance with OSA 1.5, the rook could light up while you were
+  still moving the king. FemtoChess keeps the sensors active throughout
+  castling. The screen shows O-O or O-O-O until you complete the move.
+  For castling, the board lights start guiding you when you lift the king.
+  Other moves keep their usual LED announcements (#380).
+- Thanks to Luigi for the games and logs. We tested both colours and both
+  sides of castling at all four speeds on an emulated Renaissance with
+  Analyst D. A check on a physical Renaissance is still pending.
+
+### Added
+
+- Play 11 more DOS editions, including Gandalf 2.1, KnightStalker,
+  Mephisto Advantage and Virtua Chess 1.04 (#377). See the
+  [DOS guide](https://github.com/jromang/femtochess/blob/v0.3.5/tools/vintage/dos.md)
+  for the files you need and the import steps for Virtua Chess.
+
 ## [0.3.4] - 2027-01-01
 
 **The Saitek Renaissance shows the king’s move before it starts guiding

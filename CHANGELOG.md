@@ -6,6 +6,27 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.3.4] - 2027-01-01
+
+**The Saitek Renaissance shows the king’s move before it starts guiding
+the rook.** The DOS collection grows from 50 to 79 editions.
+
+### Fixed
+
+- When the engine castles, lifting the king early could make the rook’s
+  square flash first. FemtoChess asks the Renaissance to show the king’s
+  move before switching the sensors back on. Thanks to Luigi for the
+  report and the game that helped us reproduce the flash (#380).
+  We tested both sides of castling at all four speeds on an emulated
+  Renaissance with Analyst D. A check on the physical board is still pending.
+
+### Added
+
+- Play 29 more DOS editions, including EdChess, K-Chess, Nova Chess,
+  Philidor, PowerChess and Quest 3.1 (#377). See the
+  [list of programs and settings](https://github.com/jromang/femtochess/blob/v0.3.4/tools/vintage/dos.md)
+  for the original ZIP files you need.
+
 ## [0.3.3] - 2026-12-31
 
 **The Saitek Renaissance shows the king’s move first when the engine castles.**

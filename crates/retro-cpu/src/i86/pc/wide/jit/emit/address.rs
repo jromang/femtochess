@@ -21,10 +21,7 @@ pub(super) struct Unaligned {
 pub(super) const MAX_UNALIGNED: usize = 11;
 
 pub(super) fn segment_slot(seg: usize) -> Option<u32> {
-    super::super::super::DATA_SEGMENTS
-        .iter()
-        .position(|&s| s == seg)
-        .map(|i| frame::offset(frame::SEGMENTS + i))
+    frame::segment(seg).map(frame::offset)
 }
 
 impl Builder {
@@ -62,10 +59,6 @@ impl Builder {
     // An X-32 negative DGROUP offset uses another base. The interpreter
     // handles those rare accesses, including any wrap into low memory.
     pub(super) fn linear(&mut self, pc: &Wide, seg: usize) {
-        if self.registers == super::Registers::Words && seg == super::DS {
-            self.add(E, E, super::DATA_BASE);
-            return;
-        }
         if matches!(seg, super::DS | SS) && super::super::flat_data(pc) {
             return;
         }
@@ -132,28 +125,51 @@ impl Builder {
     }
 
     fn host_address(&mut self, bytes: u32, write: bool, location: Location) {
-        if write && self.registers == super::Registers::Words {
-            // The cache lock prevents publication during a chain. A new
-            // translation above this boundary first validates its bytes.
-            self.require(Test::Geu, E, TEXT);
-        } else if write {
-            // Include stores beginning before the first byte of this page.
-            self.sub(T, E, TEXT);
-            if bytes > 1 {
-                self.addi(T, T, bytes - 1);
+        if write {
+            if self.registers == super::Registers::Words {
+                self.add(T, RAM, E);
+                self.require(Test::Geu, T, TEXT);
+            } else {
+                // Include stores beginning before the first byte of this page.
+                self.sub(T, E, TEXT);
+                if bytes > 1 {
+                    self.addi(T, T, bytes - 1);
+                }
+                self.sltiu(T, T, super::super::TEXT_BYTES as u32 + bytes - 1);
+                self.require(Test::Eq, T, Z);
             }
-            self.sltiu(T, T, super::super::TEXT_BYTES as u32 + bytes - 1);
-            self.require(Test::Eq, T, Z);
-            // A packed field may cross one extra physical bucket.
-            self.srli(T, E, PAGE.trailing_zeros());
-            self.add(T, T, super::CHECKED);
-            self.sb(Z, T, 0);
-            self.sb(Z, T, 1);
-            if matches!(location, Packed) {
-                self.sb(Z, T, 2);
-            }
+            self.invalidate(location);
         }
         self.add(E, RAM, E);
+    }
+
+    fn invalidate(&mut self, location: Location) {
+        let tags = if self.registers == super::Registers::Words {
+            self.lw(U, Reg::SP, super::SAVED_TAGS);
+            U
+        } else {
+            super::CHECKED
+        };
+        self.srli(T, E, PAGE.trailing_zeros());
+        self.add(T, T, tags);
+        self.sb(Z, T, 0);
+        self.sb(Z, T, 1);
+        // A packed field may cross one extra physical bucket.
+        if matches!(location, Packed) {
+            self.sb(Z, T, 2);
+        }
+    }
+
+    // CS can contain mutable data among the routines. Even an instruction
+    // starting before the store may extend into it. Include every candidate
+    // entry, since later instructions have yet to be decoded.
+    fn outside_instructions(&self, offset: u32, size: Size) -> bool {
+        let spill = super::super::super::MAX_INSTRUCTION as u32 - 1;
+        let first = offset.saturating_sub(spill).saturating_sub(self.page) as usize;
+        let end = offset
+            .saturating_add(size.bytes())
+            .saturating_sub(self.page) as usize;
+        !(first..end.min(PAGE)).any(|at| self.seen.has(at))
     }
 
     pub(super) fn offset(&mut self, pc: &mut Wide, m: u8) -> Result<usize, Halt> {
@@ -185,6 +201,25 @@ impl Builder {
         }
     }
 
+    fn word_base(&self, seg: usize, size: Size) -> Option<Reg> {
+        if self.registers != super::Registers::Words || size == Long {
+            return None;
+        }
+        match seg {
+            super::DS => Some(super::DATA_BASE),
+            SS => Some(super::STACK_BASE),
+            _ => None,
+        }
+    }
+
+    // The base and limit are checked before entering the chain. The
+    // cache lock keeps the upper boundary of translated text fixed.
+    fn word_access(&mut self, write: bool) {
+        if write {
+            self.require(Test::Geu, E, TEXT);
+        }
+    }
+
     pub(super) fn direct(
         &mut self,
         pc: &Wide,
@@ -195,15 +230,44 @@ impl Builder {
     ) -> Location {
         // Real-mode segments start on paragraph boundaries. With a fixed
         // offset the alignment is known even after a segment change.
+        if let Some(base) = self.word_base(seg, size) {
+            self.add_offset(E, base, offset);
+            self.word_access(write);
+            return if offset.is_multiple_of(size.bytes()) {
+                Memory
+            } else {
+                Packed
+            };
+        }
+        if write
+            && self.registers == super::Registers::Words
+            && seg == super::super::CS
+            && size != Long
+            && self.outside_instructions(offset, size)
+        {
+            self.li(E, pc.linear(seg, offset));
+            let limit = if size == Byte {
+                LIMIT
+            } else {
+                super::PACKED_LIMIT
+            };
+            self.require(Test::Ltu, E, limit);
+            let loc = if offset.is_multiple_of(size.bytes()) {
+                Memory
+            } else {
+                Packed
+            };
+            // Other pages can still alias these bytes, including through
+            // another real-mode code segment.
+            self.invalidate(loc);
+            self.add(E, RAM, E);
+            return loc;
+        }
         if pc.width() == Word
             && let Some(slot) = segment_slot(seg)
         {
-            if self.registers == super::Registers::Words && seg == super::DS {
-                self.add_offset(E, super::DATA_BASE, offset);
-            } else {
-                self.lw(E, super::FRAME, slot);
-                self.plus(E, offset);
-            }
+            self.lw(E, super::FRAME, slot);
+            self.plus(E, offset);
         } else {
             self.li(E, offset);
             self.linear(pc, seg);
@@ -233,16 +297,8 @@ impl Builder {
             let offset = addr.displacement & pc.p.address.mask();
             return Ok(self.direct(pc, addr.segment, offset, size, write));
         }
-        if self.registers == super::Registers::Words
-            && let Some(slot) = segment_slot(addr.segment)
-        {
-            // Start the segment load before computing the wrapped offset.
-            let segment = if addr.segment == super::DS {
-                super::DATA_BASE
-            } else {
-                self.lw(U, super::FRAME, slot);
-                U
-            };
+        let loc = if size == Byte { Memory } else { Packed };
+        if let Some(segment) = self.word_base(addr.segment, size) {
             if let Some(base) = addr.base
                 && addr.index.is_none()
                 && addr.displacement == 0
@@ -252,12 +308,12 @@ impl Builder {
                 self.effective(pc, &addr);
                 self.add(E, E, segment);
             }
+            self.word_access(write);
         } else {
             self.effective(pc, &addr);
             self.linear(pc, addr.segment);
+            self.checked_pointer(size, write, loc);
         }
-        let loc = if size == Byte { Memory } else { Packed };
-        self.checked_pointer(size, write, loc);
         Ok(loc)
     }
 
@@ -317,7 +373,9 @@ impl Builder {
         match src {
             Register(i) if size == Byte && i >= 4 => {
                 self.srli(to, GPR[i - 4], 8);
-                self.andi(to, to, 255);
+                if !self.whole_register(Word) {
+                    self.andi(to, to, 255);
+                }
             }
             Register(i) if self.whole_register(size) => self.mov(to, GPR[i]),
             Register(i) => self.narrow(to, GPR[i], size),
@@ -383,6 +441,8 @@ impl Builder {
                     self.xor(reg, reg, T);
                 } else if mask == 255 {
                     self.andi(reg, reg, -256);
+                } else if self.whole_register(Word) {
+                    self.andi(reg, reg, 255);
                 } else {
                     self.li(T, mask);
                     self.andn(reg, reg, T);
@@ -396,16 +456,14 @@ impl Builder {
     // alignment guard would disable each stack instruction on first use.
     fn stack(&mut self, pc: &Wide, offset: Reg, write: bool) -> Location {
         let location = if pc.width() == Word { Packed } else { Memory };
-        if self.registers == super::Registers::Words
-            && let Some(slot) = segment_slot(SS)
-        {
-            self.lw(T, super::FRAME, slot);
-            self.add(E, offset, T);
+        if let Some(base) = self.word_base(SS, pc.p.data) {
+            self.add(E, offset, base);
+            self.word_access(write);
         } else {
             self.mov(E, offset);
             self.linear(pc, SS);
+            self.checked_pointer(pc.p.data, write, location);
         }
-        self.checked_pointer(pc.p.data, write, location);
         location
     }
 

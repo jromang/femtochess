@@ -1543,6 +1543,7 @@ vintage-about-now100 = Het sharewareprogramma van Mark Lefler voor DOS zoekt twe
 vintage-about-nova100 = In Nova Chess van Thomas Starke bedien je het bord en de menu’s met de muis. FemtoChess stelt de zoekdiepte in op twee halve zetten.
 vintage-about-nova111 = { vintage-about-nova100 }
 vintage-about-nova112 = { vintage-about-nova100 }
+vintage-about-wcc87 = World Class Chess van Softcorp Software verscheen in 1987. Het bord draait zodat de stukken van de speler altijd onderaan staan.
 vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = Het DOS-programma van Mark Uniacke uit uw archief
 vintage-about-hiarcs6 = Het DOS-programma van Mark Uniacke uit uw archief

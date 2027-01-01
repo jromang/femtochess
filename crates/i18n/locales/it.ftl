@@ -1573,6 +1573,7 @@ vintage-about-now100 = Il programma shareware per DOS di Mark Lefler calcola due
 vintage-about-nova100 = In Nova Chess di Thomas Starke il mouse serve per muovere i pezzi e usare i menu. FemtoChess imposta la profondità di calcolo a due semimosse.
 vintage-about-nova111 = { vintage-about-nova100 }
 vintage-about-nova112 = { vintage-about-nova100 }
+vintage-about-wcc87 = World Class Chess di Softcorp Software è uscito nel 1987. La scacchiera ruota per mostrare sempre in basso i pezzi del giocatore.
 vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = Programma DOS di Mark Uniacke, dal Suo archivio
 vintage-about-hiarcs6 = Programma DOS di Mark Uniacke, dal Suo archivio

@@ -1754,6 +1754,7 @@ vintage-about-now100 = Mark Lefler’s DOS shareware program plays at a depth of
 vintage-about-nova100 = Thomas Starke’s Nova Chess uses the mouse for moves and menus. FemtoChess selects a search depth of two plies.
 vintage-about-nova111 = { vintage-about-nova100 }
 vintage-about-nova112 = { vintage-about-nova100 }
+vintage-about-wcc87 = Softcorp Software’s World Class Chess appeared in 1987. It turns the board so the player always sits at the bottom.
 vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = The DOS program by Mark Uniacke, from your archive
 vintage-about-hiarcs6 = The DOS program by Mark Uniacke, from your archive

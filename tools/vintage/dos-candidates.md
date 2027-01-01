@@ -75,6 +75,22 @@ identifies each edition by content even where the filenames match.
   answers 1.e4 with e5. After 2.Nf3 the 1.00 reply is Nf6 and the
   other two play Nc6.
 
+## World Class Chess
+
+The Softcorp edition from 1987 needs CHESS.EXE, CHESS.PIC and
+OPENING.BK. Without the book it exits during start-up. Press Enter
+to dismiss the title and Escape to begin play. For the computer to
+open, choose New, then Black, then Escape. Arrow keys move the
+cursor and Enter selects a square. Read the cursor again after each
+reply. The internal board follows the screen orientation, with the
+human side at the bottom in both colours. The same DOS status poll
+serves the title screen, menu and move prompt at different stack depths.
+
+In FreeDOS use `LOADFIX CHESS.EXE` to avoid a packed file error.
+The opening book produced 1...d5 after 1.e4 under QEMU and 1...Nf6
+with the FemtoChess clock. Compare the board and legal moves across
+the two systems. The regression games use the host interpreter.
+
 ## GNU Chess 3.1
 
 Run `GNUCHESS.EXE` without `GNUCHESS.BOO` to remove variation from book

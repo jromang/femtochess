@@ -1,7 +1,7 @@
 # PC DOS chess programs
 
 The [DOS chess collection](https://www.chess.lumn.eu/dos-echecs/confort.html)
-contains 72 PC programs supported by FemtoChess. Copy the original
+contains 73 PC programs supported by FemtoChess. Copy the original
 ZIPs to `engines/retro/` on the SD card, or import them with the installer.
 The [manifest](../../catalogue/roms.toml) identifies the files by content.
 
@@ -65,6 +65,7 @@ The [manifest](../../catalogue/roms.toml) identifies the files by content.
 | `tascbase.zip` | TascBase with The King 2.55 | Default |
 | `tiger10.zip` | Chess Tiger 10 | Five-minute game |
 | `wappler.zip` | Wappler 1.24a | German edition, Escape after 2 s |
+| `wcc87.zip` | World Class Chess | Default skill, opening book on |
 | `wchess105.zip` | WChess 1.05 | 1 MiB hash table |
 | `ychess108.zip`, `ychess109.zip`, `ychess110.zip` | YChess 1.08, 1.09 and 1.10 | Three plies, Easy mode, random play and opening book off |
 | `zarkov304.zip` | Zarkov 3.04 | As set in the supplied ZARKOV.CFG |

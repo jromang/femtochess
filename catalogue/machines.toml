@@ -6158,6 +6158,15 @@ author = "Roman Antonczyk"
 keys = ["sides"]
 
 [[machine]]
+set = "wcc87"
+name = "World Class Chess"
+levels = "instant"
+year = 1987
+maker = "PC DOS"
+author = "Softcorp Software"
+keys = ["sides"]
+
+[[machine]]
 set = "quest31"
 name = "Quest 3.1"
 levels = "instant"

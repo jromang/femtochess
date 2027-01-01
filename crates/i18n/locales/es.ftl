@@ -1636,6 +1636,7 @@ vintage-about-now100 = El programa shareware para DOS de Mark Lefler calcula dos
 vintage-about-nova100 = En Nova Chess de Thomas Starke, el ratón sirve para mover las piezas y usar los menús. FemtoChess selecciona dos medias jugadas de profundidad.
 vintage-about-nova111 = { vintage-about-nova100 }
 vintage-about-nova112 = { vintage-about-nova100 }
+vintage-about-wcc87 = World Class Chess de Softcorp Software apareció en 1987. El tablero gira para que las piezas del jugador siempre queden abajo.
 vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = Programa de DOS de Mark Uniacke, desde su archivo
 vintage-about-hiarcs6 = Programa de DOS de Mark Uniacke, desde su archivo

@@ -3987,6 +3987,14 @@ files = [
 ]
 
 [[rom]]
+set = "wcc87"
+files = [
+    { file = "CHESS.EXE", size = 58649, crc32 = "d68ce681", sha1 = "3f6e3123a2b79bae6e6f15ef8a28c6ec4d1ea1cd", sha256 = "1968c54bb8871375c12e7a46236e0bf858256aeedf5acf71492a859d0b78ef73" },
+    { file = "CHESS.PIC", size = 16391, crc32 = "bb2f2cdb", sha1 = "500b6263ffe6c22a13610f26f5e01d02b7403d47", sha256 = "5363b7b2428a11c75fdd20b81d3a382b7b4c1304ea890c5de65ed589014a6f24" },
+    { file = "OPENING.BK", size = 29102, crc32 = "b6668e31", sha1 = "f5cd458122997f348683892740533dbcd0cd7a06", sha256 = "cedd211943628b760c8b230f6488873c3937bdf66aaa3a6503385fe01aba2a03" },
+]
+
+[[rom]]
 set = "quest31"
 files = [
     { file = "QUEST3.EXE", size = 92705, crc32 = "9f367b85", sha1 = "d2648a256a8ba797c1a5b4deb31c6dfab444e204", sha256 = "5009546e29f8985650ae03ed95fa62d263ff174ea93f18ebeb648adacb2ecc6b" },

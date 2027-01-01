@@ -1630,6 +1630,7 @@ vintage-about-now100 = Das DOS-Sharewareprogramm von Mark Lefler spielt ohne Er�
 vintage-about-nova100 = In Nova Chess von Thomas Starke bedient man das Brett und die Menüs mit der Maus. FemtoChess wählt zwei Halbzüge Suchtiefe.
 vintage-about-nova111 = { vintage-about-nova100 }
 vintage-about-nova112 = { vintage-about-nova100 }
+vintage-about-wcc87 = World Class Chess von Softcorp Software erschien 1987. Das Brett dreht sich so, dass die eigenen Figuren unten stehen.
 vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = DOS-Programm von Mark Uniacke aus Ihrem Archiv
 vintage-about-hiarcs6 = DOS-Programm von Mark Uniacke aus Ihrem Archiv

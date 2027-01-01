@@ -11,6 +11,7 @@ pub(in super::super) mod nova;
 pub(in super::super) mod now;
 pub(in super::super) mod power;
 pub(in super::super) mod siberian;
+pub(in super::super) mod world;
 mod ychess;
 
 pub(super) enum Game {
@@ -20,6 +21,7 @@ pub(super) enum Game {
     Now,
     Power(power::Game),
     Siberian(siberian::Game),
+    World,
     YChess(ychess::Game),
 }
 
@@ -31,6 +33,7 @@ pub(super) fn profile(model: Model) -> Option<Game> {
         .or_else(|| chessfiz::profile(model).map(Game::ChessFiz))
         .or_else(|| power::profile(model).map(Game::Power))
         .or_else(|| siberian::profile(model).map(Game::Siberian))
+        .or_else(|| (model == Model::World).then_some(Game::World))
         .or_else(|| ychess::profile(model).map(Game::YChess))
 }
 
@@ -71,6 +74,7 @@ impl Game {
             Self::Now => now::POLL,
             Self::Power(game) => game.poll,
             Self::Siberian(game) => game.poll,
+            Self::World => world::POLL,
             Self::YChess(game) => game.poll,
         }
     }
@@ -83,11 +87,12 @@ impl Game {
             Self::Now => now::start(pc, stop),
             Self::Power(game) => game.start(pc, stop),
             Self::Siberian(game) => game.start(pc, stop),
+            Self::World => world::start(pc, stop),
             Self::YChess(game) => game.start(pc, stop),
         }
     }
 
-    fn piece(&self, pc: &Wide, sq: Square) -> Option<Piece> {
+    fn piece(&self, pc: &Wide, sq: Square, engine: Color) -> Option<Piece> {
         match self {
             Self::ChessFiz(game) => game.piece(pc, sq),
             Self::KChess(game) => game.piece(pc, sq),
@@ -95,6 +100,7 @@ impl Game {
             Self::Now => now::piece(pc, sq),
             Self::Power(game) => game.piece(pc, sq),
             Self::Siberian(game) => game.piece(pc, sq),
+            Self::World => world::piece(pc, sq, engine),
             Self::YChess(game) => game.piece(pc, sq),
         }
     }
@@ -117,9 +123,10 @@ impl Game {
                 Self::Now => now::busy(pc),
                 Self::Power(game) => game.busy(pc),
                 Self::Siberian(game) => game.busy(pc),
+                Self::World => world::busy(pc),
                 Self::YChess(game) => game.busy(pc),
             };
-            if let Ok(m) = board_reply(position, |sq| self.piece(pc, sq))
+            if let Ok(m) = board_reply(position, |sq| self.piece(pc, sq, position.turn()))
                 && ((hit && !busy) || ends_game(position, m))
             {
                 return Ok(m);

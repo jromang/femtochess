@@ -222,6 +222,7 @@
     "chessfiz14": "Andreas Herrmann a écrit ChessFiz en Turbo Pascal. Il calcule deux demi-coups sans bibliothèque d’ouvertures.",
     "now100": "Le partagiciel DOS de Mark Lefler joue à une profondeur de deux demi-coups sans bibliothèque d’ouvertures.",
     "nova100": "Nova Chess de Thomas Starke se joue à la souris. FemtoChess règle la profondeur de calcul à deux demi-coups.",
+    "wcc87": "World Class Chess de Softcorp Software est sorti en 1987. L’échiquier pivote pour que le joueur ait toujours ses pièces en bas.",
     "quest31": "Quest 3.1 se présente comme une version expérimentale de Fritz. FemtoChess règle la cadence sur une seconde par coup en moyenne et lit l’échiquier, car la feuille de partie affiche aussi les coups prévus.",
     "cp2150": "La série DOS de Chris Whittington va de Chess Player 2150 à Chess System Tal. Ce dernier acceptait les coups à la souris, tandis que Complete Chess System lisait la notation algébrique.",
     "tascbase": "Gideon et The King tournaient aussi sur le processeur ARM de la carte ChessMachine de Tasc. Ces éditions DOS utilisent le processeur du PC.",

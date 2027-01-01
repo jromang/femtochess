@@ -1560,6 +1560,7 @@ vintage-about-now100 = Le partagiciel DOS de Mark Lefler joue à une profondeur 
 vintage-about-nova100 = Nova Chess de Thomas Starke se joue à la souris. FemtoChess règle la profondeur de calcul à deux demi-coups.
 vintage-about-nova111 = { vintage-about-nova100 }
 vintage-about-nova112 = { vintage-about-nova100 }
+vintage-about-wcc87 = World Class Chess de Softcorp Software est sorti en 1987. L’échiquier pivote pour que le joueur ait toujours ses pièces en bas.
 vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = Programme DOS de Mark Uniacke, depuis votre archive
 vintage-about-hiarcs6 = Programme DOS de Mark Uniacke, depuis votre archive

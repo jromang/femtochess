@@ -142,6 +142,6 @@ native = ["turochamp"]
     "genius1", "genius2", "genius3", "genius5", "gmchess", "hiarcs1",
     "hiarcs3", "hiarcs6", "hiarcs71", "isichess25", "kallisto2", "mchess171", "tiger10",
     "kchess12", "kchess15", "kchess20", "kchess22",
-    "siberian106", "siberian201", "siberian215", "wappler",
+    "siberian106", "siberian201", "siberian215", "wappler", "wcc87",
     "mcp4", "mcp5", "mcp8", "nero53", "psion213", "quest31", "rex230", "sargon3", "sargon4", "sargon5", "zarkov304",
 ]

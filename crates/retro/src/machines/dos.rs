@@ -41,6 +41,7 @@ models! {
         Siberian201 = "siberian201",
         Siberian215 = "siberian215",
         Wappler = "wappler",
+        World = "wcc87",
         Chess88 = "chess88",
         ChessFiz14 = "chessfiz14",
         ChessFiz16 = "chessfiz16",
@@ -582,6 +583,7 @@ impl Machine {
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Quest => wide::quest::search(self.wide()?, stop)?,
             Model::Wappler => self.wide()?.text(b"w\r"),
+            Model::World => wide::keyboard::world::white(self.wide()?, stop)?,
             Model::Chess88 => wide::chess88::white(self.wide()?),
             Model::ChessFiz14 | Model::ChessFiz16 => {
                 wide::keyboard::chessfiz::command(self.wide()?, "sp", stop)?;
@@ -737,6 +739,9 @@ impl Machine {
             Model::Diogenes => self.diogenes_input(position, m, &keys, stop)?,
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
             Model::Wappler => wide::wappler::play(self.wide()?, &keys, m.is_promotion()),
+            Model::World => {
+                wide::keyboard::world::play(self.wide()?, position.turn(), from, to, stop)?;
+            }
             Model::Now => wide::keyboard::now::play(self.wide()?, &keys, m.is_promotion()),
             Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
             Model::Nova100 | Model::Nova111 | Model::Nova112 => {

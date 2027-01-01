@@ -222,6 +222,7 @@
     "chessfiz14": "Andreas Herrmann schreef ChessFiz in Turbo Pascal. Het programma zoekt twee halve zetten diep zonder openingsboek.",
     "now100": "Het sharewareprogramma van Mark Lefler voor DOS zoekt twee halve zetten diep zonder openingsboek.",
     "nova100": "In Nova Chess van Thomas Starke bedien je het bord en de menu’s met de muis. FemtoChess stelt de zoekdiepte in op twee halve zetten.",
+    "wcc87": "World Class Chess van Softcorp Software verscheen in 1987. Het bord draait zodat de stukken van de speler altijd onderaan staan.",
     "quest31": "Quest 3.1 noemt zichzelf een experimentele versie van Fritz. FemtoChess stelt de gemiddelde bedenktijd in op één seconde per zet en leest het bord uit omdat het notatieformulier ook voorspelde zetten toont.",
     "cp2150": "De DOS-reeks van Chris Whittington liep van Chess Player 2150 tot Chess System Tal. Bij dat laatste voerde je zetten met de muis in, bij Complete Chess System in algebraïsche notatie.",
     "tascbase": "Gideon en The King draaiden ook op de ARM-processor van de ChessMachine-kaart van Tasc. Deze DOS-versies gebruiken de processor van de pc zelf.",

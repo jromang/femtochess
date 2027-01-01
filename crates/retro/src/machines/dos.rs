@@ -48,6 +48,7 @@ models! {
         Champion = "cc2175",
         Grandmaster = "gmchess",
         ChessPlayer = "cp2150",
+        Quest = "quest31",
         Complete = "ccs",
         Battle = "battle",
         Battle4000 = "battle4000",
@@ -540,6 +541,7 @@ impl Hands for Machine {
             Model::TascBase => wide::tasc_click(self.wide()?, 486, 94, stop)?,
             Model::Grandmaster => self.wide()?.text(&[0, 0x22]), // DOS extended Alt-G.
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
+            Model::Quest => wide::quest::search(self.wide()?, stop)?,
             Model::Champion | Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
             Model::Battle => wide::battle::sides(self.wide()?, stop)?,
             Model::Battle4000 => self.wide()?.alt_key(0x1f, stop)?,
@@ -683,6 +685,7 @@ impl Hands for Machine {
                 }
             }
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
+            Model::Quest => wide::quest::play(self.wide()?, &keys, stop)?,
             Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
         }
         // The follower clones the input state before asking for a reply.

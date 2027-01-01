@@ -5969,6 +5969,15 @@ author = "J. Burwitz"
 keys = ["sides"]
 
 [[machine]]
+set = "quest31"
+name = "Quest 3.1"
+levels = "instant"
+year = 1995
+maker = "PC DOS"
+author = "Frans Morsch"
+keys = ["sides"]
+
+[[machine]]
 set = "rex230"
 name = "RexChess 2.30"
 year = 1990

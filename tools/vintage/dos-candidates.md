@@ -49,17 +49,31 @@ replaying any later moves. Both alternatives are legal. Toggling
 
 ## Quest 3.1
 
-Launch `QUEST3.EXE` with `QBOEK.BK`, `BEF1.COM` and `BEF2.COM`.
+The [driver](../../crates/retro/src/machines/dos/wide/quest.rs)
+uses only `QUEST3.EXE`. Omit `QBOEK.BK` to avoid random book choices.
+Under FreeDOS press Alt+S, L, Backspace, 1, Enter to set the average
+time per move to one second. Press Alt+S, P to disable Permanent brain.
+Use Alt+M, S for Quest to play White. The driver uses the equivalent
+mouse controls and waits for the keyboard loop at image offset 102DFh.
+
 Send coordinate moves followed by Enter. In the 80-column text buffer
 at B8000h, sample column `2 + 5 * file` and row `2 + 2 * (7 - rank)`
 with both indices starting at zero. The character bytes for PNBRQK
 are C0, C3, C7, C9, D0 and DD in hex. FF denotes an empty square.
 The low attribute nibble is F for White or 8 for Black.
 
-After e4 and Nf3 the host played c5 and Nc6. QEMU played c5 and d6
-in one run and e5 and Nf6 in another. After Na3 the host played e5
-and QEMU played d5. The score sheet can list a predicted move before
-the board changes. Wait for a complete legal successor on the board.
+After 1.e4 d5, the score sheet predicts 2.exd5 while the player can
+still play 2.Nf3. Match all 64 squares against legal successors.
+In QEMU, sample twice after the reply and check that the board is stable.
+
+The [host games](../../crates/retro/tests/it/dos.rs) in
+`quest31_reads_the_board_through_underpromotion_and_mate` reach mate
+in 31 plies as White and 34 and 14 as Black after e4 and Na3. The
+timed search can produce different moves on the reference PC. The
+QEMU games with `BEF1.COM` and `BEF2.COM` present lasted 33, 24 and
+12 plies. Another run with just the executable reached mate in 19,
+32 and 12 plies. Quest promoted to a rook on f8 on the host and a
+bishop on f1 in the first QEMU run.
 
 ## Other launchers
 

@@ -68,6 +68,7 @@ AFTER_E4 = {
     "hiarcs1": ["e7e5", "e5d4", "b8c6"],
     "nero53": ["e7e5", "e5d4", "b8c6"],
     "psion213": ["c7c5", "c5d4", "b8c6"],
+    "quest31": ["d7d5", "d5e4", "d5e4"],
     "rex230": ["e7e5", "e5d4", "b8c6"],
     "zarkov304": ["e7e5", "b8c6", "b8c6"],
 }
@@ -140,6 +141,7 @@ MACHINES = {
     "hiarcs1": interpreted("e7e5", "b8c6", "b8c6"),
     "nero53": interpreted("b8c6", "g8f6", "g8f6"),
     "psion213": interpreted("e7e5", "e5d4", "e5e4"),
+    "quest31": i386("e7e5", "f8a3", "e5e4"),
     "rex230": i386("e7e5", "f8a3", "b8c6"),
     "zarkov304": interpreted("d7d5", "c8f5", "c8f5"),
     "feagv5": interpreted("d7d5", "e7e6", "e7e6"),

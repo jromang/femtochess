@@ -212,6 +212,7 @@
     "zarkov304": "Zarkov lit ses réglages de jeu dans ZARKOV.CFG, conservé ici avec l’exécutable DOS.",
     "isichess25": "Sans sa bibliothèque d’ouvertures facultative, IsiChess a choisi la défense scandinave face à 1.e4 lors de notre essai.",
     "fritz2": "Lors de nos essais, les deux éditions DOS successives ont répondu différemment à 1.e4. Fritz 2 a joué e6 et Fritz 3 a joué d6.",
+    "quest31": "Quest 3.1 se présente comme une version expérimentale de Fritz. FemtoChess règle la cadence sur une seconde par coup en moyenne et lit l’échiquier, car la feuille de partie affiche aussi les coups prévus.",
     "cp2150": "La série DOS de Chris Whittington va de Chess Player 2150 à Chess System Tal. Ce dernier acceptait les coups à la souris, tandis que Complete Chess System lisait la notation algébrique.",
     "tascbase": "Gideon et The King tournaient aussi sur le processeur ARM de la carte ChessMachine de Tasc. Ces éditions DOS utilisent le processeur du PC.",
     "mchess171": "MChess 1.71 chargeait un petit programme qui restait en mémoire. Dans les éditions Pro, la touche M permettait d’interrompre une longue recherche.",

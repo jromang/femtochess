@@ -154,6 +154,7 @@ games! {
     i386_cc2175: "cc2175", First;
     i386_gmchess: "gmchess", First;
     i386_cp2150: "cp2150", First;
+    i386_quest31: "quest31", First;
     i386_ccs: "ccs", First;
     i386_cm2100: "cm2100", First;
     i386_sargon3: "sargon3", First;

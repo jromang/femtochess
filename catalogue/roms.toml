@@ -3840,6 +3840,12 @@ files = [
 ]
 
 [[rom]]
+set = "quest31"
+files = [
+    { file = "QUEST3.EXE", size = 92705, crc32 = "9f367b85", sha1 = "d2648a256a8ba797c1a5b4deb31c6dfab444e204", sha256 = "5009546e29f8985650ae03ed95fa62d263ff174ea93f18ebeb648adacb2ecc6b" },
+]
+
+[[rom]]
 set = "rex230"
 files = [
     { file = "REX.EXE", size = 153008, crc32 = "4b50d856", sha1 = "b59e6520c5fb762bd0639e5f56734b0634e06062", sha256 = "8865ac4db59288e94c811c859e36af88479c62307c099fc1ecd563d59b706d50" },

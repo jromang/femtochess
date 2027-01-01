@@ -126,6 +126,35 @@ fn genius2(pc: &Wide, sq: Square) -> Option<i8> {
     Some(if code & 64 == 0 { role } else { -role })
 }
 
+pub(super) fn start_chess_player(
+    pc: &mut Wide,
+    poll: u32,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    use super::reach;
+    reach(pc, 0x118e1, stop)?;
+    pc.key(0x3b, 0, stop)?; // F1 selects the English resources.
+    pc.run(10 * HZ, None, stop)?;
+    reach(pc, poll, stop)?;
+    pc.text(b"\r");
+    pc.run(3 * HZ, None, stop)?;
+    reach(pc, poll, stop)?;
+    // Alt-D, Up, Enter selects the same 2D EGA board as the reference PC.
+    pc.key(0x20, 0, stop)?;
+    pc.run(HZ, None, stop)?;
+    pc.key(0x48, 0, stop)?;
+    pc.text(b"\r");
+    pc.run(8 * HZ, None, stop)?;
+    reach(pc, poll, stop)?;
+    // Disable pondering and sliding pieces before the first move.
+    for key in [0x12, 0x21] {
+        pc.key(key, 0, stop)?;
+        pc.run(HZ, None, stop)?;
+        reach(pc, poll, stop)?;
+    }
+    Ok(())
+}
+
 fn chess_player(pc: &Wide, sq: Square) -> Option<i8> {
     let offset = 16 * (7 - usize::from(sq.rank())) + usize::from(sq.file());
     let code = *pc.ram().get(0x4d172 + offset)?;

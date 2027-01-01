@@ -8,6 +8,7 @@ pub(super) mod expanded;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
 mod input;
+pub(super) mod quest;
 mod real;
 #[cfg(feature = "i386-jit")]
 mod rex_profile;
@@ -100,6 +101,7 @@ pub(super) fn goal(model: Model) -> Option<u32> {
         Model::Champion => 0x2540d,
         Model::Grandmaster => real::GRANDMASTER_POLL,
         Model::ChessPlayer => 0x124db,
+        Model::Quest => quest::POLL,
         Model::Complete => complete::POLL,
         Model::Battle => battle::POLL,
         Model::Battle4000 => expanded::BATTLE,
@@ -410,6 +412,7 @@ pub(super) fn boot(
             reach(&mut pc, SOCRATES_KEY, stop)?;
         }
         Model::Battle => battle::start(&mut pc, stop)?,
+        Model::Quest => quest::start(&mut pc, stop)?,
         Model::Battle4000 => expanded::start_battle(&mut pc, stop)?,
         _ => start_interface(&mut pc, model, stop)?,
     }
@@ -446,28 +449,7 @@ fn start_interface(pc: &mut Wide, model: Model, stop: &dyn Fn() -> bool) -> Resu
             pc.run(3 * HZ, None, stop)?;
             reach(pc, poll, stop)?;
         }
-        Model::ChessPlayer => {
-            reach(pc, 0x118e1, stop)?;
-            pc.key(0x3b, 0, stop)?; // F1 selects the English resources.
-            pc.run(10 * HZ, None, stop)?;
-            reach(pc, poll, stop)?;
-            pc.text(b"\r");
-            pc.run(3 * HZ, None, stop)?;
-            reach(pc, poll, stop)?;
-            // Alt-D, Up, Enter selects the same 2D EGA board as the reference PC.
-            pc.key(0x20, 0, stop)?;
-            pc.run(HZ, None, stop)?;
-            pc.key(0x48, 0, stop)?;
-            pc.text(b"\r");
-            pc.run(8 * HZ, None, stop)?;
-            reach(pc, poll, stop)?;
-            // Disable pondering and sliding pieces before the first move.
-            for key in [0x12, 0x21] {
-                pc.key(key, 0, stop)?;
-                pc.run(HZ, None, stop)?;
-                reach(pc, poll, stop)?;
-            }
-        }
+        Model::ChessPlayer => real::start_chess_player(pc, poll, stop)?,
         Model::Complete => {
             // The top left corner opens the menus as soon as the mouse is polled.
             pc.pointer(320, 240, false);
@@ -563,6 +545,9 @@ fn file_major_piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
 }
 
 fn piece(pc: &Wide, model: Model, sq: Square) -> Option<Piece> {
+    if model == Model::Quest {
+        return quest::piece(pc, sq);
+    }
     let code = match model {
         Model::Gambit => return expanded::gambit_piece(pc, sq),
         Model::Battle4000 => return expanded::battle_piece(pc, sq),
@@ -942,6 +927,7 @@ fn poll_reply(
             || (model == Model::Champion && real::champion_busy(pc, end, stop)?)
             || (model == Model::Grandmaster && (pc.input_pending() || pc.stack_pointer() != 0x9600))
             || (model == Model::ChessPlayer && (pc.input_pending() || pc.stack_pointer() != 0x7ac4))
+            || (model == Model::Quest && pc.input_pending())
             || (model == Model::Sargon3 && (pc.input_pending() || pc.stack_pointer() != 0xc55f))
             || (model == Model::Sargon4 && pc.stack_pointer() != 0xc594)
         {

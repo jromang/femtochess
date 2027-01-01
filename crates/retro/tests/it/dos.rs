@@ -96,6 +96,7 @@ promotion_games! {
     promotion_cc2175: Champion,
     promotion_gmchess: Grandmaster,
     promotion_cp2150: ChessPlayer,
+    promotion_quest31: Quest,
     promotion_ccs: Complete,
     promotion_cm2100: Chessmaster,
     promotion_sargon3: Sargon3,
@@ -152,6 +153,7 @@ games! {
     cc2175: Champion,
     gmchess: Grandmaster,
     cp2150: ChessPlayer,
+    quest31: Quest,
     ccs: Complete,
     cm2100: Chessmaster,
     sargon3: Sargon3,
@@ -165,6 +167,52 @@ games! {
     wchess: WChess,
     zarkov: Zarkov,
     zeus: Zeus,
+}
+
+#[test]
+#[ignore = "needs quest31.zip"]
+fn quest31_continues_after_the_player_promotes() {
+    let rom = roms::load(Model::Quest.set());
+    let mut engine = machines::engine(&rom).expect("catalogued DOS opponent");
+    // Quest promotes to a queen on Enter. An extra keystroke can
+    // interrupt the reply to the promotion.
+    let (position, _) = play::replay(
+        engine.as_mut(),
+        false,
+        "c2c4 d7d5 c4d5 d8d5 d2d3 e7e5 h2h4 f8b4 c1d2 b8c6 h4h5 b4d2 \
+         e1d2 d5d4 h5h6 d4b2 d2e1 b2a1 h6g7 e5e4 g7h8q a1h8 h1h7 h8h7",
+    );
+    assert!(!position.is_game_over());
+}
+
+#[test]
+#[ignore = "needs quest31.zip"]
+fn quest31_reads_the_board_through_underpromotion_and_mate() {
+    let rom = roms::load(Model::Quest.set());
+    // Quest as White promotes to a rook. After 1.e4 d5 its score sheet
+    // predicts 2.exd5, but Black must accept 2.Nf3 instead.
+    for (white, line) in [
+        (
+            true,
+            "e2e4 b7b5 f1b5 b8c6 d2d4 e7e6 g1f3 g8f6 e4e5 d8e7 e5f6 c6e5 \
+             f6e7 h7h5 e7f8r e8f8 d4e5 g7g6 b5d7 f7f5 d7c6 f5f4 d1d8 f8f7 \
+             f3g5 f7g7 d8f6 g7h6 g5f7 h6h7 f6h8",
+        ),
+        (
+            false,
+            "e2e4 d7d5 g1f3 d5e4 b1a3 e4f3 a3c4 c8g4 d1f3 g4f3 f1d3 f3g2 \
+             d3e4 g2e4 c4b6 c7b6 f2f3 e4c2 h2h4 e7e5 e1f1 d8d3 f1f2 f8c5 \
+             f2g3 e5e4 a2a3 d3f3 g3h2 c5d6 h2g1 f3g3 g1f1 c2d3",
+        ),
+        (
+            false,
+            "b1a3 e7e5 a3b5 c7c6 b2b3 c6b5 f2f4 e5f4 g1h3 f8c5 g2g4 d8h4 h3f2 c5f2",
+        ),
+    ] {
+        let mut engine = machines::engine(&rom).expect("catalogued DOS opponent");
+        let (position, _) = play::replay(engine.as_mut(), white, line);
+        assert!(position.is_checkmate());
+    }
 }
 
 #[test]

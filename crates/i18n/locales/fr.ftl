@@ -1539,6 +1539,7 @@ vintage-about-kallisto2 = Programme DOS de Bart Weststrate, depuis votre archive
 vintage-about-socrates95 = Programme DOS de Don Dailey & Larry Kaufman, depuis votre archive
 vintage-about-fritz2 = Programme DOS de Frans Morsch, depuis votre archive
 vintage-about-fritz3 = Programme DOS de Frans Morsch, depuis votre archive
+vintage-about-quest31 = { vintage-about-fritz3 }
 vintage-about-hiarcs71 = Programme DOS de Mark Uniacke, depuis votre archive
 vintage-about-hiarcs6 = Programme DOS de Mark Uniacke, depuis votre archive
 vintage-about-hiarcs3 = Programme DOS de Mark Uniacke, depuis votre archive

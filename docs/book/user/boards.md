@@ -21,10 +21,10 @@ square can light first. You can copy the move straight away. If you wait
 longer, the board guides you one square at a time. Make the engine's move
 on the board before playing your reply.
 
-**When the engine castles**, follow the move on the FemtoChess screen.
-Move the king first, then the rook. The Renaissance keeps its sensors active
-and starts guiding you when you lift the king. Wait for the board to register
-both pieces before playing your reply.
+**When the engine castles**, the king’s starting square and destination
+flash in turn. Move the king first. Once you put it down, the board lights
+the rook. Lift the rook to see where to place it. The screen shows O-O or
+O-O-O until you complete the move.
 
 The position comes from the Saitek computer, which cannot identify the
 individual pieces on its sensors.

@@ -1,0 +1,16 @@
+---
+source: crates/eboard-reader/tests/it/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR false
+      0  > "o\r"
+     15  connected: - Saitek OSA (9600 baud), Version 1.5 -
+     20  > "BOARD ON\r"
+     30  > "ANALYSIS\r"
+     40  > "POSITION\r"
+     90  diagram: r3k2r/8/8/8/8/8/8/R3K2R
+   1000  -- asked: play O-O-O
+   1010  > "$0E001B00087480B5400420060006\r"
+   3000  diagram: 2kr3r/8/8/8/8/8/8/R3K2R
+   3300  diagram: 2kr3r/8/8/8/8/8/R7/4K2R
+  18300  > "POSITION\r"

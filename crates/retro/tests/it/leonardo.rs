@@ -3,9 +3,11 @@
 use crate::support::keyed::{NEVER, player_move, uci};
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_eboard_proto::{PieceCode, Protocol, Reading, saitek_osa::Osa};
+use femtochess_eboard_proto::saitek_osa::{Decoder, Event, Osa};
+use femtochess_eboard_proto::{PieceCode, Protocol, Reading};
 use femtochess_retro::follow::{Clocked, Hands};
 use femtochess_retro::machines::saitek::leonardo::{Halt, Host, Key, Machine, Model};
+use femtochess_retro_devices::leds::Duty;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, File, Move, Position, Rank, Square};
 use std::time::Duration;
@@ -264,12 +266,8 @@ fn the_osa_link_runs_at_9600_baud() {
     let set = roms::load(Model::Leonardo.set());
     let mut m = Machine::new(Host::Alone(Model::Leonardo), &set);
     m.run(8.0, &NEVER).expect("runs");
-    for key in [Key::SetUp, Key::Function, Key::King] {
-        m.press(key, 1.0, &NEVER).expect("runs");
-    }
-    m.run(1.0, &NEVER).expect("runs");
+    set_baud(&mut m, Key::King);
     assert_eq!(m.osa_baud(), Some(9375));
-    m.osa_received();
     let answer = talk(&mut m, "o\r");
     assert!(
         answer.ends_with("- Saitek OSA (9600 baud), Version 1.4 -\r\n>\u{17}"),
@@ -443,32 +441,43 @@ fn guided(m: &mut Machine, osa: &mut Osa, from: Square, to: Square) -> [PieceCod
         if flipping && confirmed.is_none() {
             continue;
         }
-        for x in 0..=8 {
-            for y in 0..=8 {
-                if lamps.lit(x, y, 0.03) {
-                    assert!(
-                        [from, to].iter().any(|square| {
-                            let file = usize::from(square.file());
-                            let rank = usize::from(square.rank());
-                            (file..=file + 1).contains(&x) && (rank..=rank + 1).contains(&y)
-                        }),
-                        "unexpected lamp ({x}, {y}) during {from}-{to}"
-                    );
-                }
-            }
-        }
-        // A sample spanning a transition can contain both squares.
-        let lit = [from, to].map(|square| {
-            let x = usize::from(square.file());
-            let y = usize::from(square.rank());
-            (x..=x + 1).all(|i| (y..=y + 1).all(|j| lamps.lit(i, j, 0.03)))
-        });
-        if lit[0] != lit[1] && last.replace(lit).is_some_and(|previous| previous != lit) {
+        if let Some(lit) = move_lamp(&lamps, from, to)
+            && last.replace(lit).is_some_and(|previous| previous != lit)
+        {
             switches += 1;
         }
     }
     assert!(switches >= 4, "{from}-{to} switched only {switches} times");
     confirmed.expect("the engine move should be in the logical diagram")
+}
+
+fn move_lamp(lamps: &Duty<256>, from: Square, to: Square) -> Option<Square> {
+    for x in 0..=8 {
+        for y in 0..=8 {
+            if lamps.lit(x, y, 0.03) {
+                assert!(
+                    [from, to].iter().any(|square| {
+                        let file = usize::from(square.file());
+                        let rank = usize::from(square.rank());
+                        (file..=file + 1).contains(&x) && (rank..=rank + 1).contains(&y)
+                    }),
+                    "unexpected lamp ({x}, {y}) during {from}-{to}"
+                );
+            }
+        }
+    }
+    // A sample spanning a transition can contain both squares.
+    match [from, to].map(|square| square_lit(lamps, square)) {
+        [true, false] => Some(from),
+        [false, true] => Some(to),
+        _ => None,
+    }
+}
+
+fn square_lit(lamps: &Duty<256>, square: Square) -> bool {
+    let x = usize::from(square.file());
+    let y = usize::from(square.rank());
+    (x..=x + 1).all(|i| (y..=y + 1).all(|j| lamps.lit(i, j, 0.03)))
 }
 
 fn assert_position(codes: &[PieceCode; 64], moves: &[&str]) {
@@ -500,10 +509,8 @@ fn play(m: &mut Machine, from: Square, to: Square) {
     m.run(1., &NEVER).expect("settle");
 }
 
-#[test]
-#[ignore = "needs the ROMs"]
-fn osa_renaissance_with_analyst_d() {
-    let host = roms::load(Model::Renaissance.set());
+fn renaissance_with_analyst_d(model: Model) -> Machine {
+    let host = roms::load(model.set());
     let expansion = roms::load("osa_analyst");
     let mut m = Machine::with_module(&host, &expansion).expect("supported pair");
     m.run(8., &NEVER).expect("boot");
@@ -511,8 +518,21 @@ fn osa_renaissance_with_analyst_d() {
     m.press(Key::NewGame, 1., &NEVER).expect("new game");
     m.run(1.5, &NEVER).expect("settle");
     m.osa_received();
+    m
+}
 
-    let booted = m;
+fn set_baud(m: &mut Machine, key: Key) {
+    for key in [Key::SetUp, Key::Function, key] {
+        m.press(key, 1.0, &NEVER).expect("baud rate");
+    }
+    m.run(1.0, &NEVER).expect("baud change");
+    m.osa_received();
+}
+
+#[test]
+#[ignore = "needs the ROMs"]
+fn osa_renaissance_with_analyst_d() {
+    let booted = renaissance_with_analyst_d(Model::Renaissance);
     for (baud, key) in [
         (1200, None),
         (2400, Some(Key::Rook)),
@@ -521,11 +541,7 @@ fn osa_renaissance_with_analyst_d() {
     ] {
         let mut m = booted.clone();
         if let Some(key) = key {
-            for key in [Key::SetUp, Key::Function, key] {
-                m.press(key, 1.0, &NEVER).expect("baud rate");
-            }
-            m.run(1.0, &NEVER).expect("baud change");
-            m.osa_received();
+            set_baud(&mut m, key);
         }
         let baseline = m.osa_errors();
         assert!(talk(&mut m, "o\r").contains(&format!("Saitek OSA ({baud} baud)")));
@@ -571,6 +587,70 @@ fn osa_renaissance_with_analyst_d() {
         assert_position(&mate, &["f2f3", "e7e5", "g2g4", "d8h4"]);
         assert_eq!(m.osa_errors(), baseline);
     }
+}
+
+// PLAY lets Analyst D choose its own move. In this opening the ROM
+// castles, so its lamps give a reference independent of OSA's MOVE.
+#[test]
+#[ignore = "needs Renaissance and Analyst D ROMs"]
+fn native_renaissance_castle() {
+    let mut m = renaissance_with_analyst_d(Model::Renaissance);
+    set_baud(&mut m, Key::King);
+    talk(&mut m, "o\r");
+    talk(&mut m, "SETLEVEL E1\r");
+    talk(&mut m, "ANALYSIS\r");
+    let mut game = Chess::default();
+    for uci in "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6".split_whitespace() {
+        let mv = uci
+            .parse::<UciMove>()
+            .expect("UCI")
+            .to_move(&game)
+            .expect("legal opening");
+        m.play(&game, mv, &NEVER).expect("move");
+        game.play_unchecked(mv);
+        m.run(0.7, &NEVER).expect("settle");
+        m.osa_received();
+    }
+    m.leds();
+    m.osa_send(b"PLAY\r");
+    let mut flashes = Vec::new();
+    for _ in (0..6000).step_by(8) {
+        m.run(0.008, &NEVER).expect("sample lamps");
+        if let Some(square) = move_lamp(&m.leds(), Square::E1, Square::G1)
+            && flashes.last() != Some(&square)
+        {
+            flashes.push(square);
+        }
+    }
+    assert!(
+        flashes.starts_with(&[Square::E1, Square::G1, Square::E1, Square::G1]),
+        "{flashes:?}"
+    );
+    m.set_square(Square::E1, false, 0., &NEVER)
+        .expect("lift king");
+    for _ in 0..100 {
+        m.run(0.008, &NEVER).expect("king in hand");
+        assert_eq!(m.leds().wide_row(8, 0.03), 0);
+    }
+    m.set_square(Square::G1, true, 0.8, &NEVER)
+        .expect("place king");
+    assert!(square_lit(&m.leds(), Square::H1));
+    m.set_square(Square::H1, false, 0.8, &NEVER)
+        .expect("lift rook");
+    assert!(square_lit(&m.leds(), Square::F1));
+    m.set_square(Square::F1, true, 0.8, &NEVER)
+        .expect("place rook");
+    play(&mut m, Square::F8, Square::E7);
+    let mut decoder = Decoder::default();
+    let moves: Vec<_> = m
+        .osa_received()
+        .into_iter()
+        .filter_map(|b| match decoder.push(b) {
+            Some(Event::Move(mv)) => Some(mv),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moves, ["O-O", "f8e7"]);
 }
 
 fn take_back_pair(mut board: Machine) {
@@ -625,7 +705,7 @@ fn castling_delays(board: &Machine) {
     ];
     let mut osa = Osa::default();
     let before = play_osa_game(&mut m, &mut osa, Color::Black, &moves);
-    osa.engine_move("O-O", &before, false);
+    osa.engine_move("e8g8", &before, false);
     let castle = copy_castle(&mut m, &mut osa, Square::E8, Square::G8, Square::H8, 1000);
     moves.push("e8g8");
     assert_position(&castle, &moves);
@@ -640,7 +720,11 @@ fn castling_delays(board: &Machine) {
             "e2e4", "c7c5", "g1f3", "d7d6", "b1c3", "e7e6", "f1e2", "g8f6",
         ];
         let before = play_osa_game(&mut m, &mut osa, Color::White, &moves);
-        osa.engine_move("O-O", &before, false);
+        if lift == 10_000 {
+            osa.start(Duration::from_secs_f64(m.seconds()));
+            assert_eq!(exchange(&mut m, &mut osa), before);
+        }
+        osa.engine_move("e1g1", &before, false);
         let castle = copy_castle(&mut m, &mut osa, Square::D8, Square::B8, Square::A8, lift);
         moves.push("e1g1");
         assert_position(&castle, &moves);
@@ -648,6 +732,34 @@ fn castling_delays(board: &Machine) {
         moves.push("f8e7");
         assert_position(&exchange(&mut m, &mut osa), &moves);
     }
+}
+
+// The reported game stops at 13.Qd4. Leave the king untouched through
+// an idle POSITION poll before copying the reply and playing on.
+#[test]
+#[ignore = "needs the three Renaissance ROMs and Analyst D"]
+fn renaissance_castle_after_qd4() {
+    for model in [Model::Renaissance, Model::RenaissanceB, Model::RenaissanceC] {
+        castle_after_qd4(renaissance_with_analyst_d(model));
+    }
+}
+
+fn castle_after_qd4(mut m: Machine) {
+    set_baud(&mut m, Key::King);
+    let mut moves = vec![
+        "e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4", "g8f6", "f2f3", "g7g6", "c2c4",
+        "f8g7", "c1e3", "c6d4", "e3d4", "d8c7", "b1c3", "b7b6", "c3d5", "c7d8", "d5f6", "g7f6",
+        "d4f6", "e7f6", "d1d4",
+    ];
+    let mut osa = Osa::default();
+    let before = play_osa_game(&mut m, &mut osa, Color::Black, &moves);
+    osa.engine_move("e8g8", &before, false);
+    let castle = copy_castle(&mut m, &mut osa, Square::E8, Square::G8, Square::H8, 20_000);
+    moves.push("e8g8");
+    assert_position(&castle, &moves);
+    play(&mut m, Square::A2, Square::A3);
+    moves.push("a2a3");
+    assert_position(&exchange(&mut m, &mut osa), &moves);
 }
 
 // The outer two lamps belong only to the rook. The other two can
@@ -665,6 +777,9 @@ fn copy_castle(
     board.leds();
     let mut confirmed = None;
     let mut saw_rook = false;
+    let mut saw_destination = false;
+    let mut last = None;
+    let mut switches = 0;
     for ms in (0..lift + 2400).step_by(8) {
         let change = match ms.checked_sub(lift) {
             Some(0) => Some((king, false)),
@@ -679,16 +794,38 @@ fn copy_castle(
                 .expect("copy castle");
         }
         if let Some(position) = poll_osa(board, osa) {
+            assert!(ms >= lift + 1200, "confirmed before placing the rook");
             assert!(confirmed.replace(position).is_none());
         }
         board.run(0.008, &NEVER).expect("sample guidance");
         let lamps = board.leds();
+        if ms < lift + 400 {
+            let lit = move_lamp(&lamps, king, to);
+            if ms < lift
+                && let Some(lit) = lit
+                && last.replace(lit).is_some_and(|prev| prev != lit)
+                && ms + 3000 >= lift
+            {
+                switches += 1;
+            }
+        } else if (lift + 800..lift + 1200).contains(&ms) {
+            saw_destination |= square_lit(&lamps, rook_to);
+        }
         if lamps.wide_row(edge, 0.03) != 0 {
             assert!(ms >= lift + 400, "{rook} at {ms} ms, lift at {lift}");
-            saw_rook = true;
+            saw_rook |= ms < lift + 800 && square_lit(&lamps, rook);
         }
     }
+    assert!(
+        last.is_some(),
+        "no announcement of {king}-{to} before {lift} ms"
+    );
+    assert!(
+        lift < 3200 || switches >= 4,
+        "{king}-{to} switched {switches} times"
+    );
     assert!(saw_rook, "missing guidance for {rook}");
+    assert!(saw_destination, "missing guidance for {rook_to}");
     confirmed.expect("the castle should be confirmed")
 }
 
@@ -721,15 +858,7 @@ fn play_osa_game(
             panic!("the game only uses coordinate moves");
         };
         if game.turn() == engine {
-            osa.engine_move(
-                match mv.castling_side() {
-                    Some(side) if side.is_king_side() => "O-O",
-                    Some(_) => "O-O-O",
-                    None => notation,
-                },
-                &codes,
-                ply == 0,
-            );
+            osa.engine_move(notation, &codes, ply == 0);
             if let Move::Castle { rook, .. } = mv {
                 codes = copy_castle(
                     board,

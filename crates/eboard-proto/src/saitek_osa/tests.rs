@@ -631,7 +631,11 @@ fn announce_castle(osa: &mut Osa) -> Pieces {
 fn the_renaissance_reads_the_castle_and_a_quick_reply_from_the_sensors() {
     let mut osa = connected_board(RENAISSANCE, E4);
     let mut codes = announce_castle(&mut osa);
-    assert!(osa.outgoing(Duration::ZERO).is_empty());
+    assert_eq!(
+        osa.outgoing(Duration::ZERO),
+        [b"$0E001B00087480B5400420020002\r"]
+    );
+    assert!(osa.receive(b">\x17", Duration::ZERO).is_empty());
     let now = Duration::from_secs(10);
     assert!(osa.outgoing(now).is_empty());
     codes.swap(4, 6);
@@ -647,6 +651,47 @@ fn the_renaissance_reads_the_castle_and_a_quick_reply_from_the_sensors() {
 }
 
 #[test]
+fn a_castle_on_the_sensors_supersedes_a_pending_lamp_command() {
+    for sent in [true, false] {
+        let now = Duration::ZERO;
+        let mut osa = connected_board(RENAISSANCE, E4);
+        let mut codes = announce_castle(&mut osa);
+        if sent {
+            assert_eq!(osa.outgoing(now).len(), 1);
+        }
+        codes.swap(4, 6);
+        codes.swap(7, 5);
+        assert_eq!(
+            osa.receive(b" O-O 00:01\r\n", now),
+            [Reading::Pieces(codes)]
+        );
+        assert!(osa.outgoing(now).is_empty());
+        assert_eq!(osa.failure(TIMEOUT), None);
+        assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+    }
+}
+
+#[test]
+fn a_refused_or_lost_lamp_command_checks_the_diagram_with_sensors_on() {
+    for refused in [true, false] {
+        let mut osa = connected_board(RENAISSANCE, E4);
+        announce_castle(&mut osa);
+        assert_eq!(osa.outgoing(Duration::ZERO).len(), 1);
+        let check = if refused {
+            assert!(matches!(
+                osa.receive(b"???\r\n>\x17", Duration::ZERO).as_slice(),
+                [Reading::Note(_)]
+            ));
+            Duration::ZERO
+        } else {
+            TIMEOUT
+        };
+        assert_eq!(osa.failure(check), None);
+        assert_eq!(osa.outgoing(check), [POSITION]);
+    }
+}
+
+#[test]
 fn older_saiteks_still_receive_castling_commands() {
     let mut osa = connected_board(OSA_14, E4);
     announce_castle(&mut osa);
@@ -654,6 +699,22 @@ fn older_saiteks_still_receive_castling_commands() {
     assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
     osa.receive(b">\x17", now);
     assert_eq!(osa.outgoing(now), [b"MOVE O-O\r"]);
+}
+
+#[test]
+fn older_saiteks_translate_uci_castling_and_leave_other_pieces_alone() {
+    let now = Duration::ZERO;
+    for (piece, command) in [('k', "MOVE O-O-O\r"), ('r', "MOVE E8-C8\r")] {
+        let mut rows = diagram('-');
+        rows.replace_range(8..9, &piece.to_string());
+        let mut osa = connected_board(OSA_14, rows.as_bytes());
+        let mut codes = [PieceCode::Empty; 64];
+        codes[4] = PieceCode::from_fen_char(piece).expect("a king or rook");
+        osa.engine_move("e8c8", &codes, false);
+        assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
+        osa.receive(b">\x17", now);
+        assert_eq!(osa.outgoing(now), [command.as_bytes()]);
+    }
 }
 
 #[test]

@@ -10,17 +10,7 @@ use femtochess_platform::{BoardKind, BoardLink, LinkError};
 use shakmaty::CastlingMode;
 
 use crate::debounce::Debouncer;
-use crate::{BoardEvent, Codes, End, EngineMove, Followed, POLL, Reader};
-
-impl EngineMove {
-    fn notation(&self) -> String {
-        match self.mv.castling_side() {
-            Some(side) if side.is_king_side() => "O-O".into(),
-            Some(_) => "O-O-O".into(),
-            None => self.mv.to_uci(CastlingMode::Standard).to_string(),
-        }
-    }
-}
+use crate::{BoardEvent, Codes, End, Followed, POLL, Reader};
 
 pub(crate) struct Session<'s, 'r> {
     reader: &'s mut Reader<'r>,
@@ -72,8 +62,10 @@ impl<'s, 'r> Session<'s, 'r> {
                 return Err(LinkError::Io(std::io::Error::other(reason)).into());
             }
             if let Some(engine) = self.reader.engine_move.take() {
+                // Keep the king's rank even after reconnecting mid-game.
+                let uci = engine.mv.to_uci(CastlingMode::Standard).to_string();
                 self.protocol
-                    .engine_move(&engine.notation(), &engine.before, engine.flip_opening);
+                    .engine_move(&uci, &engine.before, engine.flip_opening);
             }
             for message in self.protocol.outgoing(now) {
                 self.link.write(&message)?;

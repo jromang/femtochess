@@ -586,6 +586,25 @@ fn osa_plays() {
     kept("osa_plays", trace);
 }
 
+/// On reconnect the diagram alone does not say which king is to castle.
+#[test]
+fn osa_castles_after_reconnecting() {
+    let before = "r3k2r/8/8/8/8/8/8/R3K2R";
+    let board = osa(before, 9600);
+    let trace = Desk::with(board.chosen())
+        .asks(
+            1000,
+            engine_move(&format!("{before} b KQkq - 0 12"), "e8c8", false),
+        )
+        .touch(
+            3000,
+            board.turns_to("2kr3r/8/8/8/8/8/8/R3K2R", " O-O-O   00:01\r\n"),
+        )
+        .touch(3300, board.play("a1-a2"))
+        .run(20_000);
+    kept("osa_castles_after_reconnecting", trace);
+}
+
 /// The player has Black: the board is turned before the engine's first move, and back once it is
 /// taken back.
 #[test]

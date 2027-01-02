@@ -15,6 +15,9 @@ use shakmaty::{Chess, Position, uci::UciMove};
 
 use crate::{Error, SD, display::Display, ffi::bench, tasks::AppThreads};
 
+#[path = "../../../crates/bench/examples/chess/workload.rs"]
+mod chess;
+
 /// The pinned GaiaChess bench, one FEN per line. No network or ROM is embedded.
 const FENS: &str = include_str!(env!("FEMTOCHESS_GAIA_FENS"));
 
@@ -189,6 +192,9 @@ pub(crate) fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Er
     let thread = AppThreads.spawn(
         ThreadClass::Engine,
         Box::new(move || {
+            if option_env!("FEMTOCHESS_BENCH_CHESS") == Some("1") {
+                chess::run();
+            }
             for (index, set) in sets.into_iter().enumerate() {
                 if let Err(error) = tx.send((index, set)) {
                     println!("BOARDTEST ERROR progress {set}: {error}");

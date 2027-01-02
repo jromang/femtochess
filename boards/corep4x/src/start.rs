@@ -56,10 +56,7 @@ const BACKLIGHT_RETRY: Duration = Duration::from_secs(1);
 /// Between two drawings of the ROMs' scan.
 const SCAN_DRAWN_EVERY: Duration = Duration::from_millis(500);
 
-fn start_hardware(
-    last_crash: Option<&LastCrash>,
-    progress: &mut Progress,
-) -> Result<Start, Error> {
+fn start_hardware(last_crash: Option<&LastCrash>, progress: &mut Progress) -> Result<Start, Error> {
     // The fonts and the engines' tables, unpacked on the other core while the drivers start.
     let mut assets = Unpacking::start()?;
     // The kernels' check runs Gaia's own code at once.
@@ -127,6 +124,8 @@ pub(crate) fn run(
     };
     let capabilities = present.capabilities(&start.board);
     info!("capabilities: {capabilities:?}");
+    #[cfg(any(feature = "emu", feature = "board-bench"))]
+    tasks::check_threads();
     #[cfg(feature = "emu")]
     links.check();
     #[cfg(feature = "board-bench")]
@@ -571,7 +570,6 @@ impl Links {
 #[cfg(feature = "emu")]
 impl Links {
     fn check(&self) {
-        tasks::check_threads();
         if let Some(network) = &self.network
             && let Err(e) = emu::spawn_network_check(network.http.clone(), network.local.clone())
         {

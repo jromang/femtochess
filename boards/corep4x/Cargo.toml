@@ -102,7 +102,7 @@ femtochess-engines = { path = "../../crates/engines", optional = true }
 femtochess-i18n = { path = "../../crates/i18n" }
 femtochess-retro = { path = "../../crates/retro", features = ["m68k-p4", "h8-jit", "avr-jit", "sparc-jit", "arm-jit", "i386-jit"] }
 log = "0.4"
-esp-idf-svc = "0.54.2"
+esp-idf-svc = "0.54.3"
 # The seed of the engines' chance, from the chip's random number generator (MIT OR Apache-2.0).
 getrandom = "0.4"
 # The application (the simulator's), with Slint without its std feature: that brings the system's
@@ -150,7 +150,7 @@ shakmaty = { version = "0.30", optional = true }
 thiserror = "2"
 
 [build-dependencies]
-embuild = "0.33.7"
+embuild = "0.33.8"
 
 [profile.release]
 opt-level = "s"
@@ -231,7 +231,6 @@ extra_components = [
   { component_dirs = ["components/femtochess_jit"] },
   { component_dirs = ["components/femtochess_cache"] },
   { component_dirs = ["components/femtochess_fatfs"] },
-  { component_dirs = ["components/femtochess_pthread"] },
   { component_dirs = ["components/femtochess_spi"] },
   { component_dirs = ["components/femtochess_flasher"] },
   { component_dirs = ["components/femtochess_crash"] },

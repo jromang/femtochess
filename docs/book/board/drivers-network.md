@@ -73,9 +73,9 @@ and `components/femtochess_net/shim.c`.
   compatible; otherwise it warns (`Version mismatch: Host [..] > Co-proc [..] ==> Upgrade
   co-proc to avoid RPC timeouts`, or the other way), and step 18 says so. The module also tells
   its chip and its firmware's project, version, ESP-IDF and build date, when its firmware knows
-  the requests. The factory firmware is built with ESP-Hosted 2.12.9: if the module's firmware
-  is 2.12 and requests time out, `^2.11.0` in `Cargo.toml` pinned to `=2.12.9` (and the lock
-  updated) is the first thing to try.
+  the requests. Read the actual versions from step 18 before diagnosing a timeout.
+  The factory project's dependency lock describes its host build. An installed module
+  can run a different network adapter. See [the compatibility checks](#changing-esp-hosted).
 - **Wi-Fi** (`platform::Wifi`, `src/wifi.rs`): ESP-IDF's `esp_wifi` API, forwarded to the
   module by `esp_wifi_remote`, through `esp-idf-svc`'s driver and network interfaces. The
   module's driver runs without its NVS: it keeps no network and never joins one by itself (the
@@ -164,6 +164,30 @@ and `components/femtochess_net/shim.c`.
   and `bring-up` reports. Other tasks run during step 18, so the difference is approximate.
   Check the first HTTPS request's log entry and each service's stack high-water mark before
   reducing the 16 KB default (`CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`).
+
+## Changing ESP-Hosted
+
+Keep the 2.x host while the card updater and recovery images target that generation.
+The [upstream migration guide](https://github.com/espressif/esp-hosted-mcu/blob/main/docs/migration.md)
+lists a 3.x host with a streaming 2.x module as backwards compatible. The converse
+is unsupported. In particular, a P4 rollback to 2.x must remain possible while
+trialling a new host with the installed C6.
+
+1. Establish a baseline with both ends on the locked version in esp-emu. On the
+   hardware record the versions, link time, DHCP, HTTPS, BLE board dump and free
+   memory with Wi-Fi and BLE in use together.
+2. Port the host in isolation. ESP-Hosted 3 rejects the two legacy Hosted NimBLE
+   settings in `sdkconfig.defaults`. Use `CONFIG_ESP_HOSTED_HOST_FEAT_BT` with
+   IDF's NimBLE stack. Bind HCI with `esp_hosted_bt_host_stack_setup` after the
+   SDIO link comes up and before `nimble_port_init`. Check the SDIO pins and
+   reset timing against the generated configuration.
+3. Test the new P4 with the existing module first. Reset each side separately
+   during traffic. Repeat the checks above after reconnecting. If the P4 fails,
+   restore its known working application over USB with the C6 unchanged.
+4. Before updating a C6, verify an independent recovery route for that module
+   and a compatible P4 recovery image. Test the matched 3.x pair and interrupted
+   updates on spare hardware. Once the C6 runs 3.x, recover the P4 with a 3.x
+   host. A 2.x P4 image alone cannot recover that pair.
 
 ## Bluetooth LE
 

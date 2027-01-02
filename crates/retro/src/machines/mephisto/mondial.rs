@@ -486,10 +486,7 @@ impl Machine {
         let Some((port, bit)) = key.port_bit(self.model.board(), second) else {
             return self.run(seconds, stop);
         };
-        self.cpu.bus().keys[port] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.bus().keys[port] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.cpu.bus().keys[port], seconds, stop)
     }
 
     /// The square as the machine sees it: turned round if it plays from the top.

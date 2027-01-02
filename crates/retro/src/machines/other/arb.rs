@@ -410,10 +410,7 @@ impl Machine {
     }
 
     fn press_bits(&mut self, bits: u8, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.cpu.io().keys |= bits;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.io().keys &= !bits;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bits, |m| &mut m.cpu.io().keys, seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.

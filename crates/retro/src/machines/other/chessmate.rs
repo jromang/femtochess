@@ -238,10 +238,13 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let (line, bit) = key.line_bit();
-        self.core.io_mut().keys[line] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.io_mut().keys[line] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.io_mut().keys[line],
+            seconds,
+            stop,
+        )
     }
 
     /// The display since the last look.

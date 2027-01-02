@@ -654,10 +654,7 @@ impl Machine {
         let Some((port, bit)) = key.port_bit(self.io.kind) else {
             return self.run(seconds, stop);
         };
-        self.io.keys[port] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[port] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[port], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds` (the Elite Avant
@@ -688,10 +685,9 @@ impl Machine {
         }
         // A magnet's sensor forced the other way for a moment.
         let occupied = self.io.occupied.contains(square);
-        self.io.occupied.set(square, !occupied);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.occupied.set(square, occupied);
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| {
+            m.io.occupied.set(square, occupied ^ down)
+        })
     }
 
     /// The LEDs and digits since the last look.

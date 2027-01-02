@@ -9,6 +9,8 @@
 //! What a machine shows is its move once it is [`steady`].
 
 pub(crate) mod keypad;
+mod keys;
+pub(crate) use keys::{key, press};
 pub(crate) mod pressure;
 pub(crate) mod sensors;
 pub(crate) mod sensory;

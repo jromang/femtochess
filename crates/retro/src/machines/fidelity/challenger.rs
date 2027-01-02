@@ -452,10 +452,7 @@ impl Machine {
         let Some((line, bit)) = key.line_bit(self.model.board()) else {
             return self.run(seconds, stop);
         };
-        self.panel().keys[line & 3] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.panel().keys[line & 3] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.panel().keys[line & 3], seconds, stop)
     }
 
     /// Holds the RE key (the CPU's reset line on the "10" and the voice models) for `seconds`.

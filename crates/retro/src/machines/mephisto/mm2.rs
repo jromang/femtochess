@@ -371,25 +371,20 @@ impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`; Rebel 5.0, MM IV and MM V: the program's 32 KB).
     pub fn new(model: Model, set: &VerifiedSet) -> Machine {
-        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(model.image(set.bytes())), 0x2000);
-        match model.board() {
-            Board::Mm2 => {
-                mem.map.ram(0x0000, 0x0fff, usize::from);
-                mem.map.rom(0x4000, 0xffff, usize::from);
-            }
-            Board::Rebel5 => {
-                mem.map.ram(0x0000, 0x1fff, usize::from);
-                mem.map.rom(0x8000, 0xffff, usize::from);
-            }
-            Board::Mm4 => {
-                mem.map.ram(0x0000, 0x1fff, usize::from);
-                mem.map.rom(0x4000, 0xffff, usize::from);
-            }
-        }
+        let board = model.board();
+        let last = if board == Board::Mm2 { 0x0fff } else { 0x1fff };
+        let first = if board == Board::Rebel5 {
+            0x8000
+        } else {
+            0x4000
+        };
+        let rom = Arc::<[u8; 0x10000]>::from(model.image(set.bytes()));
+        let mut mem = Memory::low_ram(rom, last);
+        mem.map.rom(first, 0xffff, usize::from);
         // MM IV's NMI a pulse, the tick's.
         mem.pins.nmi_pulse = true;
         let io = Io {
-            board: model.board(),
+            board,
             latch: 0,
             mux: 0xff,
             leds: 0,

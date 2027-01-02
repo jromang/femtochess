@@ -54,6 +54,22 @@ impl Memory {
         }
     }
 
+    /// RAM starting at zero, decoded up to its last address.
+    pub fn low_ram(rom: Arc<[u8]>, last: u16) -> Memory {
+        Self::mirrored_ram(rom, last, last)
+    }
+
+    /// Only the low address lines in `mask` reach the chip. The other
+    /// lines select copies of the same bytes throughout the window.
+    pub fn mirrored_ram(rom: Arc<[u8]>, mask: u16, last: u16) -> Memory {
+        debug_assert!((usize::from(mask) + 1).is_power_of_two());
+        debug_assert_eq!(mask & 0xff, 0xff);
+        debug_assert_eq!(last & 0xff, 0xff);
+        let mut memory = Self::new(rom, usize::from(mask) + 1);
+        memory.map.ram(0, last, |a| usize::from(a & mask));
+        memory
+    }
+
     /// The bus for the time of a run, the I/O `io`'s.
     #[inline]
     pub fn bus<'a>(&'a mut self, io: &'a mut dyn Io65) -> Bus65<'a> {

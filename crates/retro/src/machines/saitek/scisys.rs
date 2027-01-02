@@ -357,12 +357,11 @@ impl Machine {
     /// order (`rom::load_set`).
     pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set.bytes()), 0xff);
-        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x800);
+        let last = if model.president() { 0x07ff } else { 0x03ff };
+        let mut mem = Memory::low_ram(Arc::<[u8; 0x10000]>::from(image), last);
         if model.president() {
-            mem.map.ram(0x0000, 0x07ff, usize::from);
             mem.map.rom(0xc000, 0xffff, usize::from);
         } else {
-            mem.map.ram(0x0000, 0x03ff, usize::from);
             mem.map.rom(0x8000, 0x8fff, usize::from);
             mem.map.rom(0xf000, 0xffff, usize::from);
         }

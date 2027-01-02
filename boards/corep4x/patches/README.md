@@ -8,7 +8,7 @@ drop it.
 
 | Patch | For | Applied by | Upstream |
 |---|---|---|---|
-| `0001-hal-start-l1-data-cache-on-strategy-0` | The board restarts at random as it starts | `femtochess_cache` | [#19369](https://github.com/espressif/esp-idf/issues/19369), open: Espressif's own draft |
+| `0001-hal-start-l1-data-cache-on-strategy-0` | The board restarts at random as it starts | `femtochess_cache` | [#19369](https://github.com/espressif/esp-idf/issues/19369), see the 6.1 review below |
 | `0002-detect-and-break-cache-stalls` | The same, once the application runs | `femtochess_cache` | The same |
 | `0003-protect-the-jit-arenas` | The vintage machines' translated code | `femtochess_jit` | A hook for the application's memory regions could be proposed |
 | `0004-enable-exfat` | SDXC cards as they are sold | `femtochess_fatfs` | Left to each project on purpose |
@@ -30,7 +30,9 @@ Two other places depend on ESP-IDF's internals without changing its sources:
 ## Moving to another ESP-IDF
 
 1. Read the release notes and the [migration guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32p4/migration-guides/index.html).
-2. Is #19369 fixed in it? Then 0001, 0002 and `components/femtochess_cache` go.
+2. Verify both the boot strategy and the running stall monitors for every supported P4
+   revision before dropping 0001, 0002 and `components/femtochess_cache`. Adapt the
+   reset test and the vector-table check to the replacement diagnostics.
 3. In a clone of ESP-IDF at the new tag, for each patch that stays: `git apply --3way <patch>`.
    Read each file as a whole, not only the lines that moved: the patch may apply and be wrong.
    - 0002: every loop that waits for the other core, every path into and out of light sleep;
@@ -46,16 +48,26 @@ Two other places depend on ESP-IDF's internals without changing its sources:
 8. Compare the image's size and the free memory with those of the last release
    (`docs/book/board/sizes.md`).
 
-### Dry run of 25 December 2026
+### Source review of 2 January 2027
 
-Steps 1 to 3 were followed without changing version:
+Keep all five patches on 6.1.1. Recheck these findings against the next stable tag.
 
-| ESP-IDF | 0001 | 0002 | 0003 | 0004 |
-|---|---|---|---|---|
-| `release/v6.1`, after 6.1.1 | applies | `sleep_modes.c` changed around the light sleep | applies | applies |
-| `v6.2-beta1` | `cache_hal.c` moved | `sleep_modes.c` moved | `cpu_region_protect.c` changed in the two RAM sections | applies |
-
-#19369 is still open, so the next 6.1 release needs 0002 to be reviewed, and 6.2 the first three.
+- [6.1 at 4e84ea12](https://github.com/espressif/esp-idf/tree/4e84ea1223fc2fffffea6e0959122c3e8507d744)
+  sets strategy 0 in `cache_ll.h`. The [monitor fix](https://github.com/espressif/esp-idf/commit/6723b687baa97b902e693f7ed1d80e9f52b84532)
+  switches to strategy 2 from FreeRTOS startup. Check `CONFIG_CACHE_ARBITER_LIVELOCK_FIX`
+  in the generated configuration. The dual-core option excludes builds selecting P4
+  revisions below 3. Test the [sleep fix](https://github.com/espressif/esp-idf/commit/a64bf18aea9e89f16ba78345f6263933c0eb64ac)
+  on wake and on rejected sleep. Run Espressif's `cache_arbiter_livelock` stress test.
+  Do not layer 0002 over the upstream interrupt and IPC code.
+- [6.2 beta 1](https://github.com/espressif/esp-idf/tree/v6.2-beta1) moves the cache HAL
+  to `esp_hal_cache` and sleep to `esp_sleep`. Review the protection of both JIT RAM
+  regions in `cpu_region_protect.c` before porting 0003. The 6.1 branch keeps that file.
+- Both trees enable `FF_USE_EXPAND` in FatFs. Refresh 0004's source hash after checking
+  exFAT. Both include the SPI TX DMA wait and guard it for receive-only transfers.
+  Try removing 0006 and repeat SD reads under PSRAM load.
+- Both retain the P4 `sections.ld.in` and private system timer header. The private
+  cache header documents branch prediction during a freeze. Recheck the generated
+  linker script and flasher with the actual release build.
 
 ## exFAT
 

@@ -686,7 +686,7 @@ impl Machine {
         // A magnet's sensor forced the other way for a moment.
         let occupied = self.io.occupied.contains(square);
         crate::player::press(self, seconds, stop, |m, down| {
-            m.io.occupied.set(square, occupied ^ down)
+            m.io.occupied.set(square, occupied ^ down);
         })
     }
 

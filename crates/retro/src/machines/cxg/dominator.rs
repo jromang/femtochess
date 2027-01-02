@@ -268,7 +268,7 @@ impl Machine {
             return self.run(seconds, stop);
         }
         crate::player::press(self, seconds, stop, |m, _| {
-            m.core.board().occupied.toggle(square)
+            m.core.board().occupied.toggle(square);
         })
     }
 

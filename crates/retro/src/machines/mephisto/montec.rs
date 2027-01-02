@@ -284,7 +284,7 @@ impl Machine {
     ) -> Result<(), Halt> {
         let occupied = self.cpu.bus_ref().occupied.contains(square);
         crate::player::press(self, seconds, stop, |m, down| {
-            m.cpu.bus().occupied.set(square, occupied ^ down)
+            m.cpu.bus().occupied.set(square, occupied ^ down);
         })
     }
 

@@ -207,14 +207,7 @@ impl Io {
     /// The board's sensors for the selected ranks: a low bit per occupied square.
     #[inline]
     fn sensors(&self) -> u8 {
-        let mut data = 0xff;
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                data &= !((self.occupied.0 >> (8 * rank)) as u8);
-            }
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
 
     /// A key read: the selected bank's key `bit` pulls bit 7 low.
@@ -232,12 +225,7 @@ impl Io {
     /// LED byte for the file.
     #[inline]
     fn note_leds(&mut self) {
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                self.lit |= u64::from(self.leds) << (8 * rank);
-            }
-        }
+        self.lit |= crate::devices::board::lit_ranks(self.leds, self.mux).0;
     }
 
     /// Counts the board LEDs on now.
@@ -371,25 +359,20 @@ impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`; Rebel 5.0, MM IV and MM V: the program's 32 KB).
     pub fn new(model: Model, set: &VerifiedSet) -> Machine {
-        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(model.image(set.bytes())), 0x2000);
-        match model.board() {
-            Board::Mm2 => {
-                mem.map.ram(0x0000, 0x0fff, usize::from);
-                mem.map.rom(0x4000, 0xffff, usize::from);
-            }
-            Board::Rebel5 => {
-                mem.map.ram(0x0000, 0x1fff, usize::from);
-                mem.map.rom(0x8000, 0xffff, usize::from);
-            }
-            Board::Mm4 => {
-                mem.map.ram(0x0000, 0x1fff, usize::from);
-                mem.map.rom(0x4000, 0xffff, usize::from);
-            }
-        }
+        let board = model.board();
+        let last = if board == Board::Mm2 { 0x0fff } else { 0x1fff };
+        let first = if board == Board::Rebel5 {
+            0x8000
+        } else {
+            0x4000
+        };
+        let rom = Arc::<[u8; 0x10000]>::from(model.image(set.bytes()));
+        let mut mem = Memory::low_ram(rom, last);
+        mem.map.rom(first, 0xffff, usize::from);
         // MM IV's NMI a pulse, the tick's.
         mem.pins.nmi_pulse = true;
         let io = Io {
-            board: model.board(),
+            board,
             latch: 0,
             mux: 0xff,
             leds: 0,
@@ -427,10 +410,7 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (bank, bit) = key.bank_bit(self.model.bup_keys());
-        self.io.keys[bank] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[bank] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[bank], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.

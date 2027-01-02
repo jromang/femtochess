@@ -202,10 +202,13 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
-        self.core.io_mut().keys[port] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.io_mut().keys[port] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.io_mut().keys[port],
+            seconds,
+            stop,
+        )
     }
 
     /// Presses the square `square`, then waits for the rest of `seconds`.

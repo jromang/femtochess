@@ -1,16 +1,16 @@
 //! A game of each machine, recorded: played again, it must be the same, move for move. The
 //! machines are deterministic, so a move that changes means that the emulation has changed.
 //!
-//! `golden.tsv` holds, for each of MAME's sets, the moves of a game with the machine as Black
+//! `golden.tsv` holds, for each machine profile, the moves of a game with the machine as Black
 //! and of one with it as White, at the quickest of the levels offered to the player. After a change that is meant
 //! to change them, record them again with
 //!
 //! ```sh
-//! FEMTOCHESS_BLESS=1 cargo test --release -p femtochess-retro --test it golden -- --include-ignored
+//! FEMTOCHESS_BLESS=1 cargo test --release -p femtochess-retro --test it golden::games_ -- --ignored
 //! ```
 //!
-//! and read what `git diff` says: a few machines at most. `FEMTOCHESS_SET=stratos` plays the games of
-//! one machine and prints them; `FEMTOCHESS_SET=stratos,conic` checks those of a few.
+//! Merge the sorted rows from `golden.*.part` into `golden.tsv` and review the diff.
+//! `FEMTOCHESS_SET=stratos,conic` selects individual profiles for recording or replay.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -36,16 +36,9 @@ fn path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/it/golden.tsv")
 }
 
-/// The sets with a machine, each once, in order.
+/// Two profiles can use identical ROMs and play different moves at different clock rates.
 fn sets() -> Vec<&'static str> {
-    let mut sets: Vec<&str> = rom::KNOWN
-        .iter()
-        .map(|rom| rom.set)
-        .filter(|set| machines::plays(set))
-        .collect();
-    sets.sort_unstable();
-    sets.dedup();
-    sets
+    rom::MACHINES.iter().map(|machine| machine.set).collect()
 }
 
 /// The sets to play again: those that `FEMTOCHESS_SET` names, or all of them.
@@ -65,18 +58,18 @@ fn chosen() -> Vec<&'static str> {
 
 fn recorded() -> BTreeMap<String, [String; 2]> {
     let text = std::fs::read_to_string(path()).expect("golden.tsv");
-    text.lines()
-        .filter(|line| !line.starts_with('#'))
-        .map(|line| {
-            let mut cells = line.split('\t').map(str::to_string);
-            let mut next = || {
-                cells
-                    .next()
-                    .unwrap_or_else(|| panic!("three cells: {line}"))
-            };
-            (next(), [next(), next()])
-        })
-        .collect()
+    let mut games = BTreeMap::new();
+    for line in text.lines().filter(|line| !line.starts_with('#')) {
+        let mut cells = line.split('\t');
+        let (Some(set), Some(black), Some(white), None) =
+            (cells.next(), cells.next(), cells.next(), cells.next())
+        else {
+            panic!("expected three columns: {line}");
+        };
+        let old = games.insert(set.to_owned(), [black.to_owned(), white.to_owned()]);
+        assert!(old.is_none(), "duplicate profile: {set}");
+    }
+    games
 }
 
 /// The two games of the machine `set`.
@@ -128,6 +121,32 @@ fn measure_one_machine() {
     let set = std::env::var("FEMTOCHESS_SET").expect("FEMTOCHESS_SET, a set's name");
     for moves in play(&set) {
         println!("{set}: {moves}");
+    }
+}
+
+#[test]
+#[ignore = "needs the ROMs"]
+fn snapshots_survive_a_takeback_and_a_new_game() {
+    for set in [
+        "mm2", "mm4", "mondial", "smondial", "fexcel12", "fexcelp", "strong", "prschess",
+    ] {
+        let roms = roms::load(set);
+        let mut engine = machines::engine(&roms).expect("a registered machine");
+        if let Some(level) = vintage_levels(set).first() {
+            engine.set_option("Level", level.option);
+        }
+        let mut first = None;
+        crate::support::keyed::takeback(&mut |position, history| {
+            let reply = engine.go(position, history, &Limits::default())?;
+            first.get_or_insert(reply.best);
+            Some(reply.best)
+        });
+        engine.new_game();
+        let position = Chess::default();
+        let mut after = position.clone();
+        after.play_unchecked(player_move(&position, 0));
+        let reply = engine.go(&after, &[position, after.clone()], &Limits::default());
+        assert_eq!(reply.map(|r| r.best), first, "{set}");
     }
 }
 
@@ -212,10 +231,13 @@ fn the_legends_go_on_to_the_end() {
 #[test]
 fn every_set_has_a_game() {
     let recorded = recorded();
-    assert_eq!(recorded.keys().collect::<Vec<_>>(), sets());
+    for set in sets() {
+        assert!(recorded.contains_key(set), "missing games for {set}");
+    }
+    assert_eq!(recorded.len(), rom::MACHINES.len());
     for (set, games) in &recorded {
         for (moves, plies) in games.iter().zip([AS_BLACK, AS_WHITE]) {
-            assert_eq!(moves.split(' ').count(), plies, "{set}: {moves}");
+            assert_eq!(moves.split_whitespace().count(), plies, "{set}: {moves}");
         }
     }
 }

@@ -185,10 +185,7 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.io.buttons |= button.bit();
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.buttons &= !button.bit();
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, button.bit(), |m| &mut m.io.buttons, seconds, stop)
     }
 
     /// A byte of RAM.

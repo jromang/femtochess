@@ -8,11 +8,16 @@
 //!
 //! What a machine shows is its move once it is [`steady`].
 
+mod indication;
 pub(crate) mod keypad;
+mod keys;
+pub(crate) use keys::{key, press};
 pub(crate) mod pressure;
 pub(crate) mod sensors;
 pub(crate) mod sensory;
 pub(crate) mod steady;
+#[cfg(test)]
+mod tests;
 
 use crate::follow::FollowError;
 use shakmaty::{Chess, Color, Move, Piece, Position, Role, Square};

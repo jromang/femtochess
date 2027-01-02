@@ -20,7 +20,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Square};
 
 use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
-use crate::cpu::run::run68k::{Timebase, ranks_of};
+use crate::cpu::run::run68k::Timebase;
 use crate::devices::board::START;
 use crate::devices::led_sampler::LedSampler;
 use crate::devices::seg7;
@@ -115,12 +115,7 @@ struct Io {
 impl Io {
     /// The board's sensors for the selected ranks: a low bit per occupied square.
     fn sensors(&self) -> u8 {
-        let selected = self.occupied.0 & ranks_of(self.mux);
-        let mut data = 0xff;
-        for rank in 0..8 {
-            data &= !((selected >> (8 * rank)) as u8);
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
 
     /// The keys of the selected rows, a high bit each.
@@ -247,10 +242,7 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = row_bit(key);
-        self.io.keys[row] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[row] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[row], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.

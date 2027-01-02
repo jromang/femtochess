@@ -356,10 +356,7 @@ impl Machine {
         {
             r.cpu.reset();
         }
-        self.panel().keys[line & 3] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.panel().keys[line & 3] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.panel().keys[line & 3], seconds, stop)
     }
 
     /// The display's digits over the look since the last call, as 7-segment patterns (bit 0

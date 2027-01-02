@@ -249,10 +249,7 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (bank, bit) = key.bank_bit();
-        self.cpu.bus().keys[bank] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.bus().keys[bank] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.cpu.bus().keys[bank], seconds, stop)
     }
 
     /// The square as the machine sees it: turned round if it plays from the top.
@@ -286,10 +283,9 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let occupied = self.cpu.bus_ref().occupied.contains(square);
-        self.cpu.bus().occupied.set(square, !occupied);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.bus().occupied.set(square, occupied);
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| {
+            m.cpu.bus().occupied.set(square, occupied ^ down);
+        })
     }
 
     /// The board LEDs on in one look of sixteen or more since the last call, as the machine

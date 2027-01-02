@@ -523,16 +523,16 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (line, bit) = key.line_bit();
-        self.panel().keys[line & 1] |= bit;
-        if key == Key::Halt {
-            self.halt_strobe(true);
-        }
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.panel().keys[line & 1] &= !bit;
-        if key == Key::Halt {
-            self.halt_strobe(false);
-        }
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| {
+            if down {
+                m.panel().keys[line & 1] |= bit;
+            } else {
+                m.panel().keys[line & 1] &= !bit;
+            }
+            if key == Key::Halt {
+                m.halt_strobe(down);
+            }
+        })
     }
 
     /// The Chess-Master's HALT key on the first PIO's strobe A.

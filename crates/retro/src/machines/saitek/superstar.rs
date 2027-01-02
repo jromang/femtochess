@@ -279,10 +279,13 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
-        self.core.io_mut().keys[port] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.io_mut().keys[port] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.io_mut().keys[port],
+            seconds,
+            stop,
+        )
     }
 
     /// The square of the machine's board where the player's `square` is.

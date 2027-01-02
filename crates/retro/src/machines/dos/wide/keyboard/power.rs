@@ -1,6 +1,6 @@
 use super::{HZ, Halt, Model, Piece, Square, Wide, numbered_piece, reach};
 
-pub(in super::super::super) struct Game {
+pub(in super::super) struct Game {
     intro: u32,
     pub(super) poll: u32,
     prompt: u16,
@@ -14,7 +14,7 @@ enum Version {
     V60,
 }
 
-pub(in super::super::super) fn profile(model: Model) -> Option<Game> {
+pub(super) fn profile(model: Model) -> Option<Game> {
     Some(match model {
         Model::Power53 => Game {
             intro: 0x17d8a,
@@ -84,11 +84,7 @@ impl Game {
         numbered_piece(6_u8.checked_sub(piece)?, side)
     }
 
-    pub(in super::super::super) fn search(
-        &self,
-        pc: &mut Wide,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
+    pub(super) fn search(&self, pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         match self.version {
             Version::V53 => pc.key(0x3e, 0, stop),
             Version::V60 => {
@@ -98,7 +94,7 @@ impl Game {
         }
     }
 
-    pub(in super::super::super) fn play(
+    pub(super) fn play(
         &self,
         pc: &mut Wide,
         from: Square,

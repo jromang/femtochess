@@ -1,20 +1,21 @@
 //! DOS programs that poll the BIOS keyboard while waiting for the player.
 
+use super::super::castle_or_coordinates;
 use super::{
-    Chess, Color, FollowError, HZ, Halt, Model, Move, Piece, Position, Role, Square, Wide,
+    Chess, Color, FollowError, HZ, Halt, Machine, Model, Move, Piece, Position, Role, Square, Wide,
     board_reply, reach,
 };
 
-pub(in super::super) mod chessfiz;
-pub(in super::super) mod classic;
-pub(in super::super) mod edchess;
-pub(in super::super) mod kchess;
-pub(in super::super) mod nova;
-pub(in super::super) mod now;
+mod chessfiz;
+mod classic;
+mod edchess;
+mod kchess;
+mod nova;
+mod now;
 mod philidor;
-pub(in super::super) mod power;
-pub(in super::super) mod siberian;
-pub(in super::super) mod world;
+mod power;
+mod siberian;
+mod world;
 mod ychess;
 
 pub(super) enum Game {
@@ -51,6 +52,55 @@ pub(super) fn profile(model: Model) -> Option<Game> {
         .or_else(|| siberian::profile(model).map(Game::Siberian))
         .or_else(|| (model == Model::World).then_some(Game::World))
         .or_else(|| ychess::profile(model).map(Game::YChess))
+}
+
+// The same profile supplies the prompt, menu, move entry and board reader.
+// A program with no such profile must use its own PC input path.
+impl Machine {
+    pub(in super::super) fn keyboard_white(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let game = profile(self.model).ok_or(Halt::Refused)?;
+        let pc = self.wide()?;
+        match game {
+            Game::ChessFiz(_) => chessfiz::command(pc, "sp", stop)?,
+            Game::Classic(game) => game.white(pc, stop)?,
+            Game::EdChess(_) => pc.text(b"p"),
+            Game::KChess(_) => kchess::search(pc, stop)?,
+            Game::Nova(_) => nova::white(pc, stop)?,
+            Game::Now => pc.text(b"s\r"),
+            Game::Philidor => pc.key(0x3e, 0, stop)?, // Menu 1, F4 selects White.
+            Game::Power(game) => game.search(pc, stop)?,
+            Game::Siberian(_) => siberian::search(pc, stop)?,
+            Game::World => world::white(pc, stop)?,
+            Game::YChess(_) => pc.key(0x19, b'p', stop)?,
+        }
+        Ok(())
+    }
+
+    pub(in super::super) fn keyboard_input(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        from: Square,
+        to: Square,
+        keys: &str,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        match profile(self.model).ok_or(Halt::Refused)? {
+            Game::ChessFiz(_) => chessfiz::command(self.wide()?, keys, stop)?,
+            Game::Classic(game) => game.play(self.wide()?, position, from, to, stop)?,
+            Game::EdChess(_) => {
+                edchess::play(self.wide()?, position, castle_or_coordinates(m, keys));
+            }
+            Game::KChess(_) => kchess::play(self.wide()?, keys, stop)?,
+            Game::Nova(_) => nova::play(self.wide()?, from, to, stop)?,
+            Game::Now => now::play(self.wide()?, keys, m.is_promotion()),
+            Game::Philidor => self.enter_coordinates(keys)?,
+            Game::Power(game) => game.play(self.wide()?, from, to, stop)?,
+            Game::Siberian(_) | Game::YChess(_) => self.wide()?.text(keys.as_bytes()),
+            Game::World => world::play(self.wide()?, position.turn(), from, to, stop)?,
+        }
+        Ok(())
+    }
 }
 
 fn prompt(pc: &mut Wide, poll: u32, stack: u16, stop: &dyn Fn() -> bool) -> Result<(), Halt> {

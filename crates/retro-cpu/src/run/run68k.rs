@@ -89,14 +89,3 @@ impl Timebase {
         Ok(())
     }
 }
-
-/// The ranks a selection reaches (a low bit selects): `0xff` in each of their bytes.
-pub fn ranks_of(mux: u8) -> u64 {
-    let mut mask = 0;
-    for rank in 0..8 {
-        if mux & (1 << rank) == 0 {
-            mask |= 0xff << (8 * rank);
-        }
-    }
-    mask
-}

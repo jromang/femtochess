@@ -220,10 +220,13 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = key.row_bit();
-        self.core.board.keys[row & 1] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.board.keys[row & 1] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.board.keys[row & 1],
+            seconds,
+            stop,
+        )
     }
 
     /// Presses `square` for a moment, then waits for the rest of `seconds`.

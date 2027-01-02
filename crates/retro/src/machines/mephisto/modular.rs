@@ -41,7 +41,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::Bitboard;
 
 use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
-use crate::cpu::run::run68k::{Timebase, ranks_of};
+use crate::cpu::run::run68k::Timebase;
 use crate::devices::board::START;
 use crate::devices::hd44780::Hd44780;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
@@ -118,12 +118,57 @@ enum Board {
     BerlinPro,
 }
 
+struct Hardware {
+    board: Board,
+    clock: u64,
+    interrupt_hz: u32,
+    level: u8,
+}
+
+impl Board {
+    fn standard(self) -> Hardware {
+        let timing = |clock, interrupt_hz, level| Hardware {
+            board: self,
+            clock,
+            interrupt_hz,
+            level,
+        };
+        match self {
+            Self::M16 => timing(12_288_000, 600, 3),
+            Self::M32 => timing(12_288_000, 750, 3),
+            Self::Genius => timing(33_333_000, 375, 3),
+            Self::TmV => timing(36_000_000, 375, 3),
+            Self::TmT => timing(50_000_000, 375, 3),
+            Self::Berlin => timing(12_288_000, 750, 2),
+            Self::BerlinPro => timing(24_576_000, 750, 2),
+        }
+    }
+
+    fn buttons(self) -> bool {
+        matches!(self, Self::Berlin | Self::BerlinPro)
+    }
+}
+
+impl Hardware {
+    fn double_clock(mut self) -> Self {
+        self.clock *= 2;
+        self
+    }
+
+    // The modified 68020 and 1992 Berlin ROMs double their timer
+    // divisors. Berlin London keeps its original ROM.
+    fn double_timer(mut self) -> Self {
+        self.interrupt_hz *= 2;
+        self
+    }
+}
+
 impl Model {
     fn is_almeria32(self) -> bool {
         matches!(self, Self::Alm32 | Self::Alm32Oc | Self::Alm32OcAlt)
     }
 
-    fn board(self) -> Board {
+    fn hardware(self) -> Hardware {
         match self {
             Model::Alm16
             | Model::Alm16a
@@ -131,96 +176,51 @@ impl Model {
             | Model::Lyon16
             | Model::Lyon16a
             | Model::Van16
-            | Model::Lond16 => Board::M16,
+            | Model::Lond16 => Board::M16.standard(),
             Model::Alm32
-            | Model::Alm32Oc
-            | Model::Alm32OcAlt
             | Model::Port32
             | Model::Port32a
             | Model::Port32b
             | Model::Lyon32
             | Model::Van32
-            | Model::Lond32
+            | Model::Lond32 => Board::M32.standard(),
+            Model::Alm32Oc
+            | Model::Alm32OcAlt
             | Model::Port32Oc
             | Model::Port32aOc
             | Model::Port32bOc
             | Model::Lyon32Oc
             | Model::Van32Oc
-            | Model::Lond32Oc => Board::M32,
-            Model::Gen32
-            | Model::Gen32a
-            | Model::Gen32l
-            | Model::Gen32Oc
-            | Model::Gen32aOc
-            | Model::Gen32lOc => Board::Genius,
-            Model::Port32t | Model::Lyon32t | Model::Van32t | Model::Lond32t => Board::TmV,
-            Model::Lyon32t8 | Model::Van32t8 | Model::Berl32t8p | Model::Lond32t8 => Board::TmT,
-            Model::Berl16
-            | Model::Berl16a
-            | Model::Berl16l
-            | Model::Berl16Oc
-            | Model::Berl16aOc
-            | Model::Berl16lOc => Board::Berlin,
-            Model::Berlinp | Model::Berlinpl => Board::BerlinPro,
-        }
-    }
-
-    fn accelerated_module(self) -> bool {
-        matches!(
-            self,
-            Self::Alm32Oc
-                | Self::Alm32OcAlt
-                | Self::Port32Oc
-                | Self::Port32aOc
-                | Self::Port32bOc
-                | Self::Lyon32Oc
-                | Self::Van32Oc
-                | Self::Lond32Oc
-        )
-    }
-
-    /// The CPU clock. Model the CB-Emu 24 and 66 MHz profiles at twice the
-    /// standard crystal rate.
-    pub fn clock(self) -> u64 {
-        if self.accelerated_module()
-            || matches!(self, Self::Berl16Oc | Self::Berl16aOc | Self::Berl16lOc)
-        {
-            return 24_576_000;
-        }
-        match self.board() {
-            Board::M16 | Board::M32 | Board::Berlin => 12_288_000,
-            Board::BerlinPro => 24_576_000,
-            Board::Genius if matches!(self, Self::Gen32Oc | Self::Gen32aOc | Self::Gen32lOc) => {
-                66_666_000
+            | Model::Lond32Oc => Board::M32.standard().double_clock().double_timer(),
+            Model::Gen32 | Model::Gen32a | Model::Gen32l => Board::Genius.standard(),
+            Model::Gen32Oc | Model::Gen32aOc | Model::Gen32lOc => {
+                Board::Genius.standard().double_clock()
             }
-            Board::Genius => 33_333_000,
-            Board::TmV => 36_000_000,
-            Board::TmT => 50_000_000,
+            Model::Port32t | Model::Lyon32t | Model::Van32t | Model::Lond32t => {
+                Board::TmV.standard()
+            }
+            Model::Lyon32t8 | Model::Van32t8 | Model::Berl32t8p | Model::Lond32t8 => {
+                Board::TmT.standard()
+            }
+            Model::Berl16 | Model::Berl16a | Model::Berl16l => Board::Berlin.standard(),
+            Model::Berl16Oc | Model::Berl16aOc => {
+                Board::Berlin.standard().double_clock().double_timer()
+            }
+            Model::Berl16lOc => Board::Berlin.standard().double_clock(),
+            Model::Berlinp | Model::Berlinpl => Board::BerlinPro.standard(),
         }
     }
 
-    /// The periodic interrupt: its frequency and its level.
-    fn interrupt(self) -> (u32, u8) {
-        // The modified 68020 modules and 1992 Berlin ROMs double their
-        // timer divisors. With the original interrupt rate their chess
-        // clocks run at half speed. Berlin London keeps its original ROM.
-        if matches!(self, Self::Berl16Oc | Self::Berl16aOc) {
-            return (1500, 2);
-        }
-        match self.board() {
-            Board::M16 => (600, 3),
-            Board::M32 if self.accelerated_module() => (1500, 3),
-            Board::M32 => (750, 3),
-            Board::Genius | Board::TmV | Board::TmT => (375, 3),
-            Board::Berlin | Board::BerlinPro => (750, 2),
-        }
+    /// The CPU clock in Hz.
+    pub fn clock(self) -> u64 {
+        self.hardware().clock
     }
 
     /// The 68000 machines' two ROMs are interleaved (even bytes, then odd), the others' one ROM
     /// is whole: the bytes the CPU reads from address 0 (`set`: the set's ROMs in order,
     /// `rom::load_set`).
     pub fn image(self, set: &[u8]) -> Vec<u8> {
-        match self.board() {
+        match self.hardware().board {
             Board::M16 | Board::Berlin => {
                 let (even, odd) = set.split_at(set.len() / 2);
                 crate::image::interleave(even, odd)
@@ -232,7 +232,7 @@ impl Model {
     /// The program shows its own move only on the LCD (the board of buttons does not follow
     /// the pieces).
     fn buttons(self) -> bool {
-        matches!(self.board(), Board::Berlin | Board::BerlinPro)
+        self.hardware().board.buttons()
     }
 }
 
@@ -380,12 +380,7 @@ struct Io {
 impl Io {
     /// The magnet board's sensors for the selected ranks: a low bit per occupied square.
     fn sensors(&self) -> u8 {
-        let mut data = 0xff;
-        let selected = self.squares.0 & ranks_of(self.mux);
-        for rank in 0..8 {
-            data &= !((selected >> (8 * rank)) as u8);
-        }
-        data
+        crate::devices::board::scan_ranks(self.squares, self.mux)
     }
 
     /// The Berlins' input: a high bit per square pressed on the selected ranks, and the keys
@@ -540,7 +535,7 @@ impl Io {
 impl Model {
     #[cfg(feature = "m68k-jit")]
     fn jit_profile(&self) -> Option<&'static crate::cpu::jit68k::JitProfile> {
-        Some(match self.board() {
+        Some(match self.hardware().board {
             Board::M32 if self.is_almeria32() => &crate::cpu::jit68k::ALMERIA,
             Board::M32 => &crate::cpu::jit68k::MODULE,
             Board::BerlinPro => &crate::cpu::jit68k::BERLIN_PRO,
@@ -648,7 +643,8 @@ impl Machine {
         let mut image = model.image(set.bytes());
         reserve_frame(model, &mut image);
         let rom = &image[..];
-        let board = model.board();
+        let hardware = model.hardware();
+        let board = hardware.board;
         let region = |base: u32, size: usize| Region {
             base,
             bytes: vec![0; size],
@@ -699,7 +695,7 @@ impl Machine {
             control: 0,
             mux: 0xff,
             leds: 0,
-            squares: if model.buttons() {
+            squares: if board.buttons() {
                 Bitboard::EMPTY
             } else {
                 start
@@ -723,14 +719,13 @@ impl Machine {
         // Reset only fetches the two vectors from ROM.
         cpu.reset(&mut mem.bus(&mut pins, &mut io, None));
         mem.rom.base = rom_base;
-        let (rate, level) = model.interrupt();
         Machine {
             model,
             cpu,
             mem,
             pins,
             io,
-            time: Timebase::new(model.clock(), rate, level),
+            time: Timebase::new(hardware.clock, hardware.interrupt_hz, hardware.level),
         }
     }
 
@@ -751,10 +746,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let (port, bit) = port_bit(self.io.board, button);
-        self.io.keys[port] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[port] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[port], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`; on a board of

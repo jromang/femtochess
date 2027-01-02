@@ -42,7 +42,9 @@ fn elite_2325_uses_the_profile_clock_and_hash_ram() {
         (Model::Eag2325DFast, "feagv7c", 28, 1024),
     ] {
         assert_eq!(crate::rom::archive_set(model.set()), archive);
-        assert!(model.m68020());
+        assert!(
+            matches!(model.hardware().chip.processor(), Processor::M68k(cpu) if cpu.model == m68k::Model::M68020)
+        );
         assert_eq!(model.clock(), bus68k::m68020_clock(mhz * 1_000_000));
         let mut m = Machine::new(model, &VerifiedSet::blank(model.set()));
         let mut hash = m.hash.lock();
@@ -67,10 +69,10 @@ fn elite_v9_runs_each_v7_program_on_a_68030() {
             assert_eq!(Model::of_set(model.set()), Some(model));
             assert_eq!(crate::rom::archive_set(model.set()), archive);
             assert!(
-                matches!(model.cpu(), Processor::M68k(cpu) if cpu.model == m68k::Model::M68030)
+                matches!(model.hardware().chip.processor(), Processor::M68k(cpu) if cpu.model == m68k::Model::M68030)
             );
             assert_eq!(model.clock(), bus68k::m68020_clock(mhz * 1_000_000));
-            let map = Map::of(model);
+            let map = Map::of(&model.hardware(), model);
             assert_eq!((map.fast_base, map.fast_len), (0x80_0000, 0x8000));
             assert_eq!((map.hash_base, map.hash_len), (0x20_0000, 0x10_0000));
         }

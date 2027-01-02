@@ -160,15 +160,11 @@ impl cosmac::Bus for Io {
         if port != 3 {
             return 0;
         }
-        let mut data = 0xff;
         if self.magnets {
-            for rank in 0..8 {
-                if self.mux & (1 << rank) == 0 {
-                    data &= !((self.occupied.0 >> (8 * rank)) as u8);
-                }
-            }
+            crate::devices::board::scan_ranks(self.occupied, self.mux)
+        } else {
+            0xff
         }
-        data
     }
 
     #[inline]
@@ -254,10 +250,7 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (line, bit) = line_bit(self.model, key);
-        self.io.keys[line & 1] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[line & 1] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[line & 1], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there) on MM I's board, then waits `seconds`.

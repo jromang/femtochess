@@ -3,8 +3,8 @@
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, FollowError, Halt, Shown, move_from_to, target};
-use crate::player::steady::Steady;
+use crate::follow::{Clocked, FollowError, Halt, Shown, target};
+use crate::player::indication::{self, Indication, Targets};
 
 /// How long a hand stays on a square or a finger on a key, and the pause between two touches
 /// (seconds of the machine's time).
@@ -12,8 +12,6 @@ pub(crate) const FINGER: f64 = 1.0;
 pub(crate) const PAUSE: f64 = 0.5;
 /// How often the LEDs are looked at while the machine thinks.
 pub(crate) const LOOK: f64 = 0.25;
-/// A square shown for this many looks is the machine's.
-const STEADY: u32 = 3;
 
 /// A machine on a sensory board: buttons pressed under the pieces, or magnets (reed switches)
 /// that see where pieces stand, as Sandro Ronco's `mame-chessengine` interfaces play them
@@ -161,12 +159,6 @@ pub(crate) fn play<M: Sensory>(
     Ok(())
 }
 
-struct Indication {
-    square: Square,
-    lit: Bitboard,
-    at: f64,
-}
-
 /// Lets the machine run until its LEDs show the same square, the only lit one `wanted`
 /// accepts, for a few looks; the square, and the machine's time at the first of those looks.
 /// `None` if none shows within `longest` seconds of the machine's time, or it was stopped.
@@ -176,19 +168,14 @@ fn shown<M: Sensory>(
     longest: f64,
     stop: &dyn Fn() -> bool,
 ) -> Result<Indication, FollowError> {
-    let start = machine.seconds();
-    let mut steady = Steady::new(STEADY, start);
-    machine.look();
-    while machine.seconds() - start < longest {
-        machine.run(machine.look_time(), stop)?;
-        let lit = machine.look();
-        let square = (lit & wanted).single_square();
-        if let Some((square, at)) = steady.look(square, machine.seconds()) {
-            return Ok(Indication { square, lit, at });
-        }
-        machine.between_looks(stop)?;
-    }
-    Err(FollowError::Silent)
+    indication::wait(
+        machine,
+        wanted,
+        longest,
+        |m| (m.look(), None),
+        |m| m.run(m.look_time(), stop),
+        |m| m.between_looks(stop),
+    )
 }
 
 /// The machine's move in `position`: the square of the piece it moves, taken up, then the
@@ -211,6 +198,7 @@ pub(crate) fn answer<M: Sensory>(
         square: from,
         lit,
         at,
+        ..
     } = shown(machine, movable, longest, stop)?;
     if machine.takes_pawn_first()
         && let Some(&m) = moves.iter().find(|m| {
@@ -225,29 +213,16 @@ pub(crate) fn answer<M: Sensory>(
         return Ok(Shown { m, at });
     }
     pick(machine, from, stop)?;
-    let targets = moves
-        .iter()
-        .filter(|m| m.from() == Some(from))
-        .fold(Bitboard::EMPTY, |b, &m| {
-            b | Bitboard::from_square(target(position, m))
-        });
-    let to = shown(
-        machine,
-        targets & !Bitboard::from_square(from),
-        longest,
-        stop,
-    )?
-    .square;
-    let promotes = moves
-        .iter()
-        .any(|&m| m.from() == Some(from) && m.is_promotion() && target(position, m) == to);
+    let targets = Targets::new(position, &moves, from);
+    let to = shown(machine, targets.squares(), longest, stop)?.square;
+    let promotes = targets.promotes(to);
     let mut promotion = None;
     if promotes {
         promotion = machine.promotion(to)?;
     }
     let capture = position.board().piece_at(to).is_some();
     drop(machine, to, capture, stop)?;
-    let m = if promotes {
+    if promotes {
         // Some machines tell their piece only once the pawn is down.
         for _ in 0..5 {
             if promotion.is_some() {
@@ -261,11 +236,8 @@ pub(crate) fn answer<M: Sensory>(
         if promotion.is_some() {
             machine.after_promotion(to, stop)?;
         }
-        move_from_to(position, from, to, promotion)
-    } else {
-        move_from_to(position, from, to, None)
     }
-    .ok_or(FollowError::Misread)?;
+    let m = targets.resolve(to, promotion)?;
     finish(machine, position, m, stop)?;
     Ok(Shown { m, at })
 }

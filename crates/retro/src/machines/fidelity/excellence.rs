@@ -317,12 +317,11 @@ impl Machine {
     /// The machine switched on, from its program's ROM.
     pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         // The 32 KB from `$8000`.
-        let mut mem = Memory::new(Arc::from(model.image(set.bytes())), 0x2000);
         let ram_mask = model.ram_mask();
-        mem.map.ram(0x0000, 0x3fff, |a| usize::from(a & ram_mask));
+        let mut mem = Memory::mirrored_ram(Arc::from(model.image(set.bytes())), ram_mask, 0x3fff);
         mem.map.rom(0x8000, 0xffff, |a| usize::from(a - 0x8000));
         let io = Io {
-            ram_mask: model.ram_mask(),
+            ram_mask,
             board_invert: if model == Model::GranitS { 0xff } else { 0 },
             voice: model == Model::VoiceExcellence,
             select: 0,
@@ -349,10 +348,7 @@ impl Machine {
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.cpu.io().keys |= key.bit();
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.io().keys &= !key.bit();
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, key.bit(), |m| &mut m.cpu.io().keys, seconds, stop)
     }
 
     /// Presses a piece down on `square`, then waits for the rest of `seconds`.

@@ -312,19 +312,19 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = key.row_bit(self.model);
-        self.core.board.keys[row & 3] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.board.keys[row & 3] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.board.keys[row & 3],
+            seconds,
+            stop,
+        )
     }
 
     /// Presses Reset (on Boris a switch, on and off again) for two thirds of `seconds`, then
     /// lets it go.
     pub(crate) fn reset(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.hold_reset(true);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.hold_reset(false);
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| m.core.hold_reset(down))
     }
 
     /// The segments since the last look.

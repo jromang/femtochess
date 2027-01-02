@@ -8,6 +8,32 @@ use shakmaty::{Bitboard, Square};
 /// The pieces of the starting position.
 pub const START: Bitboard = Bitboard(0xffff_0000_0000_ffff);
 
+/// The ranks a selection reaches (a low bit selects): `0xff` in each of their bytes.
+fn ranks_of(mux: u8) -> u64 {
+    let mut mask = 0;
+    for rank in 0..8 {
+        if mux & (1 << rank) == 0 {
+            mask |= 0xff << (8 * rank);
+        }
+    }
+    mask
+}
+
+/// Mephisto boards select ranks low. Any selected magnet pulls its file low.
+#[inline]
+pub fn scan_ranks(occupied: Bitboard, mux: u8) -> u8 {
+    let rows = occupied.0 & ranks_of(mux);
+    let four = rows as u32 | (rows >> 32) as u32;
+    let two = four as u16 | (four >> 16) as u16;
+    !(two as u8 | (two >> 8) as u8)
+}
+
+/// Each selected rank lights the same files on the square LED matrix.
+#[inline]
+pub fn lit_ranks(files: u8, mux: u8) -> Bitboard {
+    Bitboard(u64::from_le_bytes([files; 8]) & ranks_of(mux))
+}
+
 /// A board of buttons: the square pressed last reads pressed until it lets go.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Buttons {
@@ -191,6 +217,35 @@ impl Magnets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_ranks_share_file_lines() {
+        let board = Bitboard::from_square(Square::A1)
+            .with(Square::C4)
+            .with(Square::H8)
+            .with(Square::C7);
+        let lifted = board.without(Square::C4);
+        let captured = lifted.without(Square::H8);
+        for mux in 0..=u8::MAX {
+            for occupied in [Bitboard::EMPTY, Bitboard::FULL, board, lifted, captured] {
+                let mut expected = 0xff;
+                let mut lights = Bitboard::EMPTY;
+                for square in Square::ALL {
+                    if mux & (1 << u8::from(square.rank())) == 0 {
+                        let file = 1 << u8::from(square.file());
+                        if occupied.contains(square) {
+                            expected &= !file;
+                        }
+                        if file & 0x85 != 0 {
+                            lights.add(square);
+                        }
+                    }
+                }
+                assert_eq!(scan_ranks(occupied, mux), expected);
+                assert_eq!(lit_ranks(0x85, mux), lights);
+            }
+        }
+    }
 
     #[test]
     fn a_button_reads_pressed_until_it_lets_go() {

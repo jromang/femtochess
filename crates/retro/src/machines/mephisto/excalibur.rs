@@ -46,13 +46,7 @@ struct Io {
 }
 impl Io {
     fn sensors(&self) -> u8 {
-        let mut data = 0xff;
-        for rank in 0..8 {
-            if self.mux & (1 << rank) == 0 {
-                data &= !((self.occupied.0 >> (8 * rank)) as u8);
-            }
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
     fn read8(&mut self, a: u32) -> u8 {
         match a {
@@ -178,10 +172,7 @@ impl Machine {
             Key::Mem => (3, 4),
             Key::H8 => (3, 8),
         };
-        self.io.keys[bank] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[bank] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[bank], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.

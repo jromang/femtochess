@@ -273,10 +273,13 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (line, bit) = key.line_bit(self.model);
-        with_run!(&mut self.hw, r => r.io.keys[line & 1] |= bit);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        with_run!(&mut self.hw, r => r.io.keys[line & 1] &= !bit);
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| with_run!(&mut m.hw, r => &mut r.io.keys[line & 1]),
+            seconds,
+            stop,
+        )
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.

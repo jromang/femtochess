@@ -34,7 +34,7 @@ mod play;
 mod tests;
 
 pub use dual::install_v5_worker;
-use model::Kind;
+use model::{Chip, Hardware, Kind};
 pub use model::{Key, Model};
 
 use std::sync::Arc;
@@ -85,12 +85,16 @@ struct Map {
 const NONE: u32 = u32::MAX;
 
 impl Map {
-    fn of(model: Model) -> Map {
-        let (hash_base, hash_len) = model.hash();
+    fn of(hardware: &Hardware, model: Model) -> Map {
         let mut map = Map {
             rom_end: 0x2_0000,
-            hash_base,
-            hash_len,
+            hash_base: match hardware.kind {
+                Kind::Eag040 => 0x28_0000,
+                Kind::Premiere => 0x10_0000,
+                Kind::Excel if hardware.hash_kib.is_none() => NONE,
+                _ => 0x20_0000,
+            },
+            hash_len: hardware.hash_kib.unwrap_or_default() * 1024,
             ram_base: 0x10_4000,
             ram_len: 0x4000,
             fast_base: NONE,
@@ -104,7 +108,7 @@ impl Map {
             usart_base: 0x70_0000,
             v5: model == Model::EagV5,
         };
-        match model.kind() {
+        match hardware.kind {
             Kind::Excel => {
                 map.rom_end = 0x1_0000;
                 map.ram_base = 0x4_4000;
@@ -113,12 +117,12 @@ impl Map {
                 map.io_base = 0x10_0000;
                 map.mux_base = 0x14_0000;
                 map.usart_base = NONE;
-                if model.m68020() {
+                if matches!(hardware.chip, Chip::M68020(_)) {
                     map.fast_base = 0x40_0000;
                     map.fast_len = 0x8000;
                 }
             }
-            Kind::Eag if model.m68020() || model.v9_mhz().is_some() => {
+            Kind::Eag if matches!(hardware.chip, Chip::M68020(_) | Chip::M68030(_)) => {
                 map.fast_base = 0x80_0000;
                 map.fast_len = 0x8000;
             }
@@ -466,6 +470,7 @@ impl Io68k for Io {
 #[derive(Clone)]
 pub struct Machine {
     model: Model,
+    clock: u64,
     cpu: Processor,
     mem: Memory,
     pins: Pins,
@@ -491,8 +496,9 @@ impl Machine {
     /// memory from 0, [`Model::image`]).
     pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let image = &model.image(set.bytes())[..];
-        let kind = model.kind();
-        let map = Map::of(model);
+        let hardware = model.hardware();
+        let clock = hardware.chip.clock();
+        let map = Map::of(&hardware, model);
         let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             ram: (map.ram_len > 0).then(bus68k::zeroed),
@@ -501,7 +507,7 @@ impl Machine {
         };
         let mut pins = Pins::default();
         let mut io = Io {
-            kind,
+            kind: hardware.kind,
             map,
             select: 0,
             seg: 0,
@@ -509,18 +515,19 @@ impl Machine {
             keys: [0; 2],
             occupied: START,
             pressed: Buttons::default(),
-            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
+            matrix: SteadyLeds::new(clock * GAP_MS / 1000),
             irq: false,
             base: 0,
             elapsed: 0,
             port: Port::default(),
         };
         let hash = Shared::new();
-        let mut cpu = model.cpu();
+        let mut cpu = hardware.chip.processor();
         cpu.reset(&mut mem.bus(&mut pins, &mut io, &mut hash.lock()));
         let sub = (model == Model::EagV5).then(|| Box::new(Sub::new(image)));
         Machine {
             model,
+            clock,
             cpu,
             mem,
             pins,
@@ -531,8 +538,8 @@ impl Machine {
             link_slice: LINK_SLICE,
             cycles: 0,
             irq: Pulse::fleeting(
-                Periodic::new(model.clock(), 600),
-                model.clock() * model.pulse_ns() / 1_000_000_000,
+                Periodic::new(clock, 600),
+                clock * hardware.pulse_ns() / 1_000_000_000,
             ),
         }
     }
@@ -547,7 +554,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
         worker: Option<&dual::Exchange>,
     ) -> Result<(), Halt> {
-        let clock = self.model.clock();
+        let clock = self.clock;
         let end = self.cycles + (seconds * clock as f64) as u64;
         let shared = self.hash.clone();
         let mut hash = shared.lock();
@@ -654,10 +661,7 @@ impl Machine {
         let Some((port, bit)) = key.port_bit(self.io.kind) else {
             return self.run(seconds, stop);
         };
-        self.io.keys[port] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[port] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[port], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds` (the Elite Avant
@@ -682,16 +686,15 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.io.kind == Kind::Excel {
-            let delay = self.model.clock() * PRESSED_MS / 1000;
+            let delay = self.clock * PRESSED_MS / 1000;
             self.io.pressed.press(square, self.cycles, delay);
             return self.run(seconds, stop);
         }
         // A magnet's sensor forced the other way for a moment.
         let occupied = self.io.occupied.contains(square);
-        self.io.occupied.set(square, !occupied);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.occupied.set(square, occupied);
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| {
+            m.io.occupied.set(square, occupied ^ down);
+        })
     }
 
     /// The LEDs and digits since the last look.

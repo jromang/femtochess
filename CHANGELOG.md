@@ -6,8 +6,23 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.3.7] - 2027-01-02
+
+**Long games use less memory on 22 vintage computers.** In repertoire
+training, the opening name appears alongside its ECO code.
+
+### Fixed
+
+- Stopping an emulated computer in the middle of a key press releases
+  the key, even when the program stops before the end of the press (#395).
+
 ### Changed
 
+- The Mephisto MM II and Mondial families, early Fidelity Excellence
+  models and SciSys Sensor Chess use less memory for takebacks. You can
+  still go back just as far and try a different move (#394).
+- Repertoire training shows the opening family in your interface language.
+  The variations and notes on your card stay as you wrote them (#101).
 - When the engine castles on a Saitek Renaissance with OSA 1.5, hold
   the king up briefly to see just its destination. You can still move
   it straight away and follow the lights for the rook (#380).
@@ -500,7 +515,8 @@ The first release on GitHub. Earlier development builds need a one-time USB inst
 - The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
 - 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
 
-[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.6...main
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.3.7...main
+[0.3.7]: https://github.com/jromang/femtochess/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/jromang/femtochess/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/jromang/femtochess/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/jromang/femtochess/compare/v0.3.3...v0.3.4

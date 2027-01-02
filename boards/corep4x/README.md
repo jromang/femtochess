@@ -13,7 +13,7 @@ workspace is built for the PC. The logic crates of `crates/` are shared by path.
 
 ## Building
 
-Needs the pinned nightly (`rust-toolchain.toml`, installed by rustup when first used, with
+Needs the [shared nightly](../../rust-toolchain.toml) (installed by rustup when first used, with
 `rust-src`), Python 3.12, uv, CMake, Ninja, Git, and:
 
 ```sh

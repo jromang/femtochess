@@ -1,8 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "sim"]
-# The boards have their own workspaces (built for their chips), and so have the fuzz targets (built
-# with the board's nightly).
+# The board and fuzz targets have separate workspaces for their build settings.
 exclude = ["boards", "fuzz"]
 
 [workspace.package]

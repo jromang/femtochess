@@ -1,5 +1,0 @@
-# ESP32-P4 needs nightly for build-std. Its own library lock must include
-# the ESP-IDF stat fields restored in libc 0.2.192 (rust-lang/rust#168029).
-[toolchain]
-channel = "nightly-2027-01-01"
-components = ["rust-src"]

@@ -718,7 +718,7 @@ mod tests {
         copy("mm1");
         let found =
             crate::rom_cache::vintages(&FolderFiles::new(card.clone()), None, true, |_, _| {});
-        assert!(found.programs.contains(&"mm1".to_string()));
+        assert!(found.programs.iter().any(|name| name == "mm1"));
         assert!(found.modules.contains("hg170"));
 
         // The cartridge changes the machine's reply; once gone, the machine plays without it.

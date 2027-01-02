@@ -1,4 +1,4 @@
-//! The fuzz targets of `fuzz/`, built with the board's nightly and run one after the other.
+//! The fuzz targets of `fuzz/`, run one after the other.
 
 use anyhow::{Context, Result, bail, ensure};
 use std::path::Path;
@@ -55,9 +55,9 @@ fn targets(root: &Path) -> Result<Vec<String>> {
     Ok(targets)
 }
 
-/// The board's toolchain: a nightly, which the instrumentation needs.
+/// The instrumentation needs the pinned nightly even when xtask runs on stable.
 fn toolchain(root: &Path) -> Result<String> {
-    let path = "boards/corep4x/rust-toolchain.toml";
+    let path = "rust-toolchain.toml";
     manifests::read(root, path)?
         .get("toolchain")
         .and_then(|toolchain| toolchain.get("channel")?.as_str())

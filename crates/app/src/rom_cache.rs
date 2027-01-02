@@ -352,7 +352,7 @@ mod tests {
                 true
             },
         );
-        assert!(offered.programs.contains(&"mm4".to_string()));
+        assert!(offered.programs.iter().any(|name| name == "mm4"));
         assert_eq!(offered.modules, BTreeSet::from(["hg440"]));
         assert_eq!(verified, ["mm4", "hg440"]);
         assert_eq!(
@@ -395,7 +395,7 @@ mod tests {
             fs::copy(roms.join(file), sd.join("engines/retro").join(file)).expect("copy");
         }
         let offered = vintages(&on(&sd), None, false, |_, _| {});
-        assert!(offered.programs.contains(&"mm4".to_string()));
+        assert!(offered.programs.iter().any(|name| name == "mm4"));
         assert_eq!(offered.modules, BTreeSet::from(["hg440"]));
         assert_eq!(
             offered,

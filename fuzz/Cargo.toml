@@ -11,8 +11,7 @@ autobins = false
 [package.metadata]
 cargo-fuzz = true
 
-# Its own workspace: built with the board's nightly, which the fuzzer's instrumentation needs, and
-# with dependencies that nothing else takes.
+# Keep the fuzzer's instrumentation and dependencies in their own workspace.
 [workspace]
 
 # The root manifest's policy (`cargo xtask policy` compares them), without its rule on `unsafe`:

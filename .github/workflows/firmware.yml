@@ -31,8 +31,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libclang-dev ninja-build python3-venv
           cargo install --locked ldproxy --version 0.3.5
-      # The board's nightly comes with what builds the firmware, and no more.
-      - run: rustup component add clippy --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' boards/corep4x/rust-toolchain.toml)"
       - run: cargo xtask firmware
 
   emulator:

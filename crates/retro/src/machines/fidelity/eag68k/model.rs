@@ -1,6 +1,5 @@
 //! The models of the family, what each has, and its keys.
 
-use super::NONE;
 use crate::cpu::bus68k;
 use m68k::Processor;
 
@@ -63,111 +62,102 @@ pub(super) enum Kind {
     Premiere,
 }
 
-impl Model {
-    pub(super) fn kind(self) -> Kind {
+/// The clock fitted to the emulated processor, in MHz. The V11's
+/// 68060 runs on the 68040 core.
+#[derive(Clone, Copy)]
+pub(super) enum Chip {
+    M68000(u64),
+    M68020(u64),
+    M68030(u64),
+    M68040(u64),
+}
+
+impl Chip {
+    // The family core counts 7.35 clocks per instruction against 3.4
+    // on the 020 and 030. MAME scales the 040 and 060 by a further 2.3.
+    pub(super) fn clock(self) -> u64 {
         match self {
-            Model::Excel68k
-            | Model::Excel68kB
-            | Model::Excel68kC
-            | Model::MachII
-            | Model::MachIIB
-            | Model::MachIII
-            | Model::MachIIIB
-            | Model::MachIIIC
-            | Model::MachIV
-            | Model::MachIVB => Kind::Excel,
-            Model::EagV10 | Model::EagV11 => Kind::Eag040,
-            Model::Premiere => Kind::Premiere,
-            _ => Kind::Eag,
+            Self::M68000(mhz) => mhz * 1_000_000,
+            Self::M68020(mhz) | Self::M68030(mhz) => bus68k::m68020_clock(mhz * 1_000_000),
+            Self::M68040(mhz) => bus68k::m68020_clock(mhz * 1_000_000 * 23 / 10),
         }
     }
 
-    /// A 68020 (Mach IV, the 2325 of 1989).
-    pub(super) fn m68020(self) -> bool {
-        matches!(
-            self,
-            Model::MachIV
-                | Model::MachIVB
-                | Model::EagV6
-                | Model::EagV6Fast
-                | Model::Eag2325BFast
-                | Model::Eag2325DFast
-                | Model::Eag2325
-                | Model::Eag2325B
-                | Model::Eag2325C
-                | Model::Eag2325D
-        )
-    }
-
-    /// The V9 retains the V7 memory map and uses the 68030 instruction set.
-    pub(super) fn v9_mhz(self) -> Option<u64> {
+    pub(super) fn processor(self) -> Processor {
         match self {
-            Self::EagV9 | Self::EagV9A | Self::EagV9B | Self::EagV9C => Some(32),
-            Self::EagV9Fast | Self::EagV9AFast | Self::EagV9BFast | Self::EagV9CFast => Some(40),
-            _ => None,
+            Self::M68000(_) => Processor::new(m68k::Model::M68000),
+            Self::M68020(_) => bus68k::family(m68k::Model::M68020),
+            Self::M68030(_) => bus68k::family(m68k::Model::M68030),
+            Self::M68040(_) => bus68k::family(m68k::Model::M68040),
+        }
+    }
+}
+
+pub(super) struct Hardware {
+    pub(super) kind: Kind,
+    pub(super) chip: Chip,
+    pub(super) hash_kib: Option<u32>,
+}
+
+impl Hardware {
+    fn new(kind: Kind, chip: Chip, hash_kib: Option<u32>) -> Self {
+        Self {
+            kind,
+            chip,
+            hash_kib,
         }
     }
 
-    /// The family engine counts the same clocks on a 68020 and a 68030.
-    /// Keep the 68000's own clock and scale the 68020 and 68030 to
-    /// account for the difference (7.35 clocks per instruction compared with 3.4).
-    /// The 68040 (V10, 25 MHz) and the 68060 (V11, 72 MHz) 2.3 times a 68020 of their clock,
-    /// as MAME's driver says they run (2.3 times its 68030 timing).
-    pub fn clock(self) -> u64 {
-        if let Some(mhz) = self.v9_mhz() {
-            return bus68k::m68020_clock(mhz * 1_000_000);
-        }
-        match self {
-            Model::Excel68k
-            | Model::Excel68kB
-            | Model::Excel68kC
-            | Model::MachII
-            | Model::MachIIB => 12_000_000,
-            Model::EagV6Fast => bus68k::m68020_clock(25_000_000),
-            Model::Eag2325BFast | Model::Eag2325DFast => bus68k::m68020_clock(28_000_000),
-            _ if self.m68020() => bus68k::m68020_clock(20_000_000),
-            Model::EagV10 => bus68k::m68020_clock(25_000_000 * 23 / 10),
-            Model::EagV11 => bus68k::m68020_clock(72_000_000 * 23 / 10),
-            _ => 16_000_000,
-        }
-    }
-
-    /// The CPU.
-    pub(super) fn cpu(self) -> Processor {
-        match self {
-            Model::EagV10 | Model::EagV11 => bus68k::family(m68k::Model::M68040),
-            _ if self.v9_mhz().is_some() => bus68k::family(m68k::Model::M68030),
-            _ if self.m68020() => bus68k::family(m68k::Model::M68020),
-            _ => Processor::new(m68k::Model::M68000),
-        }
-    }
-
-    /// How long the interrupt pulse lasts, in nanoseconds.
-    pub(super) fn pulse_ns(self) -> u64 {
-        match self.kind() {
-            Kind::Excel if self.m68020() => 10_000,
+    pub(super) fn pulse_ns(&self) -> u64 {
+        match self.kind {
+            Kind::Excel if matches!(self.chip, Chip::M68020(_)) => 10_000,
             Kind::Excel => 1_525,
             Kind::Eag040 => 1_000,
             _ => 8_250,
         }
     }
+}
 
-    /// Where the hash table is, and its size: the RAM added for it (MAME's `hashtable` RAM);
-    /// the Premiere's 256 KB, but for the 32 KB its program keeps its state in (`fast`, read
-    /// first): Vancouver writes the rest evenly as it searches, or not after it starts.
-    pub(super) fn hash(self) -> (u32, u32) {
+impl Model {
+    pub(super) fn hardware(self) -> Hardware {
+        use Chip::{M68000, M68020, M68030, M68040};
+        use Kind::{Eag, Eag040, Excel};
+
         match self {
-            Model::MachII | Model::MachIIB => (0x20_0000, 0x2_0000),
-            Model::MachIII | Model::MachIIIB | Model::MachIIIC => (0x20_0000, 0x1_0000),
-            Model::MachIV | Model::MachIVB | Model::EagV3 | Model::EagV6 | Model::EagV6Fast => {
-                (0x20_0000, 0x8_0000)
+            Self::Excel68k | Self::Excel68kB | Self::Excel68kC => {
+                Hardware::new(Excel, M68000(12), None)
             }
-            Model::EagV2 | Model::EagV5 => (0x20_0000, 0x2_0000),
-            Model::EagV10 | Model::EagV11 => (0x28_0000, 0x10_0000),
-            Model::Premiere => (0x10_0000, 0x4_0000),
-            Model::Excel68k | Model::Excel68kB | Model::Excel68kC => (NONE, 0),
-            _ => (0x20_0000, 0x10_0000),
+            Self::MachII | Self::MachIIB => Hardware::new(Excel, M68000(12), Some(128)),
+            Self::MachIII | Self::MachIIIB | Self::MachIIIC => {
+                Hardware::new(Excel, M68000(16), Some(64))
+            }
+            Self::MachIV | Self::MachIVB => Hardware::new(Excel, M68020(20), Some(512)),
+            Self::EagV2 | Self::EagV5 => Hardware::new(Eag, M68000(16), Some(128)),
+            Self::EagV3 => Hardware::new(Eag, M68000(16), Some(512)),
+            Self::Eag2265 | Self::Eag2265B | Self::Eag2265C => {
+                Hardware::new(Eag, M68000(16), Some(1024))
+            }
+            Self::EagV6 => Hardware::new(Eag, M68020(20), Some(512)),
+            Self::EagV6Fast => Hardware::new(Eag, M68020(25), Some(512)),
+            Self::Eag2325 | Self::Eag2325B | Self::Eag2325C | Self::Eag2325D => {
+                Hardware::new(Eag, M68020(20), Some(1024))
+            }
+            Self::Eag2325BFast | Self::Eag2325DFast => Hardware::new(Eag, M68020(28), Some(1024)),
+            Self::EagV9 | Self::EagV9A | Self::EagV9B | Self::EagV9C => {
+                Hardware::new(Eag, M68030(32), Some(1024))
+            }
+            Self::EagV9Fast | Self::EagV9AFast | Self::EagV9BFast | Self::EagV9CFast => {
+                Hardware::new(Eag, M68030(40), Some(1024))
+            }
+            Self::EagV10 => Hardware::new(Eag040, M68040(25), Some(1024)),
+            Self::EagV11 => Hardware::new(Eag040, M68040(72), Some(1024)),
+            Self::Premiere => Hardware::new(Kind::Premiere, M68000(16), Some(256)),
         }
+    }
+
+    /// Clock in the processor core's cycle units.
+    pub fn clock(self) -> u64 {
+        self.hardware().chip.clock()
     }
 
     /// The 128 KB the CPU reads from 0, from the set's ROMs in order (`rom::load_set`): the

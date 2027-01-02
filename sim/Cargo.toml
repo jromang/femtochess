@@ -41,7 +41,7 @@ fs2 = "0.4"
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"
 # Ask for unicast replies without sharing the operating system's mDNS listener.
-if-addrs = "0.15"
+if-addrs = "0.16"
 simple-dns = "0.13"
 socket2 = "0.6"
 sys-locale = "0.3"

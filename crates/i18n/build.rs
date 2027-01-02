@@ -100,11 +100,14 @@ fn opening_names(out: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn names(path: &Path) -> Result<BTreeMap<String, String>, Box<dyn Error>> {
+/// Fluent identifier to localised opening family.
+type OpeningNames = BTreeMap<String, String>;
+
+fn names(path: &Path) -> Result<OpeningNames, Box<dyn Error>> {
     let source = std::fs::read_to_string(path)?;
     let resource = fluent_syntax::parser::parse_runtime(source.as_str())
         .map_err(|(_, errors)| format!("{}: {errors:?}", path.display()))?;
-    let mut names = BTreeMap::new();
+    let mut names = OpeningNames::new();
     for entry in resource.body {
         let ast::Entry::Message(message) = entry else {
             return Err(format!("{}: expected an opening name", path.display()).into());

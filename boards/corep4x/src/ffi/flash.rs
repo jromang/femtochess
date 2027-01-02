@@ -200,8 +200,8 @@ impl Namespace {
         }))
     }
 
-    /// Writes `value` whole or not at all: the NVS keeps the old value until the new one is
-    /// written (`EspNvs::set_blob` erases it first, which a power cut must not catch).
+    /// NVS keeps the old blob until the replacement is complete. A power cut between
+    /// an explicit erase and the write would lose both values.
     pub(crate) fn set(&mut self, _: &Access, key: &CStr, value: &[u8]) -> Result<(), EspError> {
         let handle = self.0.handle();
         // SAFETY: `handle` is the namespace's, open as long as it is; `key` is a zero-ended

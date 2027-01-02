@@ -57,6 +57,7 @@ use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
 
 pub use crate::cpu::Halt;
 use probe::{Phase, Probe, Watch};
+use take_up::Positions;
 
 #[cfg(any(
     feature = "m68k-jit",
@@ -201,7 +202,7 @@ pub(crate) const PAUSE: f64 = 0.2;
 pub(crate) const SETTLE: Retry = Retry::After(PAUSE);
 
 /// A machine played by hand.
-pub trait Hands: Clocked + Clone {
+pub trait Hands: Clocked {
     /// Large guests can keep just the latest plies and replay older positions.
     fn snapshot_limit(&self) -> Option<usize> {
         None
@@ -278,6 +279,19 @@ impl Speed {
             "live" => Some(Speed::Live),
             _ => None,
         }
+    }
+
+    /// Only the real-time option belongs to the clock. Unknown values
+    /// leave a running game at its current speed.
+    #[inline(never)]
+    fn option(self, name: &str, value: &str) -> Option<Self> {
+        if !name.eq_ignore_ascii_case(REAL_TIME) {
+            return None;
+        }
+        Some(Self::parse(value).unwrap_or_else(|| {
+            warn!("{REAL_TIME}: no speed is named {value:?}");
+            self
+        }))
     }
 }
 
@@ -425,13 +439,10 @@ impl<M> Follower<M> {
     /// Takes the follower's own option, [`REAL_TIME`] (a value it does not know changes
     /// nothing); whether `name` was it.
     pub(crate) fn set_option(&mut self, name: &str, value: &str) -> bool {
-        if !name.eq_ignore_ascii_case(REAL_TIME) {
+        let Some(speed) = self.speed.option(name, value) else {
             return false;
-        }
-        match Speed::parse(value) {
-            Some(speed) => self.set_speed(speed),
-            None => warn!("{REAL_TIME}: no speed is named {value:?}"),
-        }
+        };
+        self.set_speed(speed);
         true
     }
 
@@ -448,7 +459,19 @@ impl<M> Follower<M> {
     }
 }
 
-impl<M: Hands> Follower<M> {
+// A tick crosses the driver boundary once per background slice. Keeping the
+// floating point and duration conversions here avoids a copy per CPU bus.
+fn tick(machine: &mut dyn Hands, now: f64) -> Result<Duration, Halt> {
+    let behind = now - machine.seconds();
+    if behind < BACKGROUND {
+        let wait = (BACKGROUND - behind).min(LONGEST_IDLE);
+        return Ok(Duration::try_from_secs_f64(wait).unwrap_or(Duration::ZERO));
+    }
+    machine.run(BACKGROUND, &|| false)?;
+    Ok(Duration::ZERO)
+}
+
+impl<M: Hands + Clone> Follower<M> {
     pub(crate) fn snapshot(&self, position: &Chess) -> Option<M> {
         let last = self
             .known
@@ -461,18 +484,21 @@ impl<M: Hands> Follower<M> {
             .cloned()
     }
 
-    fn remember(&mut self, position: Chess, mut machine: M, waits: bool) {
+    // Saving a ply is common to boot, input, replay and search. Keep a single
+    // copy of the snapshot retention policy for each concrete machine.
+    #[inline(never)]
+    fn remember(known: &mut Vec<Known<M>>, position: Chess, mut machine: M, waits: bool) {
         // A normal takeback may keep recent transposition entries. Timed
         // replays need the exact original guest RAM, including that cache.
         if !Watch::REPLAYS {
             machine.compact();
         }
         if let Some(limit) = machine.snapshot_limit()
-            && let Some(old) = self.known.len().checked_sub(limit.max(2))
+            && let Some(old) = known.len().checked_sub(limit.max(2))
         {
-            self.known[old].machine = None;
+            known[old].machine = None;
         }
-        self.known.push(Known {
+        known.push(Known {
             position,
             machine: Some(machine),
             waits,
@@ -490,17 +516,14 @@ impl<M: Hands> Follower<M> {
     /// is switched off, the next move found from the copies kept at each ply).
     pub(crate) fn idle(&mut self) -> Option<Duration> {
         let live = self.live.as_mut()?;
-        let behind = self.time.now() + live.offset - live.machine.seconds();
-        if behind < BACKGROUND {
-            let wait = (BACKGROUND - behind).min(LONGEST_IDLE);
-            return Some(Duration::try_from_secs_f64(wait).unwrap_or(Duration::ZERO));
+        match tick(&mut live.machine, self.time.now() + live.offset) {
+            Ok(delay) => Some(delay),
+            Err(e) => {
+                warn!("the live machine is switched off: {e}");
+                self.live = None;
+                None
+            }
         }
-        if let Err(e) = live.machine.run(BACKGROUND, &|| false) {
-            warn!("the live machine is switched off: {e}");
-            self.live = None;
-            return None;
-        }
-        Some(Duration::ZERO)
     }
 
     /// The machine's move in `position` after the game `history`, given `longest` seconds of its
@@ -520,16 +543,9 @@ impl<M: Hands> Follower<M> {
     ) -> Result<Move, FollowError> {
         let begun = self.time.now();
         let live = self.live.take();
-        let positions: Vec<&Chess> = if history.last().is_some_and(|last| last == position) {
-            history.iter().collect()
-        } else {
-            history.iter().chain([position]).collect()
-        };
-        if *positions[0] != Chess::default() {
-            return Err(FollowError::OtherStart);
-        }
+        let positions = Positions::for_search(history, position)?;
         let ours = position.turn();
-        let same = self.already_known(&positions);
+        let same = self.already_known(positions);
         // The live machine follows the whole game known, and takes the next move if that is all
         // that is new; otherwise it is switched off, and a copy kept at a ply takes over.
         let live = live.filter(|_| same == self.known.len() && positions.len() == same + 1);
@@ -539,7 +555,7 @@ impl<M: Hands> Follower<M> {
             Some(live) => live.machine,
             None => self.rested(switched_on)?,
         };
-        self.enter(&mut machine, &positions, ours, longest, stop)?;
+        self.enter(&mut machine, positions, ours, longest, stop)?;
         // White's first move, or the machine takes the side it was waiting for.
         if self.known.last().is_some_and(|known| known.waits) {
             machine.go(stop)?;
@@ -562,13 +578,15 @@ impl<M: Hands> Follower<M> {
             Some(Retry::PreviousExchange | Retry::DoubleMove(_)) => 2.0 * PROMPT,
             None => 0.0,
         };
-        let result = with_search(|| self.answer(&mut machine, position, longest - reserve, stop));
+        let ask =
+            |machine: &mut M, bound| with_search(|| self.answer(machine, position, bound, stop));
+        let result = ask(&mut machine, longest - reserve);
         let shown = match (result, retry) {
             (Err(FollowError::Silent), Some(method)) if !stop() && !self.hurry.is_stopped() => {
                 self.repeat_input(&mut machine, method, stop)?;
                 offset = None;
                 entered = machine.seconds();
-                match with_search(|| self.answer(&mut machine, position, PROMPT, stop)) {
+                match ask(&mut machine, PROMPT) {
                     Err(FollowError::Silent)
                         if matches!(method, Retry::DoubleMove(_))
                             && !stop()
@@ -576,7 +594,7 @@ impl<M: Hands> Follower<M> {
                     {
                         self.retype(&mut machine, stop)?;
                         entered = machine.seconds();
-                        with_search(|| self.answer(&mut machine, position, PROMPT, stop))?
+                        ask(&mut machine, PROMPT)?
                     }
                     result => result?,
                 }
@@ -601,7 +619,7 @@ impl<M: Hands> Follower<M> {
                 offset,
             });
         }
-        self.remember(after, machine, true);
+        Self::remember(&mut self.known, after, machine, true);
         Ok(shown.m)
     }
 
@@ -686,13 +704,14 @@ impl<M: Hands> Follower<M> {
         Ok(())
     }
 
-    /// How many of the game's `positions` the machine knows already, from the first.
-    fn already_known(&self, positions: &[&Chess]) -> usize {
+    /// The common prefix used both when taking up a game and at every search.
+    #[inline(never)]
+    fn already_known(&self, positions: Positions<'_>) -> usize {
         let same = self
             .known
             .iter()
-            .zip(positions)
-            .take_while(|(known, p)| known.position == ***p)
+            .zip(positions.iter())
+            .take_while(|(known, p)| known.position == **p)
             .count();
         // A machine waiting for the player can resume directly. Replaying a
         // search also needs the snapshot before the player's input.
@@ -719,43 +738,8 @@ impl<M: Hands> Follower<M> {
         let boot = Watch::begin(Phase::Boot, self.speed);
         let machine = switched_on()?;
         boot.end(machine.seconds());
-        self.remember(Chess::default(), machine.clone(), true);
+        Self::remember(&mut self.known, Chess::default(), machine.clone(), true);
         Ok(machine)
-    }
-
-    /// Makes the rest of the game on the machine's board: the other side's moves by hand, those of
-    /// its own side, `ours`, by having it find them again.
-    fn enter(
-        &mut self,
-        machine: &mut M,
-        positions: &[&Chess],
-        ours: Color,
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), FollowError> {
-        for pair in positions[self.known.len() - 1..].windows(2) {
-            let m = move_between(pair[0], pair[1]).ok_or(FollowError::Gap)?;
-            if pair[0].turn() == ours {
-                if self.lost.as_ref() == Some(pair[1]) {
-                    return Err(FollowError::OtherMove);
-                }
-                *machine = match self.found_again(pair[0], m, longest, stop) {
-                    Err(FollowError::OtherMove) => {
-                        self.lost = Some(pair[1].clone());
-                        return Err(FollowError::OtherMove);
-                    }
-                    found => found?,
-                };
-                self.remember(pair[1].clone(), machine.clone(), true);
-                continue;
-            }
-            let mark = machine.seconds();
-            let input = Watch::begin(Phase::Input, self.speed);
-            machine.play(pair[0], m, stop)?;
-            input.end(machine.seconds() - mark);
-            self.remember(pair[1].clone(), machine.clone(), false);
-        }
-        Ok(())
     }
 
     /// The machine's move, its key pressed again if the player wants it at once. A machine that
@@ -768,37 +752,57 @@ impl<M: Hands> Follower<M> {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<Shown, FollowError> {
-        let begun = machine.seconds();
-        let hurry = || stop() || self.hurry.is_stopped();
-        let shown = machine.answer_within(position, longest, &hurry);
-        if shown.is_ok() || stop() || !self.hurry.is_stopped() {
-            return shown;
+        match prompt(machine, position, longest, stop, &self.hurry)? {
+            Reply::Shown(shown) => Ok(shown),
+            Reply::Restart => {
+                let known = self.known.last().ok_or(FollowError::Gap)?;
+                *machine = known.machine.clone().ok_or(FollowError::Gap)?;
+                if known.waits {
+                    machine.go(stop)?;
+                }
+                machine.answer_within(position, longest, stop)
+            }
         }
-        let left = LEAST - (machine.seconds() - begun);
-        if left > 0.0
-            && let Ok(shown) = machine.answer_within(position, left, stop)
-        {
-            return Ok(shown);
-        }
-        if machine.hurry(stop).is_ok()
-            && let Ok(shown) = machine.answer_within(position, PROMPT, stop)
-        {
-            Watch::hurried(Press::Taken, machine.seconds() - begun);
-            return Ok(shown);
-        }
-        if stop() {
-            return Err(Halt::Stopped.into());
-        }
-        Watch::hurried(Press::Lost, machine.seconds() - begun);
-        let Some(known) = self.known.last() else {
-            return shown;
-        };
-        *machine = known.machine.clone().ok_or(FollowError::Gap)?;
-        if known.waits {
-            machine.go(stop)?;
-        }
-        machine.answer_within(position, longest, stop)
     }
+}
+
+enum Reply {
+    Shown(Shown),
+    Restart,
+}
+
+/// The driver only sees key presses and machine time. Restoring a typed
+/// snapshot is necessary only if the key meant something else.
+fn prompt(
+    machine: &mut dyn Hands,
+    position: &Chess,
+    longest: f64,
+    stop: &dyn Fn() -> bool,
+    request: &StopFlag,
+) -> Result<Reply, FollowError> {
+    let begun = machine.seconds();
+    let hurry = || stop() || request.is_stopped();
+    let shown = machine.answer_within(position, longest, &hurry);
+    if shown.is_ok() || stop() || !request.is_stopped() {
+        return shown.map(Reply::Shown);
+    }
+    let left = LEAST - (machine.seconds() - begun);
+    if left > 0.0
+        && let Ok(shown) = machine.answer_within(position, left, stop)
+    {
+        return Ok(Reply::Shown(shown));
+    }
+    if machine.hurry(stop).is_ok()
+        && let Ok(shown) = machine.answer_within(position, PROMPT, stop)
+    {
+        Watch::hurried(Press::Taken, machine.seconds() - begun);
+        return Ok(Reply::Shown(shown));
+    }
+    if stop() {
+        return Err(Halt::Stopped.into());
+    }
+    Watch::hurried(Press::Lost, machine.seconds() - begun);
+    Ok(Reply::Restart)
 }
 
 /// The move from one position to the next.

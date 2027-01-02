@@ -105,6 +105,28 @@ mod tests {
     use shakmaty::Square;
 
     #[test]
+    fn default_analysis_reports_the_move_and_score_once() {
+        let mut engine = Provisional::new(7);
+        let mut reports = Vec::new();
+        let answer = engine
+            .analyze(&Chess::default(), &[], &Limits::default(), 3, &mut |line| {
+                reports.push(line);
+            })
+            .expect("the initial position has a legal move");
+        let [report] = reports.as_slice() else {
+            panic!("a single search result should produce one report");
+        };
+        assert_eq!(report.depth, 0);
+        assert_eq!(
+            report.lines,
+            [crate::Line {
+                score: answer.score,
+                moves: vec![answer.best],
+            }]
+        );
+    }
+
+    #[test]
     fn takes_a_free_queen_and_mates_in_one() {
         let mut engine = Provisional::new(7);
         let free_queen = position("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1");
@@ -121,6 +143,13 @@ mod tests {
     #[test]
     fn no_move_when_mated() {
         let mated = position("R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1");
+        assert!(
+            Provisional::new(1)
+                .analyze(&mated, &[], &Limits::default(), 1, &mut |_| {
+                    panic!("there is no line to report in checkmate");
+                })
+                .is_none()
+        );
         assert!(
             Provisional::new(1)
                 .go(&mated, &[], &Limits::default())

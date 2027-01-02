@@ -17,7 +17,7 @@ use crate::models::Catalogued;
 use crate::rom::VerifiedSet;
 
 /// A machine as an engine plays it: just switched on, its pieces in the starting position.
-pub trait Program: Hands + Send + 'static {
+pub trait Program: Hands + Clone + Send + 'static {
     fn into_panel(self) -> Result<Box<dyn Panel>, Failure> {
         Err(Failure::Unsupported)
     }
@@ -145,12 +145,32 @@ fn switched_on<'a, M: Program>(
 }
 
 /// The failure as the game is told it.
+#[inline(never)]
 fn failure(why: FollowError) -> EngineError {
     if why.is_for_good() {
         EngineError::other_game(why)
     } else {
         EngineError::no_search(why)
     }
+}
+
+// Sharing this conversion also keeps logging and failure classification
+// independent of the machine's representation of a level or a move.
+#[inline(never)]
+fn search_result(
+    name: &str,
+    failed: &mut Option<FollowError>,
+    found: Result<Move, FollowError>,
+) -> Option<SearchResult> {
+    *failed = found.err().filter(|e| e.is_failure());
+    if found == Err(FollowError::Illegal) {
+        info!("{name}: {}: it gives up", FollowError::Illegal);
+    }
+    found.ok().map(|best| SearchResult {
+        best,
+        ponder: None,
+        score: None,
+    })
 }
 
 impl<M: Program> Engine for Opponent<M> {
@@ -225,15 +245,7 @@ impl<M: Program> Engine for Opponent<M> {
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
         let found = self.find_within(position, history, longest(limits, position), &stop);
-        self.failed = found.err().filter(|e| e.is_failure());
-        if found == Err(FollowError::Illegal) {
-            info!("{}: {}: it gives up", self.name, FollowError::Illegal);
-        }
-        found.ok().map(|best| SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        search_result(self.name, &mut self.failed, found)
     }
 }
 

@@ -207,14 +207,7 @@ impl Io {
     /// The board's sensors for the selected ranks: a low bit per occupied square.
     #[inline]
     fn sensors(&self) -> u8 {
-        let mut data = 0xff;
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                data &= !((self.occupied.0 >> (8 * rank)) as u8);
-            }
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
 
     /// A key read: the selected bank's key `bit` pulls bit 7 low.
@@ -232,12 +225,7 @@ impl Io {
     /// LED byte for the file.
     #[inline]
     fn note_leds(&mut self) {
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                self.lit |= u64::from(self.leds) << (8 * rank);
-            }
-        }
+        self.lit |= crate::devices::board::lit_ranks(self.leds, self.mux).0;
     }
 
     /// Counts the board LEDs on now.

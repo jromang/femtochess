@@ -22,7 +22,6 @@ use shakmaty::{Bitboard, Square};
 use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
 use crate::cpu::run::run68k::Timebase;
 use crate::devices::board::START;
-use crate::devices::board::ranks_of;
 use crate::devices::led_sampler::LedSampler;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
@@ -116,12 +115,7 @@ struct Io {
 impl Io {
     /// The board's sensors for the selected ranks: a low bit per occupied square.
     fn sensors(&self) -> u8 {
-        let selected = self.occupied.0 & ranks_of(self.mux);
-        let mut data = 0xff;
-        for rank in 0..8 {
-            data &= !((selected >> (8 * rank)) as u8);
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
 
     /// The keys of the selected rows, a high bit each.

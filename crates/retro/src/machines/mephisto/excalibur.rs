@@ -46,13 +46,7 @@ struct Io {
 }
 impl Io {
     fn sensors(&self) -> u8 {
-        let mut data = 0xff;
-        for rank in 0..8 {
-            if self.mux & (1 << rank) == 0 {
-                data &= !((self.occupied.0 >> (8 * rank)) as u8);
-            }
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
     fn read8(&mut self, a: u32) -> u8 {
         match a {

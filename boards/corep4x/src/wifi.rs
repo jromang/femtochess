@@ -26,7 +26,7 @@ use esp_idf_svc::ipv4;
 use esp_idf_svc::netif::{EspNetif, IpEvent, NetifConfiguration};
 use esp_idf_svc::sys::{self, EspError};
 use esp_idf_svc::wifi::{EspWifi, WifiDriver, WifiEvent};
-use femtochess_board_logic::wifi::{failure, reason};
+use femtochess_board_logic::wifi::{advertised_name, failure, reason};
 use femtochess_platform::{Wifi, WifiFailure, WifiNetwork};
 use log::{info, warn};
 
@@ -257,9 +257,14 @@ fn scan_once() -> Result<Vec<Seen>, EspError> {
     Ok(records
         .iter()
         .filter_map(|record| {
-            let end = record.ssid.iter().position(|&b| b == 0)?;
-            let ssid = std::str::from_utf8(&record.ssid[..end]).ok()?;
-            (!ssid.is_empty()).then(|| Seen {
+            let ssid = match advertised_name(&record.ssid) {
+                Ok(name) => name?,
+                Err(e) => {
+                    log::debug!("wifi: skipping malformed scan record: {e}");
+                    return None;
+                }
+            };
+            Some(Seen {
                 ssid: ssid.to_string(),
                 rssi: record.rssi,
                 secure: !matches!(

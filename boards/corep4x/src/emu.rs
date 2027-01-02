@@ -158,7 +158,7 @@ pub(crate) fn spawn_network_check(
                     .collect::<String>()
             );
             #[cfg(feature = "emu-ethernet")]
-            if let Err(e) = check_failover(local.as_ref()) {
+            if let Err(e) = check_failover(local.as_ref(), http.as_ref()) {
                 warn!("emu: failover failed: {e}");
             }
         }),
@@ -168,7 +168,7 @@ pub(crate) fn spawn_network_check(
 /// Exercise the same source address selection as the phone's sign-in page.
 /// Check ESP-IDF’s default interface while the station remains joined.
 #[cfg(feature = "emu-ethernet")]
-fn check_failover(local: &dyn LocalNetwork) -> std::io::Result<()> {
+fn check_failover(local: &dyn LocalNetwork, http: &dyn Http) -> std::io::Result<()> {
     use std::io::Error;
 
     use esp_idf_svc::sys;
@@ -200,11 +200,78 @@ fn check_failover(local: &dyn LocalNetwork) -> std::io::Result<()> {
     }
     info!("emu: C6 accepts WPA-Personal and prefers stronger security");
     crate::ffi::ethernet::plug(false).map_err(Error::other)?;
-    let fallback = wait(false).and_then(|ip| femtochess_app::network_check::check(&AppThreads, ip));
+    let fallback = wait(false)
+        .and_then(|ip| femtochess_app::network_check::check(&AppThreads, ip))
+        .and_then(|()| check_read_timeout(http));
     // Started again even on a failed fallback check.
     crate::ffi::ethernet::plug(true).map_err(Error::other)?;
     fallback?;
     wait(true)?;
     info!("emu: Ethernet failover passed");
+    Ok(())
+}
+
+/// The test server redirects to a body that starts and then stalls until we hang up.
+#[cfg(feature = "emu-ethernet")]
+fn check_read_timeout(http: &dyn Http) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Read as _};
+
+    let url = format!("{UPDATES}/redirect");
+    let mut reply = http.send(&HttpRequest {
+        method: Method::Get,
+        url: &url,
+        headers: &[],
+        body: &[],
+        silence: Some(Duration::from_millis(250)),
+    })?;
+    let mut byte = [0];
+    reply.body.read_exact(&mut byte)?;
+    if reply.status != 200 || byte != *b"x" {
+        return Err(Error::other("unexpected redirect response"));
+    }
+    match reply.body.read(&mut byte) {
+        Err(e) if e.kind() == ErrorKind::TimedOut => {
+            info!("emu: redirected body timed out");
+            Ok(())
+        }
+        Err(e) => Err(e),
+        Ok(_) => Err(Error::other("stalled response completed")),
+    }
+}
+
+/// Only on the emulator's disposable flash, before the network worker (in PSRAM) starts.
+#[cfg(feature = "emu-ethernet")]
+pub(crate) fn check_services(
+    partition: esp_idf_svc::nvs::EspDefaultNvsPartition,
+) -> Result<(), crate::Error> {
+    use std::io::Error;
+    use std::sync::mpsc::{self, RecvTimeoutError};
+
+    use esp_idf_svc::nvs::EspNvs;
+    use esp_idf_svc::timer::EspTaskTimerService;
+
+    let _access = crate::ffi::flash::Access::here()?;
+    let namespace = EspNvs::new(partition, "emu-test", true)?;
+    for data in [b"first".as_slice(), b"replacement", b"last"] {
+        namespace.set_blob("probe", data)?;
+        if namespace.get_blob("probe", &mut [0; 32])? != Some(data) {
+            return Err(Error::other("NVS replacement failed").into());
+        }
+    }
+    namespace.remove("probe")?;
+
+    // Dropping an armed timer must also free its captured sender.
+    let (sender, receiver) = mpsc::channel();
+    let timer = EspTaskTimerService::new()?.timer(move || {
+        if sender.send(()).is_err() {
+            warn!("emu: cancelled timer fired after the check");
+        }
+    })?;
+    timer.after(Duration::from_secs(30))?;
+    drop(timer);
+    if receiver.recv_timeout(Duration::from_secs(1)) != Err(RecvTimeoutError::Disconnected) {
+        return Err(Error::other("cancelled timer retained its callback").into());
+    }
+    info!("emu: NVS replacements and timer disposal passed");
     Ok(())
 }

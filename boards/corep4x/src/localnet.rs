@@ -27,7 +27,17 @@ const ADDRESS_WAIT: Duration = Duration::from_secs(1);
 
 /// Starts Espressif's mDNS (its task, its sockets on the network interfaces as they come up).
 pub(crate) fn start_mdns() -> Result<(), EspError> {
-    mdns::start(c"femtochess")
+    // esp-emu forwards multicast onto the PC's LAN. Its virtual lease must
+    // never replace a physical board's address in a neighbour's resolver.
+    let hostname = if cfg!(feature = "emu") {
+        c"femtochess-emu"
+    } else {
+        c"femtochess"
+    };
+    mdns::start(hostname)?;
+    #[cfg(feature = "emu")]
+    log::info!("emu: announced {}.local", hostname.to_string_lossy());
+    Ok(())
 }
 
 /// TCP and mDNS on the board's networks.

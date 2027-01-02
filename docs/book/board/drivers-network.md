@@ -11,7 +11,10 @@ The Ethernet DHCP client uses `ETH_DEF` with route priority 150, above the stati
 for fallback. Established streams reconnect through their usual retry paths.
 Settings → Wi-Fi shows the wired address separately from the remembered SSID.
 The phone's setup network retains its own address. mDNS announces `femtochess.local`
-and browses all three interfaces.
+and browses all three interfaces. With the `emu` feature, the P4 announces
+`femtochess-emu.local` instead. The virtual network can forward multicast
+to the host LAN, where a physical board may already use the normal name.
+The emulator's private addresses need not be reachable from the LAN.
 
 From the repository root with `ESP_EMU` set (see [In Espressif's emulator](emulator.md)):
 

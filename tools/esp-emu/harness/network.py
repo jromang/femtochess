@@ -27,6 +27,7 @@ from harness.processes import PASSWORD, SSID, Process, improv_join, say
 # What the board says on the wired network, then on both. Distinct subnets catch station joins
 # completed by wired DHCP.
 WIRED = (
+    "emu: announced femtochess-emu.local",
     "ethernet: address 10.0.3.2",
     "emu: Ethernet's address 10.0.3.2",
     "emu: FemtoChess Web, its page: HTTP/1.1 200",

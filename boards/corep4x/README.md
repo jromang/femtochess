@@ -63,8 +63,8 @@ as to every other crate ([Zba, Zbb and Zbs in the
 Rust](../../docs/book/board/sizes.md#zba-zbb-and-zbs-in-the-rust-195): what it makes of them, and the
 gain). A change of the rustflags rebuilds every crate.
 
-After editing a file of `components/`, `touch sdkconfig.defaults` before `cargo build`
-([why](../../docs/book/board/drivers.md#sources)).
+After changing a component pin, check the regenerated `components_esp32p4.lock`
+and include it with the manifest change. See [sources](../../docs/book/board/drivers.md#sources).
 
 ## Flashing
 

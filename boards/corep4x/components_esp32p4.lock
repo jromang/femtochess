@@ -122,7 +122,7 @@ dependencies:
       type: service
     version: 1.16.1
   espressif/usb:
-    component_hash: 5bcbf1bde509faef0750bbae5595b38e91cbbbd9aa0e3d308be64f9279b78aa0
+    component_hash: aea02ec226fdd661ab7fed4e760436e5409773f23a70a42127df97508040a379
     dependencies:
     - name: idf
       require: private
@@ -137,9 +137,9 @@ dependencies:
     - esp32p4
     - esp32h4
     - linux
-    version: 1.6.1
+    version: 1.7.0
   espressif/usb_host_cdc_acm:
-    component_hash: 5bc1372b46de79ccae1dd17de48e30dfa1e8ab75269c2ebf54da01370f9e42fb
+    component_hash: adb13068187e723df8dbc2e42fcb15a765d4599a401e2e0385eff361d3fc5239
     dependencies:
     - name: idf
       require: private
@@ -161,7 +161,7 @@ dependencies:
     - esp32h4
     - esp32s31
     - linux
-    version: 2.4.1
+    version: 2.5.0
   espressif/usb_host_ch34x_vcp:
     component_hash: bf5e9c1c4e6e0a617cc268978b7ae4537d559e6c4b3bdae857dd05b703b4283c
     dependencies:
@@ -199,7 +199,7 @@ dependencies:
       type: service
     version: 2.1.1
   espressif/usb_host_hid:
-    component_hash: 74b9c84cd2921a5e987f504c1713ca7819f7e8be80565e5253e9e9c7e07ab881
+    component_hash: a99a4cab4f80085626fbfb6794f5dcc1936c3f3aa7961dba0285d0bb80672d6f
     dependencies:
     - name: idf
       require: private
@@ -221,7 +221,7 @@ dependencies:
     - esp32h4
     - esp32s31
     - linux
-    version: 1.2.1
+    version: 1.3.0
   espressif/wifi_remote_over_eppp:
     component_hash: 1fd6968af20f0b19e421f6b519b0a8caf81d689afc3783b564c28559e45f66ef
     dependencies:
@@ -256,6 +256,6 @@ direct_dependencies:
 - espressif/usb_host_ftdi_vcp
 - espressif/usb_host_hid
 - idf
-manifest_hash: d87f39d0ba576c38e76c54972a5464c1a6a35fa97174e993f24c9ffa19f2e861
+manifest_hash: d5d6708c220a7631610805eb5c9c193bb5c80a627dc4f92037db65c7921d0989
 target: esp32p4
 version: 3.0.0

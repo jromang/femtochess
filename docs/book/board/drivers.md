@@ -64,7 +64,7 @@ release, v6.1.1), under the MIT licence:
   `eppp_link`, `esp_serial_slave_link`), from Espressif's registry (Apache-2.0; `Cargo.toml`'s
   `extra_components`, locked at 2.13.1 and 1.6.5 in `components_esp32p4.lock`, where the factory
   firmware vendors 2.12.9 and 1.4.0), with the factory firmware's SDIO settings
-  (`sdkconfig.defaults`); `espressif/mdns` 1.15.1 (Apache-2.0), pinned. All are fetched at build
+  (`sdkconfig.defaults`). The `espressif/mdns` pin (Apache-2.0) is in the same list. All are fetched at build
   time. `femtochess_net/shim.c` is our thin C interface to ESP-Hosted: the factory firmware's
   `esp_hosted_manual_reset()` (`m5_corep4_component.cpp`, run at the boot by
   `start_esp_hosted_reset_task()` of `main/tools.cpp`), the link, both sides' versions.
@@ -84,9 +84,9 @@ release, v6.1.1), under the MIT licence:
   esp-idf-sys's bindings (see [Bluetooth LE](drivers-network.md#bluetooth-le)). `src/ble.rs` is its Rust side. No Rust crate
   for it: `esp32-nimble` does not fit a host-only stack (the same section).
 
-esp-idf-sys builds the C components again only when its build script runs again, which a change
-of `sdkconfig.defaults` triggers: after editing a file of `components/`, `touch sdkconfig.defaults`
-before `cargo build`.
+esp-idf-sys tracks the manifest and the local directories in `extra_components`.
+Run `cargo build` after editing a component. For a version change, check the
+resolved graph in `components_esp32p4.lock`, including transitive dependencies.
 
 ## The I2C bus
 

@@ -219,7 +219,7 @@ opt-level = 2
 extra_components = [
   { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
   { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
-  { remote_component = { name = "espressif/mdns", version = "==1.15.1" } },
+  { remote_component = { name = "espressif/mdns", version = "==1.16.1" } },
   { component_dirs = ["components/femtochess_net"] },
   { component_dirs = ["components/m5stack_chips"] },
   { component_dirs = ["components/m5stack_tools"] },

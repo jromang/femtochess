@@ -10,7 +10,7 @@ dependencies:
       type: service
     version: 1.4.1
   espressif/eppp_link:
-    component_hash: c1369b37f2b0b427b198ae14e07e7547d3da92b95fe4dc7f949e5de560b35f21
+    component_hash: 37eec7e7e8316f530a9e5a5531339bf2c297540f57b1c1135158579434db45e1
     dependencies:
     - name: espressif/esp_serial_slave_link
       registry_url: https://components.espressif.com
@@ -22,7 +22,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 1.1.6
+    version: 1.1.7
   espressif/esp_codec_dev:
     component_hash: 896c67360ae1f8dedaf8a53dfe48c015317fa455f061a5165307892296990028
     dependencies:
@@ -112,7 +112,7 @@ dependencies:
     - esp32s31
     version: 1.1.0
   espressif/mdns:
-    component_hash: 2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
+    component_hash: 29c9a54a0ac5bc47ef6bc6fad0e25562e93e4daba858a9742b7a8e3c3077503f
     dependencies:
     - name: idf
       require: private
@@ -120,7 +120,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 1.15.1
+    version: 1.16.1
   espressif/usb:
     component_hash: 5bcbf1bde509faef0750bbae5595b38e91cbbbd9aa0e3d308be64f9279b78aa0
     dependencies:
@@ -256,6 +256,6 @@ direct_dependencies:
 - espressif/usb_host_ftdi_vcp
 - espressif/usb_host_hid
 - idf
-manifest_hash: 4cf867269ea5bb3e8dd6d421d8bea8174fe53086298dc50a3a7fa8e6b604d7ec
+manifest_hash: d87f39d0ba576c38e76c54972a5464c1a6a35fa97174e993f24c9ffa19f2e861
 target: esp32p4
 version: 3.0.0

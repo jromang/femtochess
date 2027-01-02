@@ -80,7 +80,7 @@ dependencies = [
 [[package]]
 name = "esp-part"
 version = "0.1.0"
-source = "git+https://github.com/espressif/esp-emulator?tag=v1.7.0#b6a3fa9c29d4c1f4ae53bf5849239dbc34f92b08"
+source = "git+https://github.com/espressif/esp-emulator?tag=v1.6.0#4e3f2e00b798f093b1a1fab2edeacc90db3e7384"
 dependencies = [
  "prost",
  "prost-build",

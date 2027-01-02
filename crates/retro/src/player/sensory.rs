@@ -4,6 +4,7 @@
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
 use crate::follow::{Clocked, FollowError, Halt, Shown, move_from_to, target};
+use crate::player::indication::{Indication, STEADY};
 use crate::player::steady::Steady;
 
 /// How long a hand stays on a square or a finger on a key, and the pause between two touches
@@ -12,8 +13,6 @@ pub(crate) const FINGER: f64 = 1.0;
 pub(crate) const PAUSE: f64 = 0.5;
 /// How often the LEDs are looked at while the machine thinks.
 pub(crate) const LOOK: f64 = 0.25;
-/// A square shown for this many looks is the machine's.
-const STEADY: u32 = 3;
 
 /// A machine on a sensory board: buttons pressed under the pieces, or magnets (reed switches)
 /// that see where pieces stand, as Sandro Ronco's `mame-chessengine` interfaces play them
@@ -159,12 +158,6 @@ pub(crate) fn play<M: Sensory>(
         machine.press_promotion(role, stop)?;
     }
     Ok(())
-}
-
-struct Indication {
-    square: Square,
-    lit: Bitboard,
-    at: f64,
 }
 
 /// Lets the machine run until its LEDs show the same square, the only lit one `wanted`

@@ -8,6 +8,7 @@
 //!
 //! What a machine shows is its move once it is [`steady`].
 
+mod indication;
 pub(crate) mod keypad;
 mod keys;
 pub(crate) use keys::{key, press};

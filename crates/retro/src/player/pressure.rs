@@ -7,6 +7,7 @@
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
 use crate::follow::{Clocked, FollowError, Halt, Shown, move_from_to, target};
+use crate::player::indication::STEADY;
 use crate::player::steady::Steady;
 
 /// How long a finger presses a square or a key, and the pause after a piece is lifted (seconds
@@ -15,8 +16,6 @@ pub(crate) const FINGER: f64 = 1.0;
 pub(crate) const PAUSE: f64 = 0.5;
 /// How often the LEDs are looked at while the machine thinks.
 pub(crate) const LOOK: f64 = 0.25;
-/// A square shown for this many looks is the machine's.
-const STEADY: u32 = 3;
 
 /// What a pressure-board machine offers its player.
 pub(crate) trait PressureBoard: Clocked {

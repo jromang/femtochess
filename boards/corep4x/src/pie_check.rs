@@ -305,19 +305,14 @@ impl Tally {
     }
 }
 
-/// Every case, bit for bit. Whether all were equal.
-fn check_kernels() -> bool {
-    let start = Instant::now();
-    let mut tally = Tally::default();
-    let mut random = Random(Xorshift32::after(0x9e37_79b9));
-
+fn check_products(tally: &mut Tally, random: &mut Random) {
     // The panel product as the kernel takes it: every remainder of rows (by 1, 4, 16, 64) and of
     // blocks (by 2, the hardware loop's pairs), each kind of values.
     for values in Values::ALL {
         for rows in [1, 2, 3, 4, 5, 7, 8, 16, 17, 63, 64, 65] {
             for blocks in [1, 2, 3, 4, 5, 6, 7, 16, 17, 32, 33, 64, 65] {
-                let x = values.lanes(rows * blocks, false, &mut random);
-                let panel = values.lanes(blocks * LANES, true, &mut random);
+                let x = values.lanes(rows * blocks, false, random);
+                let panel = values.lanes(blocks * LANES, true, random);
                 tally.panel(
                     || format!("{values:?}, {rows} rows × {blocks} blocks of 16 inputs"),
                     &x,
@@ -383,7 +378,9 @@ fn check_kernels() -> bool {
             rows,
         );
     }
+}
 
+fn check_scaling(tally: &mut Tally, random: &mut Random) {
     // A row's quantization: every remainder of 4 (the kernel's groups) and of 16, each kind of
     // values.
     for n in [
@@ -468,7 +465,15 @@ fn check_kernels() -> bool {
             }
         }
     }
+}
 
+/// Every case, bit for bit. Whether all were equal.
+fn check_kernels() -> bool {
+    let start = Instant::now();
+    let mut tally = Tally::default();
+    let mut random = Random(Xorshift32::after(0x9e37_79b9));
+    check_products(&mut tally, &mut random);
+    check_scaling(&mut tally, &mut random);
     let took = start.elapsed();
     match tally.first {
         None => {
@@ -866,6 +871,10 @@ fn check_maia(path: &Path) -> bool {
         model.int8().to_names()
     );
     tasks::report("PIE check: Maia read, its workspace made");
+    check_positions(&model, &mut ws)
+}
+
+fn check_positions(model: &Model, ws: &mut Workspace) -> bool {
     let history = model.config().history;
     let mut tokens = vec![0.0; SQUARES * PLANES * history];
     let positions = [
@@ -885,9 +894,9 @@ fn check_maia(path: &Path) -> bool {
             }
         };
         encode(&[position], history, &mut tokens);
-        let rust = timed_pass(&model, &tokens, &mut ws, timed_kernels::<false>());
+        let rust = timed_pass(model, &tokens, ws, timed_kernels::<false>());
         let (policy, value) = (ws.policy.clone(), ws.value);
-        let board = timed_pass(&model, &tokens, &mut ws, timed_kernels::<true>());
+        let board = timed_pass(model, &tokens, ws, timed_kernels::<true>());
         let difference = first_difference(
             ws.policy.iter().chain(&ws.value).map(|v| v.to_bits()),
             policy.iter().chain(&value).map(|v| v.to_bits()),

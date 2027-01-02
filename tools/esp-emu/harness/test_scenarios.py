@@ -2,13 +2,16 @@
 
 import queue
 from collections.abc import Iterator
+from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 import pytest
 
 from harness import play as run
 from harness import user
 from harness.checks import Log
+from harness.command import options
 from harness.game import Game, Player, ShortGame
 from harness.game_checks import USB_ID, replug_check
 from harness.network import WIRED, network_checks
@@ -58,6 +61,16 @@ def play(kind: type[Player]) -> tuple[Player, Wire]:
 
 
 MOVE = "game: the engine plays {} ({}), to be played on the board"
+
+
+@pytest.mark.parametrize("pie", [False, True])
+def test_short_card_includes_models_only_for_pie_checks(tmp_path: Path, pie: bool) -> None:
+    flags = ["--scenario", "short", "--chessnut"]
+    if pie:
+        flags.append("--pie-check")
+    with patch("harness.play.subprocess.run") as prepare:
+        run.make_card(options(None).parse_args(flags), tmp_path)
+    assert ("--bare" in prepare.call_args.args[0]) is not pie
 
 
 def test_the_short_run_ends_with_the_engines_answer(clock: Clock) -> None:

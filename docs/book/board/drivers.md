@@ -41,10 +41,9 @@ release, v6.1.1), under the MIT licence:
   factory firmware's `lcd_init()` and `touch_init()`, with its values; `src/ffi/lcd.rs`,
   `src/touch.rs` and `src/display.rs` its Rust side.
 - **The USB host and the e-boards**: Espressif's USB host stack from Espressif's registry (esp-usb,
-  Apache-2.0), pinned in `components/femtochess_usb/idf_component.yml`: `espressif/usb` 1.6.1 (the
-  USB host library, out of ESP-IDF since v6.0), `usb_host_cdc_acm` 2.4.1, `usb_host_cp210x_vcp`
-  2.2.0, `usb_host_ch34x_vcp` 2.2.1, `usb_host_ftdi_vcp` 2.1.1 and `usb_host_hid` 1.2.1; they are
-  fetched at build time, not in this repository. `femtochess_usb/shim.c` is our thin C interface
+  Apache-2.0), pinned in `components/femtochess_usb/idf_component.yml`. The build fetches
+  the host library, the CDC-ACM and HID classes and the CP210x, CH34x and FTDI serial
+  drivers. `femtochess_usb/shim.c` is our thin C interface
   to them; it installs the library as the factory firmware does (`usb_host_lib_task()` of
   `m5_corep4_component.cpp`, `usb_host_background_task()` of `m5_corep4_usb.cpp`) and opens the
   serial devices as ESP-IDF v6.1's CDC host example does (`example_cdc_open()`); `src/usb.rs` is

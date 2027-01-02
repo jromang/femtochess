@@ -66,9 +66,10 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   IO2, switched off and on at step 7. Differences: the task is pinned to the first core at
   priority 10 (the factory firmware's has none, at 2), above the application (5) and the reader
   (6); the class drivers' tasks at 11 (ESP-IDF's CDC example puts them just above the library's);
-  `espressif/usb` 1.6.1 where the factory firmware locks 1.4.1: 1.5 and 1.6 fix two assertions on
-  a device's disconnection (one seen on the ESP32-P4), which an e-board unplugged would hit
-  (1.4.1 is the fallback if 1.6.1 misbehaves); the DMA buffers in internal RAM (the library's
+  per-client handling (`CONFIG_USB_HOST_CLIENT_EVENT_HANDLING_PER_CLIENT`) keeps the
+  CDC and HID background tasks responsible for their own events. The host library
+  includes the disconnection fixes missing from the factory firmware's 1.4.1.
+  The DMA buffers stay in internal RAM (the library's
   default: the CDC buffers are small; the factory firmware moves them to PSRAM for its camera and
   USB stick). External hubs are not supported (`CONFIG_USB_HOST_HUBS_SUPPORTED`, off by default):
   a board must be plugged straight into the USB-A socket. The other host port, the USB-C host on

@@ -68,7 +68,8 @@ def make_card(args: argparse.Namespace, out: pathlib.Path) -> None:
     card += ["--vintage68k", str(args.vintage68k)] if args.vintage68k else []
     card += ["--genius", str(args.genius)] if args.genius else []
     card += ["--tutor"] if args.scenario == "tutor" else []
-    card += ["--bare"] if args.scenario == "short" else []
+    # The PIE boot checks evaluate positions with both networks before the first move.
+    card += ["--bare"] if args.scenario == "short" and not args.pie_check else []
     card += ["--no-int8"] if args.no_int8 else []
     subprocess.run(card, check=True, stdout=subprocess.DEVNULL)
 

@@ -76,17 +76,13 @@ pub(super) fn busy(pc: &Wide) -> bool {
     pc.input_pending() || pc.stack_pointer() != 0x3fb2
 }
 
-pub(in super::super::super) fn search(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+pub(super) fn search(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     pc.key(0x44, 0, stop)?;
     pc.text(b"mc");
     Ok(())
 }
 
-pub(in super::super::super) fn play(
-    pc: &mut Wide,
-    keys: &str,
-    stop: &dyn Fn() -> bool,
-) -> Result<(), Halt> {
+pub(super) fn play(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     pc.text(keys.as_bytes());
     pc.key(0x1c, 13, stop)
 }

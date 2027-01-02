@@ -26,7 +26,7 @@ pub(super) fn piece(pc: &Wide, sq: Square) -> Option<Piece> {
     numbered_piece(value & 7, side)
 }
 
-pub(in super::super::super) fn play(pc: &mut Wide, keys: &str, promotion: bool) {
+pub(super) fn play(pc: &mut Wide, keys: &str, promotion: bool) {
     pc.text(keys.as_bytes());
     if promotion {
         pc.text(b"q");

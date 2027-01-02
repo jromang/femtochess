@@ -12,7 +12,7 @@ pub(super) fn start(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> 
     prompt(pc, POLL, MENU, stop)
 }
 
-pub(in super::super::super) fn white(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+pub(super) fn white(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     // New game, human plays Black. Escape enters play from the main menu.
     for _ in 0..2 {
         pc.key(0x50, 0, stop)?;
@@ -43,7 +43,7 @@ pub(super) fn piece(pc: &Wide, sq: Square, engine: Color) -> Option<Piece> {
     numbered_piece(code % 6 + 1, u8::from(color.is_black()))
 }
 
-pub(in super::super::super) fn play(
+pub(super) fn play(
     pc: &mut Wide,
     player: Color,
     from: Square,

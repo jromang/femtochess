@@ -43,7 +43,9 @@ jit-check = [
 ]
 
 [dependencies]
-bincode = { version = "2", default-features = false, features = ["serde", "std"] }
+# The DOS boot digests cover the bincode 2 wire format. GroveDB maintains the
+# compatible encoder and borrowed decoder without requiring derive macros.
+bincode = { package = "grovedb-bincode", version = "2.1", default-features = false, features = ["serde", "std"] }
 femtochess-engines.workspace = true
 femtochess-platform.workspace = true
 femtochess-retro-cpu.workspace = true

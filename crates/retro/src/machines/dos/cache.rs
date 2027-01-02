@@ -238,8 +238,52 @@ impl Cache {
 mod tests {
     use super::*;
     use crate::opponent::{Opponent, Program};
+    use crate::rom::VerifiedSet;
     use femtochess_storage::FolderFiles;
     use shakmaty::{Chess, Move, Position, uci::UciMove};
+
+    #[test]
+    fn an_invalid_program_never_populates_the_boot_cache() {
+        let folder = tempfile::tempdir().expect("private card");
+        let card = FolderFiles::new(folder.path().to_owned());
+        for model in Model::ALL {
+            let set = VerifiedSet::blank(model.set());
+            let mut machine = Machine::new(model, &set)
+                .expect("catalogue-sized DOS set")
+                .with_card(card.clone());
+            // Headerless programs can reach the CPU even when the file is blank.
+            let started = std::cell::Cell::new(false);
+            assert!(
+                machine.wake(&|| started.replace(true)).is_err(),
+                "{model:?}"
+            );
+            assert!(!card.exists(&path(model)), "{model:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_complete_block_stream_with_the_expected_size_is_accepted() {
+        let mut bytes = vec![0; 150_000];
+        for (index, byte) in bytes.iter_mut().enumerate() {
+            *byte = (index % 251) as u8;
+        }
+        let mut packed = Vec::new();
+        let n = blocks::write(&mut packed, &bytes).expect("repetitive data compresses");
+        assert_eq!(packed.len(), n);
+        let decode = |input: &[u8], size| blocks::read(io::Cursor::new(input), size);
+        assert_eq!(
+            decode(&packed, bytes.len()).expect("complete stream"),
+            bytes
+        );
+        for size in [bytes.len() - 1, bytes.len() + 1] {
+            assert!(decode(&packed, size).is_err());
+        }
+        for length in [0, 1, n / 2, n - 1] {
+            assert!(decode(&packed[..length], bytes.len()).is_err());
+        }
+        packed.push(0);
+        assert!(decode(&packed, bytes.len()).is_err());
+    }
 
     fn new_machine(model: Model, card: &FolderFiles) -> Machine {
         let archive = femtochess_test_support::rom_archive(model.set());

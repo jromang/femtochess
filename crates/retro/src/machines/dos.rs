@@ -736,13 +736,6 @@ impl Machine {
         Ok(())
     }
 
-    fn enter_coordinates(&mut self, keys: &str) -> Result<(), Halt> {
-        let pc = self.wide()?;
-        pc.text(keys.as_bytes());
-        pc.text(b"\r");
-        Ok(())
-    }
-
     fn click_move(
         &mut self,
         from: Square,

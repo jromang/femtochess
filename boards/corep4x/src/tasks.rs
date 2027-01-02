@@ -23,6 +23,28 @@ use log::{info, warn};
 use crate::ffi::heap;
 use crate::ffi::scheduler::{self, Stacks};
 
+/// Gaia starts a thread per search. A leaked thread handle gradually exhausts the internal
+/// RAM shared with the DMA buffers, even when the thread's own stack is in PSRAM.
+#[cfg(any(feature = "emu", feature = "board-bench"))]
+pub(crate) fn check_threads() {
+    const FINISHED: usize = 40;
+    let run = || match AppThreads.spawn(ThreadClass::LichessAnalysis, Box::new(|| ())) {
+        Ok(thread) => thread.join().is_ok(),
+        Err(error) => {
+            warn!("thread probe: {error}");
+            false
+        }
+    };
+    // Warm up the scheduler before taking the baseline.
+    let first = run();
+    let before = heap::Memory::Internal.free();
+    let dma = heap::Memory::Dma.free();
+    let all = first && (0..FINISHED).all(|_| run());
+    let left = before.saturating_sub(heap::Memory::Internal.free());
+    info!("threads: {FINISHED} ended ({all}), {left} bytes of internal RAM not given back");
+    info!("threads: DMA free {dma} -> {}", heap::Memory::Dma.free());
+}
+
 const BUILD: Build = Build {
     gaia_stack: femtochess_gaia::STACK,
     large_l2: cfg!(esp_idf_cache_l2_cache_256kb),

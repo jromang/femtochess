@@ -205,22 +205,16 @@ fn activations(round: usize, random: &mut Random) -> A16<[u8; L1_SIZE]> {
     }
 }
 
-/// Every case, bit for bit. Whether all were equal.
-pub(super) fn check_kernels() -> bool {
-    let start = Instant::now();
-    let fell_back = pie::GAIA_FALLBACKS.load(Ordering::Relaxed);
-    let mut tally = Tally::default();
-    let mut random = Random(Xorshift32::after(0x6a1a_5eed));
-
+fn check_rows(tally: &mut Tally, random: &mut Random) {
     // The rows: every kind of sums by every kind of rows, a few times each.
     for sums in Sums::ROWS {
         for rows in Rows::ALL {
             for round in 0..4 {
-                let src = sums.make(&mut random);
+                let src = sums.make(random);
                 let (a, s0, s1) = (
-                    rows.make(&mut random),
-                    Rows::ALL[round % 5].make(&mut random),
-                    rows.make(&mut random),
+                    rows.make(random),
+                    Rows::ALL[round % 5].make(random),
+                    rows.make(random),
                 );
                 let case = |kernel: &'static str| {
                     move || format!("{kernel}, {sums:?} sums, {rows:?} rows")
@@ -247,9 +241,9 @@ pub(super) fn check_kernels() -> bool {
     for rows in Rows::ALL {
         for round in 0..4 {
             let (a, s0, s1) = (
-                rows.make(&mut random),
-                Rows::ALL[(round + 1) % 5].make(&mut random),
-                rows.make(&mut random),
+                rows.make(random),
+                Rows::ALL[(round + 1) % 5].make(random),
+                rows.make(random),
             );
             let case =
                 |kernel: &'static str| move || format!("{kernel} to the ends, {rows:?} rows");
@@ -280,6 +274,15 @@ pub(super) fn check_kernels() -> bool {
             tally.record(L1_SIZE, case("sub_row"), lanes(&board.0, &rust.0));
         }
     }
+}
+
+/// Every case, bit for bit. Whether all were equal.
+pub(super) fn check_kernels() -> bool {
+    let start = Instant::now();
+    let fell_back = pie::GAIA_FALLBACKS.load(Ordering::Relaxed);
+    let mut tally = Tally::default();
+    let mut random = Random(Xorshift32::after(0x6a1a_5eed));
+    check_rows(&mut tally, &mut random);
 
     // The pairwise product: every kind of sums for each perspective, either side to move.
     for first in Sums::ALL {

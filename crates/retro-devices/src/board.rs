@@ -8,6 +8,17 @@ use shakmaty::{Bitboard, Square};
 /// The pieces of the starting position.
 pub const START: Bitboard = Bitboard(0xffff_0000_0000_ffff);
 
+/// The ranks a selection reaches (a low bit selects): `0xff` in each of their bytes.
+pub fn ranks_of(mux: u8) -> u64 {
+    let mut mask = 0;
+    for rank in 0..8 {
+        if mux & (1 << rank) == 0 {
+            mask |= 0xff << (8 * rank);
+        }
+    }
+    mask
+}
+
 /// A board of buttons: the square pressed last reads pressed until it lets go.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Buttons {

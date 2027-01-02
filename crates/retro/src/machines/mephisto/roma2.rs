@@ -20,8 +20,9 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Square};
 
 use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
-use crate::cpu::run::run68k::{Timebase, ranks_of};
+use crate::cpu::run::run68k::Timebase;
 use crate::devices::board::START;
+use crate::devices::board::ranks_of;
 use crate::devices::led_sampler::LedSampler;
 use crate::devices::seg7;
 pub use crate::follow::Halt;

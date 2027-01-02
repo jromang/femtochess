@@ -46,7 +46,8 @@ the board as they are announced:
   The ESP-IDF host can log endpoint command errors at disconnect. On the CoreP4X, check
   the port voltage under load, the dump after reconnection and repeated removals during play.
 - `short`: Play then Start, one move on the e-board, the screen that shows it, the engine's answer;
-  on a card with the preferences alone (nothing is downloaded: the provisional engine plays). With
+  on a card with the preferences alone. The provisional engine plays without downloads.
+  Adding `--pie-check` prepares a full card for Gaia and Maia, fetching missing files. With
   `--no-radio`, what CI runs: a minute or two after the builds. With `--chessnut`, a minimal
   USB HID device replays the Air's initial position and e4 from a capture. The checks include
   the real-time command and a non-empty LED command after e4. The HID descriptor is synthetic.

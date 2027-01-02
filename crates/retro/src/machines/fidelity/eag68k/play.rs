@@ -180,7 +180,7 @@ impl Clocked for Machine {
     }
 
     fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
+        self.cycles as f64 / self.clock as f64
     }
 }
 

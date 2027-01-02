@@ -82,7 +82,7 @@ mod tests {
             };
             let mut trace = Vec::new();
             let actual = press(&mut clock, 3.0, &stop, |m, down| {
-                trace.push((down, m.seconds()))
+                trace.push((down, m.seconds()));
             });
             assert_eq!(actual, result);
             assert_eq!(trace, [(true, 0.0), (false, up)]);

@@ -199,7 +199,7 @@ pub(crate) fn card_voices(files: &FolderFiles) -> voice::Voices {
 
 /// A voice of the card's `voices/`, by its pack's name: its index read and its sound's file
 /// opened, and what is left to do to say with it, some hundreds of small reads.
-fn open_voice(
+pub fn open_voice(
     files: &FolderFiles,
     pack: &str,
 ) -> std::io::Result<impl FnOnce() -> Result<Voice, voice::Error> + Send + 'static> {

@@ -17,6 +17,22 @@ use crate::support::{Card, Cast, Device, HANG, Setup, locked};
 /// The loudspeaker's rate.
 const RATE: u32 = 24_000;
 
+#[test]
+#[ignore = "needs the fetched data"]
+fn the_voice_sample_replays_from_the_same_pack() {
+    let files = femtochess_app::FolderFiles::new(femtochess_test_support::data(""));
+    let open = femtochess_app::open_voice(&files, "en-christina").expect("the installed pack");
+    let mut pack = open().expect("a valid voice");
+    let mut read = || {
+        pack.sentence(&voice::sample(), RATE)
+            .expect("valid Opus packets")
+            .expect("the sample clips")
+    };
+    let first = read();
+    assert!(first.iter().any(|&s| s != 0));
+    assert_eq!(first, read());
+}
+
 /// A loudspeaker that keeps what it is given to play, for the test to take its samples.
 #[derive(Default)]
 pub(super) struct TestSpeaker(Arc<Mutex<Option<Box<dyn AudioSource>>>>);

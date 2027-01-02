@@ -654,33 +654,8 @@ impl Machine {
             Model::ChessPlayer => self.wide()?.key(0x32, 0, stop)?, // Alt-M, swap sides.
             Model::Quest => wide::quest::search(self.wide()?, stop)?,
             Model::Wappler => self.wide()?.text(b"w\r"),
-            Model::World => wide::keyboard::world::white(self.wide()?, stop)?,
             Model::Chess88 => wide::chess88::white(self.wide()?),
-            Model::EdChess202 | Model::EdChess230 | Model::EdChess3 => self.wide()?.text(b"p"),
-            Model::ChessFiz14 | Model::ChessFiz16 => {
-                wide::keyboard::chessfiz::command(self.wide()?, "sp", stop)?;
-            }
             Model::MyChess => wide::mychess::white(self.wide()?),
-            Model::Nova100 | Model::Nova111 | Model::Nova112 => {
-                wide::keyboard::nova::white(self.wide()?, stop)?;
-            }
-            Model::Now => self.wide()?.text(b"s\r"),
-            Model::Phil1360 | Model::Phil1420 | Model::Phil1502 => {
-                self.wide()?.key(0x3e, 0, stop)?; // Menu 1, F4 selects White.
-            }
-            Model::YChess108 | Model::YChess109 | Model::YChess110 => {
-                self.wide()?.key(0x19, b'p', stop)?;
-            }
-            Model::Power53 | Model::Power60 => {
-                let game = wide::keyboard::power::profile(self.model).ok_or(Halt::Refused)?;
-                game.search(self.wide()?, stop)?;
-            }
-            Model::KChess12 | Model::KChess15 | Model::KChess20 | Model::KChess22 => {
-                wide::keyboard::kchess::search(self.wide()?, stop)?;
-            }
-            Model::Siberian106 | Model::Siberian201 | Model::Siberian215 => {
-                wide::keyboard::siberian::search(self.wide()?, stop)?;
-            }
             Model::Champion | Model::Complete => self.wide()?.alt_key(0x1f, stop)?,
             Model::Battle => wide::battle::sides(self.wide()?, stop)?,
             Model::Battle4000 => self.wide()?.alt_key(0x1f, stop)?,
@@ -716,7 +691,7 @@ impl Machine {
             Model::Nero => self.pc()?.scan(0x3c), // F2
             Model::Rex => self.wide()?.key(0x19, 0, stop)?, // Alt-P
             Model::Zarkov => self.pc()?.scan(0x32), // Alt-M
-            other => wide::keyboard::classic::driver(other)?.white(self.wide()?, stop)?,
+            _ => self.keyboard_white(stop)?,
         }
         Ok(())
     }
@@ -733,13 +708,6 @@ impl Machine {
         if board_reply(position, |sq| self.piece(sq)) != Ok(m) {
             return Err(Halt::Refused);
         }
-        Ok(())
-    }
-
-    fn enter_coordinates(&mut self, keys: &str) -> Result<(), Halt> {
-        let pc = self.wide()?;
-        pc.text(keys.as_bytes());
-        pc.text(b"\r");
         Ok(())
     }
 
@@ -788,12 +756,6 @@ impl Machine {
         match model {
             Model::Kallisto => self.kallisto_input(&keys, stop)?,
             Model::WChess
-            | Model::YChess108
-            | Model::YChess109
-            | Model::YChess110
-            | Model::Siberian106
-            | Model::Siberian201
-            | Model::Siberian215
             | Model::ChessPlayer
             | Model::Trainer
             | Model::Genius
@@ -811,9 +773,6 @@ impl Machine {
             | Model::Zeus
             | Model::MChess
             | Model::MChess5
-            | Model::Phil1360
-            | Model::Phil1420
-            | Model::Phil1502
             | Model::Sargon3
             | Model::Sargon4 => self.enter_coordinates(&keys)?,
             Model::Battle => wide::battle::play(self.wide()?, from, to, stop)?,
@@ -841,35 +800,11 @@ impl Machine {
             Model::Diogenes => self.diogenes_input(position, m, &keys, stop)?,
             Model::Rex => wide::rex_move(self.wide()?, &keys, stop)?,
             Model::Wappler => wide::wappler::play(self.wide()?, &keys, m.is_promotion()),
-            Model::World => {
-                wide::keyboard::world::play(self.wide()?, position.turn(), from, to, stop)?;
-            }
-            Model::Now => wide::keyboard::now::play(self.wide()?, &keys, m.is_promotion()),
             Model::Chess88 => wide::chess88::play(self.wide()?, position, from, to, stop)?,
-            Model::EdChess202 | Model::EdChess230 | Model::EdChess3 => {
-                let input = castle_or_coordinates(m, &keys);
-                wide::keyboard::edchess::play(self.wide()?, position, input);
-            }
-            Model::Nova100 | Model::Nova111 | Model::Nova112 => {
-                wide::keyboard::nova::play(self.wide()?, from, to, stop)?;
-            }
-            Model::ChessFiz14 | Model::ChessFiz16 => {
-                wide::keyboard::chessfiz::command(self.wide()?, &keys, stop)?;
-            }
-            Model::Power53 | Model::Power60 => {
-                let game = wide::keyboard::power::profile(model).ok_or(Halt::Refused)?;
-                game.play(self.wide()?, from, to, stop)?;
-            }
             Model::MyChess => self.mychess_input(position, m, from, to, stop)?,
             Model::Quest => wide::quest::play(self.wide()?, &keys, stop)?,
-            Model::KChess12 | Model::KChess15 | Model::KChess20 | Model::KChess22 => {
-                wide::keyboard::kchess::play(self.wide()?, &keys, stop)?;
-            }
             Model::Zarkov => self.zarkov_input(m, &keys, stop)?,
-            other => {
-                let game = wide::keyboard::classic::driver(other)?;
-                game.play(self.wide()?, position, from, to, stop)?;
-            }
+            _ => self.keyboard_input(position, m, from, to, &keys, stop)?,
         }
         Ok(())
     }

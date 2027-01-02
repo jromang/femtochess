@@ -21,11 +21,7 @@ pub(super) fn profile(model: Model) -> Option<Game> {
     })
 }
 
-pub(in super::super::super) fn command(
-    pc: &mut Wide,
-    keys: &str,
-    stop: &dyn Fn() -> bool,
-) -> Result<(), Halt> {
+pub(super) fn command(pc: &mut Wide, keys: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     // The Pascal input loop flushes type-ahead between characters.
     for key in keys.bytes() {
         pc.text(&[key]);

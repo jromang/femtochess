@@ -9,7 +9,7 @@ pub(super) mod expanded;
 #[cfg(feature = "i386-jit")]
 mod hiarcs_profile;
 mod input;
-pub(super) mod keyboard;
+mod keyboard;
 pub(super) mod mychess;
 pub(super) mod quest;
 mod real;

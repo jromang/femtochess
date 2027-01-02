@@ -73,12 +73,12 @@ impl Game {
     }
 }
 
-pub(in super::super::super) fn white(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+pub(super) fn white(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     menu(pc, 40, stop)?;
     select(pc, 40, 52, stop)
 }
 
-pub(in super::super::super) fn play(
+pub(super) fn play(
     pc: &mut Wide,
     from: Square,
     to: Square,

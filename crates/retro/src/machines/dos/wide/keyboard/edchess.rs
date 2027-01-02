@@ -58,7 +58,7 @@ impl Game {
     }
 }
 
-pub(in super::super::super) fn play(pc: &mut Wide, position: &Chess, keys: &str) {
+pub(super) fn play(pc: &mut Wide, position: &Chess, keys: &str) {
     // Both sides start at the Play menu. Move stays active after each reply.
     if position.fullmoves().get() == 1 {
         pc.text(b"m");

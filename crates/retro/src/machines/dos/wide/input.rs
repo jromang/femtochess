@@ -1,4 +1,13 @@
-use super::{HZ, Halt, Model, REX_KEY, Wide, command, reach, real};
+use super::{HZ, Halt, Machine, Model, REX_KEY, Wide, command, reach, real};
+
+impl Machine {
+    pub(in super::super) fn enter_coordinates(&mut self, keys: &str) -> Result<(), Halt> {
+        let pc = self.wide()?;
+        pc.text(keys.as_bytes());
+        pc.text(b"\r");
+        Ok(())
+    }
+}
 
 pub(in super::super) fn tasc_click(
     pc: &mut Wide,

@@ -5,7 +5,7 @@ use super::{
 };
 
 #[derive(Clone, Copy)]
-pub(in super::super::super) enum Game {
+pub(in super::super) enum Game {
     Bluebush,
     Cyrus,
     KnightStalker,
@@ -18,11 +18,7 @@ pub(in super::super::super) enum Game {
     Virtua,
 }
 
-pub(in super::super::super) fn driver(model: Model) -> Result<Game, Halt> {
-    profile(model).ok_or(Halt::Refused)
-}
-
-pub(in super::super::super) fn profile(model: Model) -> Option<Game> {
+pub(super) fn profile(model: Model) -> Option<Game> {
     Some(match model {
         Model::Bluebush => Game::Bluebush,
         Model::Cyrus => Game::Cyrus,
@@ -158,11 +154,7 @@ impl Game {
         Ok(())
     }
 
-    pub(in super::super::super) fn white(
-        self,
-        pc: &mut Wide,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
+    pub(super) fn white(self, pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         match self {
             Self::Bluebush => self.bluebush_side(pc, b'B', stop)?,
             Self::Cyrus => pc.text(b"m"),
@@ -178,7 +170,7 @@ impl Game {
         Ok(())
     }
 
-    pub(in super::super::super) fn play(
+    pub(super) fn play(
         self,
         pc: &mut Wide,
         position: &Chess,

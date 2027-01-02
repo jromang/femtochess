@@ -56,7 +56,7 @@ impl Game {
     }
 }
 
-pub(in super::super::super) fn search(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+pub(super) fn search(pc: &mut Wide, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
     // F10, Game > Computer, change Black to White and return to Play.
     for scan in [0x44, 0x4d, 0x4d, 0x50, 0x50, 0x50] {
         pc.key(scan, 0, stop)?;

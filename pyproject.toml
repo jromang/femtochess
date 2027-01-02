@@ -66,6 +66,7 @@ allowed-unresolved-imports = [
 [tool.pytest.ini_options]
 pythonpath = ["tools", "tools/release"]
 testpaths = [
+    "boards/corep4x/test_check_boot.py",
     "boards/corep4x/test_pack.py",
     "tools",
 ]

@@ -12,6 +12,8 @@ use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, File, Move, Position, Rank, Square};
 use std::time::Duration;
 
+mod destination;
+
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first (the
 /// Renaissance's analysis level, `b7`, left out).
 fn levels(model: Model) -> &'static [&'static str] {

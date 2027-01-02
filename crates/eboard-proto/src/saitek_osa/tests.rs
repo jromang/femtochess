@@ -1,4 +1,5 @@
 use super::*;
+mod destination;
 mod recovery;
 
 fn decode(bytes: &[u8]) -> Vec<Event> {
@@ -637,7 +638,7 @@ fn the_renaissance_reads_the_castle_and_a_quick_reply_from_the_sensors() {
     );
     assert!(osa.receive(b">\x17", Duration::ZERO).is_empty());
     let now = Duration::from_secs(10);
-    assert!(osa.outgoing(now).is_empty());
+    assert_eq!(osa.outgoing(now), [b"$050010001B\r"]);
     codes.swap(4, 6);
     codes.swap(7, 5);
     let mut reply = codes;

@@ -304,6 +304,10 @@ impl Computer {
             // The trace records the entire MOSAL message. The lamp block
             // leaves the diagram untouched until the sensors report a move.
             line if line.starts_with("$0E001B0008") => Vec::new(),
+            // The player holds the black king on the way to c8.
+            "$050010001B" => vec![part(
+                "\r\n$1A011B00010880808647FF007480B54004201D801C00744C0044\r\n",
+            )],
             other => match other.strip_prefix("MOVE ") {
                 Some(mv) => vec![self.plays(&mv.to_lowercase())],
                 // The Renaissance's trace at 9600 baud, through an FT232R.

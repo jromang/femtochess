@@ -213,9 +213,10 @@ fn pair_then_play_and_analyse() {
     engine.set_option("MultiPV", "3");
     engine.go(&start, std::slice::from_ref(&start), &Limits::default());
     let heard = bridge.heard.lock().expect("heard").clone();
-    assert!(heard.contains(&"setoption name Threads value 4".to_string()));
+    let received = |command: &str| heard.iter().any(|line| line == command);
+    assert!(received("setoption name Threads value 4"));
     assert!(!heard.iter().any(|l| l.contains("value 64")));
-    assert!(heard.contains(&"setoption name MultiPV value 3".to_string()));
+    assert!(received("setoption name MultiPV value 3"));
 }
 
 #[test]

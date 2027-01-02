@@ -116,7 +116,7 @@ fn a_replay_from_a_later_move_waits_for_its_position() {
     assert!(s.replaying() && s.to_set_up());
     let effects = s.on_board(&codes(&recorded_board(3)), T(300));
     assert!(!s.to_set_up() && s.corrections().is_none());
-    assert!(announced(&effects).contains(&"engine Nc6".to_string()));
+    assert!(announced(&effects).iter().any(|a| a == "engine Nc6"));
 }
 
 /// The board turned round: the same game, seen from Black's side.

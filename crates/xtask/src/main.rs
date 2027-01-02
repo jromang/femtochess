@@ -511,11 +511,6 @@ impl Runner {
         args: &[&str],
     ) -> Result<ExitStatus> {
         eprintln!("\n> {name} {}", args.join(" "));
-        if folder != "." {
-            // Rustup tells `cargo xtask`'s children to keep the root's toolchain: the board's
-            // workspace names its own.
-            command.env_remove("RUSTUP_TOOLCHAIN");
-        }
         command
             .current_dir(self.root.join(folder))
             .status()

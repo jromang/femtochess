@@ -1,6 +1,21 @@
-//! Why ESP-IDF's Wi-Fi gives a network up, as the application says it.
+//! The networks a scan can show and why ESP-IDF gives a network up.
 
 use femtochess_platform::WifiFailure;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ScanError {
+    #[error(transparent)]
+    Unterminated(#[from] std::ffi::FromBytesUntilNulError),
+    #[error(transparent)]
+    Encoding(#[from] std::str::Utf8Error),
+}
+
+/// A hidden network has no advertised name. Never substitute replacement characters
+/// for invalid bytes, since joining that name could select a different network.
+pub fn advertised_name(field: &[u8]) -> Result<Option<&str>, ScanError> {
+    let name = std::ffi::CStr::from_bytes_until_nul(field)?.to_str()?;
+    Ok((!name.is_empty()).then_some(name))
+}
 
 /// ESP-IDF's reasons (`wifi_err_reason_t`), those that are told apart here. The board's crate
 /// checks them against ESP-IDF's own when it is compiled.
@@ -35,6 +50,28 @@ pub fn failure(reason: u16) -> WifiFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_names_are_exact_and_hidden_networks_are_distinct_from_bad_records() {
+        assert!(matches!(advertised_name(b"\0"), Ok(None)));
+        assert!(matches!(
+            advertised_name(b"caf\xc3\xa9\0\xff"),
+            Ok(Some("café"))
+        ));
+        assert!(matches!(
+            advertised_name(b"bad\xff\0"),
+            Err(ScanError::Encoding(_))
+        ));
+        assert!(matches!(
+            advertised_name(b"bad"),
+            Err(ScanError::Unterminated(_))
+        ));
+        let full = "a".repeat(32);
+        assert_eq!(
+            advertised_name(format!("{full}\0").as_bytes()).expect("terminated SSID"),
+            Some(full.as_str())
+        );
+    }
 
     #[test]
     fn a_wrong_password_shows_in_the_handshake() {

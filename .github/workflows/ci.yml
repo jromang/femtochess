@@ -35,8 +35,6 @@ jobs:
         with:
           version: 0.11.26
           enable-cache: false
-      # The board's nightly formats the board's workspace.
-      - run: rustup component add rustfmt --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' boards/corep4x/rust-toolchain.toml)"
       - run: cargo xtask fmt
       - run: cargo xtask policy
       - run: cargo xtask scripts

@@ -93,6 +93,8 @@ pub(crate) fn run(
     mut progress: Progress,
 ) -> Result<Infallible, Error> {
     let mut start = start_hardware(last_crash.as_ref(), &mut progress)?;
+    #[cfg(feature = "emu-ethernet")]
+    emu::check_services(start.partition.clone())?;
     let mut store = start.store()?;
     let record = start.board.card() && recorder::asked(&mut store);
     let clock = start.clock();

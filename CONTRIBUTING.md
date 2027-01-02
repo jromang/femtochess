@@ -5,12 +5,16 @@ things are.
 
 ## Set up
 
-Rust comes from `rust-toolchain.toml`. The checks also use:
+The simulator, CoreP4X and fuzz targets share the nightly pinned in the root
+`rust-toolchain.toml`. Run the simulator and board checks together when changing
+that pin. The minimum Rust version in the workspace manifest is independent.
+
+The checks also use:
 
 ```sh
 cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear mdbook lychee   # or prebuilt
 cargo install --locked cargo-llvm-cov cargo-mutants   # for `cargo xtask coverage` and `mutants`
-cargo install --locked cargo-fuzz   # for `cargo xtask fuzz`, with the nightly of boards/corep4x
+cargo install --locked cargo-fuzz   # for `cargo xtask fuzz`
 # Node 24 or later with npm, which fetches what checks the Web page, and uv
 # (https://docs.astral.sh/uv), which fetches the Python tools
 sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu

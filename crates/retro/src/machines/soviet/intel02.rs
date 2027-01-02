@@ -115,17 +115,16 @@ impl Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         // The numeric keys are encoded in the low nibble. The three
         // independent keys pull their respective lines low.
-        self.io.port_a = match key {
+        let code = match key {
             Key::Number(n) => 0xf0 | n,
             Key::Level => 0xfa,
             Key::Enter => 0xdf,
             Key::Select => 0xbf,
             Key::Erase => 0x7f,
         };
-        let held = self.run(seconds * 2.0 / 3.0, stop);
-        self.io.port_a = 0xff;
-        held?;
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| {
+            m.io.port_a = if down { code } else { 0xff };
+        })
     }
 
     pub(crate) fn display(&mut self) -> [u8; 4] {

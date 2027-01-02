@@ -56,13 +56,10 @@ const BACKLIGHT_RETRY: Duration = Duration::from_secs(1);
 /// Between two drawings of the ROMs' scan.
 const SCAN_DRAWN_EVERY: Duration = Duration::from_millis(500);
 
-/// The application and its loop, on the application's thread: an error, without which it never
-/// returns.
-pub(crate) fn run(
-    console: Option<improv::Console>,
-    last_crash: Option<LastCrash>,
-    mut progress: Progress,
-) -> Result<Infallible, Error> {
+fn start_hardware(
+    last_crash: Option<&LastCrash>,
+    progress: &mut Progress,
+) -> Result<Start, Error> {
     // The fonts and the engines' tables, unpacked on the other core while the drivers start.
     let mut assets = Unpacking::start()?;
     // The kernels' check runs Gaia's own code at once.
@@ -81,14 +78,24 @@ pub(crate) fn run(
     let pie_verdicts = pie_check::kernels();
     install_kernels();
 
-    let mut start = Start::bring_up(&mut assets, last_crash.as_ref(), &mut progress)?;
+    let start = Start::bring_up(&mut assets, last_crash, progress)?;
     #[cfg(feature = "emu")]
     emu::fail_if_built_to();
     #[cfg(feature = "pie-check")]
     start.check_engines(pie_verdicts);
     #[cfg(feature = "board-bench")]
     board_bench::time_matrix_product();
+    Ok(start)
+}
 
+/// The application and its loop, on the application's thread: an error, without which it never
+/// returns.
+pub(crate) fn run(
+    console: Option<improv::Console>,
+    last_crash: Option<LastCrash>,
+    mut progress: Progress,
+) -> Result<Infallible, Error> {
+    let mut start = start_hardware(last_crash.as_ref(), &mut progress)?;
     let mut store = start.store()?;
     let record = start.board.card() && recorder::asked(&mut store);
     let clock = start.clock();

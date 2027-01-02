@@ -22,9 +22,10 @@ longer, the board guides you one square at a time. Make the engine's move
 on the board before playing your reply.
 
 **When the engine castles**, the king’s starting square and destination
-flash in turn. Move the king first. Once you put it down, the board lights
-the rook. Lift the rook to see where to place it. The screen shows O-O or
-O-O-O until you complete the move.
+flash in turn. Lift the king first. If you hold it up, only its destination
+lights after a short delay. You can place it straight away. The board then
+lights the rook. Lift the rook to see where to place it. The screen shows
+O-O or O-O-O until you complete the move.
 
 The position comes from the Saitek computer, which cannot identify the
 individual pieces on its sensors.

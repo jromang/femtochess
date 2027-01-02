@@ -6,6 +6,12 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Changed
+
+- When the engine castles on a Saitek Renaissance with OSA 1.5, hold
+  the king up briefly to see just its destination. You can still move
+  it straight away and follow the lights for the rook (#380).
+
 ## [0.3.6] - 2027-01-01
 
 **The Saitek Renaissance shows the king’s move before you lift it.**

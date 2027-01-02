@@ -81,7 +81,7 @@ enum MoveReply {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Guidance {
-    Castle(String),
+    Castle(castle::Action),
     Show,
     Clear,
     RestoreSensors,
@@ -116,7 +116,7 @@ impl Command {
             Self::RetryOpen => RETRY_OPEN,
             Self::BoardOff => b"BOARD OFF\r",
             Self::Move { line, .. } => line.as_bytes(),
-            Self::Guide(Guidance::Castle(line)) => line.as_bytes(),
+            Self::Guide(Guidance::Castle(action)) => action.bytes(),
             // The first minus key shows the last move.
             Self::Guide(Guidance::Show) => b"-\r",
             // Plus leaves the last-move display without asking the board
@@ -391,6 +391,7 @@ pub struct Osa {
     decoder: Decoder,
     firmware: Firmware,
     orientation: castle::Orientation,
+    castle_watch: Option<castle::Watch>,
     queue: VecDeque<Command>,
     transfer: Transfer,
     diagram: Vec<PieceCode>,
@@ -458,7 +459,7 @@ impl Osa {
     }
 
     fn ready(&mut self, now: Duration, out: &mut Vec<Reading>) {
-        let Transfer::Awaiting { command: cmd, .. } = std::mem::take(&mut self.transfer) else {
+        let Transfer::Awaiting { command: cmd, sent } = std::mem::take(&mut self.transfer) else {
             return;
         };
         if cmd == Command::Open && self.queue.front() == Some(&Command::RetryOpen) {
@@ -474,6 +475,9 @@ impl Osa {
             };
         }
         match cmd {
+            Command::Guide(Guidance::Castle(action)) => {
+                return self.castle_ready(action, sent, now);
+            }
             Command::New => self.orientation = castle::Orientation::Normal,
             Command::Play => self.orientation = castle::Orientation::Reversed,
             _ => (),
@@ -718,6 +722,7 @@ impl Osa {
     }
 
     fn check_guidance(&mut self) {
+        self.recover_castle_display();
         self.reply = MoveReply::None;
         self.refresh();
     }
@@ -894,6 +899,7 @@ impl Protocol for Osa {
             }
             self.refresh();
         }
+        self.poll_castle(now);
         let Some(command) = self.queue.pop_front() else {
             return vec![];
         };
@@ -944,6 +950,7 @@ impl Protocol for Osa {
                     *empty = false;
                 }
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
+                Event::Line(ref line) if self.castle_status(line) => (),
                 Event::Line(_) if matches!(self.awaiting(), Some(Command::Guide(_))) => {
                     self.check_guidance();
                 }

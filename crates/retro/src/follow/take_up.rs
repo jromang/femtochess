@@ -17,7 +17,8 @@ use femtochess_engines::Limits;
 use shakmaty::{Chess, Color, Move, Position};
 
 use super::{
-    FollowError, Follower, Halt, Hands, Known, Live, PROMPT, Speed, move_between, with_search,
+    FollowError, Follower, Halt, Hands, Live, PROMPT, Phase, Probe, Speed, Time, Watch,
+    move_between, with_search,
 };
 
 /// The longest a machine may think on a move of a game taken up, when its level sets no time a move
@@ -47,12 +48,11 @@ enum Attempt {
     Hurried(f64),
 }
 
-/// What came of an [`Attempt`].
-struct Outcome<M> {
-    /// The machine, if it found the move.
-    found: Option<M>,
-    /// How long it thought until it showed its move; `None` if it showed none.
-    thought: Option<f64>,
+/// A successful attempt leaves the working machine ready for the next ply.
+enum Outcome {
+    Found,
+    Different { thought: f64 },
+    NoReply,
 }
 
 /// The attempts, the likeliest first.
@@ -74,7 +74,7 @@ pub(crate) fn longest(limits: &Limits, position: &Chess) -> f64 {
     super::longest(&limits, position).min(LONGEST)
 }
 
-impl<M: Hands> Follower<M> {
+impl<M: Hands + Clone> Follower<M> {
     /// Goes through the game `history` with the machine on `ours` side, up to its own last move: the
     /// player's after it is entered by the search. What it has gone through is kept when `stop` ends
     /// this, and for that search.
@@ -86,15 +86,8 @@ impl<M: Hands> Follower<M> {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), FollowError> {
-        let mut positions: Vec<&Chess> = history.iter().collect();
-        if positions
-            .first()
-            .is_none_or(|first| **first != Chess::default())
-        {
-            return Err(FollowError::OtherStart);
-        }
-        positions.pop_if(|last| last.turn() == ours);
-        let same = self.already_known(&positions);
+        let positions = Positions::for_replay(history, ours)?;
+        let same = self.already_known(positions);
         if positions.is_empty() || same == positions.len() && same == self.known.len() {
             // There already: a live machine runs on.
             return Ok(());
@@ -102,7 +95,7 @@ impl<M: Hands> Follower<M> {
         self.live = None;
         self.keep_known(same);
         let mut machine = self.rested(switched_on)?;
-        self.enter(&mut machine, &positions, ours, longest, stop)?;
+        self.enter(&mut machine, positions, ours, longest, stop)?;
         if self.speed == Speed::Live && self.known.last().is_some_and(|known| known.waits) {
             let offset = machine.seconds() - self.time.now();
             self.live = Some(Live { machine, offset });
@@ -110,90 +103,246 @@ impl<M: Hands> Follower<M> {
         Ok(())
     }
 
-    /// The machine once it has played `m`, its move of the game in `position`, the last known.
-    pub(super) fn found_again(
-        &self,
-        position: &Chess,
-        m: Move,
+    pub(super) fn enter(
+        &mut self,
+        machine: &mut M,
+        positions: Positions<'_>,
+        ours: Color,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Result<M, FollowError> {
-        let begun = self.time.now();
-        let first = self.attempt(Attempt::After(0.0), position, m, longest, stop)?;
-        if let Some(machine) = first.found {
-            return Ok(machine);
-        }
-        let thought = first.thought.unwrap_or_default();
-        let now = self.time.now();
-        let until = now + PATIENCE.max(2.0 * (now - begun));
-        let late = || stop() || self.time.now() > until;
-        let mut hurries = true;
-        for attempt in attempts() {
-            let bound = match attempt {
-                Attempt::After(_) => longest,
-                Attempt::Hurried(_) if !hurries => continue,
-                Attempt::Hurried(share) => share * thought,
-            };
-            let outcome = match self.attempt(attempt, position, m, bound, &late) {
-                Err(FollowError::Halted(Halt::Stopped)) if !stop() => break,
-                outcome => outcome?,
-            };
-            if let Some(machine) = outcome.found {
-                return Ok(machine);
-            }
-            // Its key does something else: not every machine takes it while it thinks.
-            hurries &= matches!(attempt, Attempt::After(_)) || outcome.thought.is_some();
-        }
-        Err(FollowError::OtherMove)
-    }
-
-    /// One `attempt` at `m`. A machine that fails did not find it.
-    fn attempt(
-        &self,
-        attempt: Attempt,
-        position: &Chess,
-        m: Move,
-        bound: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<Outcome<M>, FollowError> {
-        let wait = match attempt {
-            Attempt::After(wait) => wait,
-            Attempt::Hurried(_) => 0.0,
+    ) -> Result<(), FollowError> {
+        let replay = Replay {
+            time: self.time.as_ref(),
+            speed: self.speed,
+            longest,
+            stop,
         };
-        let (before, theirs) = self.before_thinking(position)?;
-        let mut machine = before.machine.clone().ok_or(FollowError::Gap)?;
-        let ready = machine.run(wait, stop).and_then(|()| match theirs {
-            Some(theirs) => machine.play(&before.position, theirs, stop),
-            None => machine.go(stop),
-        });
-        let begun = machine.seconds();
-        let shown = ready.map_err(FollowError::from).and_then(|()| {
-            let shown = with_search(|| machine.answer_within(position, bound, stop));
-            if shown.is_ok() || matches!(attempt, Attempt::After(_)) {
-                return shown;
-            }
-            machine.hurry(stop)?;
-            with_search(|| machine.answer_within(position, PROMPT, stop))
-        });
-        if stop() {
-            return Err(Halt::Stopped.into());
+        let start = self.known.len().checked_sub(1).ok_or(FollowError::Gap)?;
+        let mut board = WorkingCopy {
+            machine,
+            known: &mut self.known,
+        };
+        replay.enter(&mut board, &mut self.lost, positions, start, ours)
+    }
+}
+
+/// A search can supply its final position separately. Borrow both parts so
+/// neither a search nor a takeback needs to allocate a list of references.
+#[derive(Clone, Copy)]
+pub(super) struct Positions<'a> {
+    history: &'a [Chess],
+    extra: Option<&'a Chess>,
+}
+
+impl<'a> Positions<'a> {
+    pub(super) fn for_search(
+        history: &'a [Chess],
+        position: &'a Chess,
+    ) -> Result<Self, FollowError> {
+        if history.first().unwrap_or(position) != &Chess::default() {
+            return Err(FollowError::OtherStart);
         }
-        Ok(Outcome {
-            found: shown.is_ok_and(|shown| shown.m == m).then_some(machine),
-            thought: shown.ok().map(|shown| shown.at - begun),
+        Ok(Self {
+            history,
+            extra: (history.last() != Some(position)).then_some(position),
         })
     }
 
-    /// The machine while it waited for the last time before it thinks in `position`, the last known,
-    /// and the player's move to enter then; `None` for its key, on White's first move.
-    fn before_thinking(&self, position: &Chess) -> Result<(&Known<M>, Option<Move>), FollowError> {
-        match &self.known[..] {
-            [.., last] if last.waits => Ok((last, None)),
-            [.., before, _] => {
-                let theirs = move_between(&before.position, position).ok_or(FollowError::Gap)?;
-                Ok((before, Some(theirs)))
-            }
-            _ => Err(FollowError::Gap),
+    fn for_replay(history: &'a [Chess], ours: Color) -> Result<Self, FollowError> {
+        if history.first() != Some(&Chess::default()) {
+            return Err(FollowError::OtherStart);
         }
+        let history = match history {
+            [rest @ .., last] if last.turn() == ours => rest,
+            _ => history,
+        };
+        Ok(Self {
+            history,
+            extra: None,
+        })
     }
+
+    pub(super) fn len(self) -> usize {
+        self.history.len() + usize::from(self.extra.is_some())
+    }
+
+    fn is_empty(self) -> bool {
+        self.history.is_empty() && self.extra.is_none()
+    }
+
+    pub(super) fn iter(self) -> impl Iterator<Item = &'a Chess> {
+        self.history.iter().chain(self.extra)
+    }
+}
+
+/// Snapshots have a concrete machine type. Only a ply boundary needs to
+/// cross this interface, never the CPU loop or an individual key scan.
+trait ReplayBoard {
+    fn hands(&mut self) -> &mut dyn Hands;
+    fn rewind(&mut self) -> Result<Start<'_>, FollowError>;
+    fn save(&mut self, position: &Chess, waits: bool);
+}
+
+struct WorkingCopy<'a, M> {
+    machine: &'a mut M,
+    known: &'a mut Vec<super::Known<M>>,
+}
+
+struct Start<'a> {
+    machine: &'a mut dyn Hands,
+    input: Option<&'a Chess>,
+}
+
+impl<M: Hands + Clone> ReplayBoard for WorkingCopy<'_, M> {
+    fn hands(&mut self) -> &mut dyn Hands {
+        self.machine
+    }
+
+    fn rewind(&mut self) -> Result<Start<'_>, FollowError> {
+        let (before, input) = match &self.known[..] {
+            [.., last] if last.waits => (last, None),
+            [.., before, _] => (before, Some(&before.position)),
+            _ => return Err(FollowError::Gap),
+        };
+        *self.machine = before.machine.clone().ok_or(FollowError::Gap)?;
+        Ok(Start {
+            machine: self.machine,
+            input,
+        })
+    }
+
+    fn save(&mut self, position: &Chess, waits: bool) {
+        Follower::remember(self.known, position.clone(), self.machine.clone(), waits);
+    }
+}
+
+struct Replay<'a> {
+    time: &'a dyn Time,
+    speed: Speed,
+    longest: f64,
+    stop: &'a dyn Fn() -> bool,
+}
+
+impl Replay<'_> {
+    fn enter(
+        &self,
+        board: &mut dyn ReplayBoard,
+        lost: &mut Option<Chess>,
+        positions: Positions<'_>,
+        start: usize,
+        ours: Color,
+    ) -> Result<(), FollowError> {
+        let mut remaining = positions.iter().skip(start);
+        let mut before = remaining.next().ok_or(FollowError::Gap)?;
+        for after in remaining {
+            let m = move_between(before, after).ok_or(FollowError::Gap)?;
+            let our_move = before.turn() == ours;
+            if our_move {
+                if lost.as_ref() == Some(after) {
+                    return Err(FollowError::OtherMove);
+                }
+                if let Err(why) = self.found_again(board, before, m) {
+                    if why == FollowError::OtherMove {
+                        *lost = Some(after.clone());
+                    }
+                    return Err(why);
+                }
+            } else {
+                let machine = board.hands();
+                let mark = machine.seconds();
+                let input = Watch::begin(Phase::Input, self.speed);
+                machine.play(before, m, self.stop)?;
+                input.end(machine.seconds() - mark);
+            }
+            board.save(after, our_move);
+            before = after;
+        }
+        Ok(())
+    }
+
+    fn found_again(
+        &self,
+        board: &mut dyn ReplayBoard,
+        position: &Chess,
+        m: Move,
+    ) -> Result<(), FollowError> {
+        let begun = self.time.now();
+        let first = attempt(
+            board,
+            Attempt::After(0.0),
+            position,
+            m,
+            self.longest,
+            self.stop,
+        )?;
+        let thought = match first {
+            Outcome::Found => return Ok(()),
+            Outcome::Different { thought } => thought,
+            Outcome::NoReply => 0.0,
+        };
+        let now = self.time.now();
+        let until = now + PATIENCE.max(2.0 * (now - begun));
+        let late = || (self.stop)() || self.time.now() > until;
+        let mut hurries = true;
+        for method in attempts() {
+            let bound = match method {
+                Attempt::After(_) => self.longest,
+                Attempt::Hurried(_) if !hurries => continue,
+                Attempt::Hurried(share) => share * thought,
+            };
+            match attempt(board, method, position, m, bound, &late) {
+                Err(FollowError::Halted(Halt::Stopped)) if !(self.stop)() => break,
+                Err(why) => return Err(why),
+                Ok(Outcome::Found) => return Ok(()),
+                // Some machines interpret a key during search as a different command.
+                Ok(Outcome::NoReply) if matches!(method, Attempt::Hurried(_)) => hurries = false,
+                Ok(_) => {}
+            }
+        }
+        Err(FollowError::OtherMove)
+    }
+}
+
+/// A failed search can still succeed with different input timing.
+fn attempt(
+    board: &mut dyn ReplayBoard,
+    attempt: Attempt,
+    position: &Chess,
+    m: Move,
+    bound: f64,
+    stop: &dyn Fn() -> bool,
+) -> Result<Outcome, FollowError> {
+    let wait = match attempt {
+        Attempt::After(wait) => wait,
+        Attempt::Hurried(_) => 0.0,
+    };
+    let Start { machine, input } = board.rewind()?;
+    let ready = match input {
+        Some(before) => {
+            let theirs = move_between(before, position).ok_or(FollowError::Gap)?;
+            machine
+                .run(wait, stop)
+                .and_then(|()| machine.play(before, theirs, stop))
+        }
+        None => machine.run(wait, stop).and_then(|()| machine.go(stop)),
+    };
+    let begun = machine.seconds();
+    let shown = ready.map_err(FollowError::from).and_then(|()| {
+        let shown = with_search(|| machine.answer_within(position, bound, stop));
+        if shown.is_ok() || matches!(attempt, Attempt::After(_)) {
+            return shown;
+        }
+        machine.hurry(stop)?;
+        with_search(|| machine.answer_within(position, PROMPT, stop))
+    });
+    if stop() {
+        return Err(Halt::Stopped.into());
+    }
+    Ok(match shown {
+        Ok(shown) if shown.m == m => Outcome::Found,
+        Ok(shown) => Outcome::Different {
+            thought: shown.at - begun,
+        },
+        Err(_) => Outcome::NoReply,
+    })
 }

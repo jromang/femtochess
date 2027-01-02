@@ -204,6 +204,51 @@ fn a_search_takes_up_the_game_by_itself() {
     assert_eq!(taker.searches(), 2);
 }
 
+/// Clients can supply the current position separately, including on White's
+/// first turn. Both forms must rewind to the same snapshot on a repeated go.
+#[test]
+fn a_separate_final_position_is_entered_exactly_once() {
+    for history in [game(""), game("e2e4"), answered(0)] {
+        let (position, earlier) = history
+            .split_last()
+            .expect("a game has an initial position");
+        let expected = Taker::new(Chooses::First)
+            .find(&history)
+            .expect("a legal reply");
+        let mut taker = Taker::new(Chooses::First);
+        let machine = taker.machine.clone();
+        let found = taker
+            .follower
+            .find(|| Ok(machine), position, earlier, 100.0, &NEVER);
+        assert_eq!(found, Ok(expected));
+        let searches = taker.searches();
+        assert_eq!(taker.find(&history), Ok(expected));
+        assert_eq!(taker.searches(), searches + 1);
+    }
+}
+
+/// Replaying White's first move requires the play key on the starting
+/// position. There is no preceding player input to restore.
+#[test]
+fn white_can_resume_after_a_retried_first_move() {
+    let start = Chess::default();
+    let mut after = start.clone();
+    after.play_unchecked(start.legal_moves()[4]);
+    let mut taker = Taker::new(Chooses::AsItThinks);
+    let machine = taker.machine.clone();
+    let history = [start, after];
+    assert_eq!(
+        taker
+            .follower
+            .take_up(|| Ok(machine), &history, Color::White, 100.0, &NEVER),
+        Ok(())
+    );
+    assert!(taker.searches() > 1);
+    let searches = taker.searches();
+    assert!(taker.find(&history).is_ok());
+    assert_eq!(taker.searches(), searches + 1);
+}
+
 /// A move that it does not find is told, at once the next time; an earlier position can be gone on
 /// from.
 #[test]

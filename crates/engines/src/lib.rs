@@ -294,14 +294,20 @@ pub trait Engine: Send {
         report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         let result = self.go(position, history, limits)?;
-        report(Analysis {
-            depth: 0,
-            lines: vec![Line {
-                score: result.score,
-                moves: std::iter::once(result.best).chain(result.ponder).collect(),
-            }],
-        });
+        report(single_line(&result));
         Some(result)
+    }
+}
+
+// Keep the fallback report out of each engine's vtable implementation.
+#[inline(never)]
+fn single_line(result: &SearchResult) -> Analysis {
+    Analysis {
+        depth: 0,
+        lines: vec![Line {
+            score: result.score,
+            moves: std::iter::once(result.best).chain(result.ponder).collect(),
+        }],
     }
 }
 

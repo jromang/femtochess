@@ -222,14 +222,7 @@ impl Io {
     /// The magnet board's sensors for the selected ranks: a low bit per occupied square.
     #[inline]
     fn sensors(&self) -> u8 {
-        let mut data = 0xff;
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                data &= !((self.occupied.0 >> (8 * rank)) as u8);
-            }
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
 
     /// Milano's board: a high bit per pressed square of the selected ranks.
@@ -258,12 +251,7 @@ impl Io {
             }
             return;
         }
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                self.lit |= u64::from(self.leds) << (8 * rank);
-            }
-        }
+        self.lit |= crate::devices::board::lit_ranks(self.leds, self.mux).0;
     }
 
     /// Counts the LEDs on now (Milano), once a tick.

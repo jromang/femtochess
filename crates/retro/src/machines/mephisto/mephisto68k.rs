@@ -23,7 +23,7 @@
 use std::sync::Arc;
 
 use m68k::{IackResponse, Processor, Size};
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::cpu::bus68k::{self, Bus68k, Io68k, Pins};
 use crate::devices::board::START;
@@ -214,27 +214,12 @@ struct Io {
 impl Io {
     /// The board's sensors for the selected ranks: a low bit per occupied square.
     fn sensors(&self) -> u8 {
-        let mut data = 0xff;
-        for rank in 0..8 {
-            if self.mux & (1 << rank) == 0 {
-                data &= !((self.occupied.0 >> (8 * rank)) as u8);
-            }
-        }
-        data
+        crate::devices::board::scan_ranks(self.occupied, self.mux)
     }
 
     /// The board LEDs lit now: a selected rank and a set bit of the LED byte for the file.
     fn note_leds(&mut self) {
-        for rank in 0..8u32 {
-            if self.mux & (1 << rank) == 0 {
-                for file in 0..8u32 {
-                    if self.leds & (1 << file) != 0 {
-                        self.lit
-                            .add(Square::from_coords(File::new(file), Rank::new(rank)));
-                    }
-                }
-            }
-        }
+        self.lit |= crate::devices::board::lit_ranks(self.leds, self.mux);
     }
 
     /// The Glasgow's keys: the two banks' keys of the selected columns, low when held; reading

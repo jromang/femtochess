@@ -160,15 +160,11 @@ impl cosmac::Bus for Io {
         if port != 3 {
             return 0;
         }
-        let mut data = 0xff;
         if self.magnets {
-            for rank in 0..8 {
-                if self.mux & (1 << rank) == 0 {
-                    data &= !((self.occupied.0 >> (8 * rank)) as u8);
-                }
-            }
+            crate::devices::board::scan_ranks(self.occupied, self.mux)
+        } else {
+            0xff
         }
-        data
     }
 
     #[inline]

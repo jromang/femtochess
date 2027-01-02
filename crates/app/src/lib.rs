@@ -66,6 +66,7 @@ mod web;
 
 pub use femtochess_tablebase::{ListFolder, Listed};
 pub use rom_cache::RomDirectory;
+pub use sound::open_voice;
 
 use std::cell::RefCell;
 use std::path::PathBuf;

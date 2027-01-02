@@ -817,9 +817,7 @@ impl Program for Running<'_> {
     }
 }
 
-/// Opens the loudspeaker at the boot and plays the test sound (`audio::test_tone`), waiting for
-/// its end (about 1.2 s, the codec's settling included): the application then gets that
-/// loudspeaker, and its own sounds take it over.
+/// The diagnostic runs before the first screen. The application reuses the same loudspeaker.
 #[cfg(feature = "test-sound")]
 fn test_sound(open: OpenSpeaker) -> Option<OpenSpeaker> {
     match open() {
@@ -828,9 +826,28 @@ fn test_sound(open: OpenSpeaker) -> Option<OpenSpeaker> {
             let (mut tone, playback) = femtochess_audio::mixer::mixer();
             tone.cue(audio::test_tone().into());
             speaker.play(Box::new(playback));
-            let deadline = Instant::now() + Duration::from_secs(3);
+            if let Some(pack) = option_env!("FEMTOCHESS_TEST_VOICE") {
+                use femtochess_platform::{ThreadClass, Threads};
+
+                // Opus needs the voice worker's stack even for a short diagnostic.
+                let clips = tone.sentence(TEST_REPEATS);
+                let decode = move || {
+                    if let Err(e) = test_voice(pack, clips) {
+                        error!("sound: test voice: {e}");
+                    }
+                };
+                if let Err(e) = tasks::AppThreads.spawn(ThreadClass::Voice, Box::new(decode)) {
+                    error!("sound: starting test voice: {e}");
+                }
+            }
+            let deadline = Instant::now() + Duration::from_secs(8);
             while tone.busy() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(20));
+            }
+            if tone.busy() {
+                error!("sound: test playback timed out");
+            } else {
+                info!("sound: test playback finished");
             }
             Some(Box::new(move || Ok(speaker)))
         }
@@ -839,6 +856,29 @@ fn test_sound(open: OpenSpeaker) -> Option<OpenSpeaker> {
             None
         }
     }
+}
+
+#[cfg(feature = "test-sound")]
+const TEST_REPEATS: usize = 2;
+
+#[cfg(feature = "test-sound")]
+fn test_voice(pack: &str, mut clips: femtochess_audio::mixer::Clips) -> Result<(), Error> {
+    let files = femtochess_app::FolderFiles::new(SD.into());
+    let mut voice = femtochess_app::open_voice(&files, pack)?()?;
+    let ids = femtochess_audio::voice::sample();
+    for trial in 1..=TEST_REPEATS {
+        let start = Instant::now();
+        let samples = voice
+            .sentence(&ids, audio::RATE)?
+            .ok_or_else(|| std::io::Error::other("incomplete test voice"))?;
+        let micros = start.elapsed().as_micros();
+        info!(
+            "sound: sentence {trial}, {} samples in {micros} us",
+            samples.len()
+        );
+        clips.push(samples);
+    }
+    Ok(())
 }
 
 /// Switches the board off or restarts it, the amplifier off first (against a pop as the codec's

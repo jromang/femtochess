@@ -132,6 +132,18 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
 
 `src/audio.rs` and `components/femtochess_audio/shim.c`.
 
+For the optional playback check, build with `--features test-sound` and set
+`FEMTOCHESS_TEST_VOICE=en-christina` at build time. Install that voice on the card.
+The tone is followed by two readings of the voice sample used in Settings. The serial
+log gives the sample count and elapsed time for each decode, including card reads.
+Listen for gaps. Draining the queue alone cannot establish what the speaker emitted.
+
+Keep the factory codec driver for this wiring. The 2.0.0 fix for low-rate ES8311
+streams without MCLK does not apply at 24 kHz with MCLK. A port would need to
+replace the DAC mode and PA fields, set the clock multiple at stream open and map
+the ES7210 microphone labels and channel mask. Check both channel orders in duplex
+mode before adopting a driver that changes the sample layout.
+
 - **The codec**, as the factory firmware sets it up: I2S port 0, master, a transmit channel of 6
   DMA buffers of 256 frames (12 KB of internal RAM), standard (Philips) format, 32-bit stereo
   slots, MCLK 256 × the rate; MCLK on GPIO 2, BCLK 6, WS 4, the codec's data on 3 (the factory

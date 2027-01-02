@@ -445,8 +445,7 @@ impl Machine {
             0x1fff
         };
         let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set.bytes()));
-        let mut mem = Memory::new(rom, 0x2000);
-        mem.map.ram(0x0000, ram_mask, usize::from);
+        let mut mem = Memory::low_ram(rom, ram_mask);
         mem.map.rom(0x8000, 0xffff, usize::from);
         if board == Board::SmondialB {
             mem.map.rom(0x4000, 0x7fff, usize::from);

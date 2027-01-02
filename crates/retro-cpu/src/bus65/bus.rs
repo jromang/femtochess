@@ -947,6 +947,38 @@ mod tests {
     }
 
     #[test]
+    fn low_ram_stops_at_io_and_snapshots_have_independent_bytes() {
+        for last in [0x03ff, 0x07ff, 0x0fff, 0x1fff] {
+            let mut mem = Memory::low_ram(vec![0xff; 65536].into(), last);
+            mem.cartridge(0x8000, &[0x35; 256]);
+            let mut io = Io::default();
+            mem.bus(&mut io).write(last, 0x42);
+            let mut copy = mem.clone();
+            copy.bus(&mut io).write(last, 0x17);
+            let mut bus = mem.bus(&mut io);
+            assert_eq!(bus.read(last), 0x42);
+            assert_eq!(bus.read(0), 0);
+            assert_eq!(bus.read(last + 1), 0x5a);
+            assert_eq!(bus.fetch(0x80ff), 0x35);
+            assert_eq!(copy.bus(&mut io).read(last), 0x17);
+        }
+    }
+
+    #[test]
+    fn excellence_decodes_the_same_chip_across_the_whole_window() {
+        for mask in [0x07ff, 0x1fff] {
+            let mut mem = Memory::mirrored_ram(Vec::new().into(), mask, 0x3fff);
+            let mut io = Io::default();
+            let mut bus = mem.bus(&mut io);
+            bus.write(0x3fff, 0x12);
+            bus.write(mask + 1, 0x34);
+            assert_eq!(bus.read(mask), 0x12);
+            assert_eq!(bus.read(0), 0x34);
+            assert_eq!(bus.read(0x4000), 0x5a);
+        }
+    }
+
+    #[test]
     fn mapped_offsets_survive_counting_and_bank_changes() {
         let mut mem = Memory::new(vec![0x11; 512].into(), 256);
         mem.map.rom(0xfe00, 0xffff, |a| usize::from(a - 0xfe00));

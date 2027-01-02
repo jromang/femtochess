@@ -124,6 +124,32 @@ fn measure_one_machine() {
     }
 }
 
+#[test]
+#[ignore = "needs the ROMs"]
+fn snapshots_survive_a_takeback_and_a_new_game() {
+    for set in [
+        "mm2", "mm4", "mondial", "smondial", "fexcel12", "fexcelp", "strong", "prschess",
+    ] {
+        let roms = roms::load(set);
+        let mut engine = machines::engine(&roms).expect("a registered machine");
+        if let Some(level) = vintage_levels(set).first() {
+            engine.set_option("Level", level.option);
+        }
+        let mut first = None;
+        crate::support::keyed::takeback(&mut |position, history| {
+            let reply = engine.go(position, history, &Limits::default())?;
+            first.get_or_insert(reply.best);
+            Some(reply.best)
+        });
+        engine.new_game();
+        let position = Chess::default();
+        let mut after = position.clone();
+        after.play_unchecked(player_move(&position, 0));
+        let reply = engine.go(&after, &[position, after.clone()], &Limits::default());
+        assert_eq!(reply.map(|r| r.best), first, "{set}");
+    }
+}
+
 /// A restored position must resume at the appropriate input loop even
 /// on cartridges that alternate between display and search.
 #[test]

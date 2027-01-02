@@ -833,10 +833,20 @@ pub(crate) fn move_from_to(
     to: Square,
     promotion: Option<Role>,
 ) -> Option<Move> {
+    candidate(position, &position.legal_moves(), from, to, promotion)
+}
+
+pub(crate) fn candidate(
+    position: &Chess,
+    moves: &[Move],
+    from: Square,
+    to: Square,
+    promotion: Option<Role>,
+) -> Option<Move> {
     let wanted = promotion.unwrap_or(Role::Queen);
-    position
-        .legal_moves()
-        .into_iter()
+    moves
+        .iter()
+        .copied()
         .filter(|&m| m.from() == Some(from) && target(position, m) == to)
         .find(|m| m.promotion().is_none_or(|role| role == wanted))
 }

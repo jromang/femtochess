@@ -82,38 +82,6 @@ pub(crate) fn two_lit(position: &Chess, lit: Bitboard) -> Option<(Square, Square
     Some((from, to))
 }
 
-/// The squares a hand touches for a move, in order: `false` lifts, `true` puts.
-fn touches(position: &Chess, m: Move) -> Vec<(Square, bool)> {
-    match m {
-        Move::Normal {
-            from, to, capture, ..
-        } => {
-            let mut t = vec![(from, false)];
-            if capture.is_some() {
-                t.push((to, false));
-            }
-            t.push((to, true));
-            t
-        }
-        Move::EnPassant { from, to } => vec![
-            (from, false),
-            (to, true),
-            (Square::from_coords(to.file(), from.rank()), false),
-        ],
-        Move::Castle { king, rook } => {
-            let side = CastlingSide::from_queen_side(rook < king);
-            let back = position.turn().backrank();
-            vec![
-                (king, false),
-                (Square::from_coords(side.king_to_file(), back), true),
-                (rook, false),
-                (Square::from_coords(side.rook_to_file(), back), true),
-            ]
-        }
-        Move::Put { .. } => Vec::new(),
-    }
-}
-
 enum Mover {
     Player,
     Machine,
@@ -128,15 +96,36 @@ fn place<M: SensorBoard>(
     stop: &dyn Fn() -> bool,
 ) -> Result<(), Halt> {
     machine.before_move(stop)?;
-    for (square, put) in touches(position, m) {
-        machine.set_square(square, put, HAND, stop)?;
-        if matches!(mover, Mover::Machine)
-            && matches!(m, Move::Normal { from, capture: Some(_), .. } if from == square)
-        {
-            machine.confirm_lift(square, stop)?;
+    match m {
+        Move::Normal {
+            from, to, capture, ..
+        } => {
+            machine.set_square(from, false, HAND, stop)?;
+            if capture.is_some() {
+                if matches!(mover, Mover::Machine) {
+                    machine.confirm_lift(from, stop)?;
+                }
+                machine.set_square(to, false, HAND, stop)?;
+            }
+            machine.set_square(to, true, HAND, stop)
         }
+        Move::EnPassant { from, to } => {
+            let pawn = Square::from_coords(to.file(), from.rank());
+            machine.set_square(from, false, HAND, stop)?;
+            machine.set_square(to, true, HAND, stop)?;
+            machine.set_square(pawn, false, HAND, stop)
+        }
+        Move::Castle { king, rook } => {
+            let side = CastlingSide::from_queen_side(rook < king);
+            let back = position.turn().backrank();
+            for (from, file) in [(king, side.king_to_file()), (rook, side.rook_to_file())] {
+                machine.set_square(from, false, HAND, stop)?;
+                machine.set_square(Square::from_coords(file, back), true, HAND, stop)?;
+            }
+            Ok(())
+        }
+        Move::Put { .. } => Ok(()),
     }
-    Ok(())
 }
 
 /// Makes a move by hand on the machine's board; a promotion's piece is told once it is down.

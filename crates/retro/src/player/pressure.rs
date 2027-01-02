@@ -6,9 +6,8 @@
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, FollowError, Halt, Shown, move_from_to, target};
-use crate::player::indication::STEADY;
-use crate::player::steady::Steady;
+use crate::follow::{Clocked, FollowError, Halt, Shown, target};
+use crate::player::indication::{self, Indication, Targets};
 
 /// How long a finger presses a square or a key, and the pause after a piece is lifted (seconds
 /// of the machine's time).
@@ -96,33 +95,20 @@ pub(crate) trait PressureBoard: Clocked {
     }
 }
 
-/// Lets the machine run until its LEDs show the same square, the one `wanted` accepts among
-/// those lit, for a few looks; with the promotion piece shown at the last look, and the
-/// machine's time at the first of those looks. `None` if none shows within `longest` seconds of
-/// the machine's time, or it was stopped.
 fn shown<M: PressureBoard>(
     machine: &mut M,
-    wanted: impl Fn(Square) -> bool,
+    wanted: Bitboard,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Result<(Square, Option<Role>, f64), FollowError> {
-    let start = machine.seconds();
-    let mut steady = Steady::new(STEADY, start);
-    machine.look_squares();
-    while machine.seconds() - start < longest {
-        machine.watch(LOOK, stop)?;
-        let (lit, promotion) = machine.look_squares();
-        let square = lit
-            .into_iter()
-            .filter(|&s| wanted(s))
-            .fold(Bitboard::EMPTY, shakmaty::Bitboard::with)
-            .single_square();
-        if let Some((square, since)) = steady.look(square, machine.seconds()) {
-            return Ok((square, promotion, since));
-        }
-        machine.between_looks(stop)?;
-    }
-    Err(FollowError::Silent)
+) -> Result<Indication, FollowError> {
+    indication::wait(
+        machine,
+        wanted,
+        longest,
+        M::look_squares,
+        |m| m.watch(LOOK, stop),
+        |m| m.between_looks(stop),
+    )
 }
 
 /// The rest of a move once its piece is put down: the rook of a castling, the pawn taken en
@@ -185,21 +171,20 @@ pub(crate) fn answer<M: PressureBoard>(
     longest: f64,
     stop: &dyn Fn() -> bool,
 ) -> Result<Shown, FollowError> {
-    let ours = position.us();
-    let (from, _, at) = shown(machine, |s| ours.contains(s), longest, stop)?;
+    let Indication {
+        square: from, at, ..
+    } = shown(machine, position.us(), longest, stop)?;
     machine.press_square(from, FINGER, stop)?;
     machine.watch(PAUSE, stop)?;
-    let moves: Vec<Move> = position
-        .legal_moves()
-        .into_iter()
-        .filter(|m| m.from() == Some(from))
-        .collect();
-    let goes_to = |s: Square| moves.iter().any(|&m| target(position, m) == s);
-    let (to, mut promotion, _) = shown(machine, |s| s != from && goes_to(s), longest, stop)?;
+    let moves = position.legal_moves();
+    let targets = Targets::new(position, &moves, from);
+    let Indication {
+        square: to,
+        mut promotion,
+        ..
+    } = shown(machine, targets.squares(), longest, stop)?;
     // A promotion's piece, on LEDs that flash: a few more looks if need be.
-    let promotes = moves
-        .iter()
-        .any(|&m| m.is_promotion() && target(position, m) == to);
+    let promotes = targets.promotes(to);
     for _ in 0..5 {
         if !promotes || promotion.is_some() {
             break;
@@ -207,7 +192,7 @@ pub(crate) fn answer<M: PressureBoard>(
         machine.watch(LOOK, stop)?;
         promotion = machine.look_squares().1;
     }
-    let mut m = move_from_to(position, from, to, promotion).ok_or(FollowError::Misread)?;
+    let mut m = targets.resolve(to, promotion)?;
     machine.press_square(to, FINGER, stop)?;
     finish(machine, position, m, stop)?;
     if m.is_promotion() {
@@ -216,7 +201,7 @@ pub(crate) fn answer<M: PressureBoard>(
         if promotion.is_none()
             && let Some(asked) = machine.promotion_after(to, stop)?
         {
-            m = move_from_to(position, from, to, Some(asked)).ok_or(FollowError::Misread)?;
+            m = targets.resolve(to, Some(asked))?;
         }
         machine.own_promotion(to, m.promotion().ok_or(FollowError::Misread)?, stop)?;
     }

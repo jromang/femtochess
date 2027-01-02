@@ -360,10 +360,13 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = key.row_bit(self.model);
-        self.core.board.keys[row & 3] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.board.keys[row & 3] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.board.keys[row & 3],
+            seconds,
+            stop,
+        )
     }
 
     /// Resets the machine, its RAM kept (the L/S switch on and off, Conic's Reset key) for

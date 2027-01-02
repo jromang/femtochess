@@ -270,10 +270,7 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = key.row_bit();
-        self.io.keys[row % 3] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[row % 3] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[row % 3], seconds, stop)
     }
 
     /// The LCD segment of `chip` (0 or 1), `row` (0 to 7) and `column` (0 to 23): MAME's output

@@ -313,10 +313,7 @@ impl Machine {
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.hold(key, true);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.hold(key, false);
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| m.hold(key, down))
     }
 
     /// Holds a key down, or lets it go.

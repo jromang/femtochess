@@ -751,10 +751,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let (port, bit) = port_bit(self.io.board, button);
-        self.io.keys[port] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.keys[port] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.io.keys[port], seconds, stop)
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`; on a board of

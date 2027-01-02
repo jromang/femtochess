@@ -283,10 +283,13 @@ impl Machine {
         let Some((row, bit)) = key.row_bit(self.model) else {
             return self.run(seconds, stop);
         };
-        self.core.board.keys[row & 1] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.board.keys[row & 1] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.board.keys[row & 1],
+            seconds,
+            stop,
+        )
     }
 
     /// Presses `square` for a moment, then waits for the rest of `seconds`.

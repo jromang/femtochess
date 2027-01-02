@@ -225,12 +225,15 @@ impl Machine {
             Key::DisplayMove => (0x0f, 0x02),
             Key::Clear => (0x0f, 0x04),
         };
-        self.io.code = code;
-        self.io.keys |= keys;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io.code = 0x0f;
-        self.io.keys &= !keys;
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| {
+            if down {
+                m.io.code = code;
+                m.io.keys |= keys;
+            } else {
+                m.io.code = 0x0f;
+                m.io.keys &= !keys;
+            }
+        })
     }
 
     /// Holds the RE key (the CPU's reset line) for `seconds`.

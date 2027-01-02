@@ -299,10 +299,13 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (line, bit) = key.port_bit();
-        self.core.board().keys[line & 7] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.board().keys[line & 7] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(
+            self,
+            bit,
+            |m| &mut m.core.board().keys[line & 7],
+            seconds,
+            stop,
+        )
     }
 
     /// Presses `square`, then waits for the rest of `seconds`: on the Forte a button pressed
@@ -322,10 +325,9 @@ impl Machine {
                 .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
-        self.core.board().occupied.toggle(square);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.board().occupied.toggle(square);
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, _| {
+            m.core.board().occupied.toggle(square)
+        })
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds` (Expert).

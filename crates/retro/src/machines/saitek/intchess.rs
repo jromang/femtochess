@@ -273,10 +273,7 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (x, y) = key.x_y();
-        self.core.io_mut().keys[x] |= y;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.io_mut().keys[x] &= !y;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, y, |m| &mut m.core.io_mut().keys[x], seconds, stop)
     }
 
     /// Reset: the CPU and the VIA.

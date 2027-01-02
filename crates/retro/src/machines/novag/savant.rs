@@ -533,10 +533,7 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (line, bit) = key.line_bit();
-        self.mcu_io.keys[line % 3] |= bit;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.mcu_io.keys[line % 3] &= !bit;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bit, |m| &mut m.mcu_io.keys[line % 3], seconds, stop)
     }
 
     /// Touches `square` on the screen for a moment (MAME's sensor delay: 200 ms), then waits

@@ -375,14 +375,16 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (enter, others) = key.bits();
-        let keys = &mut self.core.board.keys;
-        keys.0 |= enter;
-        keys.1 |= others;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        let keys = &mut self.core.board.keys;
-        keys.0 &= !enter;
-        keys.1 &= !others;
-        self.run(seconds / 3.0, stop)
+        crate::player::press(self, seconds, stop, |m, down| {
+            let keys = &mut m.core.board.keys;
+            if down {
+                keys.0 |= enter;
+                keys.1 |= others;
+            } else {
+                keys.0 &= !enter;
+                keys.1 &= !others;
+            }
+        })
     }
 
     /// The LCD since the last look.

@@ -135,6 +135,17 @@ pub(crate) struct Machine6502<W: Wiring> {
     check_every: u64,
 }
 
+impl<W: Wiring> crate::follow::Clocked for Machine6502<W> {
+    fn seconds(&self) -> f64 {
+        self.cycles() as f64 / self.clock as f64
+    }
+
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let cycles = (seconds.max(0.0) * self.clock as f64) as u64;
+        self.run_cycles(cycles, stop)
+    }
+}
+
 impl<W: Wiring> Machine6502<W> {
     /// The machine switched on: reset, its memory `mem` (its pages mapped), its wiring `io`.
     /// With the divider, every access is counted (out of line); a CPU that waits (WAI) steps a
@@ -193,13 +204,12 @@ impl<W: Wiring> Machine6502<W> {
 
     /// The machine's time since it was switched on.
     pub(crate) fn seconds(&self) -> f64 {
-        self.cycles() as f64 / self.clock as f64
+        crate::follow::Clocked::seconds(self)
     }
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub(crate) fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let cycles = (seconds.max(0.0) * self.clock as f64) as u64;
-        self.run_cycles(cycles, stop)
+        crate::follow::Clocked::run(self, seconds, stop)
     }
 
     /// Runs the machine for `cycles` of its clock.
@@ -240,10 +250,7 @@ impl<W: Wiring> Machine6502<W> {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.io().lines().keys |= bits;
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.io().lines().keys &= !bits;
-        self.run(seconds / 3.0, stop)
+        crate::player::key(self, bits, |m| &mut m.io().lines().keys, seconds, stop)
     }
 
     /// Presses `square` (a pressure board): it reads pressed for the board's moment, then the

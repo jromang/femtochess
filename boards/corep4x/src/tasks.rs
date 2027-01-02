@@ -23,6 +23,28 @@ use log::{info, warn};
 use crate::ffi::heap;
 use crate::ffi::scheduler::{self, Stacks};
 
+/// How many threads [`check_threads`] starts.
+#[cfg(feature = "emu")]
+const FINISHED: usize = 40;
+
+/// Starts threads that end at once, and says what they left taken of the internal RAM: nothing, or
+/// each search of Gaia's, which has a thread, would take a little of it for good (the patch 0005 of
+/// `patches/`).
+#[cfg(feature = "emu")]
+pub(crate) fn check_threads() {
+    let run = || {
+        AppThreads
+            .spawn(ThreadClass::LichessAnalysis, Box::new(|| ()))
+            .map(JoinHandle::join)
+    };
+    // The first one makes what the others find.
+    let first = run();
+    let before = heap::Memory::Internal.free();
+    let all = first.is_ok() && (0..FINISHED).all(|_| run().is_ok());
+    let left = before.saturating_sub(heap::Memory::Internal.free());
+    info!("threads: {FINISHED} ended ({all}), {left} bytes of internal RAM not given back");
+}
+
 const BUILD: Build = Build {
     gaia_stack: femtochess_gaia::STACK,
     large_l2: cfg!(esp_idf_cache_l2_cache_256kb),

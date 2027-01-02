@@ -564,7 +564,7 @@ impl Links {
 #[cfg(feature = "emu")]
 impl Links {
     fn check(&self) {
-        emu::check_threads();
+        tasks::check_threads();
         if let Some(network) = &self.network
             && let Err(e) = emu::spawn_network_check(network.http.clone(), network.local.clone())
         {
